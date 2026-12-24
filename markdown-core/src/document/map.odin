@@ -21,10 +21,7 @@ block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, image
 	block_places(doc, block, &places, pairs, text[:], base)
 	if images != nil {
 		for &image in images {
-			image.start += base
-			image.end += base
-			image.label_start += base
-			image.label_end += base
+			move_image(&image, base)
 		}
 	}
 	destroy(&fresh)
@@ -39,9 +36,7 @@ block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
 	defer delete(places)
 	fresh, _, _, base := block_parse(doc, block, &places, nil, false, lines = &lines)
 	for &line in lines {
-		line.line += base
-		line.start += base
-		line.end += base
+		move_line(&line, base)
 	}
 	destroy(&fresh)
 	return
@@ -53,6 +48,7 @@ block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
 // does, and the change for a layout. The links of the text are the
 // ones that it had.
 reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dynamic]Pair = nil) -> (places: [dynamic]Place, change: Change) {
+	changed(doc)
 	doc.reveal = reveal
 	fresh, index, text, base := block_parse(doc, block, &places, pairs, true)
 	old, new := block_at(doc, block), block_at(&fresh, index)
@@ -103,7 +99,7 @@ reveal_block :: proc(doc: ^Document, block: int, reveal: Maybe(int), pairs: ^[dy
 			}
 			if now[link] == 0 {
 				fresh := target
-				fresh.address, fresh.alt = strings.clone(target.address), strings.clone(target.alt)
+				fresh.address, fresh.alt, fresh.dark = strings.clone(target.address), strings.clone(target.alt), strings.clone(target.dark)
 				append(&doc.links, fresh)
 				now[link] = len(doc.links)
 			}
@@ -309,17 +305,7 @@ images_in :: proc(b: ^Block) -> (count: int) {
 // have another text than the parse gives (`reveal_block`).
 @(private)
 block_parse :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs: ^[dynamic]Pair, retext: bool, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil) -> (fresh: Document, index: int, text: [dynamic]u8, base: int) {
-	// From a block where a parse can start to the next such block.
-	first := block
-	for !starts_piece(doc, first) {
-		first -= 1
-	}
-	last := block + 1
-	for last < doc.count && !starts_piece(doc, last) {
-		last += 1
-	}
-	start := first == 0 ? 0 : block_start(doc, first)
-	end := last < doc.count ? block_start(doc, last) : len(doc.source)
+	first, last, start, end := piece_range(doc, block, block + 1)
 	lead: int
 	text, _, _, _, _, lead = piece_text(doc, doc.source[start:end], start, end)
 	base = start - lead
@@ -408,6 +394,38 @@ block_places :: proc(doc: ^Document, block: int, places: ^[dynamic]Place, pairs:
 			move_pair(&pair, base)
 		}
 	}
+}
+
+// The piece of the source that blocks are in: from the last block at
+// `from` or before it where a parse can start (`starts_piece`) to the
+// first such block at `to` or after it, which is not in it.
+@(private)
+piece_range :: proc(doc: ^Document, from, to: int) -> (first, last, start, end: int) {
+	first, last = from, to
+	for first > 0 && !starts_piece(doc, first) {
+		first -= 1
+	}
+	for last < doc.count && !starts_piece(doc, last) {
+		last += 1
+	}
+	start = first == 0 ? 0 : block_start(doc, first)
+	end = last < doc.count ? block_start(doc, last) : len(doc.source)
+	return
+}
+
+@(private)
+move_image :: proc(image: ^Image_Source, by: int) {
+	image.start += by
+	image.end += by
+	image.label_start += by
+	image.label_end += by
+}
+
+@(private)
+move_line :: proc(line: ^Text_Line, by: int) {
+	line.line += by
+	line.start += by
+	line.end += by
 }
 
 // A pair of marks, that many bytes later in the source.
@@ -612,8 +630,8 @@ place_made :: proc(places: []Place, source: []u8, content: int) {
 // ends at the address gets the new text too). A table cell with no text
 // has its place between its two pipes (`cell_source`). False when the
 // address has no place: a table cell that the line of its row does not
-// have, a block with no text and no space after its mark, code in a
-// fence with no line break after the fence.
+// have, a block other than a heading with no text and no space after
+// its mark, code in a fence with no line break after the fence.
 place_of :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int, ok: bool) {
 	// An empty paragraph after the text: its line of the source.
 	if n := empty_of(doc, at); n > 0 {
@@ -684,6 +702,22 @@ text_place :: proc(doc: ^Document, places: []Place, at: Address) -> (offset: int
 		// first line ("- ", "# ").
 		if b.kind == .Rule || b.kind == .Code {
 			return
+		}
+		// A heading with no text: where its text would start, after the
+		// marks of its line, as the parser gives it (`block_lines`): the
+		// place of "# ", and of a heading that is only its "#"s. With no
+		// place, the caret could not get back to the line once it left
+		// it (Backspace after "# " makes such a heading). The line of
+		// its "#"s is not always the first line of the block (a quote
+		// that starts with a line of only ">"), and the marks before them
+		// are of quotes, list items, and footnotes.
+		if b.kind == .Heading {
+			lines := block_lines(doc, at.block)
+			defer delete(lines)
+			if len(lines) == 0 {
+				return
+			}
+			return lines[0].start, true
 		}
 		line := strings.index_any(string(doc.source[start:]), "\r\n")
 		end := line < 0 ? len(doc.source) : start + line
@@ -888,7 +922,6 @@ header_text_start :: proc(doc: ^Document, block, line, line_end: int) -> int {
 // with fewer cells than the table has columns), but the cell after the
 // last pipe of a line that has spaces after that pipe: the parser has no
 // cell there, and the spaces are the place of a caret in it.
-@(private)
 cell_source :: proc(doc: ^Document, block, cell: int) -> (start, end: int, ok: bool) {
 	b := block_at(doc, block)
 	if b.kind != .Table || b.columns <= 0 || cell < 0 || cell >= len(b.edges) {

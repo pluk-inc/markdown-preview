@@ -10,8 +10,9 @@ import CoreGraphics
 import Foundation
 
 enum MermaidPopupSizing {
-    /// Stable 16:9 client size for the popup. The diagram is deliberately not
-    /// used to choose the initial window geometry.
+    /// Stable 16:9 client size for the first popup, before the reader gives
+    /// the window another frame. The diagram is deliberately not used to
+    /// choose the initial window geometry.
     static let initialContentSize = CGSize(width: 1440, height: 810)
     static let minimumWidth: CGFloat = 640
     static let minimumHeight: CGFloat = 360

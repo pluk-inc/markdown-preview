@@ -22,6 +22,10 @@ Alert_Kind :: enum u8 {
 	Bug,
 	Example,
 	Quote,
+	// A "<details>" of raw HTML, no kind of a callout: it has no name of
+	// a tag ("[!details]" is a note) and the web renderer has no such
+	// kind.
+	Details,
 }
 
 // A fold mark after the tag of a callout: "-" closes it, "+" opens it.
@@ -36,7 +40,7 @@ Fold :: enum u8 {
 // no kind and no other name of one looks like a note, as in Obsidian.
 alert_kind :: proc(type: string) -> Alert_Kind {
 	for name, kind in ALERT_NAMES {
-		if strings.equal_fold(name, type) {
+		if name != "" && strings.equal_fold(name, type) {
 			return kind
 		}
 	}
@@ -85,6 +89,7 @@ ALERT_NAMES := [Alert_Kind]string {
 	.Bug       = "bug",
 	.Example   = "example",
 	.Quote     = "quote",
+	.Details   = "",
 }
 
 // The kind and the fold of an alert in the number of its title block
@@ -121,4 +126,17 @@ alert_type :: proc(doc: ^Document, block: int) -> string {
 	}
 	close := strings.index_byte(text[open:], ']')
 	return close < 0 ? "" : text[open + 2:open + close]
+}
+
+// The title that a title block with no text shows: the type of its tag
+// with a capital first letter ("[!NOTE]" reads "Note", "[!faq]" "Faq"),
+// as the web page has it. Empty for a tag with no type. In the temporary
+// memory.
+alert_title :: proc(doc: ^Document, block: int) -> string {
+	type := alert_type(doc, block)
+	if type == "" {
+		return ""
+	}
+	lower := strings.to_lower(type, context.temp_allocator)
+	return strings.concatenate({strings.to_upper(lower[:1], context.temp_allocator), lower[1:]}, context.temp_allocator)
 }

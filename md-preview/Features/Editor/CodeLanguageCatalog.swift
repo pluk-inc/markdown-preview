@@ -37,6 +37,7 @@ nonisolated enum CodeLanguageCatalog {
         .init(id: "python", name: "Python", glyph: "Py", aliases: "py", symbol: "doc.text"),
         .init(id: "ruby", name: "Ruby", glyph: "Rb", aliases: "rb", symbol: "diamond"),
         .init(id: "rust", name: "Rust", glyph: "Rs", aliases: "rs", symbol: "doc.text"),
+        .init(id: "scala", name: "Scala", glyph: "Sc", aliases: "", symbol: "doc.text"),
         .init(id: "sql", name: "SQL", glyph: "SQL", aliases: "", symbol: "cylinder.split.1x2"),
         .init(id: "swift", name: "Swift", glyph: "", aliases: "", symbol: "swift"),
         .init(id: "toml", name: "TOML", glyph: "T", aliases: "", symbol: "doc.text"),

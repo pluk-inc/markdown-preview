@@ -218,6 +218,8 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
+| 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
+| 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -2876,7 +2878,7 @@ bare Metal layer and no work in its frames, 16 s each:
 | External 60 Hz display, two drawables (10 s) | 16 | 17 |
 
 The pauses came in one pattern again every 5 s on each display, so
-they are of the system, not of the app (see `AGENTS.md`, timeline
+they are of the system, not of the app (see `TIMELINE.md`,
 2026-12-02). The hidden display set to 120 Hz shows 60 frames a second
 (the bare program's frames come 16.7 ms apart there too).
 
@@ -4360,6 +4362,1055 @@ edge and for that box.
 +0.0 % of instructions), and no row differs by its instructions: the
 documents of the benchmark have no caret in a header and no selection
 that ends far from the caret.
+
+## Colors of Scala code (2026-12-14)
+
+The syntax extension has a grammar of Scala, and two matchers that the
+grammars of YAML and PHP had for themselves are shared now
+(`regex.odin`). A grammar is built at the first block of its language,
+so a document with no Scala block does no new work. M3 Pro, 36 GB,
+macOS 27.2.1. The base is `origin/main` (e96a377d). The short routine:
+four runs for the core, ten launches for the app, the two builds in
+turns.
+
+`app.py`, Release builds, ten launches each (load 5.8):
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3576 | 3576 | +0.0 % |
+| `short`: memory then (MB) | 64.6 ±8 % | 60.6 ±8 % | -6.2 %, not marked |
+| `short`: the start of the process to the drawn frame (ms) | 568 ±13 % | 531 ±13 % | -6.5 %, not marked |
+| `long`: instructions of the app process (millions) | 4679 | 4682 | +0.1 % |
+| `long`: memory then (MB) | 82.3 ±6 % | 82.7 ±6 % | +0.5 % |
+| `long`: the start of the process to the drawn frame (ms) | 564 ±15 % | 525 ±12 % | -7.0 %, not marked |
+
+The program marked no row.
+
+`core.py --base origin/main --documents short,long`: no row is marked,
+and each case has the instructions of the base within 2.4 %, but the
+copy of all of the text of `long` (-31.0 %), a case that moves by ±32 %
+to ±45 % from run to run in the two builds.
+
+A document that is full of the change (not in `corpus.py`): 200 code
+blocks of Scala, 53 lines each (the sample `real.txt` of the oracle),
+with one line of text between two blocks (294 KB). The base has no
+grammar of Scala, so it shows the blocks in one color: the rows are the
+cost of the colors.
+
+| `scala`, 200 blocks | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 4.97 | 4.92 | +2.1 %, marked |
+| The same in a later view of the process (ms) | 0.971 | 0.982 | +6.0 % |
+| To the end: layout and first frame there (ms) | 10.1 | 12.4 | +12.8 %, marked |
+| A typed character at the end of the text (CPU ms) | 0.935 | 0.992 | +10.0 %, marked |
+| A typed character at a caret that a click put in the view (CPU ms) | 1.20 | 1.13 | +9.1 %, marked |
+| Find: a step to the next match (ms) | 0.134 | 0.149 | +13.7 %, marked |
+| All of the document laid out, by frames through it (CPU ms) | 234 | 335 | +11.3 %, marked |
+| Heap with all of the document laid out (MB) | 7.79 | 8.34 | +7.2 %, marked |
+
+The same order as the colors of the first languages on a document of
+200 code blocks (2026-12-03: +9.1 % for the first view, +29.7 % for a
+typed character at the end). The work of the grammar stays below 1.5
+of the limit of 64 for a byte on each test text of Scala.
+
+## A record of each row of a table, for the rows in a range (2026-12-12)
+
+The layout keeps a record of each row of a table that is laid out (its
+top, its first record, its first line). The frame of a view, the
+highlights of text and of Find, the looks at the pointer (text, link,
+picture, cell), a click, the line of the caret, the box of selected
+cells, and the edit of rows find their rows with a binary search, and
+no more walk all the records of the table. One walk over the table
+stays: after an edit of rows, `cells_of` gives each text of a cell its
+new cell. The base is `main` with the controls on the edges of a table
+(#820).
+
+In the core, a table of 4 columns and 20,000 rows, all laid out
+(timers in a test, `-o:speed`, three turns each):
+
+| | Base | The change |
+| --- | --- | --- |
+| The look at the left edge, with the row (`table_cell_at`, µs, median / most) | 25.8 / 40 | 0.1 / 1.8 |
+| The box of a selected column of all rows (`selection_quads`, µs, median) | 21.7 | under 0.1 |
+| A frame of the view in the middle of the table (`display`, µs, median) | 156 | 9 |
+| The look for text at the pointer and the reader's place (`text_at` and `place_at`, µs, median) | 77 | 0.3 |
+| A click (`caret_hit`: the line at the point, then the place of the caret on it, µs, median) | 197 | 8.5 |
+
+The frame has the same 481 quads in the two builds. A click looked at
+each line of the table two times: for the line nearest to the point
+(`hit_test`), and for the line of the caret that it found
+(`line_of_byte`, which each place of a caret in a table uses: each key
+and each frame with the caret there). Both look at the rows around the
+point or at the row of the cell now. The click numbers are from a later
+run, against `main`. A record of a row
+is 12 bytes: 240 KB for 20,000 rows. A box (each block) has 8 bytes
+more.
+
+`app.py`, Release builds, ten launches each:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: instructions of the app process, 6 s after the frame (millions) | 3598 | 3596 | -0.1 % |
+| `short`: launch to the first document frame, drawn (ms) | 617 ±8 % | 582 ±12 % | -5.7 %, not marked |
+| `long`: instructions (millions) | 4706 | 4705 | -0.0 % |
+| `long`: memory then (MB) | 82.6 | 82.6 | -0.0 % |
+| `table`: instructions (millions) | 3463 | 3462 | -0.0 % |
+| `table-mixed20`: instructions (millions) | 4221 | 4217 | -0.1 % |
+| `table-mixed20`: memory then (MB) | 86.6 | 86.7 | +0.1 % |
+| `table-mixed20`: launch to the first document frame, drawn (ms) | 649 ±8 % | 609 ±10 % | -6.2 %, not marked |
+
+The program marked no row.
+
+`core.py --base origin/feature/native-table-handles --documents
+short,long,table,table-mixed`, two runs (load 14, then 2.3): each
+marked row of `table` and `table-mixed` has fewer instructions, -1 % to
+-19 % (a typed character at the end of `table-mixed`), Find -4.9 %,
+Select All -79 %. No row has more instructions. The rows marked by time
+only (`short` typing +24 % in the busy run, `long` Find +6 to +9.5 %)
+have the same instructions: the noise of the runs.
+
+## An address in a table keeps its row across an edit (2026-12-12)
+
+An edit in a table moved the reader's place, the selection ends, and
+the Find match to the top of the table: on each key the view went there,
+and the scroll to the caret brought it back some rows lower. An address
+in the rows that the edit did not change keeps its row now. The base is
+the record of each row of a table (#823).
+
+`app.py`, Release builds, ten launches each: no row marked for a
+regression. `short`, the start of the process to the drawn frame:
+581 ±10 % to 529 ±12 % (the time only; the instructions are the same,
+4731 and 4735 million). `table` and `table-mixed20`: the same
+instructions (+0.0 %, +0.1 %) and memory.
+
+`core.py --base perf/native-table-row-index --documents
+short,long,table,table-mixed`:
+
+| | Base | The change |
+| --- | --- | --- |
+| `table`: a typed character at a caret that a click put in the view, instructions | | -7.6 % |
+| `table-mixed`: the same, instructions | | -5.9 % |
+| `table`: a new width at the end, and a change of the text in its middle, instructions | | +1.1 % each |
+
+A key in a table no longer moves the reader's place, so the layout
+lays out no rows at the top of the table for it. The +1.1 % of `table`
+is in the two rows that compare the rows of a table; the times of the
+two are 8.84 to 8.74 ms and 8.74 to 7.67 ms. No other row is marked by
+its instructions.
+
+`core.py --base perf/native-table-row-index --documents all` (each
+document, for the change of the layout): no row marked for a
+regression. `table`: a step of the caret to the left or to the right,
+-36.3 % instructions (0.317 to 0.229 ms), a typed character at a caret
+that a click put in the view, -9.9 %, and a new width at the end,
+-1.2 %. `prose`: a change of the text in its middle, 8.29 to 7.62 ms
+(the time only; the instructions are +0.2 %).
+
+## The color lookups take their list (2026-12-12)
+
+The tests of the color extensions set a global list at the same time
+and failed at random; the lookups take a list now, and the app's
+lookups pass the global one (one more call for each code block). The
+base is #824.
+
+`app.py`, Release builds, ten launches each: no row marked. The
+instructions of `short`, `table`, and `table-mixed20` are the same
+(-0.1 %, +0.0 %, +0.0 %), and so is memory.
+
+`core.py --base fix/native-table-edit-keeps-reader-place --documents
+short,long,table,table-mixed`: no case of `short`, `long`, or `table`
+marked by its instructions. `table-mixed`: the frame after a jump to
+the top +1.6 % instructions (11.4 to 10.0 ms), and the heap after the
+scroll passes and with all laid out 9.07 to 9.18 MB and 12.5 to
+12.6 MB (+1.2 %). The change has no memory of its own and no work for
+tables, so these are of the runs, from one run only.
+
+## Expand Table opens a table in a native window (2026-12-14)
+
+A small control at the top right corner of a table opens the table
+alone in a window of the native renderer; the core gives the table as
+Markdown (`mdcore_table_markdown`). The look at the pointer is the one
+the controls of a table already had (`mdcore_table_cell_near`), now
+also in Read mode. The base is #825.
+
+`app.py`, Release builds, ten launches each: no row marked. The
+instructions of `short`, `long`, `table`, and `table-mixed20` are the
+same (-0.1 % to +0.8 %, inside their spread), and so is memory.
+
+`core.py --base fix/extension-tests-no-shared-colors --documents
+short,long,table,table-mixed`: one row marked, `table` parse -1.0 %
+instructions (1.30 to 1.31 ms). The core change is a new call that the
+benchmark does not make, so this is of the runs.
+
+## The Row and Column menus of a table in Read mode (2026-12-14)
+
+The controls on the edges of a table and the Row and Column menus of
+the right button work in Read mode too, and an edit saves the file at
+once. In the core, `mdcore_table_op` in a view with no caret changes
+the source with `edit_away`; no other path changed. The base is `main`
+with Expand Table (#831).
+
+`app.py --renderer native --documents short,table`, Release builds,
+ten launches each: no row marked; the instructions are the same
+(+0.1 %), and so is memory.
+
+`core.py --base origin/main --documents short,long,table`: no case
+marked. The benchmark makes no table edit, so this is the check that
+the rest is the same.
+
+## No column edge line while a table scrolls sideways (2026-12-14)
+
+The line of a column edge showed for a moment at each edge that went
+under the pointer while a wide table scrolled sideways. The host now
+shows an edge only after the page and the tables have stopped for
+0.15 s; no core change. Each move of the page or a table moves the
+date of one timer, so the cost is in the scroll, not in the launch.
+
+`app.py --renderer native --documents short,table`, Release builds of
+`main` and the change, ten launches each: no row marked; the
+instructions are the same (+0.0 %, +0.1 %), and so is memory.
+
+## Quick Look previews with the native page (2026-12-15)
+
+With the renderer setting on native, the Quick Look extension draws a
+preview with the native page. No core change. The measure is the
+preview itself: `qlmanage -p` with a Release copy of the app, the
+extension stopped before each run, web and native in turns, six runs,
+medians. "Window": the preview window is on the screen. "Text": the
+first text of the document is on the screen.
+
+| Document | Window, web | Window, native | Text, web | Text, native |
+| --- | --- | --- | --- | --- |
+| 9 KB, no picture | 630 ms | 499 ms | 817 ms | 545 ms |
+| README, 26 KB, 7 web pictures | 590 ms | 503 ms | 774 ms | 546 ms |
+
+The first web run after a pause was 1255 / 1516 ms (WebKit starts its
+processes); the native runs do not have such a run.
+
+Memory (`footprint`, 4 s after the open). Web: the extension and the
+WebKit processes that it starts. Native: the extension, and for a
+document with web pictures the service that loads them (about 17 MB).
+
+| Document | Web | Native |
+| --- | --- | --- |
+| 9 KB, no picture | 30 + 60 MB | 41 MB |
+| README, 7 web pictures | 29 + 66 MB | 140 MB + service |
+| 2 web pictures | not measured | 43 MB + service |
+
+The README is not smaller in memory with the native page, and the
+cause is not in the page. Its logo is an animated SVG drawing, so the
+page draws frames all the time, and a process that draws Metal frames
+has about 90 MB more of the system's graphics memory for as long as it
+draws (`footprint`: "Owned physical footprint (unmapped) (graphics)",
+33 blocks). Measured on 2026-12-15, macOS 27.2, Apple Silicon:
+
+| Case | Still | While it draws frames |
+| --- | --- | --- |
+| The app, a changelog with no picture, native page | 75 MB | 186 MB (a scroll), then 93 MB |
+| The app, only a still copy of the logo | 74 MB | — |
+| The app, only the animated logo | — | 173 MB |
+| A program of 30 lines that only clears a Metal view of 700 by 500 points | 24 MB | 121 MB |
+
+The 90 MB are the same for a window of 700 by 500 and of 1,400 by 900
+points, with two and with three drawables, and for each document.
+`MTLDevice.currentAllocatedSize` of the app does not change between
+still and a scroll (31 MB for the default window), and the layers of
+the window with contents are the same. Each frame of the logo is 256
+by 258 px, and one texture for all its frames changed nothing. So this
+is a cost of the system for a process that draws with Metal, not of
+the drawing, its frames, or the textures of the page: there is nothing
+to remove in the core. What the page can do is not draw: it draws no
+frame while nothing moves, and an animation that is not in the view
+makes no frame.
+
+The app, for the changes in the host view: `app.py --renderer native
+--documents short,pictures`, Release builds, the base at `main` with
+#836, ten launches each: no row marked. Instructions are the same
+(0.0 %), memory is the same (-0.5 %), and the times are inside the
+spread of the runs (-1 to -4 %).
+
+## A key in a large table measures only the cells of its rows (2026-12-15)
+
+The widths of the columns of a table come from each of its cells, so
+each key in a table measured each cell of it: over 90 % of a key in a
+table of 20,000 rows (a profile of `bench.m` with 1,500 keys at the
+caret). The layout now keeps the width of each cell of the table of
+the last change of rows, four bytes for a cell, and a key measures the
+cells of the rows that it changed.
+
+`core.py --case type --base origin/main --documents
+table,table-mixed,table-mixed20,long,real`, four runs. A typed
+character at a caret that a click put in the view:
+
+| Document | `main` | The change | Instructions |
+| --- | --- | --- | --- |
+| `table`, 2,000 rows | 3.63 ms | 1.26 ms | 29 M to 6.3 M, -78.8 % |
+| `table-mixed`, 2,000 rows | 4.20 ms | 1.49 ms | -79.9 % |
+| `table-mixed20`, 20,000 rows | 13.6 ms | 3.66 ms | 304 M to 46.9 M, -84.6 % |
+| `long`, `real` (no large table) | 0.86, 1.24 ms | 0.81, 1.20 ms | +0.2 %, -0.0 % |
+
+The Mac was busy for this run, so the times of the two small tables
+are high; an earlier run of the same code gave 1.43 to 0.66 ms for
+`table`. The other cases of `type` change text with
+`mdcore_replace_text`, which parses the table as a piece: no change.
+
+In the app (Release builds of `main` and the change, native Edit Mode,
+the caret near the top of the document, 40 keys sent to the process
+150 ms apart, CPU and instructions of the app process for each key,
+with what the app does when it is idle taken off). The app was not in
+front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table`, a character and Backspace in turns | 12.0 ms, 31.0 M | 2.4 ms, 6.6 M |
+| `table-mixed20`, a character and Backspace in turns | 42.9 ms, 324 M | 6.5 ms, 45.4 M |
+| `table-mixed20`, 40 characters into one cell | 65.6 ms, 1,328 M | 52.6 ms, 792 M |
+| `real` (no large table), 40 characters | 5.6 ms, 7.3 M | no change, 7.3 M |
+
+The third row is a cell that becomes the widest of its column: each
+key then changes the width of the column, and all of the table is laid
+out again. The kept widths take away the two measures of all cells
+there, not the layout; that is the next step (`AGENTS.md`, Open work).
+
+What is left of a key that keeps the widths, from a profile of the
+core: the copies of the records of the part (about 45 %), and a read of
+all the kept numbers (0.1 to 0.25 ms for 120,000 cells).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 %, memory
+-0.2 %.
+
+## A key that changes the width of a column moves the rows (2026-12-15)
+
+A cell that becomes the widest of its column changes the width of the
+column with each key. The rows-only path of the layout then gave up,
+and all rows of the table were laid out again. The rows that stay now
+move sideways to the new widths, when each cell keeps its lines (no
+column that is narrower than its widest cell gets another width).
+
+In the app (Release builds of `main` and the change in turns, native
+Edit Mode, the caret near the top of the document, 40 keys sent to the
+process 150 ms apart, CPU and instructions of the app process for each
+key, with what the app does when it is idle taken off). The app was
+not in front, so read the instructions before the times:
+
+| Document and keys | `main` | The change |
+| --- | --- | --- |
+| `table-mixed20` (20,000 rows), 40 characters into one cell | 52.5 ms, 791 M | 14.6 to 16.7 ms, 52 M |
+| `table-mixed20`, a character and Backspace in turns | 12.5 ms, 45.1 M | 12.6 ms, 45.1 M |
+| `table`, a character and Backspace in turns | 4.9 ms, 6.5 M | 4.8 ms, 6.5 M |
+| `real` (no large table), a character and Backspace in turns | 5.5 ms, 7.0 M | 5.6 ms, 6.9 M |
+
+In the core, a copy of `bench.m` that puts the caret in a cell of the
+body of `table-mixed20` and types into it (CPU and instructions for
+each key):
+
+| Keys | `main` | The change |
+| --- | --- | --- |
+| 19 characters (8 of them change the width of the column) | 21.7 ms, 393 M | 4.4 ms, 40.5 M |
+| 40 characters (one more takes the column over its widest) | 13.1 ms, 219 M | 5.3 ms, 51.8 M |
+
+A key that moves the rows costs what a key that leaves the widths
+costs: the move is about 3 M instructions for 140,000 lines. The one
+key that takes a column over the widest that a column can be
+(`TABLE_COLUMN_MOST`) still lays out all of the table: its cells wrap
+from there on.
+
+`core.py --case type --base origin/main --documents
+long,real,table,table-mixed,table-mixed20`: a typed character at a
+caret and a step of the caret, instructions -0.1 % to +0.1 % (the keys
+of that case leave the widths).
+
+`app.py --renderer native --documents short,table`, the two Release
+builds, ten launches each: no row marked; instructions -0.1 % and
++0.0 %, memory -0.1 % and -0.3 %.
+
+## The source view: the display and the switch (2026-12-15)
+
+The Markdown source as plain text (`src/source`), with a new case of
+`bench.m`, `source`: the switch from the page at the top, a scroll
+pass, the jump to the end, new widths there, and the switch back.
+
+`core.py --base origin/main --documents long,cjk --runs 6`: no row of
+the page is marked, and the instructions of each are within 1.3 % of
+`main` (scroll frame, glyphs ready: +0.5 % and +0.6 %; a typed
+character: 0.0 to +0.5 %). Only the CPU of the full run is more, by the
+new case, which `main` does not have.
+
+| | long (1.1 MB) | cjk (293 KB) | prose10 (9.8 MB) |
+| --- | --- | --- | --- |
+| The switch from the page at the top, with its frame (ms) | 8.74 | 98.3 | 7.80 |
+| Scroll frame, mean (CPU ms) | 0.322 | 1.83 | 0.374 |
+| Scroll frame, 99 of 100 are below (CPU ms) | 2.88 | 60.9 | 4.42 |
+| To the end, layout and first frame there (ms) | 7.89 | 18.5 | 7.99 |
+| A new width at the end, layout and frame (ms) | 8.29 | 8.55 | 8.08 |
+| The switch back to the page at the end, with its frame (ms) | 7.80 | 89.4 | 29.2 |
+
+(`prose10` from a run of the case alone, before the last changes of
+the review.) The times of one frame have the wait for the display in
+them (about 8 ms). The numbers of `cjk` are the cost of the pictures of
+glyphs that the process draws for the first time, which the page has
+too: its first view of that document is 104 ms, and its scroll frames
+with new glyphs are 1.82 ms in the mean and 58 ms for 99 of 100.
+
+## The source view: the caret and the keys (2026-12-15)
+
+The caret, the selection, and the edits of the source view, with new
+steps in the case `source` of `bench.m`: ten typed characters at a
+caret with the view at the end of the text and ten with the view at
+its top (each with its frame), Return, Undo, ten steps of the caret up
+and down, and the same count of Backspace. The case fails when the
+length of the text or the offset of the caret is not what the keys must
+give (it does not compare the bytes, nor the place of each step of the
+caret).
+
+`core.py --base feature/native-source-view --documents long,prose10
+--runs 6` (the branch of the part before): no row of the page is
+marked, and each heap is the same. Two rows of the page had a wide
+spread in that run (a step of the caret, +33 % for `prose10`; the copy
+of all of the text, +31 % for `long`): eight more runs of their cases
+(`--case select --case type`) give +0.5 to +1.4 % and +0.7 to +0.8 %,
+and a typed character −0.4 to +0.3 %. The switch back to the page has
+10.9 % more instructions for `long`: the case has a caret in the source
+now, and the switch puts it on the page.
+
+The Mac was busy for these runs (load 9), so the rows are instructions
+(millions), which the load does not change.
+
+| | long (1.1 MB) | prose10 (9.8 MB) |
+| --- | --- | --- |
+| A typed character, the view at the end | 7.26 | 2.54 |
+| A typed character, the view at the top | 18.2 | 4.39 |
+| Return at the caret | 6.79 | 1.08 |
+| A step of the caret up or down | 1.17 | 0.76 |
+| Heap after the scroll, the jump, and the new widths (MB) | 16.3 | 62.0 |
+
+A key in the page at the same two offsets of `long` is 14.2 and 23.4
+million instructions (one run of a copy of the case with those steps):
+the source view does less for a key than the page, and most of its
+work is the parse of the blocks around the edit, which the two share.
+In a quiet run before the review of the code, a typed character in
+`long` was 0.46 ms of CPU at the end and 1.15 ms at the top, and a step
+of the caret 0.09 ms. `long` costs more than `prose10` for a key
+because its blocks around the edit are larger, not because of its
+count of lines.
+
+The heap row is read before the keys: the checks of the case ask the
+core for a copy of all of the source (`mdcore_source`, the copy of
+Select All), and the core keeps those copies, which is 48 MB for
+`prose10` and is no memory of the source view.
+
+## The source view: the looks of the Markdown (2026-12-15)
+
+The source view gives its lines the looks of their Markdown: one parse
+of a piece of the document for its marks, the grammar of the language
+for code in a fence, and fonts and colors for the parts of a line.
+
+`core.py --base feature/native-source-editing --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions (the largest difference of a
+page row is 1.3 %), so the page costs what it did. The rows of the
+source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 50.0, 117 | 59.8, 75.6 | 44.7, 64.2 |
+| Scroll frame, mean | 0.63, 1.17 | 0.74, 0.84 | 0.71, 0.76 |
+| To the end, layout and first frame | 4.93, 12.6 | 6.34, 9.01 | 8.74, 11.9 |
+| A typed character, the view at the end | 7.36, 13.7 | 1.66, 2.03 | 1.26, 1.57 |
+| A typed character, the view at the top | 18.1, 19.5 | 4.32, 4.76 | 3.25, 4.19 |
+| Return at the caret | 6.80, 12.9 | 1.07, 1.33 | 0.98, 1.07 |
+| A step of the caret up or down | 1.12, 1.12 | 1.16, 1.13 | 1.05, 0.83 |
+
+(The "before" numbers are from the percent of the run, so their last
+digit is not exact.) The heap after the case is 16.3 to 16.7 MB for
+`long`, 62.9 to 63.3 MB for `prose10`, and 9.28 to 9.60 MB for `real`.
+
+The new work is the parse of the pieces of the lines that show, one
+time for each piece. `prose10` and `real` are what a document costs: a
+key is 0.3 to 0.9 million instructions more, and the switch 16 to 20
+million more (the times of the run do not show it: the switch is 8 to
+10 ms with its frame for the two builds). `long` is the short document
+128 times, so it has 3,200 definitions of links with 25 names: a piece
+that uses a name is parsed with each definition of that name, 128 of
+them, as the page parses it for a key (a key at the end of the page of
+`long` is 7.65 million instructions). A typed key parses its piece two
+times now, one for the document and one for the marks; a step of the
+caret makes no looks.
+
+The Mac was busy for this run too, so the times have a wide spread and
+the instructions are the numbers to read.
+
+## The source view: the rules of the keys and the format commands (2026-12-15)
+
+The source view has the rules of an editor for Return, Tab, and
+brackets, and the format commands of the bar. Each format command reads
+a target that the view makes from its caret, so the commands of the
+page go through the same code as before with one more record.
+
+`core.py --base feature/native-source-colors --documents
+long,prose10,real --runs 6` (the branch of the part before), two runs:
+no row of the page is marked for its instructions, and the largest
+difference of a page row is 2.5 % in one run and 1.3 % in the other. The
+full run has the same count (+0.3 %, 0.0 %, +0.1 %). The rows of the
+keys in the source view, in millions of instructions (before, after):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.24 | 1.36, 1.37 |
+| A typed character, the view at the top | 19.5, 19.4 | 4.75, 4.75 | 4.20, 4.20 |
+| Return at the caret | 12.8, 12.8 | 1.32, 1.31 | 1.07, 1.08 |
+| A typed character and the state of the bar | 13.2, 19.1 | 1.72, 1.80 | 1.37, 1.38 |
+
+(The "before" numbers are from the percent of the run.) The last row is
+new with this part: the app asks for the state of the formatting bar
+(`mdcore_format_state`) after each change of the text, and before this
+part the source view had no answer to give. The answer needs the marks
+of the block of the caret, which is one parse of that block (of one row
+in a table), kept until the source changes: a step of the caret in the
+block parses nothing. In `prose10` and `real` that is 0.01 to 0.08
+million instructions for a key. In `long` it is 5.9 million: each
+paragraph there has links by name, and the document has 128 definitions
+of each name (the same cause as for the looks, in the section before).
+The piece of the looks is parsed for the same key, so one parse could
+give the two; that is open.
+
+In `real`, the rows "a new width at the end" and "a step of the caret"
+of the source view differ by 20 to 30 % between runs of one build, and
+"a typed character, the view at the end" did so in the first run: work
+moves between them with the order of the threads, and the count of the
+full run does not change. Read them with the full run.
+
+The app, `app.py` with Release builds of this part and the part
+before it (2026-12-17, after the review fixes), the Mac busy (load 13
+to 28), ten launches each in turns: no row counts. The instructions of
+the app process 6 s after the first frame are 3,688 and 3,699 million
+for `short` (+0.3 %) and 4,807 and 4,799 million for `long` (-0.2 %),
+the drawn first frame 625 and 628 ms, and 632 and 634 ms, and the
+memory the same (65 and 91 MB). The rules of the keys run only for a
+key in the source, which a launch does not have.
+
+## The source view: Find, the rows of an item, and the band of the caret (2026-12-16)
+
+The source view has Find (its own matches, as ranges of bytes), the
+rows of a long item or quote under its text, lines from right to left,
+a band behind the line of the caret, and Writing Tools.
+
+`core.py --base feature/native-source-rules --documents
+long,prose10,real --runs 6` (the branch of the part before): no row of
+the page is marked for its instructions, the three rows of Find on the
+page have the same count (-0.1 %, 0.0 %, 0.0 %), and the full run has
++0.2 %, +0.4 %, +0.3 %. One page row moves between runs and not with
+the code, as in the part before: a step of the caret to the left or to
+the right in `prose10` (1.15 million ±21 %).
+
+The rows of the source view, in millions of instructions (before,
+after; "–" for a row that this part made):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| To the end, layout and first frame there | 12.6, 12.6 | 9.1, 9.2 | 11.9, 11.9 |
+| A new width at the end, layout and frame | 7.0, 7.5 | 14.9, 14.9 | 9.4, 9.5 |
+| A typed character, the view at the end | 13.6, 13.6 | 2.24, 2.23 | 1.35, 1.32 |
+| A step of the caret up or down | 1.09, 1.19 | 1.11, 1.20 | 1.03, 1.12 |
+| Find, a new text in all of the source, with its frame | –, 29.6 | –, 229 | –, 13.3 |
+| Find, a step to the next match | –, 0.72 | –, 1.17 | –, 0.96 |
+| A typed character while the matches show | 13.1, 13.2 | 1.72, 1.74 | 1.35, 1.47 |
+
+- A step of the caret is 8 to 9 % more: the band, and the colors of the
+  numbers of two lines, which are changed in the display list as it is
+  and sent again. The first form made the display list again for each
+  step to another line (the glyphs of five views); a review found it
+  before it was measured.
+- A key while the matches show costs what a key costs (+0.02 to +0.12
+  million): the search reads the text around the change only, and
+  stops where it is the search of before again. The page finds all of
+  its matches again after a key (184 million in `prose10`).
+- A new text in 10 MB is 229 million instructions, near the 182 million
+  of the page for the same word (the source has the marks and the
+  addresses of links too). Its time in the table of the run is 50 ms
+  against 18 ms for the page. That is the place of the case in the
+  program and not the code: the same scan three times in a row there
+  took 53, 32, and 22 ms, and 20.5 ms alone in a test. (The two rows
+  do not measure the same work: the row of the source has its frame
+  in it, the one of the page has not, in its time and in its
+  instructions. So neither compares the scans alone; the three scans
+  in a row and the test alone do.)
+
+Three things were found by these runs and taken out, each one a
+regression that a table of times alone did not show:
+
+- One procedure for the step of the two searches (a finding of the
+  review) made the search of the page 13 to 15 % more instructions.
+  The page has its loop as it was, and the source has a copy of it.
+  The same when the search of the source called the procedure of the
+  page: +2 to 3 % for the page, which then was no part of its caller
+  any more.
+- The hang of a row asked the shaped text where the prefix ends: +47 %
+  for the layout at the end of `real`, and +56 % for a key there. A
+  prefix is spaces and marks of one width in the font of code, so the
+  hang is their count times that width; the shaped text is asked only
+  for a prefix with a tab.
+- A guess of the rows of a line that counts the hang read the prefix
+  of each line at each new width: +27 % for that step in `prose10`.
+  The guess is as it was.
+
+## The source view as a whole (2026-12-16)
+
+The five parts above made the source view. This is the page of the
+core with all of them, against the commit of `main` that the first part
+started from, and the source view by itself in the core and in the app.
+
+**The page.** `core.py --base 6d9d8720 --documents long,prose10,real
+--runs 6`: the instructions of each row of the page are in ±1.3 % of
+the base (the parse −0.2 % in the three documents; a scroll frame −0.3
+to +0.2 %; a typed character −0.0 to +1.3 %; a step of the caret −1.0 to
++0.7 %; Find −0.1 to +0.1 %; to the end −0.1 to +0.1 %). The heap at the
+first frame, after the scroll passes, and with all of the document laid
+out is the same (14.4, 16.1, 20.7 MB in `long`; 58.0, 60.5, 92.6 MB in
+`prose10`; 6.44, 8.4, 10.4 MB in `real`). One row is marked: Copy of all
+of the text in `long`, −47 %, a row of 0.7 ms with ±25 to 37 % between
+its runs. The full run has +20.6 %, +2.7 %, +15.9 % instructions: the
+program runs the case of the source view too, which the base does not
+have.
+
+**The source view, in the core** (millions of instructions; the time of
+the same run for a sense of size):
+
+| | long (1.1 MB) | prose10 (9.8 MB) | real (270 KB) |
+| --- | --- | --- | --- |
+| The switch from the page, with its frame | 117 (13.5 ms) | 75.3 (9.1 ms) | 64.2 (9.3 ms) |
+| Scroll frame, mean | 1.15 (0.45 ms) | 0.83 (0.43 ms) | 0.74 (0.37 ms) |
+| To the end, layout and first frame there | 12.7 | 9.27 | 11.8 |
+| A new width at the end, layout and frame | 8.94 | 14.8 | 9.37 |
+| A typed character, the view at the end | 13.4 | 2.24 | 1.34 |
+| A typed character, the view at the top | 19.5 | 4.24 | 4.09 |
+| A typed character and the state of the bar | 19.1 | 1.80 | 1.34 |
+| Return at the caret | 13.0 | 1.42 | 1.22 |
+| A step of the caret up or down | 1.19 | 1.19 | 1.16 |
+| Find, a new text in all of the source | 29.6 | 229 | 13.3 |
+| Find, a step to the next match | 0.72 | 1.16 | 0.96 |
+| A typed character while the matches show | 13.2 | 1.74 | 1.47 |
+| Heap after the new width, before the keys and Find (MB) | 16.6 | 63.2 | 9.53 |
+
+In these three documents only the search of a new text shows the size
+of the document plainly (it reads all of it). Two more steps grow with
+it, by less: a new width guesses the rows of each line (14.8 million at
+9.8 MB against 9.37 at 270 KB), and a typed character moves the start
+of each later line (4.24 against 4.09 million at the top; nothing at
+the end). Do not read the table as flat for a larger file. The heap of
+the row is read before the keys and Find (the checks of those rows ask
+the core for copies of all of the source), and it is below the heap of
+the page with all of the document laid out (20.7, 92.6, 10.4 MB): the
+view keeps the lines near it only. `long` costs more for a key than a
+document ten times its size: it has 3,200 link definitions with 128
+copies of each name, and a piece is parsed with the definitions that it
+uses (section "The looks of the Markdown").
+
+**The source view, in the app.** A Release build of the stack, in the
+background, 40 keys (a letter and Backspace in turns, 150 ms apart) at
+the top of the document in Edit Mode; the CPU and the instructions of
+the process for each key less its idle rate, and its memory footprint
+after the keys:
+
+| | The source view | The page |
+| --- | --- | --- |
+| `real`, a key | 13.1 million (8.8 ms) | 14.9 million (10.1 ms) |
+| `real`, footprint | 89 MB | 80 MB |
+| `prose10`, a key | 48.6 million (19.2 ms) | 63.6 million (34.6 ms) |
+| `prose10`, footprint | 213 MB | 202 MB |
+
+(The times are of the slow cores, which a process in the background
+runs on; read the instructions.) A key in the source view costs 12 to
+24 % less than a key in the page, and the source view adds 9 to 11 MB
+(the lines of the source and the colors of the ones near the view; the
+page keeps what it had, for the switch back). A profile of 60 keys in
+`real` (`sample`, a build with its names): 3.1 ms a key on the main
+thread for the source view against 4.6 ms for the page. The page lays
+out and shapes the paragraph of the key (1.3 ms), which the source view
+does not do. What is left is the same in the two: the refresh of the
+inspector and the outline of all of the document after a key (0.4 to
+0.6 ms; 3 ms at 10 MB), which is in Open work for the page since
+2026-12-15. The core row for the same place is 4.09 of the 13.1
+million (a typed character with the view at the top; the keys of the
+app are a letter and Backspace in turns, and the bar asks for its
+state after each, so the two are near and not the same step).
+
+The web editor is not in the table. Its keys could not be measured
+this way: a key that is sent to the process reaches the web view only
+when it has a caret, and a click in the background does not give it
+one. Its memory for the same step, for the direction only: 255 MB in six
+processes for `real` in Edit Mode, and 1.7 GB for `prose10`, which was
+still at work 45 s after the switch to Edit Mode.
+
+**The launch of the app.** `app.py base.app change.app --renderer
+native --documents short,long`, Release builds of `6d9d8720` and of the
+stack with its review fixes, ten launches each in turns: no row is
+marked. This is the record of `app.py` for the six parts together; the
+parts did not have one each.
+
+| | short | long |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 690 ±15%, 668 ±16% | 768 ±14%, 773 ±11% |
+| The start of the process to the drawn frame (ms) | 549 ±17%, 521 ±18% | 582 ±16%, 570 ±15% |
+| Instructions of the app process 6 s after the frame (millions) | 3419, 3413 (−0.2 %) | 4521, 4515 (−0.1 %) |
+| Memory of the app process then (MB) | 87.2 ±54%, 139 ±34% | 83.0 ±6%, 83.1 ±1% |
+| Highest memory until then (MB) | 158, 158 | 177, 177 |
+
+The memory of `short` 6 s after the frame is one of two values in each
+build (the runs are ±54 % and ±34 % around their medians, and the
+highest memory is the same 158 MB): the medians fell on the two sides,
+and the row is not marked.
+
+## The page describes itself for accessibility (2026-12-16)
+
+The calls that describe the page to an accessibility client of a host
+(`mdcore_blocks`, `mdcore_block_text`, `mdcore_block_inlines`,
+`mdcore_block_frames`). A new case of `bench.m`, `describe`, with the
+view at the end of the document: each block, the text of each block and
+each cell, and the items of each text that has some; then the frames of
+all blocks in one call, with no layout (an estimate where the page has
+none). `core.py --base origin/main --documents short,long,real`, four
+runs in turns, the Mac busy (load 9.8), so read the instructions:
+
+| Document | Blocks | Blocks, texts, and items | Frames of all blocks |
+| --- | --- | --- | --- |
+| `short` (9 KB) | 120 | 0.021 ms, 0.18 M | 0.003 ms, 0.07 M |
+| `real` (270 KB) | 1,231 | 0.23 ms, 1.6 M | 0.036 ms, 0.34 M |
+| `long` (1.1 MB) | 15,360 | 2.5 ms, 24 M | 0.43 ms, 4.1 M |
+
+A first form asked the frame of each block with its own call, which
+adds the estimates of the blocks of its part before it: 5.1 ms and
+107 M instructions for `long`. The call for many blocks walks each part
+one time.
+
+With no accessibility client nothing of this runs. In the same
+sitting, the instructions of each other case are within ±0.4 % of
+`main`, but for two cases that this change does not touch and whose
+counts move from run to run: Select All (-10 %, 0.055 M) and the copy of
+all of the text of `long` (+93 % ±25 %). The total of each run is
+marked (+2.2 % to +4.0 %): it has the new case in it.
+
+## VoiceOver's tree of the page in Read mode (2026-12-16)
+
+The elements that the app makes from the calls above
+(`PageAccessibility.swift`), measured from a client that reads them
+through `AXUIElement` (a test program in the scratchpad, as
+`markdown-core/tests/axdump.swift` reads them), the Debug app with
+`long` (1.1 MB, 15,360 blocks), three runs:
+
+| Step | Time |
+| --- | --- |
+| First children of the page: the tree made (11,136 top elements) | 12 ms, then 3 ms (no change, no new tree) |
+| The children again | 54 ms, then 7–8 ms |
+| Role, value, and frame of all 22,784 elements | 1.46–1.55 s |
+
+The last row is mostly the client's calls between processes: a sample
+of the app in that time shows it waiting. A first form copied the list
+of top elements for each item to find its list (14.7 s for the tree),
+then made a string key for each element and read all frames again for
+each element when the core wrote fewer than asked (21 ms, and 4.7 s for
+the walk).
+
+With no client nothing is made. A new layout with a tree (each key in
+Edit Mode after a client asked) only posts one notice in a turn of the
+run loop while VoiceOver is on; the tree is made again when the client
+asks.
+
+The links, footnote numbers, and pictures in a text (the next PR of the
+stack) are children made when a client asks, only for a block with
+items. The same tool on `long`: the tree made in 10 ms, then 4 ms; the
+children again 50 ms, then 8 ms; role, value, and frame of all 27,136
+elements (4,352 more) 1.8–2.1 s, again mostly the client's calls.
+
+## Paper: a layout with no surface, pages, and a drawing (2026-12-16)
+
+The three pull requests of native print and export in the core (#851 a
+renderer with no surface lays out all of a document for paper, #852
+pages, #853 the drawing of a page into a CoreGraphics context), measured
+once at the top of the stack. Paper code runs only for paper; on the
+view the change is a check of the surface and of folds.
+
+`core.py --base d65b0df5 --documents all`, four runs: no time is marked
+in any document; heap is the same. The instructions of a typed
+character are 1 to 3 % higher in some documents, but they do not follow
+the code: the same case for each pull request alone (`--case type
+--documents prose`) gave +0.8 % for #851, +1.8 % for #852, which adds
+no code to the view, and +1.2 % for #853. That is variation between two
+builds, not work of the change.
+
+`app.py` (native, short and long, 10 launches), the base and the top of
+the stack in turns: the instructions of the app are the same (2,996 and
+3,425 million; the base 3,011 and 3,417), and so is the memory; the
+times are inside the spread of the runs (513 / 499 ms to the drawn
+frame, the base 542 / 501).
+
+Print… of a native page (the host only: the view gives its text
+and its store of pictures to a print, and the core is the same) with
+`app.py`, the base and the change in turns: the same instructions
+(2,996 / 3,398 million, the base 3,011 / 3,411) and memory. The long
+document measured again alone was 503 ms to the drawn frame against the
+base's 502 ms; no difference counts.
+## Raw HTML, the tags of a style (2026-12-16)
+
+`<b>`, `<i>`, `<s>`, `<code>` and their other names give their styles,
+in the text of a paragraph and in a block of HTML.
+
+`core.py --base origin/main --documents long,real` (four runs): no
+difference that counts. Parse: `long` 7.50 to 7.54 ms (+0.1 % of
+instructions), `real` 0.980 to 0.986 ms (+0.2 %).
+
+A first form read the set of styles from the counts of the tags for
+each piece of text (a loop over the styles in `current_style`): that
+was +1.4 % of the instructions of the parse of `long` and `real`, which
+have no such tags. The parser keeps the set beside the counts, so a
+piece of text adds one set, as before.
+
+## Raw HTML, keys, underline, highlight, sub- and superscript (2026-12-16)
+
+`<kbd>`, `<u>`, `<ins>`, `<mark>`, `<sub>`, `<sup>`, and `<small>` give
+styles of their own; `Inline_Set` is 16 bits. A new document of the
+corpus, `html` (300 KB of prose with these tags and `<b>`, `<em>`,
+`<code>` in most paragraphs), is full of them.
+
+`core.py --base origin/feature/native-html-styles --documents all`
+(four runs, a busy Mac). The eleven documents with none of these tags:
+no difference that counts in the instructions of a case. The one marked
+row is the heap of `real` with all of it laid out, 10.4 to 9.93 MB:
+nothing in the change is a reason for less memory there, so read it as
+"no more memory", not as a gain.
+
+`html`: the base shows the new tags as plain text; this change draws
+them (a box and the box under it for each key, a box behind each
+highlight, lines, text of three more sizes), so it does more work:
+
+| `html` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 1.43 | 1.51 | +3.3 % |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 14.2 | 15.9 | +14.0 % |
+| The same in a later view of the process (ms) | 4.54 | 5.65 | +23.3 % |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.159 | 0.204 | +20.7 % |
+| To the end: layout and first frame there (ms) | 12.9 | 16.6 | +28.3 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 0.218 | 0.234 | +4.8 % |
+| A typed character at the end of the text, the view at the end (CPU ms) | 0.322 | 0.388 | +12.5 % |
+| All of the document laid out, by frames through it (CPU ms) | 142 | 208 | +25.7 % |
+| Heap with all of the document laid out (MB) | 10.8 | 11.7 | +7.7 % |
+
+Not profiled yet: how much of this is the cost of what is drawn, and
+how much can go (the room of each key is measured from its glyphs, as
+for inline code, and each size of text is a font of its own).
+
+`app.py` with Release builds of the base and of this change (before the
+last fixes of the review, which only change how the boxes of code are
+grouped and ordered), `--documents short,long,html`, ten launches each:
+no difference that counts. On `html` the first frame is 661 to 639 ms
+(±15 %), the instructions of the app process 3499 to 3517 million
+(+0.5 %), and its memory 60.0 to 60.2 MB: the first view is a small part
+of the work that `core.py` measures to the end of the document.
+
+## Raw HTML, the tags at the caret (2026-12-17)
+
+A tag of a style or of a link in a paragraph shows with its end tag
+while the caret is in the element, as `**` does. The parser looks for
+the end tag in the rest of the block, only for the block of the caret
+and for the block that `block_map` maps.
+
+`core.py --base origin/feature/native-html-new-styles --documents
+short,long,html` (four runs). `short` and `long`: no difference that
+counts. `html` (tags in most paragraphs): one row counts, a typed
+character at a caret that a click put in the view, 1.05 to 1.11 ms
+(instructions +9.9 %). The caret is in a paragraph with tags there:
+the change parses, lays out, and draws the tags that show, which the
+base hid, and looks for the end tag of each start tag before the
+caret. Not profiled yet: how much of it is the search and how much the
+text that shows. Parse with no caret: +0.5 % instructions, no
+difference that counts.
+
+## Raw HTML, `<details>` (2026-12-17)
+
+A `<details>` is a container that folds, with its level in
+`Shape.nest` (three bits a level now, two before), and `nest_depth`
+counts those levels with one count of bits (`details_depth`).
+
+`core.py --base origin/feature/native-html-tags-at-caret --documents
+all`. No time that counts. The instructions count in two rows of
+`long`, the same in a later view (3.93 ms both) and a new width at
+the end (8.32 to 8.28 ms): +1.4 % each, the count of bits in each
+`nest_depth` of the layout. The other rows that the report marks are
+times with the same instructions, which it says to measure again.
+No document of the corpus has a `<details>`.
+
+## Raw HTML, `<blockquote>`, `<hr>`, and `<pre>` (2026-12-17)
+
+`<blockquote>` is a second container of raw HTML, and the layout reads
+the bars of a block with `quote_bars` (`quote_depth`, plus the
+`<blockquote>` levels of `Shape.nest` when the block has a level of raw
+HTML).
+
+`core.py --base origin/feature/native-html-details --documents all`.
+No time that counts. The instructions count in two rows of `long`, the
+same in a later view (4.06 to 4.32 ms, ±7 %) and a new width at the end
+(8.09 to 8.07 ms): +2.4 % each. A build whose `quote_bars` was only
+`quote_depth` had +1.3 %, so half of it is the bar count of each block
+of a list (its `nest` is not 0), and `#force_inline` did not change it.
+`Shape` has no free byte for a count of the parser. The other rows that
+the report marks are times with the same instructions. No document of
+the corpus has these tags.
+
+## The clock of the render loop (2026-12-19)
+
+No code changed. The question: is the display link of a view
+(`NSView.displayLink`, a `CADisplayLink`) a better clock for the render
+loop than the `CVDisplayLink` that it has. A framework for apps in Rust
+made that change (zed-industries/zed#67486), and on 2026-11-23 the
+display link of a view fired only 64 times a second here (`AGENTS.md`,
+Numbers). All of it on an M3 Pro with the built-in 120 Hz display and
+macOS 27.2.1; the Mac had 27.0.1 on 2026-11-23. The programs and the
+test build are not in the repository.
+
+**A bare Metal layer.** A window that is not the key window, with a
+Metal layer of three drawables and a frame of one clear color for each
+call of the clock, runs of 10 to 20 s (2026-12-18). The times of the
+frames on the screen are the `presentedTime` of the drawables.
+
+| Clock | Calls a second | Frames on the screen a second | Gaps of the screen over 20 ms | Wait in `nextDrawable`: median (ms) |
+| --- | --- | --- | --- | --- |
+| `CVDisplayLink`, frames on its thread | 120.0 | 120.0 | 0 | 0.17, 0.17, 0.18 |
+| `NSView.displayLink` on the main run loop, frames in its call | 119.9 to 120.0 | 120.0 | 0 | 0.13, 1.31, 1.35 |
+| The same, frames on a queue | 120.0 | 120.0 | 0 | 8.11 |
+| `NSView.displayLink` on the run loop of a thread of its own, frames there | 120.0 | 120.0 | 0 | 1.75, 8.07 |
+| `NSView.displayLink`, no frame drawn | 120.0 | none | none | none |
+
+So the display link of a view has the full rate on this system. The
+pauses of 50 to 67 ms of "Drawable waits in a fast scroll" (16 to 17
+in 10 s on this display then) did not come with any clock; the
+ColorSync processes, at 40 to 60 % of a core then, used none now.
+
+**The app.** A Debug build with the clock of `NativeRenderLoop` as a
+launch argument: `CVDisplayLink` (as it is), the display link of the
+view on the main run loop with the frames on the main thread, and the
+same link on the run loop of a thread of its own with the frames
+there. The Metal layer was a subclass that notes the wait of each
+`nextDrawable` and the `presentedTime` of each drawable, and the loop
+noted each request for a frame and each call of the clock. The scroll:
+16 flings of 90 scroll wheel events, steps of 110 points that slow
+down, posted to the system (`CGEvent`, the HID event tap) from another
+process, 125 a second, with the pointer on the window; the document
+`real` of the corpus (277 KB) in a window of 1100 by 820 points that
+shows over the other windows and is not the key window. Two runs for
+each clock, in turns.
+
+| | `CVDisplayLink` | View link, main thread | View link, thread of its own |
+| --- | --- | --- | --- |
+| A request for a frame to that frame on the screen: median (ms) | 6.74, 6.69 | 15.00, 14.91 | 15.04, 14.98 |
+| The same: 90 % (ms) | 14.78, 14.67 | 15.32, 15.27 | 15.28, 15.20 |
+| The same: 99 % (ms) | 23.40, 23.38 | 31.83, 31.53 | 31.72, 31.54 |
+| Frames on the screen a second, in the flings | 103.2, 103.0 | 102.9, 103.8 | 102.3, 103.9 |
+| Calls of the clock with no frame wanted | 249, 256 | 273, 258 | 127, 260 |
+| Waits in `nextDrawable` over 12 ms | 0, 0 | 1, 0 | 0, 0 |
+| Requests in the first quarter of a refresh | 97 %, 97 % | 79 %, 86 % | 98 %, 97 % |
+| Calls of the clock: quarter of a refresh | third | first | first |
+
+A quarter of a refresh counts from the time a frame came to the
+screen. The events were posted at a rate that is not the one of the
+display, and the requests still came in the first quarter: the system
+gives the app the scroll events at the start of a refresh. The display
+link of a view calls in that quarter too, before the event is handled,
+so the frame for the event waits for the next call; `CVDisplayLink`
+calls 4 to 6 ms into the refresh, after it, and its frame is on the
+screen at the next refresh. That is the 8.3 ms between the two. The
+frames a second are the same: the calls with no frame wanted are
+refreshes with no event, as many for each clock. The first run of the
+third column noted only 6.3 s of its scroll (the others 15 s).
+
+**Keys.** In the same build, 30 typed characters 0.3 s apart (through
+`insertText`, in a window that is not the key window), after the
+scroll of a first set of runs. A key does not wait for the clock
+("The frame for a key does not wait for the refresh"), and the clocks
+are the same: the key to the end of the draw of its frame 2.8 to 3.4
+ms (median), and to that frame on the screen 24.8 ms (median; 29.0 at
+90 %) in each of 18 runs. The first key of each run showed about 340
+ms to the screen, in each clock; not looked at, and it can be the
+measure (a frame that goes with the window's transaction reports no
+time).
+
+**A driver that misleads.** The first runs scrolled with a timer on
+the main thread of the app, 120 steps a second. Its steps came in the
+third quarter of a refresh in most runs, the time of the call of
+`CVDisplayLink`: the call came before the step about one time in five,
+and `CVDisplayLink` showed 91 to 107 frames a second where the view
+links showed 112 to 115 (in the one run with the steps in the second
+quarter, 114). No event of the system comes at that time, so those
+runs say nothing of a scroll of a reader.
+
+Not measured: a trackpad under a hand, a Release build, the display
+link of a view on a system before macOS 27.2.1, an external display
+that sleeps and wakes (zed-industries/zed#67878: the display link of a
+view can stop for good there, and that framework makes a new one when
+the window shows again), and a base M4 or M5
+Mac, where that framework had waits of 33 ms in `nextDrawable` with
+`CVDisplayLink` (zed-industries/zed#65472; its frames were drawn on
+the main thread after a call on the link's thread, and the native
+renderer draws on the link's thread).
+
+## The room above the first block, and the table and diagram windows (2026-12-20)
+
+`Style.page_top` gives the page of a table window the room of its sides
+above the first block (one comparison in `page_top` of the layout; the
+document page gives 0 and has the room of before). In the host, the
+scroll views of code read one flag more, and the table and diagram
+windows grow from their block with a move of the window server, which a
+launch does not run.
+
+`core.py --base origin/main --documents all`, four runs, the Mac with
+load 3 to 4. No difference that counts in the layout: the instructions
+of the first view, a later view, the end, a new width at the end, and
+all of the document are within 0.5 % in each of the 12 documents. The
+report marks one count of instructions, `diagrams`, a change of the
+text in its middle: +1.3 % (7.16 to 7.94 ms, ±13 %), not measured
+again. The seven other marked rows are times with the same
+instructions. "Source: a new width at the end" has instructions from
+-23 % to +59 % and is not marked: the runs of one build are 12 to 33 %
+apart in that row.
+
+The walk of the caret, which `core.py` runs first, stops on
+`bench/short.md` with "text typed after Up from a list mark is not where
+the caret is". The core of `origin/main` (`1f74d0c8`) stops the same
+way, so this run names each case (`--case open` … `--case describe`),
+which leaves the walk out and measures the same work.
+
+`app.py` with Release builds of the base (`1f74d0c8`) and of the
+change, native, short and long, ten launches each: no difference that
+counts. To the drawn frame 538 / 549 ms (the base 538 / 550), the
+instructions of the app process 2991 / 3409 million (the base 2985 /
+3406), its memory 63.6 / 83.5 MB (the base 63.5 / 83.5), the highest
+158 / 174 MB (the base too).
+
+Not measured: the move of a window that opens or closes, and a window
+of one table.
+
+## The store of the pictures in shared code (2026-12-22)
+
+The pictures of a renderer moved from the Metal backend to
+`renderer/pictures.odin`. Base `0238a18b`. The Mac was in use (load 20 to
+50), so the change is judged from the instructions.
+
+`core.py`, short, long, and pictures, each case by name (the walk of the
+caret stops on `bench/short.md`, as in the section above): one count of
+instructions was marked, a typed character in the middle of `short`,
++2.0 %. With ten runs of the cases `type` and `scroll` on `short` and
+`pictures` it is -0.3 %, each other count is within 1 %, and no
+difference counts.
+
+`app.py`, native, short, ten launches each: no difference that counts. To
+the drawn frame 543 ms (the base 523, with runs 23 % apart), 2996 million
+instructions and 59.6 MB (the base 2999 and 59.4).
+
+Not measured: the pixels of images. `bench.m` gives the core none, so its
+run of `pictures` is the text and the places of the images. The copies of the app for `app.py`, of
+the base too, showed the document `pictures` with its places empty, so
+that run is left out. A signed Debug build draws its images and the
+diagrams of another document.
 
 ## Localized callout titles and generated table headings (2026-12-12, #828)
 

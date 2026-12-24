@@ -4,10 +4,11 @@
 //
 
 import Foundation
+import Metal
 
-/// Which renderer draws a document in Read mode. The web view is the
-/// default and has every feature. The native renderer is experimental: it
-/// is faster to open, and it gets the web view's features one at a time.
+/// Which renderer draws a document in Read mode, and a Quick Look preview.
+/// Every install starts with the native renderer (`startNativeOnce`); the
+/// reader can go back to the web view in Settings.
 enum RendererSetting: String {
     case web
     case native
@@ -23,17 +24,30 @@ enum RendererSetting: String {
 
     static var current: RendererSetting {
         get {
-            chosenThisLaunch
-                ?? UserDefaults.standard.string(forKey: defaultsKey).flatMap(RendererSetting.init(rawValue:))
-                ?? .web
+            (chosenThisLaunch?.rawValue
+                ?? launchArgument
+                ?? store.string(forKey: defaultsKey))
+                .flatMap(RendererSetting.init(rawValue:)) ?? .web
         }
         set {
             chosenThisLaunch = newValue
-            if newValue == .web {
-                UserDefaults.standard.removeObject(forKey: defaultsKey)
-            } else {
-                UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey)
-            }
+            store.set(newValue.rawValue, forKey: defaultsKey)
         }
+    }
+
+    /// The value of the launch argument; it does not change in a process.
+    private static let launchArgument = UserDefaults.standard
+        .volatileDomain(forName: UserDefaults.argumentDomain)[defaultsKey] as? String
+
+    /// The settings that the app shares with its Quick Look extension,
+    /// which draws a preview with the renderer of the app.
+    private static var store: UserDefaults { AppearanceMode.sharedDefaults() ?? .standard }
+
+    private static let didStartNativeKey = "MarkdownPreview.didStartNativeRenderer"
+
+    static func startNativeOnce() {
+        guard !store.bool(forKey: didStartNativeKey), MTLCreateSystemDefaultDevice() != nil else { return }
+        store.set(native.rawValue, forKey: defaultsKey)
+        store.set(true, forKey: didStartNativeKey)
     }
 }

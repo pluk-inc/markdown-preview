@@ -101,17 +101,22 @@ Change :: struct {
 	// For a change of one table to one table of the same shape and the
 	// same alignments, with no picture in the two (`compare_rows`): how
 	// many of its rows are the same for a layout at its start and at its
-	// end, and how many rows it had. A layout keeps the records of those
-	// rows. None known for 0 rows at the start.
+	// end, how many rows it had, and how many more it has. A layout keeps
+	// the records of those rows. None known for 0 rows at the start. The
+	// columns are 0 for no such change, and none of these is known then.
 	rows_head:     int,
 	rows_tail:     int,
 	rows_was:      int,
+	rows_grew:     int,
+	columns:       int,
 }
 
 // The address that an address of the document before the change has now.
 // One in the range that changed has no text that is its own any more: it
 // goes to the start of the range (or to the last block, for a range at
-// the end), and `same` is false.
+// the end), and `same` is false. Of a table that changed in some rows, one
+// in a row that changed goes to the start of that row, or of the first
+// row after the new ones.
 moved :: proc(change: Change, at: Address) -> (now: Address, same: bool) {
 	now = at
 	if at.block < change.first {
@@ -120,6 +125,23 @@ moved :: proc(change: Change, at: Address) -> (now: Address, same: bool) {
 	if at.block >= change.first + change.removed {
 		now.block += change.added - change.removed
 		return now, true
+	}
+	// In a table that changed in some of its rows: the rows that are the
+	// same at its start and at its end are the reader's rows still.
+	if change.columns > 0 {
+		row := at.cell / change.columns
+		switch {
+		case row < change.rows_head:
+			return now, true
+		case row >= change.rows_was - change.rows_tail:
+			now.cell += change.rows_grew * change.columns
+			return now, true
+		}
+		// The rows that came for the changed ones end where the same rows
+		// at the end start: no further, so a selection of changed rows
+		// gets no row that it did not have.
+		rows_now := change.rows_was + change.rows_grew
+		return {block = at.block, cell = min(row, rows_now - change.rows_tail, rows_now - 1) * change.columns}, false
 	}
 	// In a block that got other text at its place: text before the
 	// change and text after it are the reader's text still.
@@ -161,7 +183,7 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 			}
 			// And another size that its tag asks for is another room.
 			one, two := a_links[span.image - 1], b_links[other.image - 1]
-			if one.address != two.address || one.width != two.width || one.height != two.height || one.width_part != two.width_part || one.math != two.math {
+			if one.address != two.address || one.dark != two.dark || one.width != two.width || one.height != two.height || one.width_part != two.width_part || one.math != two.math {
 				return false
 			}
 		}
@@ -203,7 +225,11 @@ compare_rows :: proc(change: ^Change, a, b: ^Block, a_links, b_links: []Target) 
 		return
 	}
 	head, tail := same_rows(a.cells, b.cells, a.columns, a_links, b_links)
-	change.rows_head, change.rows_tail, change.rows_was = head, tail, len(a.cells) / a.columns
+	change.rows_head = head
+	change.rows_tail = tail
+	change.rows_was = table_rows(a)
+	change.rows_grew = table_rows(b) - change.rows_was
+	change.columns = a.columns
 }
 
 // How many rows of two lists of cells of a table are the same for a
@@ -309,14 +335,13 @@ starts_piece :: proc(doc: ^Document, block: int) -> bool {
 	if b.inside && block > 0 {
 		return false
 	}
-	if b.list_depth == 0 && b.quote_depth == 0 {
+	if nest_depth(b) == 0 {
 		return true
 	}
 	if block == 0 || starts_note(b) {
 		return true
 	}
-	before := block_at(doc, block - 1)
-	return before.list_depth == 0 && before.quote_depth == 0
+	return nest_depth(block_at(doc, block - 1)) == 0
 }
 
 // True for the first block of the definition of a footnote that is in
@@ -599,7 +624,7 @@ prepare_piece :: proc(doc: ^Document, p: ^Pending) -> bool {
 	had := piece_notes(doc, start, old_end)
 	found: Found_Notes
 	defer found_destroy(&found)
-	p.fresh = parse_piece(text[:], doc.items, len(p.source), doc.line_breaks, end = lead + len(piece), followed = end < doc.count, followed_in_list = end < doc.count && in_list(block_at(doc, end)), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
+	p.fresh = parse_piece(text[:], doc.items, len(p.source), doc.line_breaks, end = lead + len(piece), reveal = reveal_in(p.reveal, p.base, len(text)), at_start = p.base == 0, piece = &had, found = &found, after_note = after_note(block_at(doc, first)))
 	fresh := &p.fresh
 	// A tag whose text does not show came with the edit: its end tag
 	// can be after the piece.
@@ -674,6 +699,7 @@ discard :: proc(p: ^Pending) {
 // when the range is not in their part; each block that was not parsed
 // stays as it is.
 commit :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
+	changed(doc)
 	if p.row_end > 0 {
 		return commit_rows(doc, p)
 	}
@@ -1037,7 +1063,7 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 	b.lines = u32(int(b.lines) + p.bytes)
 	t := block_at(fresh, 0)
 	columns := b.columns
-	rows := len(b.cells) / columns
+	rows := table_rows(b)
 	new_rows := t.cells[columns:]
 	// The range of lines of an edit can have rows that are the same at its
 	// ends (an edit from the space after the first bar of a row).
@@ -1077,6 +1103,8 @@ commit_rows :: proc(doc: ^Document, p: ^Pending) -> (change: Change) {
 		rows_head = p.row_first + head,
 		rows_tail = rows - p.row_end + tail,
 		rows_was = rows,
+		rows_grew = table_rows(b) - rows,
+		columns = columns,
 	}
 }
 
@@ -1093,6 +1121,7 @@ take_line_breaks :: proc(doc, fresh: ^Document) -> bool {
 	}
 	blocks_pair(doc, fresh, true)
 	doc.line_breaks = fresh.line_breaks
+	changed(doc)
 	return true
 }
 
@@ -1169,6 +1198,10 @@ text_take :: proc(doc, fresh: ^Document, a, b: ^Text) {
 		if to.address != from.address {
 			delete(to.address)
 			to.address = strings.clone(from.address)
+		}
+		if to.dark != from.dark {
+			delete(to.dark)
+			to.dark = strings.clone(from.dark)
 		}
 	}
 	spans_size := len(a.spans) * size_of(Span)

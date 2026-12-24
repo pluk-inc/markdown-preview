@@ -30,13 +30,15 @@ TABLE_COLUMN_LEAST :: 24
 TABLE_EDGE_REACH :: 5
 
 // The right edge of a column of a table for the host: the table, the
-// column, where the edge is in the view, and the width of the column
-// with its padding.
+// column, where the edge is in the view, the width of the column with
+// its padding, and the least and the most width that
+// `table_set_column` gives it (`column_width_range`).
 Table_Edge :: struct {
-	key:    Code_Key,
-	column: int,
-	x:      f32,
-	width:  f32,
+	key:        Code_Key,
+	column:     int,
+	x:          f32,
+	width:      f32,
+	least, most: f32,
 }
 
 // The table that a height of the page is in, between the top and the
@@ -71,7 +73,8 @@ table_edge_at :: proc(l: ^Layout, x: f32, y: f64) -> (edge: Table_Edge, ok: bool
 	for column in 0 ..< b.columns {
 		right := column_right(frame, b, column)
 		if abs(x - right) <= TABLE_EDGE_REACH {
-			return {{p, b.source}, column, right, right - left}, true
+			least, most := column_width_range(l, b, frame, right - left)
+			return {{p, b.source}, column, right, right - left, least, most}, true
 		}
 		left = right
 	}
@@ -140,9 +143,13 @@ table_room :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // would take the bars and the mark with it, and show over its card.
 // Not a table with a picture: a picture is as wide as its cell, and has
 // no width that its column must have, so such a table is as wide as its
-// room, also with widths of the reader.
+// room, also with widths of the reader. Not on paper, which cannot
+// scroll.
 @(private)
 table_scrolls :: proc(l: ^Layout, b: ^document.Block) -> bool {
+	if on_paper(l) {
+		return false
+	}
 	left, right := nest_x(l, b)
 	return left == 0 && right == 0 && b.quote_depth == 0 && !b.pictured
 }
@@ -226,15 +233,64 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 	if !placed {
 		return
 	}
+	return table_reveal_span(l, p, slot, b, now, most, x, x)
+}
+
+// Moves a table that is wider than the text sideways, as little as it
+// takes for a span of the page (`from` to `to`, x as the page has it now)
+// to show in the width of the text: its left edge when it is wider.
+// Returns how far the table moved.
+@(private)
+table_reveal_span :: proc(l: ^Layout, p, slot: int, b: ^document.Block, now, most, from, to: f32) -> (moved: f32) {
 	pad_x, _ := cell_pad(l)
-	to := now
-	if left, right := l.column_x + pad_x, l.column_x + l.column - pad_x; x < left {
-		to = now + x - left
-	} else if x > right {
-		to = now + x - right
+	left, right := l.column_x + pad_x, l.column_x + l.column - pad_x
+	x := now
+	if to > right {
+		x = now + to - right
 	}
-	to = clamp(to, 0, most)
-	return table_move(l, {p, b.source}, slot, to) ? to - now : 0
+	if from - (x - now) < left {
+		x = now + from - left
+	}
+	x = clamp(x, 0, most)
+	return table_move(l, {p, b.source}, slot, x) ? x - now : 0
+}
+
+// Moves the table of a cell sideways, as little as it takes for the cell
+// to show, or a range of its text (bytes `from` to `to`) when `from` is 0
+// or more: for a reader who goes to the cell or to a link in it with no
+// caret (an accessibility client). Its row must be laid out. Returns how
+// far the table moved.
+cell_reveal :: proc(l: ^Layout, block, cell: int, from := -1, to := -1) -> (moved: f32) {
+	if l.doc == nil || block < 0 || block >= l.doc.count {
+		return
+	}
+	p, slot := document.locate(l.doc, block)
+	if slot >= len(l.parts[p].boxes) {
+		return
+	}
+	b, _, most, framed := table_wide(l, p, slot)
+	now := l.parts[p].boxes[slot].code_x
+	if !framed || (most <= 0 && now == 0) {
+		return
+	}
+	if from >= 0 {
+		// A range on more than one line shows from its left edge.
+		rects := make([dynamic]Page_Rect, context.temp_allocator)
+		range_rects(l, block, cell, from, to, &rects)
+		if len(rects) == 0 {
+			return
+		}
+		left, right := rects[0].x, rects[0].x + rects[0].width
+		for r in rects[1:] {
+			left, right = min(left, r.x), max(right, r.x + r.width)
+		}
+		return table_reveal_span(l, p, slot, b, now, most, f32(left), f32(right))
+	}
+	frame, laid := block_frame(l, block, cell)
+	if !laid {
+		return
+	}
+	return table_reveal_span(l, p, slot, b, now, most, f32(frame.x), f32(frame.x + frame.width))
 }
 
 // The cell of a table that a point of the page is in: the table, and
@@ -242,10 +298,9 @@ table_reveal :: proc(l: ^Layout, p, slot: int, at: document.Address, upstream: b
 // the left and the width of the column, the top and the height of the
 // row, and the frame of the rows of the table that are laid out. `row`
 // is -1, with no place, for a point that is more than `row_band` points
-// from the left edge of the table: to find the row is a walk of all of
-// the rows that are laid out (`table_grid`), and a caller that looks at
-// each move of the pointer needs the row only near that edge. False
-// for each other point, and for a row that is not laid out.
+// from the left edge of the table: a caller that looks at each move of
+// the pointer has the edits of a row only near that edge. False for each
+// other point, and for a row that is not laid out.
 Table_Cell :: struct {
 	key:          Code_Key,
 	table:        ^document.Block,
@@ -284,13 +339,15 @@ table_cell_at :: proc(l: ^Layout, x: f32, y: f64, row_band := max(f32)) -> (cell
 		frame_height = around.h,
 	}
 	if x - around.x <= row_band {
-		_, ys := table_grid(part, part.boxes[slot], table_rows(b), b.columns) or_return
-		cell.row = 0
-		for cell.row + 2 < len(ys) && from_top >= ys[cell.row + 1] {
-			cell.row += 1
+		box := part.boxes[slot]
+		if box.row_end <= box.row_first {
+			return
 		}
-		cell.y = part.top + f64(ys[cell.row])
-		cell.height = ys[cell.row + 1] - ys[cell.row]
+		row := row_at(part.rows, box, from_top)
+		top := part.rows[row].top
+		cell.row = row - int(box.row_first)
+		cell.y = part.top + f64(top)
+		cell.height = row_edge(part.rows, part.decor, box, row + 1).top - top
 	}
 	return cell, true
 }
@@ -312,13 +369,24 @@ table_of :: proc(l: ^Layout, key: Code_Key, column: int) -> (slot: int, b: ^docu
 // they have. The table gets another height: the caller puts
 // the reader's place back, as after a change of the document. True when
 // the table changed.
+// The least and the most width, with its padding, that
+// `table_set_column` gives a column of a table that is `now` wide. A
+// column that the room of its table squeezed can be narrower than the
+// least: a drag of it does not get that width again.
+@(private)
+column_width_range :: proc(l: ^Layout, b: ^document.Block, frame: []Decor, now: f32) -> (least, most: f32) {
+	pad_x, _ := cell_pad(l)
+	least = TABLE_COLUMN_LEAST + 2 * pad_x
+	// A table that scrolls sideways has no widest.
+	most = table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
+	return
+}
+
 table_set_column :: proc(l: ^Layout, key: Code_Key, column: int, width: f32) -> bool {
 	slot, b, frame := table_of(l, key, column) or_return
 	pad_x, _ := cell_pad(l)
 	now := column_right(frame, b, column) - column_left(frame, b, column)
-	least := TABLE_COLUMN_LEAST + 2 * pad_x
-	// A table that scrolls sideways has no widest.
-	most := table_scrolls(l, b) ? max(f32) : max(table_room(l, b) - (frame[FRAME_HEAD].w - now), least)
+	least, most := column_width_range(l, b, frame, now)
 	to := clamp(width, least, most)
 	// No change of the width is no widths of the reader: a press on an
 	// edge with no move leaves the table with the widths of its cells.

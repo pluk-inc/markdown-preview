@@ -484,6 +484,23 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return nil
     }
 
+    /// The place of the document that a fragment names: the top of the
+    /// page for the empty fragment (also when a heading has no letter and
+    /// no digit, so that its name is empty too), else a heading by its
+    /// text, else the top for "top". `nil` for a fragment of no place.
+    enum Place: Equatable { case top, heading(Int) }
+    static func place(forFragment fragment: String, titles: [String]) -> Place? {
+        if fragment.isEmpty { return .top }
+        if let heading = headingIndex(forFragment: fragment, titles: titles) { return .heading(heading) }
+        return isTopFragment(fragment) ? .top : nil
+    }
+
+    /// Where a link goes, from its target as the document has it:
+    /// `url(forHref:assetBase:)`, then `resolve(_:assetBase:)`.
+    static func resolve(href: String, assetBase: URL?) -> MarkdownLinkTarget? {
+        url(forHref: href, assetBase: assetBase).flatMap { resolve($0, assetBase: assetBase) }
+    }
+
     /// True for the fragment that is the top of the page, as in a browser.
     static func isTopFragment(_ fragment: String) -> Bool {
         fragment.isEmpty || fragment.lowercased() == "top"

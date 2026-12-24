@@ -2,9 +2,9 @@
 
 The native renderer of Markdown Preview, written in
 [Odin](https://odin-lang.org). It parses a Markdown document, lays it out,
-and draws it on the GPU, without a web view. The app shows it when
-**Settings → Advanced → Use the experimental native renderer** is on; the
-web view stays the default renderer until this one has all of its features.
+and draws it on the GPU, without a web view. The app starts with
+it; **Settings → Advanced → Use the classic renderer** goes back to the web
+view.
 
 The core is a static library with a C API. It knows nothing about the app:
 a host gives it a surface to draw into, a style, and a document, and sends
@@ -22,6 +22,7 @@ markdown-core/
     text/          fonts, line breaking, glyph bitmaps, the glyph cache
     formula/       the layout of math formulas, from pkg/ratex
     layout/        places of blocks and lines, the display list, the selection
+    source/        the Markdown source as lines of plain text, for the source view
     renderer/      draws the display list on the GPU
   extensions/      plug-ins that the core knows only through the contract:
     mermaid/       diagrams of `mermaid` code blocks, from pkg/diagram
@@ -32,7 +33,9 @@ markdown-core/
   test.sh          runs the unit tests
   bench/           the benchmark programs (the core alone, and the app) and their documents
   BENCHMARKS.md    the main numbers over time, and how to measure them
-  AGENTS.md        state, decisions, open work, and timeline of the project
+  AGENTS.md        state, decisions, and rules of all of the core; read it first
+  guide/           decisions, rules, and open work, one file for each subject
+  TIMELINE.md      the project log, by date
 ```
 
 ## How it works
@@ -72,7 +75,7 @@ a block, the owner of the document keeps them by the number of the
 block (`layout/code_colors.odin`), and the display takes the color of
 each role from the style (`mdcore_style.code`; alpha 0 is the color of
 the text). One color extension is registered (`src/extensions.odin`):
-the package `extensions/syntax`, with 37 languages.
+the package `extensions/syntax`, with 38 languages.
 
 ### Platform code
 
@@ -82,7 +85,7 @@ the name. Everything else is the same on every platform.
 | Package | Shared | Apple systems |
 | --- | --- | --- |
 | `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
-| `renderer` | `renderer.odin` (what a backend must have) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
 `text/shape_darwin.odin` is of the same kind: a font from the bytes of
 a font file, and the pixels of a shape from its outline, for formulas.
@@ -149,13 +152,28 @@ A diagram of a type that the diagram library does not draw (a type
 that it does not know shows the message of an error above its code;
 one that it knows and has not ported, of which there is none now, shows
 as its code),
-syntax colors for a language that is not one of the 37 of
+syntax colors for a language that is not one of the 38 of
 `extensions/syntax` and for a code block of more than 256 KB (such code
 shows in one color), the
 tags of raw HTML that are not in the list below, a new key of front
 matter and a change to a value of it that has more than one line and is
 no folded text (`>`) or to a sequence with a comment between its items,
-print, export, and VoiceOver.
+and VoiceOver in Quick Look. In Edit
+Mode VoiceOver reads the page as a text area of the Markdown source,
+with the caret, the selection, and rotors for headings and tables. In
+Read mode it reads the blocks of the page (headings, lists, quotes, alerts
+that it can open and close, code, tables by cell with their header row,
+pictures, formulas, and
+diagrams, tasks that it can check) and the links, footnote numbers, and
+pictures in a text, with rotors for headings, links, pictures, lists, and
+tables; not yet front matter, or the controls that show when the pointer
+is on a block. Print and Export as PDF
+are native: the core lays out all of the document for paper, cuts it
+into pages, and draws each page into a context of CoreGraphics
+(`mdcore_paper_*` in `include/mdcore.h`); a saved PDF of all of the
+pages or a range of them has links that open and an outline of the
+headings (a selection of pages in the panel gets only the title and
+authors).
 
 Front matter shows as a panel of keys and values at the top of the page,
 in a card in the font of code: the items of a sequence (`tags`) are
@@ -228,8 +246,9 @@ press on one closes the open menu and opens its own. The places come
 from `mdcore_table_cell_near`, which does not wait for a frame and
 finds the row only near the left edge of the table: the row of a table
 of many rows is a walk of its rows, which is not for each move of the
-pointer. Not yet: the controls in Read mode, and the control of a row
-of a table whose left edge is scrolled out of the view.
+pointer. Read mode has no edits of a table, by a decision: not the
+controls, and not the Row and Column menus. Not yet: the control of a
+row of a table whose left edge is scrolled out of the view.
 
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
@@ -276,8 +295,7 @@ pictures folder beside the document, as a pasted picture is), Show in
 Finder, and Remove. The limits: an image with no picture (a load that failed, a file that
 is none) shows as a small box, with no alternative text in it and with
 no new try while the document is open; the double click for the preview
-panel and Show in Finder are for a file, not for a picture of the web; a picture does
-not get larger or smaller with the zoom of the page; a picture of a file
+panel and Show in Finder are for a file, not for a picture of the web; a picture of a file
 that changes on the disk stays as it was until the document is opened
 again (a new text of the same document keeps its pictures); no key
 opens the popover of a picture or the preview panel, only the mouse;
@@ -305,16 +323,60 @@ block of HTML shows as paragraphs and headings (`<p>`, `<div>`,
 center, right), also for the Markdown blocks in a `<div>` or a
 `<center>` that goes on after an empty line. `<img>` is a picture as
 an image of Markdown is, with the `width` and `height` of its tag (in
-points, or the width as a part of the text: `50%`), `<a href>` is a
+points, or the width as a part of the text: `50%`). In a `<picture>`,
+a `<source>` for `prefers-color-scheme: dark` is the picture of a dark
+page and the `<img>` the one of a light page, as GitHub shows a logo
+with light letters (a source for a light page works the other way; a
+source for another media query, also one with more conditions, is
+none; so is a source with an empty line between it and its `<img>`).
+`<a href>` is a
 link, `<br>` is a line break, and an entity (`&nbsp;`) is its
-character. These three also work in the text of a paragraph of
-Markdown. A comment does not show, and the text of `<script>`,
+character. The tags of a style give their text the style that the
+marks of Markdown give: `<b>` and `<strong>` bold; `<i>`, `<em>`,
+`<cite>`, `<var>`, and `<dfn>` italic; `<s>`, `<del>`, and `<strike>`
+struck through; `<code>`, `<samp>`, and `<tt>` code. Other tags give
+styles that only HTML has: `<u>` and `<ins>` a line under the text,
+`<mark>` a color behind it, `<sub>` and `<sup>` small text below and
+above the line, `<small>` smaller text, and `<kbd>` a key of a
+keyboard (inline code with a heavier bottom edge). Such a tag with no
+end tag styles the rest of its paragraph of Markdown, its cell, or its
+block of HTML (where a browser opens it again in the next paragraph),
+and no block after it. `samples/raw-html.md` has each of these tags.
+These tags, `<img>`, `<a href>`, and `<br>` also work in the text
+of a paragraph of Markdown. A comment does not show, and the text of `<script>`,
 `<style>`, `<template>`, `<textarea>`, and `<title>` does not show, to
 the end tag: also the Markdown blocks between the two tags. Such a tag
 with no end tag hides only the block that it is in, not the rest of
 the document.
-Each other tag does not show and its text stays (`<kbd>`, `<sub>`, a
-`<details>`: no style and no closed part yet). Nothing of raw HTML can
+A `<details>` is a part that folds, as a browser shows it: a chevron
+before the text of its `<summary>` ("Details" with none), closed until
+a click unless the tag has `open`, with the HTML and the Markdown
+blocks after it to its end tag (or to the end of the quote, list, or
+document that it is in). In Edit Mode each one is open. A
+`<blockquote>` is a quote, with the bar and the room of a quote of
+Markdown, to its end tag (or to the end of the container that it is
+in). An `<hr>` alone on its line is a rule. A `<pre>` that starts its
+line and whose end tag ends its line is a code block: its text as it
+is, with the language of `lang` or of a `<code class="language-x">` in
+it. Next to text on its line, each of these tags is a plain tag.
+A `<table>` that starts its line, with its `</table>` at the end of a
+line of the same block of HTML (no empty line in it), is a table: a
+row for each `<tr>`, a cell for each `<td>` or `<th>`, and the first
+row the header, as in a table of Markdown (also with no `<th>`). A cell
+has the text, styles, links, pictures, and `<br>` of its tags, and a
+`<p>` or a `<div>` in it starts a line; `align` on a cell aligns its
+column. `colspan` and `rowspan` give empty cells after and below the
+cell, so the text stays in its column, but the cells are not joined. A
+`<caption>`, `width` on a cell, and a table in a cell do not show. The
+table has no Row and Column edits: in Edit Mode it is edited as its
+HTML, and a copy of its cells is their text; Copy of its pill copies
+its HTML, and Expand Table opens it. A tag of a block in a cell (`<p>`, `</div>`) starts a line, and a
+row with no cells (`<tr></tr>`) is none. A table with an empty line in it (Markdown in its cells) is
+plain tags and text, as before. Each other tag does not show and its
+text stays (`<span>`, `<abbr>`, and for now the lists `<ul>`, `<ol>`,
+`<dl>`: a survey of READMEs found them in about 1 file of 100, so they
+wait). An `<img>`
+with `#gh-dark-mode-only` shows on both looks. Nothing of raw HTML can
 do something: the page runs no script and reads no style, and a link
 or a picture of HTML goes the same way as one of Markdown. In Edit
 Mode a block of HTML shows as what it says while the caret is out of
@@ -324,8 +386,16 @@ code block, and the reader changes it as text. Return there is a line break. The
 no other way to change raw HTML: the popover of a picture is for an
 image of Markdown, not for an `<img>` (a decision of the maintainer:
 raw HTML with no handling, as other editors with a live preview do
-it). A tag in the text of a paragraph of Markdown (`<br>`, `<a>`) does
-not show its source yet. The limits: text
+it). In the text of a paragraph of Markdown a tag of a style or a
+link (`<b>`, `<kbd>`, `<a href>`) and its end tag are marks as `**` is:
+they show as their source while the caret is between the start of the
+tag and the end of its end tag, and an edit that takes one of the two
+out keeps the other as text. A tag with no text that shows between it
+and its end tag does not show (an item of a list that is only
+`<b></b>`). The limits: `<br>`, `<img>`, and the tags that do not
+change the text (`<span>`) do not show their source in a paragraph;
+the end tag is looked for in the source of the block, also where the
+parser reads it as no tag (in inline code); text
 of two tags on one line of the source is one block (`<h2>a</h2><p>b</p>`
 is a heading with two lines); the blocks below move when a block of
 HTML changes to its source, which has other lines; a selection that
@@ -460,8 +530,19 @@ their lines with their marks are the lines of the code), gives code
 in a fence another language, puts a new table of two columns after
 the block, and with "None" takes the quote or the code away. Code and
 a table are made only where they are a block of the page, not in a
-quote or in a list. The switch to the Markdown source of the bar of
-the web editor is not there. A picture that is pasted, or dragged to
+quote or in a list. The bar has the switch to the Markdown source, as
+the bar of the web editor has: the source view shows the lines of the
+source with their numbers, and has a caret, a selection, typed text,
+the delete keys, copy and paste, Undo, the looks of its Markdown
+(bold, italic, links, gray marks, the colors of code in a fence that
+is not in a list or a quote), the
+format commands of the bar, the rules of an editor for its keys
+(Return goes on with a list or a quote, Tab makes a level of a list,
+a bracket and a fence get the one that closes them), Find in the
+source as it is (the marks of Markdown are found there), Writing
+Tools, a band behind the line of the caret, the rows of a long item or
+quote under its text, and a line of Hebrew or Arabic from the right
+edge. A picture that is pasted, or dragged to
 the page from another app, goes into the document at the caret (for a
 drag, where the pointer lets it go): the pixels of the pasteboard are
 saved as a PNG in the pictures folder beside the document, as the web

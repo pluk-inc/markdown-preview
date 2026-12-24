@@ -60,7 +60,30 @@ test_the_marks_of_the_element_of_an_offset_are_text :: proc(t: ^testing.T) {
 		{"## \n\ntext\n", 1, "## ", "^^^"},
 		{"#\n\ntext\n", 0, "#", "^"},
 		// With raw HTML or a NUL byte at the start of the text.
-		{"# <b>x</b>\n", 6, "# x", "^^ "},
+		{"# <b>x</b>\n", 6, "# <b>x</b>", "^^^^^ ^^^^"},
+		{"# <!-- c -->x\n", 13, "# x", "^^ "},
+		// A tag of a style or of a link in the text, as the marks of
+		// Markdown: with its end tag, for an offset from its start to the
+		// end of its end tag. Other tags do not show.
+		{"a <b>bc</b> d\n", 0, "a bc d", "      "},
+		{"a <b>bc</b> d\n", 2, "a <b>bc</b> d", "  ^^^  ^^^^  "},
+		{"a <b>bc</b> d\n", 11, "a <b>bc</b> d", "  ^^^  ^^^^  "},
+		{"a <b>bc</b> d\n", 12, "a bc d", "      "},
+		{"<kbd>K</kbd> <span>s</span>\n", 5, "<kbd>K</kbd> s", "^^^^^ ^^^^^^  "},
+		{"a <a href=\"x\">b</a> c\n", 15, "a <a href=\"x\">b</a> c", "  ^^^^^^^^^^^^ ^^^^  "},
+		// Only its own end tag ends it, and the inner and the outer
+		// element both show for an offset in the inner one.
+		{"<b>a<b>b</b>c</b>\n", 1, "<b>abc</b>", "^^^   ^^^^"},
+		{"<b>a<b>b</b>c</b>\n", 5, "<b>a<b>b</b>c</b>", "^^^ ^^^ ^^^^ ^^^^"},
+		{"<b>a<i>b</i>c</b>\n", 4, "<b>a<i>b</i>c</b>", "^^^ ^^^ ^^^^ ^^^^"},
+		// In an item of a tight list, which has no range of its own, and
+		// over two lines of a quote: no mark of the quote in the tag.
+		{"- <b>x</b>\n", 4, "<b>x</b>", "^^^ ^^^^"},
+		{"> a <a\n> href=\"x\">b</a>\n", 6, "> a <ahref=\"x\">b</a>", "^^  ^^^^^^^^^^^ ^^^^"},
+		{"a <b\n    >c</b>\n", 3, "a <b>c</b>", "  ^^^ ^^^^"},
+		// With no end tag: the tag, for an offset in it.
+		{"a <b>bc d\n", 3, "a <b>bc d", "  ^^^    "},
+		{"a <b>bc d\n", 6, "a bc d", "      "},
 		{"# \x00b\n", 4, "# \uFFFDb", "^^    "},
 		// The mark of a list item and of a quote, for an offset in the
 		// block: the "-", the number, the ">", and the marks of a block
@@ -119,7 +142,7 @@ test_the_marks_of_the_element_of_an_offset_are_text :: proc(t: ^testing.T) {
 // all of the new source gives.
 @(test)
 test_a_block_with_marks_as_text_has_its_places :: proc(t: ^testing.T) {
-	source := "# Head *h* ![i](h.png)\n\nx\n\na **bc** and `d` [e](https://e.com) f ![p *q*](p.png) g [![b](b.svg)](https://l.com)![](e.png)\n\n- item _g_\n\n  more of it\n- [ ] task\n\n> quote\n> two\n\n1. n\n\n### Last\n"
+	source := "# Head *h* ![i](h.png)\n\nx\n\na **bc** and `d` [e](https://e.com) f ![p *q*](p.png) g [![b](b.svg)](https://l.com)![](e.png)\n\nh <b>i</b> <kbd>j</kbd> <a href=\"k\">l</a><br>m <i>n\n\n- item _g_\n\n  more of it\n- [ ] task\n\n> quote\n> two\n\n1. n\n\n### Last\n"
 	for at in 0 ..= len(source) {
 		doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
 		defer destroy(&doc)
@@ -371,4 +394,20 @@ test_an_empty_item_shows_its_mark_at_the_caret :: proc(t: ^testing.T) {
 	defer destroy(&plain)
 	testing.expect_value(t, len(block_at(&plain, 0).text.bytes), 0)
 	testing.expect(t, !block_at(&plain, 0).typed)
+}
+
+// A tag in a cell of a table shows at the caret, with its end tag in the
+// same cell only.
+@(test)
+test_a_tag_in_a_cell_shows_at_the_caret :: proc(t: ^testing.T) {
+	source := "| a | b |\n| - | - |\n| <kbd>K</kbd> | </kbd> |\n"
+	at := strings.index(source, "K<")
+	doc := parse_owned(transmute([]u8)fmt.aprintf("%s", source), at)
+	defer destroy(&doc)
+	cells := block_at(&doc, 0).cells
+	testing.expect_value(t, len(cells), 4)
+	if len(cells) == 4 {
+		testing.expect_value(t, string(cells[2].bytes[:]), "<kbd>K</kbd>")
+		testing.expect_value(t, string(cells[3].bytes[:]), "")
+	}
 }

@@ -3,7 +3,9 @@
 package document
 
 import "../base"
+import "base:intrinsics"
 import "core:mem"
+import "core:sync"
 
 Inline :: enum u8 {
 	Bold,
@@ -17,9 +19,20 @@ Inline :: enum u8 {
 	// A mark of the source that shows as text: the "**" of bold text
 	// that the caret is in (`Document.reveal`).
 	Mark,
+	// The styles that only raw HTML gives (`html_tag_style`): a line
+	// under the text ("<u>", "<ins>"), a color behind it ("<mark>"),
+	// small text below or above the line ("<sub>", "<sup>"), a key of
+	// a keyboard ("<kbd>": with `Code`, so it is one group as inline
+	// code is, with the look of a key), and smaller text ("<small>").
+	Underline,
+	Highlight,
+	Sub,
+	Super,
+	Key,
+	Small,
 }
 
-Inline_Set :: bit_set[Inline;u8]
+Inline_Set :: bit_set[Inline;u16]
 
 // A run of text with one style. The spans of a text are in order and cover
 // all of its bytes.
@@ -59,6 +72,11 @@ image_target :: proc(doc: ^Document, span: Span) -> (target: Target, ok: bool) {
 Target :: struct {
 	address: string,
 	alt:     string, // of an image: its alternative text
+	// Of an image of raw HTML in a "<picture>" with a "<source>" for a
+	// dark page ("prefers-color-scheme: dark"): the address of that
+	// picture, which a dark page shows in place of `address` (a logo
+	// with light letters). Empty for none.
+	dark:    string,
 	// Of an image of raw HTML ("<img width="128">"): the size that its
 	// tag asks for in points, 0 for none, and its width as a part of
 	// the width of the text ("50%" is 0.5), 0 for none. An image with
@@ -143,10 +161,18 @@ Nest_Kind :: enum u8 {
 	// page shows as a card. It counts in `quote_depth`, for the marks of
 	// the source.
 	Alert,
+	// The kinds of raw HTML have the bit of 4 (`HTML_BITS`): they have no
+	// marks in the source, and count in `html_depth`, not in
+	// `quote_depth`.
+	// A "<details>": a container that folds as an alert does, with no
+	// card and no room at its sides.
+	Details     = 4,
+	// A "<blockquote>": a quote, with the bar and the room of one.
+	Html_Quote  = 5,
 }
 
 // How many containers a block knows the kinds of (`Shape.nest`).
-NEST_MOST :: 32
+NEST_MOST :: 21
 
 // The kind of the container at a level of a block, from 0 for the outer
 // one; `.None` past the ones that it knows.
@@ -154,12 +180,84 @@ nest_at :: proc(b: ^Block, level: int) -> Nest_Kind {
 	if level < 0 || level >= NEST_MOST {
 		return .None
 	}
-	return Nest_Kind((b.nest >> uint(2 * level)) & 3)
+	return Nest_Kind((b.nest >> uint(3 * level)) & 7)
 }
 
 // How many containers a block is in.
 nest_depth :: proc(b: ^Block) -> int {
-	return b.list_depth + b.quote_depth
+	return b.list_depth + b.quote_depth + html_depth(b)
+}
+
+// The lowest bit of each level of `Shape.nest`.
+@(private)
+LEVEL_BITS :: 0o111111111111111111111
+
+// The bit of each level of `Shape.nest` that only the kinds of raw HTML
+// have.
+@(private)
+HTML_BITS :: LEVEL_BITS << 2
+
+// True for a kind of raw HTML (`HTML_BITS`).
+nest_is_html :: proc(kind: Nest_Kind) -> bool {
+	return u8(kind) & 4 != 0
+}
+
+// How many containers of raw HTML a block is in: no count of the source
+// as `quote_depth` is, but the levels of its `nest`. One past `NEST_MOST`
+// is none.
+html_depth :: proc(b: ^Block) -> int {
+	#assert(int(Nest_Kind.Details) & 4 != 0 && int(Nest_Kind.Html_Quote) & 4 != 0)
+	return int(intrinsics.count_ones(b.nest & HTML_BITS))
+}
+
+// How many quote bars a block has (records of the layout, with the
+// cards of alerts): one for each quote and alert of the source, and one
+// for each "<blockquote>" of raw HTML; none for a list and a
+// "<details>". A block in no container of raw HTML takes one load.
+quote_bars :: proc(b: ^Block) -> int {
+	return b.quote_depth + (b.nest & HTML_BITS == 0 ? 0 : html_quote_depth(b))
+}
+
+// True for two blocks in as many containers of each kind but lists:
+// quotes of the source, and containers of raw HTML.
+same_containers :: proc(a, b: ^Block) -> bool {
+	return a.quote_depth == b.quote_depth && html_depth(a) == html_depth(b) && html_quote_depth(a) == html_quote_depth(b)
+}
+
+// True for code with no fence of the source: indented code, not the
+// code of a "<pre>" (which shows as its HTML at the caret).
+indented_code :: proc(b: ^Block) -> bool {
+	return b.kind == .Code && !b.fenced && !b.two_shapes
+}
+
+// A table of Markdown, with a row on each line of pipes: not a table of
+// raw HTML (`html_table`), which is edited as its HTML and whose cells
+// have no pipes. The edits and the copies that write rows of pipes are
+// for this one only.
+markdown_table :: proc(b: ^Block) -> bool {
+	return b.kind == .Table && !b.two_shapes
+}
+
+// How many levels of a kind a block knows, with no loop over them.
+nest_count :: proc(b: ^Block, kind: Nest_Kind) -> int {
+	k := u64(kind)
+	match := u64(LEVEL_BITS)
+	for bit in 0 ..< u64(3) {
+		plane := (b.nest >> bit) & LEVEL_BITS
+		match &= (k >> bit) & 1 != 0 ? plane : ~plane
+	}
+	return int(intrinsics.count_ones(match))
+}
+
+// How many "<details>" a block is in (`Nest_Kind.Details`).
+details_depth :: proc(b: ^Block) -> int {
+	return nest_count(b, .Details)
+}
+
+// How many "<blockquote>" of raw HTML a block is in
+// (`Nest_Kind.Html_Quote`).
+html_quote_depth :: proc(b: ^Block) -> int {
+	return nest_count(b, .Html_Quote)
 }
 
 // How many containers start at a block and end at it (`Shape.opens`,
@@ -204,11 +302,13 @@ Shape :: struct {
 	closes:      u8,
 	number:      int, // marker == .Number
 	list_depth:  int,
+	// The quotes of the source (its ">" marks), which the edits read; no
+	// "<blockquote>" of raw HTML. The bars of a block are `quote_bars`.
 	quote_depth: int,
 	columns:     int, // table
 	// The containers that the block is in, from the outer one in: a
-	// kind (`Nest_Kind`) in each 2 bits, the outer one in the lowest
-	// two. `list_depth + quote_depth` of them, up to `NEST_MOST`; a
+	// kind (`Nest_Kind`) in each 3 bits, the outer one in the lowest
+	// three. `nest_depth` of them, up to `NEST_MOST`; a
 	// deeper one is not in here. A list in a quote and a quote in a list
 	// differ in this.
 	nest:        u64,
@@ -303,12 +403,6 @@ Block :: struct {
 	// (`Address.spaces`). 0 for each other block. Counted with the empty
 	// paragraphs (`count_empties`).
 	end_spaces:  u16,
-	// How many bytes of the source the lines of the block have, from
-	// `source`: to the start of the line after its last one (the
-	// parser says; the closing fence of code and the line under a
-	// heading are lines of the block, the empty lines after it are not).
-	lines:       u32,
-	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
 	// The block has another shape with the caret in it in Edit Mode, so
 	// the blocks are parsed again for a caret that comes to it or goes
 	// (`reveal_block` of the core). It is text of a block of raw HTML
@@ -320,6 +414,18 @@ Block :: struct {
 	// The block is such a block of HTML as its source: each line of it
 	// as it is, in the font of code. Return in it is a line break.
 	html_source: bool,
+	// How many bytes of the source the lines of the block have, from
+	// `source`: to the start of the line after its last one (the
+	// parser says; the closing fence of code and the line under a
+	// heading are lines of the block, the empty lines after it are not).
+	lines:       u32,
+	item:        int, // the list item that the block stands directly in: a number from 1, 0 for none
+	// For each level of `nest` (a bit from the outer one): an item of a
+	// numbered list, also when it is a task.
+	ordered:     u32,
+	// For each level of `nest`: the block is the first of a list there
+	// (two lists can follow each other, as `1.` and `2)` do).
+	lists:       u32,
 }
 
 // The limit of the parser for the uses of definitions of links, for a
@@ -507,6 +613,16 @@ Document :: struct {
 	// and not all of the text into new memory.
 	spare:      []u8,
 	spare_same: int,
+	// Goes up with each change of the blocks or of their texts
+	// (`changed`), for a reader of them that keeps what it read (an
+	// accessibility client of a host). Atomic: read with no lock.
+	revision:   int,
+}
+
+// Notes a change of the blocks of a document or of their texts
+// (`Document.revision`).
+changed :: proc(doc: ^Document) {
+	sync.atomic_add(&doc.revision, 1)
 }
 
 // The range of the source that a block has: from the start of its first
@@ -555,6 +671,14 @@ block_at_offset :: proc(doc: ^Document, offset: int) -> int {
 		}
 	}
 	return doc.starts[lo - 1] + first - 1
+}
+
+// `block_at_offset`, and if the offset is in the lines of the block:
+// false for one in the empty lines after it, and before the first block
+// (front matter, a definition of a link at the start).
+block_of_offset :: proc(doc: ^Document, offset: int) -> (block: int, inside: bool) {
+	block = block_at_offset(doc, offset)
+	return block, offset >= block_start(doc, block) && offset <= content_end(doc, block)
 }
 
 // How many lines of the source end between two offsets. A line ends
@@ -741,6 +865,7 @@ set_task_done :: proc(doc: ^Document, line: int, done: bool, mark: ^int = nil, w
 		}
 		b.marker = done ? .Task_Done : .Task_Open
 		b.done = done
+		changed(doc)
 		if mark != nil && doc.source[counted] != (done ? 'x' : ' ') {
 			mark^ = counted
 			if was != nil {
@@ -802,6 +927,7 @@ destroy :: proc(doc: ^Document) {
 	for link in doc.links {
 		delete(link.address)
 		delete(link.alt)
+		delete(link.dark)
 	}
 	delete(doc.links)
 	delete(doc.defs)

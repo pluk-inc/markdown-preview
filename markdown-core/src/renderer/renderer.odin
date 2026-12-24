@@ -4,20 +4,19 @@
 // A backend defines the type `Renderer` and these procedures:
 //
 //   init(r, surface)          surface: what the host gives to draw into
-//                             (a CAMetalLayer for Metal)
+//                             (a CAMetalLayer for Metal); nil for none
+//                             (paper): then it makes no GPU object and
+//                             has no size, `resize` and `set_selection`
+//                             do nothing, and the caller makes no frame
+//                             (no `set_display`, `set_overlay`, or
+//                             `sync_atlases`)
+//   has_surface(r) -> bool    it has one
 //   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale
 //   set_display(r, rects, glyphs, pictures)  replaces the display list
 //   picture_make(pixels, w, h, stride)     the pixels of a picture
 //                                          (premultiplied BGRA) on the GPU
-//   picture_put(r, id, picture)            gives them to a renderer, for
-//                                          the quads with that number
-//   picture_drop(picture)                  frees ones that none took
-//   picture_size(r, id)                    of the pixels that it has
-//   pictures_trim(r, evicted)              frees pixels of pictures that
-//                                          the display list does not have,
-//                                          over a limit of memory
-//   pictures_clear(r)                      frees the pixels of each picture
+//   picture_drop(picture)                  frees them
 //   set_selection(r, quads)                replaces the selection highlight
 //   set_overlay(r, quads)                  replaces what is drawn over the
 //                                          page for a short time (the bounce

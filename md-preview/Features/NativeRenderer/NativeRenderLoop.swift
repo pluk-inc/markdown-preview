@@ -6,12 +6,16 @@
 //  its display, off the main thread.
 //
 //  The clock is a `CVDisplayLink`. It is deprecated since macOS 15 in favor
-//  of the display links that AppKit gives a view, a window, or a screen, but
-//  on a 120 Hz display those fire only 60 times a second, whatever rate they
-//  are asked for (measured: 64 against 130 a second). `CAMetalDisplayLink`
-//  has the full rate too, but most of its frames did not reach the screen
-//  for a window that is not in front, and with a transparent layer its
-//  callbacks stopped.
+//  of the display links that AppKit gives a view, a window, or a screen.
+//  Those are not the clock, for two reasons, each measured on a 120 Hz
+//  display. On macOS 27.0.1 they fired only 60 times a second, whatever
+//  rate they were asked for (64 against 130 a second). On macOS 27.2.1 they
+//  fire 120 times, but at the start of a refresh, before the scroll event
+//  of that refresh is handled: a step of a scroll comes to the screen one
+//  refresh later (15 ms against 6.7; `BENCHMARKS.md`, "The clock of the
+//  render loop"). `CAMetalDisplayLink` has the full rate too, but most of
+//  its frames did not reach the screen for a window that is not in front,
+//  and with a transparent layer its callbacks stopped.
 //
 //  The main thread only says what it wants: a frame at a scroll offset, or a
 //  scroll to an offset over a short time. The link's thread draws the newest

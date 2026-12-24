@@ -65,16 +65,50 @@ test_a_line_is_as_high_as_its_picture :: proc(t: ^testing.T) {
 	// With no size yet: a small box, in a line of the usual height.
 	testing.expect_value(t, len(f.pictures.wanted), 1)
 	testing.expect_value(t, f.pictures.wanted[0].address, "a.png")
-	testing.expect_value(t, part.boxes[1].bottom - part.boxes[1].top, 24)
+	testing.expect_value(t, text_height(&f.page, 1, part.boxes[1]), 24)
 	after := part.boxes[2].top
 	sized(t, &f, "a.png", 300, 200)
 	testing.expect_value(t, check(&f.page), "")
 	part = &f.page.parts[0]
-	testing.expect_value(t, part.boxes[1].bottom - part.boxes[1].top, 200)
+	testing.expect_value(t, text_height(&f.page, 1, part.boxes[1]), 200)
 	testing.expect_value(t, part.boxes[2].top - after, 200 - 24)
 	testing.expect_value(t, part.lines[part.boxes[1].line_first].height, 200)
 	// The same size again changes nothing.
 	testing.expect(t, !picture_set(&f.pictures, "a.png", .Sized, 300, 200, 300))
+}
+
+// A "<picture>" with a source for a dark page asks for that picture on a
+// dark page and for the "<img>" on a light one; an image with no dark
+// picture asks for its own on both.
+@(test)
+test_a_dark_page_asks_for_the_dark_picture :: proc(t: ^testing.T) {
+	SOURCE :: `<picture><source media="(prefers-color-scheme: dark)" srcset="dark.png"><img src="light.png"></picture>
+
+![a](plain.png)
+`
+	for dark in ([]bool{false, true}) {
+		f: Fixture
+		f.doc = document.parse(SOURCE)
+		f.style = base.Style {
+			body_font    = text.font_system(.Regular, 15),
+			bold_font    = text.font_system(.Bold, 15),
+			heading_font = text.font_system(.Semibold, 15),
+			code_font    = text.font_system(.Mono, 15),
+			body_size    = 15,
+			line_height  = 1.6,
+			page_padding = 40,
+			dark         = dark,
+		}
+		f.page.pictures = &f.pictures
+		begin(&f.page, &f.doc, f.style, 600)
+		all(&f.page)
+		testing.expect_value(t, len(f.pictures.wanted), 2)
+		if len(f.pictures.wanted) == 2 {
+			testing.expect_value(t, f.pictures.wanted[0].address, dark ? "dark.png" : "light.png")
+			testing.expect_value(t, f.pictures.wanted[1].address, "plain.png")
+		}
+		teardown(&f)
+	}
 }
 
 // A picture that is wider than the text is as wide as the text, with
@@ -89,7 +123,7 @@ test_a_wide_picture_is_as_wide_as_the_text :: proc(t: ^testing.T) {
 	part := &f.page.parts[0]
 	// The column is 520 wide: half of the picture.
 	testing.expect_value(t, f.page.column, 520)
-	testing.expect_value(t, part.boxes[0].bottom - part.boxes[0].top, 260)
+	testing.expect_value(t, text_height(&f.page, 0, part.boxes[0]), 260)
 	first := part.lines[part.boxes[0].line_first]
 	testing.expect_value(t, first.line.width, 520)
 	// In a list item the text has less room.
@@ -274,12 +308,19 @@ test_down_from_a_high_line_leaves_no_line_out :: proc(t: ^testing.T) {
 	sized(t, &f, "a.png", 500, 1000)
 	all(&f.page)
 	testing.expect_value(t, f.page.parts[0].lines[0].height, 1000)
+	// Down from the picture: its empty line, then the heading.
 	next, _, ok := caret_line_step(&f.page, {block = 0, byte = 0}, false, 0, true)
 	testing.expect(t, ok)
-	testing.expect_value(t, next.block, 1)
+	testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{0, 1})
+	next, _, ok = caret_line_step(&f.page, next, false, 0, true)
+	testing.expect(t, ok)
+	testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{1, 0})
 	back, _, back_ok := caret_line_step(&f.page, {block = 2, byte = 0}, false, 0, false)
 	testing.expect(t, back_ok)
-	testing.expect_value(t, back.block, 1)
+	testing.expect_value(t, [2]int{back.block, back.empty}, [2]int{1, 1})
+	back, _, back_ok = caret_line_step(&f.page, back, false, 0, false)
+	testing.expect(t, back_ok)
+	testing.expect_value(t, [2]int{back.block, back.empty}, [2]int{1, 0})
 }
 
 // The image under a point: its character in the document and its place.
@@ -322,17 +363,17 @@ test_an_image_of_html_has_the_size_of_its_tag :: proc(t: ^testing.T) {
 	testing.expect_value(t, check(&f.page), "")
 	sized(t, &f, "a.png", 400, 200)
 	part := &f.page.parts[0]
-	high :: proc(part: ^Part, block: int) -> f32 {
-		return part.boxes[block].bottom - part.boxes[block].top
+	high :: proc(l: ^Layout, part: ^Part, block: int) -> f32 {
+		return text_height(l, block, part.boxes[block])
 	}
-	testing.expect_value(t, high(part, 0), 50)
-	testing.expect_value(t, high(part, 1), 50)
+	testing.expect_value(t, high(&f.page, part, 0), 50)
+	testing.expect_value(t, high(&f.page, part, 1), 50)
 	// The text is 520 wide (600 with a padding of 40): a half is 260 by 130.
-	testing.expect_value(t, high(part, 2), 130)
+	testing.expect_value(t, high(&f.page, part, 2), 130)
 	// 2000 by 10 in 520: 520 by 2.6.
-	testing.expect(t, high(part, 3) < 30)
+	testing.expect(t, high(&f.page, part, 3) < 30)
 	// With the two sizes, the place is right before the picture is there.
-	testing.expect_value(t, high(part, 4), 30)
+	testing.expect_value(t, high(&f.page, part, 4), 30)
 }
 
 // The lines of a paragraph of raw HTML stand where its tag says.
@@ -389,8 +430,45 @@ test_the_source_of_html_is_in_a_card :: proc(t: ^testing.T) {
 	testing.expect_value(t, box.line_end - box.line_first, 3)
 	card := part.decor[box.decor_first]
 	testing.expect_value(t, card.y, box.top)
-	testing.expect_value(t, card.h, box.bottom - box.top)
+	testing.expect_value(t, card.h, text_height(&f.page, 1, box))
 	first := part.lines[box.line_first]
 	testing.expect(t, first.x > card.x && first.top > card.y)
 	testing.expect(t, part.lines[box.line_end - 1].top + part.lines[box.line_end - 1].height < card.y + card.h)
+}
+
+// A picture is larger with the zoom of the page, as its text is: the
+// sizes of a picture and of its tag are of a page with no zoom.
+@(test)
+test_a_picture_grows_with_the_zoom :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "![a](a.png) <img src=\"b.png\" width=\"40\">\n", 600)
+	defer teardown(&f)
+	style := f.style
+	style.zoom = 1.5
+	begin(&f.page, &f.doc, style, 600)
+	all(&f.page)
+	sized(t, &f, "a.png", 100, 50)
+	sized(t, &f, "b.png", 80, 20)
+	all(&f.page)
+	block := document.block_at(&f.doc, 0)
+	look := f.page.parts[0].paras[0].look
+	seen := 0
+	for span in block.text.spans {
+		if _, is_formula := document.formula_target(&f.doc, span); !document.is_object(span) || is_formula {
+			continue
+		}
+		_, room, high, _, known := image_box(&f.page, look, span)
+		testing.expect(t, known)
+		target, _ := document.image_target(&f.doc, span)
+		seen += 1
+		switch target.address {
+		case "a.png":
+			testing.expect_value(t, room.width, 150)
+			testing.expect_value(t, high, 75)
+		case "b.png":
+			testing.expect_value(t, room.width, 60)
+			testing.expect_value(t, high, 15)
+		}
+	}
+	testing.expect_value(t, seen, 2)
 }

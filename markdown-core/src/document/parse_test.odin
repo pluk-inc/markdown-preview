@@ -221,7 +221,11 @@ test_the_tags_of_raw_html_do_not_show :: proc(t: ^testing.T) {
 	defer destroy(&doc)
 	testing.expect_value(t, doc.count, 2)
 	testing.expect_value(t, content(&block_at(&doc, 0).text), "block")
-	testing.expect_value(t, content(&block_at(&doc, 1).text), "text bold end")
+	text := &block_at(&doc, 1).text
+	testing.expect_value(t, content(text), "text bold end")
+	// The tag of a style shows as that style.
+	testing.expect_value(t, len(text.spans), 3)
+	testing.expect_value(t, text.spans[1].style, Inline_Set{.Bold})
 }
 
 @(test)
@@ -994,5 +998,49 @@ test_a_document_after_edits_is_the_document_of_its_source :: proc(t: ^testing.T)
 		// Most edits need a piece only, also in a source with
 		// definitions of links.
 		testing.expect(t, pieces > EDITS / 2, fmt.tprintf("%d of %d edits parsed a piece", pieces, EDITS))
+	}
+}
+
+// An edit in a row of a table: an address in a row that is the same
+// before it or after it stays in that row, and one in the row that
+// changed is at the start of that row. So the reader's place in a long
+// table does not go to the top of the table when a row below it changes.
+@(test)
+test_an_address_in_a_table_stays_in_its_row_across_an_edit :: proc(t: ^testing.T) {
+	doc := parse("intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| a2 | b2 |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	defer destroy(&doc)
+	// Text typed in the cell b2 (row 2, from the head row 0).
+	change := change_to(&doc, "intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| a2 | b2x |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	testing.expect_value(t, change.first, 1)
+	testing.expect_value(t, change.columns, 2)
+	now, same := moved(change, Address{block = 1, cell = 2, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 2, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 7, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 7, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 5, byte = 1})
+	testing.expect(t, !same && now == Address{block = 1, cell = 4})
+	// A row more after a1: the rows after it are one row lower.
+	change = change_to(&doc, "intro\n\n| A | B |\n|---|---|\n| a1 | b1 |\n| new | row |\n| a2 | b2x |\n| a3 | b3 |\n| a4 | b4 |\n\nend\n")
+	testing.expect_value(t, change.rows_grew, 1)
+	now, same = moved(change, Address{block = 1, cell = 3, byte = 1})
+	testing.expect(t, same && now == Address{block = 1, cell = 3, byte = 1})
+	now, same = moved(change, Address{block = 1, cell = 6, byte = 2})
+	testing.expect(t, same && now == Address{block = 1, cell = 8, byte = 2})
+	// The block after the table: as before.
+	now, same = moved(change, Address{block = 2, byte = 1})
+	testing.expect(t, same && now == Address{block = 2, byte = 1})
+	// Seven rows of nine become one: an address in a row that went is in
+	// the first of the rows that stayed at the end, not in a row after it.
+	{
+		before := "| H |\n|---|\n| 1 |\n| 2 |\n| 3 |\n| 4 |\n| 5 |\n| 6 |\n| 7 |\n| 8 |\n| 9 |\n"
+		after := "| H |\n|---|\n| X |\n| 8 |\n| 9 |\n"
+		rows := parse(before)
+		defer destroy(&rows)
+		change = change_to(&rows, after)
+		testing.expect_value(t, change.rows_tail, 2)
+		now, same = moved(change, Address{block = 0, cell = 7})
+		testing.expect(t, !same && now == Address{block = 0, cell = 2})
+		now, same = moved(change, Address{block = 0, cell = 8, byte = 1})
+		testing.expect(t, same && now == Address{block = 0, cell = 2, byte = 1})
 	}
 }

@@ -246,18 +246,25 @@ display_part :: proc(
 	part := &l.parts[p]
 	first := first_box_below(part, from - edge_out(scale, zoom))
 	for box, i in part.boxes[first:] {
+		// Of a table, the records of the rows in the view only: a table of
+		// many rows has many more.
+		spans := box_spans(part, box, from - edge_out(scale, zoom), to + edge_out(scale, zoom))
 		if box.top >= to {
 			// The bars of the quotes of the first box below the view reach
 			// up through the space above it (`push_containers`), into the
 			// view.
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Card && d.y < to {
-					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Card && d.y < to {
+						append_card(l, rects, d, scale, zoom, part.top, origin_y)
+					}
 				}
 			}
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Bar && d.y < to {
-					append(rects, bar_quad(d, scale, part.top, origin_y))
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Bar && d.y < to {
+						append(rects, bar_quad(d, scale, part.top, origin_y))
+					}
 				}
 			}
 			break
@@ -289,13 +296,15 @@ display_part :: proc(
 		// blocks are on them (`Decor_Kind.Card`).
 		if block.quote_depth > 0 {
 			out := edge_out(scale, zoom)
-			for d in part.decor[box.decor_first:box.decor_end] {
-				if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
-					append_card(l, rects, d, scale, zoom, part.top, origin_y)
+			for span in spans.decor {
+				for d in part.decor[span[0]:span[1]] {
+					if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
+						append_card(l, rects, d, scale, zoom, part.top, origin_y)
+					}
 				}
 			}
 		}
-		for d in part.decor[box.decor_first:box.decor_end] {
+		for span in spans.decor do for d in part.decor[span[0]:span[1]] {
 			if d.kind == .Card {
 				continue
 			}
@@ -347,7 +356,7 @@ display_part :: proc(
 		// The text of a code block shows only in its card; the number of
 		// a list item beside it is no text of the block, and stays.
 		clip_x0, clip_x1, clipped := code_clip(l, part, first + i, scale)
-		for i in box.line_first ..< box.line_end {
+		for span in spans.lines do for i in span[0] ..< span[1] {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if line.top + line.height < from || line.top > to {
@@ -382,14 +391,7 @@ display_part :: proc(
 			span: ^document.Span
 			raise: f32
 			object := false // the span is the character of an image
-			// The number of a list item has the color of the text of
-			// the item, as the circle of a bullet has (softer in a
-			// quote); text with no span is soft. The title of an alert
-			// with no title of its own has the color of its kind.
-			color := para.src == nil && !para.quote ? l.style.text : l.style.secondary
-			if para.tint > 0 {
-				color = alert_color(l, document.Alert_Kind(para.tint - 1))
-			}
+			color := plain_line_color(l, para)
 			// Code with colors: the glyphs of a run of the code have the
 			// color of its role, and the text between two runs has the
 			// color of its span, `plain`.
@@ -419,8 +421,9 @@ display_part :: proc(
 							// The color of the code is taken again, over
 							// the color of the span: no bytes have it.
 							plain, code_to = color, code_from
-							// The number of a footnote stands above the line.
-							raise = .Note in span.style ? NOTE_RAISE * para.size : 0
+							// The number of a footnote and text in "<sup>"
+							// stand above the line, text in "<sub>" below.
+							raise = span_raise(span.style, para.size)
 							// An image: its picture in the room of its
 							// character, which has no glyph to draw.
 							object = document.is_object(span^)
@@ -457,7 +460,7 @@ display_part :: proc(
 					at := buffer.glyphs.at[k]
 					px := (line.x + f32(at.x)) * scale
 					py := at.y == 0 && raise == 0 ? row : f32(page_pixel(part.top, baseline - raise - f32(at.y), scale) - origin_y)
-					if quad, ok := glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
+					if quad, ok := text.glyph_quad(cache, font, buffer.glyphs.id[k], px, py, color); ok {
 						glyphs[count] = quad
 						count += 1
 					}
@@ -474,29 +477,15 @@ display_part :: proc(
 	}
 }
 
-// The quad of a glyph of a font of the cache, with its pen at `px` and
-// the line that it stands on at the whole pixel `py` (device pixels).
-// False for a glyph with no pixels. Inline by force: it is the work of
-// the loop over the glyphs of a frame.
-glyph_quad :: #force_inline proc(cache: ^text.Glyph_Cache, font: u16, id: u16, px, py: f32, color: base.Color) -> (quad: base.Quad, ok: bool) {
-	fx := math.floor(px)
-	bin := u8(clamp((px - fx) * text.SUBPIXEL_BINS, 0, text.SUBPIXEL_BINS - 1))
-	e := text.cache_get(cache, font, id, bin)
-	if e.w == 0 {
-		return
+// The color of the text of a paragraph with no spans to say it. The
+// number of a list item has the color of the text of the item, as the
+// circle of a bullet has (softer in a quote); text with no span is soft.
+// The title of an alert with no title of its own has the color of its
+// kind.
+@(private)
+plain_line_color :: proc(l: ^Layout, para: ^Para) -> base.Color {
+	if para.tint > 0 {
+		return alert_color(l, document.Alert_Kind(para.tint - 1))
 	}
-	return entry_quad(e, fx, py, color), true
-}
-
-// The quad of pixels of the atlas (a glyph, a shape of a formula) with
-// their origin at the whole pixels `fx`, `py`.
-entry_quad :: #force_inline proc(e: text.Glyph_Entry, fx, py: f32, color: base.Color) -> base.Quad {
-	return {
-		pos = {fx + f32(e.left), py - f32(e.top)},
-		size = {f32(e.w), f32(e.h)},
-		uv = {f32(e.x), f32(e.y)},
-		uvsize = {f32(e.w), f32(e.h)},
-		color = color,
-		kind = e.is_color ? .Color_Glyph : .Gray_Glyph,
-	}
+	return para.src == nil && !para.quote ? l.style.text : l.style.secondary
 }

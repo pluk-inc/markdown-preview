@@ -823,7 +823,7 @@ nonisolated enum EditorHTML {
                 unwrapCode: \(jsStringLiteral(NSLocalizedString("Unwrap code", bundle: bundle, comment: "Code block unwrap button"))),
                 copyCode: \(jsStringLiteral(NSLocalizedString("Copy code", bundle: bundle, comment: "Code block copy button"))),
                 codeCopied: \(jsStringLiteral(NSLocalizedString("Code copied", bundle: bundle, comment: "Code block copy confirmation"))),
-                column: \(jsStringLiteral(tableColumnFormat(bundle: bundle))),
+                column: \(jsStringLiteral(MarkdownTableSource.tableColumnFormat(bundle: bundle))),
                 selectedRange: \(jsStringLiteral(NSLocalizedString("Selected %1$d rows by %2$d columns.", bundle: bundle, comment: "Accessibility announcement for selected row and column counts"))),
                 selectedRow: \(jsStringLiteral(NSLocalizedString("Selected row %d. Press Delete to remove it.", bundle: bundle, comment: "Accessibility announcement for a selected table row"))),
                 selectedColumn: \(jsStringLiteral(NSLocalizedString("Selected column %d. Press Delete to remove it.", bundle: bundle, comment: "Accessibility announcement for a selected table column"))),
@@ -831,8 +831,8 @@ nonisolated enum EditorHTML {
                 renderingDiagram: \(jsStringLiteral(NSLocalizedString("Rendering diagram…", bundle: bundle, comment: "Loading text for a Mermaid diagram"))),
                 taskIncomplete: \(jsStringLiteral(NSLocalizedString("Mark task incomplete", bundle: bundle, comment: "Accessibility label for a completed task checkbox"))),
                 taskComplete: \(jsStringLiteral(NSLocalizedString("Mark task complete", bundle: bundle, comment: "Accessibility label for an incomplete task checkbox"))),
-                firstColumn: \(jsStringLiteral(newTableHeading(1, bundle: bundle))),
-                secondColumn: \(jsStringLiteral(newTableHeading(2, bundle: bundle))),
+                firstColumn: \(jsStringLiteral(MarkdownTableSource.newTableHeading(1, bundle: bundle))),
+                secondColumn: \(jsStringLiteral(MarkdownTableSource.newTableHeading(2, bundle: bundle))),
             };
             window.__mdOpenTablePopup = function (markdown) { post({kind: "tablePopup", markdown}); };
             window.__mdRequestTableContextMenu = function (details) {
@@ -942,17 +942,6 @@ nonisolated enum EditorHTML {
         </body>
         </html>
         """
-    }
-
-    private static func tableColumnFormat(bundle: Bundle) -> String {
-        NSLocalizedString("Column %d", bundle: bundle, comment: "Empty table header, followed by its column number")
-    }
-
-    static func newTableHeading(_ number: Int, bundle: Bundle = .main) -> String {
-        String(format: tableColumnFormat(bundle: bundle), number)
-            .components(separatedBy: .newlines).joined(separator: " ")
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "|", with: "\\|")
     }
 
     /// JSON string literal safe for embedding in an inline <script>:

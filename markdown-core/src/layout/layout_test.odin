@@ -458,10 +458,11 @@ test_only_a_line_of_text_is_text_for_the_pointer :: proc(t: ^testing.T) {
 	// Not in the margin right of the column.
 	testing.expect(t, text_at(&f.page, f.page.column_x + f.page.column - 1, mid(&f.page, first)))
 	testing.expect(t, !text_at(&f.page, f.page.column_x + f.page.column + 5, mid(&f.page, first)))
-	// Not in the margin left of it, and not between two blocks.
+	// Not in the margin left of it, and not in the empty line between
+	// two blocks.
 	testing.expect(t, !text_at(&f.page, first.x - 5, mid(&f.page, first)))
-	gap := f64(only(&f.page).boxes[0].bottom + only(&f.page).boxes[1].top) / 2
-	testing.expect(t, only(&f.page).boxes[1].top > only(&f.page).boxes[0].bottom)
+	testing.expect_value(t, int(document.block_at(&f.doc, 0).empties), 1)
+	gap := f64(only(&f.page).boxes[0].bottom - empty_height(&f.page) / 2)
 	testing.expect(t, !text_at(&f.page, first.x + 5, gap))
 	// Not at the check box of the task, which is left of its text.
 	box := only(&f.page).tasks[0]
@@ -515,7 +516,9 @@ test_a_place_is_the_same_text_at_another_width :: proc(t: ^testing.T) {
 	// Long paragraphs, so the lines break at other bytes in another width.
 	source := strings.repeat("One two three four five six seven eight nine ten eleven twelve. ", 12)
 	defer delete(source)
-	doc := strings.concatenate({"# Title\n\n", source, "\n\n- item ", source, "\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n", source, "\n"})
+	// The title right over the first paragraph: no empty line, so the
+	// two have the space between two blocks.
+	doc := strings.concatenate({"# Title\n", source, "\n\n- item ", source, "\n\n---\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n", source, "\n"})
 	defer delete(doc)
 	wide, narrow: Fixture
 	setup(&wide, doc, 900)
@@ -610,6 +613,18 @@ test_a_place_is_the_same_text_when_a_block_before_it_got_a_line :: proc(t: ^test
 	testing.expect(t, abs(there - f64(same.top + height / 2)) < 0.01)
 }
 
+// The height of the box of a block without the empty lines after it,
+// which are at the bottom of the box.
+@(private)
+text_height :: proc(l: ^Layout, block: int, box: Box) -> f32 {
+	return box.bottom - box.top - f32(document.block_at(l.doc, block).empties) * empty_height(l)
+}
+
+// Words of wide letters, more than the mean width of a letter that an
+// estimate takes (`estimate_block`).
+@(private = "file")
+WIDE_WORDS :: "MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM MMMM."
+
 // A document of more parts than one: paragraphs that wrap, some headings,
 // tasks, a table, and a code block, many times.
 @(private = "file")
@@ -617,7 +632,9 @@ long_source :: proc(sections: int) -> string {
 	b := strings.builder_make()
 	for i in 0 ..< sections {
 		fmt.sbprintf(&b, "## Section %d\n\n", i)
-		fmt.sbprintf(&b, "Paragraph %d with enough words in it to go over the end of a line in a narrow page, and `code`.\n\n", i)
+		// Wide letters: the estimate of the paragraph is lower than its
+		// layout, so a part that is laid out moves the parts below it.
+		fmt.sbprintf(&b, "Paragraph %d with enough words in it to go over the end of a line in a narrow page, and `code`. %s\n\n", i, WIDE_WORDS)
 		fmt.sbprintf(&b, "- [ ] open task %d\n- [x] done task %d\n- plain %d\n\n", i, i, i)
 		fmt.sbprintf(&b, "| a%d | b |\n| - | - |\n| 1 | 2 |\n\n", i)
 		fmt.sbprintf(&b, "```\ncode %d\n\nmore\n```\n\n", i)
@@ -658,6 +675,31 @@ test_a_long_document_has_its_records_in_parts :: proc(t: ^testing.T) {
 	}
 	last := f.page.parts[len(f.page.parts) - 1]
 	testing.expect_value(t, f.page.content_height, last.top + f64(last.height) + f64(f.page.m.page_pad))
+}
+
+@(test)
+test_the_room_above_the_first_block :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, SOURCE, 600)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.m.page_pad * TOP_PAD)
+	height := f.page.content_height
+	// A host gives the room of the sides of the page: the page is that
+	// much higher, and nothing else changes.
+	f.style.page_top = f.style.page_padding
+	begin(&f.page, &f.doc, f.style, 600)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.m.page_pad)
+	testing.expect_value(t, f.page.content_height, height + f64(f.page.m.page_pad * (1 - TOP_PAD)))
+	// At a zoom that gives a part of a point, the room above is still
+	// the room at the left of the column.
+	f.style.page_padding, f.style.page_top = 38.8, 38.8
+	begin(&f.page, &f.doc, f.style, 600)
+	step(&f.page, 1e30)
+	testing.expect_value(t, only(&f.page).boxes[0].top, f.page.column_x)
+	testing.expect_value(t, f.page.column_x, 38)
 }
 
 @(test)
@@ -1330,7 +1372,7 @@ test_a_place_on_a_rule_or_in_blank_code_lines_is_the_text_below :: proc(t: ^test
 	f: Fixture
 	setup(&f, "First.\n\n---\n\n```\n\n\n\n\n\n\n\n\ncode\n```\n\nLast.\n", 500)
 	defer teardown(&f)
-	lay_out(&f.page, 0, 60, 0)
+	lay_out(&f.page, 0, 90, 0)
 	expect_ok(t, &f.page)
 	rule := only(&f.page).boxes[1]
 	// With records only down to the rule there is no line below it yet.
@@ -1351,6 +1393,49 @@ test_a_place_on_a_rule_or_in_blank_code_lines_is_the_text_below :: proc(t: ^test
 	at, ok := place_y(&f.page, kept.place)
 	testing.expect(t, ok)
 	testing.expect(t, abs(at - y) < 0.01)
+}
+
+// The empty lines at the end of a part are the space above the first
+// block of the next one. With them out, a next part with no records has
+// the estimate of a new layout, with the space between two blocks.
+@(test)
+test_the_estimate_of_the_next_part_knows_the_empty_lines_above_it :: proc(t: ^testing.T) {
+	// Fenced code only: with no empty line after an end fence, the next
+	// block is a block of its own still.
+	before := strings.repeat("```\ncode\n```\n\n", 2000)
+	defer delete(before)
+	f: Fixture
+	setup(&f, before, 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 300, 0)
+	last := -1
+	for p in 1 ..< len(f.doc.parts) {
+		before := document.block_at(&f.doc, f.doc.starts[p] - 1)
+		if len(f.page.parts[p].boxes) == 0 && before.kind == .Code && before.empties > 0 {
+			last = f.doc.starts[p] - 1
+			break
+		}
+	}
+	testing.expect(t, last >= 0)
+	if last < 0 {
+		return
+	}
+	// All of the empty lines of the last block of the first part go.
+	start := document.empty_offset(&f.doc, last, 1)
+	_, end := document.empty_range(&f.doc, last, int(document.block_at(&f.doc, last).empties))
+	now := document.edited(f.doc.source, {start = start, end = end})
+	defer delete(now)
+	change_to(&f, string(now))
+	expect_ok(t, &f.page)
+	testing.expect(t, !after_empty(&f.page, last + 1))
+	fresh: Fixture
+	setup(&fresh, string(f.doc.source), 500)
+	defer teardown(&fresh)
+	for p in 1 ..< len(f.page.parts) {
+		if len(f.page.parts[p].boxes) == 0 {
+			testing.expect_value(t, f.page.parts[p].height, fresh.page.parts[p].height)
+		}
+	}
 }
 
 @(test)
@@ -1535,11 +1620,12 @@ test_a_caret_goes_up_and_down_by_one_line :: proc(t: ^testing.T) {
 		first_lines += int(stop.at.block == 0)
 	}
 	testing.expect(t, first_lines >= 3)
-	// The short paragraph, and the three lines of the code block: the
-	// empty one between two with text too.
-	testing.expect_value(t, len(path), first_lines + 4)
+	// The empty line after the paragraph (in `first_lines`), the short
+	// paragraph and its empty line, and the three lines of the code
+	// block: the empty one between two with text too.
+	testing.expect_value(t, len(path), first_lines + 5)
 	testing.expect_value(t, path[first_lines].at.block, 1)
-	testing.expect_value(t, path[first_lines + 2].at, document.Address{block = 2, byte = 6})
+	testing.expect_value(t, path[first_lines + 3].at, document.Address{block = 2, byte = 6})
 	testing.expect_value(t, path[len(path) - 1].at.block, 2)
 	// And up again, through the same lines.
 	at := path[len(path) - 1]
@@ -1555,8 +1641,8 @@ test_a_caret_goes_up_and_down_by_one_line :: proc(t: ^testing.T) {
 
 @(test)
 test_a_caret_goes_through_each_block_with_no_text :: proc(t: ^testing.T) {
-	// Six headings with no text between two paragraphs: each is a line
-	// for the caret, down and up.
+	// Six headings with no text between two paragraphs, with an empty
+	// line after each block: each is a line for the caret, down and up.
 	f: Fixture
 	setup(&f, "a\n\n# \n\n# \n\n# \n\n# \n\n# \n\n# \n\nz\n", 300)
 	defer teardown(&f)
@@ -1564,15 +1650,21 @@ test_a_caret_goes_through_each_block_with_no_text :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	at := document.Address{block = 0}
 	for block in 1 ..= 7 {
-		next, _, ok := caret_line_step(&f.page, at, false, 40, true)
+		empty, _, ok := caret_line_step(&f.page, at, false, 40, true)
 		testing.expect(t, ok)
-		testing.expect_value(t, next.block, block)
+		testing.expect_value(t, [2]int{empty.block, document.empty_of(f.page.doc, empty)}, [2]int{block - 1, 1})
+		next, _, next_ok := caret_line_step(&f.page, empty, false, 40, true)
+		testing.expect(t, next_ok)
+		testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{block, 0})
 		at = next
 	}
 	for block := 6; block >= 0; block -= 1 {
-		next, _, ok := caret_line_step(&f.page, at, false, 40, false)
+		empty, _, ok := caret_line_step(&f.page, at, false, 40, false)
 		testing.expect(t, ok)
-		testing.expect_value(t, next.block, block)
+		testing.expect_value(t, [2]int{empty.block, document.empty_of(f.page.doc, empty)}, [2]int{block, 1})
+		next, _, next_ok := caret_line_step(&f.page, empty, false, 40, false)
+		testing.expect(t, next_ok)
+		testing.expect_value(t, [2]int{next.block, next.empty}, [2]int{block, 0})
 		at = next
 	}
 }
@@ -1654,7 +1746,7 @@ test_the_end_of_a_line_with_no_space_is_in_that_line :: proc(t: ^testing.T) {
 
 @(test)
 test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
-	// The same two paragraphs with one empty line after each, and with
+	// The same two paragraphs with one empty line between, and with
 	// more: each line more is a line of the page, so what is after it
 	// is lower.
 	reader, editor: Fixture
@@ -1666,14 +1758,15 @@ test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
 	defer teardown(&editor)
 	step(&editor.page, 1e30)
 	expect_ok(t, &editor.page)
-	testing.expect_value(t, int(document.block_at(editor.page.doc, 0).empties), 2)
+	testing.expect_value(t, int(document.block_at(editor.page.doc, 0).empties), 3)
+	testing.expect_value(t, int(document.block_at(reader.page.doc, 0).empties), 1)
 	testing.expect_value(t, int(document.block_at(editor.page.doc, 1).empties), 1)
 	each := f64(empty_height(&editor.page))
 	testing.expect_value(t, caret_top(t, &editor, {block = 1}), caret_top(t, &reader, {block = 1}) + 2 * each)
 	testing.expect_value(t, editor.page.content_height, reader.page.content_height + 3 * each)
-	// The caret goes down through "first", its two empty paragraphs,
+	// The caret goes down through "first", its three empty lines,
 	// "second", and the one after it; a click in each line is that line.
-	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 5, empty = 1}, {block = 0, byte = 5, empty = 2}, {block = 1, byte = 2}, {block = 1, byte = 6, empty = 1}}
+	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 5, empty = 1}, {block = 0, byte = 5, empty = 2}, {block = 0, byte = 5, empty = 3}, {block = 1, byte = 2}, {block = 1, byte = 6, empty = 1}}
 	x, _, _, _ := caret_y(&editor.page, path[0], false)
 	for at, i in path {
 		cx, y, height, ok := caret_y(&editor.page, at, false)
@@ -1697,7 +1790,7 @@ test_each_empty_paragraph_shows_as_a_line :: proc(t: ^testing.T) {
 		testing.expect_value(t, caret_top(t, &editor, next), caret_top(t, &editor, path[i]))
 		at = next
 	}
-	// An empty paragraph is a line with one place.
+	// An empty line is a line with one place.
 	for end in ([]bool{false, true}) {
 		same, _, ok := caret_line_end(&editor.page, {block = 0, byte = 5, empty = 1}, false, end)
 		testing.expect(t, ok)
@@ -2668,6 +2761,17 @@ test_a_wider_card_puts_back_a_block_in_progress :: proc(t: ^testing.T) {
 	testing.expect(t, !clipped)
 }
 
+// The edges of the cells of a table as two lists (`Table_Grid`): the
+// top of each row that is laid out, and the bottom of the last one.
+grid_edges :: proc(part: ^Part, box: Box, b: ^document.Block) -> (xs, ys: []f32, ok: bool) {
+	g := table_grid(part, box, b) or_return
+	ys = make([]f32, len(g.rows) + 1, context.temp_allocator)
+	for &y, row in ys {
+		y = grid_top(g, row)
+	}
+	return g.xs, ys, true
+}
+
 @(test)
 test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
 	f: Fixture
@@ -2679,8 +2783,9 @@ test_selected_cells_of_a_table_are_one_box_on_the_grid :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
-	xs, ys, ok := table_grid(part, box, 3, 3)
+	xs, ys, ok := grid_edges(part, box, &f.doc.parts[0].blocks[0])
 	testing.expect(t, ok)
+	testing.expect_value(t, len(ys), 4)
 	// The grid goes left to right and down, and holds the text of each
 	// cell.
 	for i in 1 ..< len(xs) {
@@ -2755,7 +2860,7 @@ test_a_click_in_a_cell_with_no_text_is_in_that_cell :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 	part := &f.page.parts[0]
 	box := part.boxes[0]
-	xs, ys, ok := table_grid(part, box, 2, 2)
+	xs, ys, ok := grid_edges(part, box, &f.doc.parts[0].blocks[0])
 	testing.expect(t, ok)
 	// The middle of the second cell of the header, and of the first cell
 	// of the second row: no line is there.
@@ -2863,4 +2968,116 @@ test_rows_of_the_front_matter_panel_are_selected_as_cells :: proc(t: ^testing.T)
 	testing.expect_value(t, quads[0].color, f.page.style.selection)
 	panel_rows_quad(&f.page, 1, 4, 1, 0, &quads)
 	testing.expect_value(t, len(quads), 1)
+}
+
+// A selection over empty lines marks each that it goes over, at its
+// caret place and as high as its line, as a line break that is selected;
+// not the one where it ends (the caret is there), and not the text
+// lines, which have their highlight of text.
+@(test)
+test_a_selection_marks_the_empty_lines_that_it_goes_over :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "ab\n\n\n\ncd\n", 400)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	testing.expect_value(t, int(document.block_at(&f.doc, 0).empties), 3)
+	quads: [dynamic]base.Quad
+	defer delete(quads)
+	// From the end of "ab" to empty line 2: line 1 only.
+	s := document.Selection{active = true, anchor = {byte = 2}, focus = {byte = 2, empty = 2}}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 1)
+	if len(quads) == 1 {
+		x, top, height, _, ok := caret_place(&f.page, {byte = 2, empty = 1})
+		testing.expect(t, ok)
+		testing.expect_value(t, quads[0].pos, [2]f32{math.round(x), math.round(top)})
+		testing.expect_value(t, quads[0].size.y, math.round(top + height) - math.round(top))
+	}
+	// From "b" over all three to "c": the text of the two lines, and the
+	// three marks.
+	clear(&quads)
+	s = document.Selection{active = true, anchor = {byte = 1}, focus = {block = 1, byte = 1}}
+	selection_quads(&f.page, s, -1e30, 1e30, 1, 0, &quads)
+	testing.expect_value(t, len(quads), 5)
+}
+
+// The empty line after a closed alert is laid out with the hidden block:
+// it goes out of the estimate of the rest of the part, so a layout that
+// stops in a long code block after it counts it one time.
+@(test)
+test_the_empty_line_after_a_closed_alert_counts_one_time :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "> [!faq]- Why?\n> Because.\n\n```\n")
+	for i in 0 ..< 4000 {
+		strings.write_string(&b, "a line of code\n")
+	}
+	strings.write_string(&b, "```\n\nAfter\n")
+	f: Fixture
+	setup(&f, strings.to_string(b), 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 200, 0)
+	part := &f.page.parts[0]
+	testing.expect(t, part.in_block && len(part.boxes) == 3)
+	testing.expect(t, block_hidden(&f.page, 1, document.block_at(&f.doc, 1)))
+	testing.expect(t, abs(part.rest - estimate(&f.page, 0, len(part.boxes))) < 0.01)
+}
+
+// An empty line above an alert is the space above its card, as the empty
+// line below it is the space below: no gap of a large block on top.
+@(test)
+test_an_empty_line_above_an_alert_is_its_space :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Intro.\n\n> [!note] Title\n> Text.\n\nAfter.\n", 500)
+	defer teardown(&f)
+	lay_out(&f.page, 0, 2000, 0)
+	boxes := f.page.parts[0].boxes
+	_, pad, _ := alert_pad(&f.page)
+	line := empty_height(&f.page)
+	card := boxes[1].top - pad
+	// The empty line is in the box of the paragraph above the card.
+	testing.expect_value(t, card, boxes[0].bottom)
+	// Below: the card's padding, then one empty line, then the paragraph.
+	testing.expect_value(t, boxes[3].top - (boxes[2].bottom - line), line)
+}
+
+// The empty lines after a rule are lines of the page, as after other
+// blocks: an empty line above and below a rule is the same space on its
+// two sides, and the caret goes down and up through each line below it,
+// where a click puts it too.
+@(test)
+test_the_empty_lines_after_a_rule_are_lines_of_the_page :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "ab\n\n---\n\n\ncd\n", 400)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	expect_ok(t, &f.page)
+	boxes := f.page.parts[0].boxes
+	line := empty_height(&f.page)
+	testing.expect_value(t, int(document.block_at(&f.doc, 1).empties), 2)
+	// Above: the empty line of "ab", and the rule right below it. Below:
+	// the rule's two empty lines, and "cd" right below them.
+	testing.expect_value(t, boxes[1].top, boxes[0].bottom)
+	testing.expect_value(t, boxes[2].top - (boxes[1].top + 1), 2 * line)
+	path := []document.Address{{block = 0, byte = 2}, {block = 0, byte = 2, empty = 1}, {block = 1, empty = 1}, {block = 1, empty = 2}, {block = 2, byte = 2}}
+	x, _, _, _ := caret_y(&f.page, path[0], false)
+	for at, i in path {
+		cx, y, height, ok := caret_y(&f.page, at, false)
+		testing.expect(t, ok)
+		hit, _, found := caret_hit(&f.page, cx + 1, y + f64(height) / 2)
+		testing.expect(t, found)
+		testing.expect_value(t, hit, at)
+		if i + 1 < len(path) {
+			next, _, moved := caret_line_step(&f.page, at, false, x, true)
+			testing.expect(t, moved)
+			testing.expect_value(t, [2]int{next.block, document.empty_of(f.page.doc, next)}, [2]int{path[i + 1].block, path[i + 1].empty})
+		}
+	}
+	at := path[len(path) - 1]
+	for i := len(path) - 2; i >= 0; i -= 1 {
+		next, _, moved := caret_line_step(&f.page, at, false, x, false)
+		testing.expect(t, moved)
+		testing.expect_value(t, caret_top(t, &f, next), caret_top(t, &f, path[i]))
+		at = next
+	}
 }

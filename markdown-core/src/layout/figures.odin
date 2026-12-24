@@ -1,5 +1,6 @@
 package layout
 
+import "core:sync"
 import "../base"
 import "../document"
 import "../extension"
@@ -176,6 +177,8 @@ figure_make :: proc(l: ^Layout, maker: ^extension.Block, b: ^document.Block, rec
 		if result == .Failed {
 			record.state, record.failure = .Message, made.failure
 		}
+		// A reader of the page hears code now, not a picture.
+		sync.atomic_add(&l.shape_changes, 1)
 		return
 	}
 	record.state, record.width, record.height = .Sized, made.width, made.height
@@ -329,11 +332,13 @@ figures_forget :: proc(p: ^Pictures) {
 
 // The height that the view gives a frame at most: the web page has
 // `min(70vh, 720px)`. With no height of the view (a layout that no view
-// shows), only the fixed limit.
+// shows), only the fixed limit. On paper, the height of a page.
 @(private)
 figure_most :: proc(l: ^Layout) -> f32 {
 	most := FIGURE_MOST * zoom_of(l)
-	if l.view_height > 0 {
+	if on_paper(l) {
+		most = min(most, paper_height(l))
+	} else if l.view_height > 0 {
 		most = min(most, FIGURE_VIEW * l.view_height)
 	}
 	return most
@@ -510,7 +515,7 @@ place_message :: proc(l: ^Layout, b: ^document.Block, slot: int, figure: Block_F
 	}
 	finished := code == 0 || place_code(l, b, x, width, until, look, pad_x, 0, code, false)
 	bottom := l.y + (finished ? pad_y : 0)
-	for &d in l.work.decor[box.decor_first:][:1 + b.quote_depth] {
+	for &d in l.work.decor[box.decor_first:][:1 + document.quote_bars(b)] {
 		d.h = bottom - d.y
 	}
 	if finished {
@@ -536,7 +541,7 @@ shape_message :: proc(l: ^Layout, part: int, para: ^Para) {
 	figure, _ := block_figure(l, &l.doc.parts[part].blocks[para.block])
 	label := figure_message(l, figure.failure)
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, .Mono, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // True for the box of a figure: its first decoration is the drawing.
@@ -1028,7 +1033,8 @@ figures_refit :: proc(l: ^Layout, height: f32) -> (changed: bool) {
 }
 
 // The markup of the figure of a block (its SVG, with the colors of the
-// look), for a window of its own. Empty for a block with no figure.
+// look), for a window of its own. Empty for a block with no figure, and
+// for a figure that is not drawn yet.
 figure_markup :: proc(l: ^Layout, block: int) -> string {
 	if l.doc == nil || l.pictures == nil || block < 0 || block >= l.doc.count {
 		return ""
@@ -1038,5 +1044,19 @@ figure_markup :: proc(l: ^Layout, block: int) -> string {
 		return ""
 	}
 	record, has := l.pictures.by_address[figure_key(b)]
-	return has && record.state == .Sized ? record.svg : ""
+	return record.svg if has && record.state == .Sized else ""
+}
+
+// The drawing of the figure of a block, and its size in points as the
+// laid out page shows it: a drawing higher than the page (a long
+// sequence) is fitted, as there, not its own size. False for a block
+// with no figure, for a figure that is not drawn yet, and for a block
+// that is not laid out.
+figure_drawing :: proc(l: ^Layout, block: int) -> (markup: string, width, height: f32, ok: bool) {
+	markup = figure_markup(l, block)
+	if markup == "" {
+		return
+	}
+	_, drawing := figure_place(l, block, false) or_return
+	return markup, f32(drawing[2]), f32(drawing[3]), true
 }

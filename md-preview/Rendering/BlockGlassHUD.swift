@@ -4,6 +4,7 @@
 //
 //  The controls of a diagram or a code block as native pills: a zoom pill
 //  and an actions pill over the preview, on the block under the pointer.
+//  The pill of a table of the native page is made here too (`tablePill`).
 //  Liquid Glass on macOS 26; before it, a material of the system with a
 //  hairline edge (the native page only: the web view makes no such view
 //  there).
@@ -82,7 +83,6 @@ final class BlockGlassHUD: NSView {
     private var current: Block?
     private var laidOut: (Kind, String, Bool, Bool, String?)?
     private var pillSize: NSSize = .zero
-    private var copiedReset: DispatchWorkItem?
 
     override init(frame frameRect: NSRect) {
         zoomPill = Self.pill(of: [zoomOut, levelButton, zoomIn])
@@ -92,14 +92,14 @@ final class BlockGlassHUD: NSView {
 
         zoomOut.setSymbol("minus", label: NSLocalizedString("Zoom Out", comment: "Mermaid diagram control"))
         zoomIn.setSymbol("plus", label: NSLocalizedString("Zoom In", comment: "Mermaid diagram control"))
-        showCopyIcon()
+        copyButton.showCopy(Self.codeIcons)
         popupButton.setSymbol("arrow.down.left.and.arrow.up.right",
                               label: NSLocalizedString("Open in Window", comment: "Mermaid diagram control"))
         for button in [zoomOut, levelButton, zoomIn, wrapButton, copyButton, popupButton, languageButton] {
             button.onPress = { [weak self] act in
                 guard let self, let block = self.current else { return }
                 self.perform?(block, act)
-                if act == "copy" { self.showCopied() }
+                if act == "copy" { self.copyButton.showCopy(Self.codeIcons, copied: true) }
             }
         }
 
@@ -148,10 +148,7 @@ final class BlockGlassHUD: NSView {
     func show(_ block: Block, scale: CGFloat, visibleTop: CGFloat) {
         guard let superview else { return }
         // A check mark belongs to the block it copied.
-        if current?.kind != block.kind || current?.id != block.id {
-            copiedReset?.cancel()
-            showCopyIcon()
-        }
+        if current?.kind != block.kind || current?.id != block.id { copyButton.showCopy(Self.codeIcons) }
         current = block
         // While the page scrolls only the frame changes: lay out again only
         // for new contents.
@@ -241,28 +238,48 @@ final class BlockGlassHUD: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: settle)
     }
 
-    /// A check mark for a moment after Copy, as the page's copy button shows.
-    private func showCopied() {
-        copyButton.setImage(Self.codeIcons["check"],
-                            label: NSLocalizedString("Copied", comment: "Mermaid diagram copy confirmation"))
-        copiedReset?.cancel()
-        let reset = DispatchWorkItem { [weak self] in self?.showCopyIcon() }
-        copiedReset = reset
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: reset)
+    /// The pill of a table of the native page (`TableHandles`): Copy and
+    /// Expand Table, on the surface and with the buttons of the pills of a
+    /// block, a little smaller than those: it is above its table, in the
+    /// room between two blocks. `copy` says if the table is on the
+    /// pasteboard now: only then the check mark shows. `resetCopy` takes
+    /// the check mark away, for a pill that goes to another table.
+    static func tablePill(copy: @escaping () -> Bool,
+                          expand: @escaping () -> Void) -> (view: NSView, resetCopy: () -> Void) {
+        let side: CGFloat = 22
+        let copyButton = HUDButton(act: "copy", style: .fixed(side), height: side)
+        let expandButton = HUDButton(act: "expand", style: .fixed(side), height: side)
+        let icons = ["copy", "check"].reduce(into: [String: NSImage]()) { icons, name in
+            guard let icon = codeIcons[name]?.copy() as? NSImage else { return }
+            icon.size = NSSize(width: 14.5, height: 14.5)
+            icons[name] = icon
+        }
+        copyButton.showCopy(icons)
+        expandButton.setSymbol("arrow.down.left.and.arrow.up.right", pointSize: 11,
+                               label: NSLocalizedString("Expand Table", comment: "Open a table in full screen"))
+        copyButton.onPress = { [weak copyButton] _ in
+            if copy() { copyButton?.showCopy(icons, copied: true) }
+        }
+        expandButton.onPress = { _ in expand() }
+        return (pill(of: [copyButton, expandButton], side: side, inset: 3),
+                { [weak copyButton] in copyButton?.showCopy(icons) })
     }
 
     /// One pill with its buttons: glass on macOS 26, and before it a
     /// material of the system with the edge of the page's own pills.
-    private static func pill(of buttons: [NSView]) -> NSView {
+    /// `side` is the height of its buttons, and `inset` the room around
+    /// them.
+    private static func pill(of buttons: [NSView], side: CGFloat = 24, inset: CGFloat = 4) -> NSView {
+        let height = side + 2 * inset
         let stack = NSStackView(views: buttons)
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 2
         // The surface sizes its content to fill it, so the margin that
         // keeps the hover fill clear of the rounded ends lives here.
-        stack.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 4, right: 4)
+        stack.edgeInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let surface = Self.surface(cornerRadius: 16)
+        let surface = Self.surface(cornerRadius: height / 2)
         if #available(macOS 26.0, *), let glass = surface as? NSGlassEffectView {
             glass.contentView = stack
         } else {
@@ -274,7 +291,7 @@ final class BlockGlassHUD: NSView {
             stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
             stack.topAnchor.constraint(equalTo: surface.topAnchor),
             stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
-            surface.heightAnchor.constraint(equalToConstant: 32),
+            surface.heightAnchor.constraint(equalToConstant: height),
         ])
         return surface
     }
@@ -300,11 +317,6 @@ final class BlockGlassHUD: NSView {
     #else
     private static let usesGlass = true
     #endif
-
-    private func showCopyIcon() {
-        copyButton.setImage(Self.codeIcons["copy"],
-                            label: NSLocalizedString("Copy", comment: "Mermaid diagram copy button"))
-    }
 
     /// The page's own line icons (`MarkdownHTML.codeIconShapes`) as
     /// template images, tinted like the symbols beside them.
@@ -404,7 +416,7 @@ private final class HUDButton: NSView {
         case menu
     }
 
-    init(act: String, style: Style) {
+    init(act: String, style: Style, height: CGFloat = 24) {
         self.act = act
         super.init(frame: .zero)
         wantsLayer = true
@@ -416,7 +428,7 @@ private final class HUDButton: NSView {
         addSubview(imageView)
         addSubview(textField)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 24),
+            heightAnchor.constraint(equalToConstant: height),
             imageView.centerXAnchor.constraint(equalTo: centerXAnchor),
             imageView.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -461,15 +473,31 @@ private final class HUDButton: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func setSymbol(_ name: String, label: String) {
+    func setSymbol(_ name: String, pointSize: CGFloat = 12, label: String) {
         setImage(NSImage(systemSymbolName: name, accessibilityDescription: label)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)), label: label)
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)), label: label)
     }
 
     func setImage(_ image: NSImage?, label: String) {
         imageView.image = image
         textField.isHidden = true
         setLabel(label)
+    }
+
+    private var copiedReset: DispatchWorkItem?
+
+    /// For a Copy button: its icon from `icons` (`copy` and `check`), or
+    /// after a Copy the check mark for a moment, as the page's copy
+    /// button shows.
+    func showCopy(_ icons: [String: NSImage], copied: Bool = false) {
+        copiedReset?.cancel()
+        guard copied else {
+            return setImage(icons["copy"], label: NSLocalizedString("Copy", comment: "Mermaid diagram copy button"))
+        }
+        setImage(icons["check"], label: NSLocalizedString("Copied", comment: "Mermaid diagram copy confirmation"))
+        let reset = DispatchWorkItem { [weak self] in self?.showCopy(icons) }
+        copiedReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: reset)
     }
 
     func setText(_ text: String, label: String) {

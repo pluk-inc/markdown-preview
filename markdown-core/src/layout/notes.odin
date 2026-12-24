@@ -86,6 +86,12 @@ span_under :: proc(l: ^Layout, x: f32, y: f64, styles: document.Inline_Set) -> (
 	return
 }
 
+// The link of a span: its number in the links of the document, when the
+// span is of a link that the document has.
+span_link :: proc(l: ^Layout, span: document.Span) -> (link: int, ok: bool) {
+	return span.link - 1, .Link in span.style && span.link > 0 && span.link <= len(l.doc.links)
+}
+
 // The link that a point of the page is on: its number in the links of
 // the document (`Document.links`). False for each other point, and for
 // what is not laid out.
@@ -152,7 +158,8 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 				return
 			}
 			span := document.span_at(para.src, first)
-			return span.link - 1, true, .Link in span.style && span.link > 0 && span.link <= len(l.doc.links)
+			found, linked := span_link(l, span^)
+			return found, true, linked
 		}
 		nearest := para.base + text.line_index_for_x(shaped.line, x - shaped.x)
 		for candidate in ([2]int{nearest, nearest - 1}) {
@@ -173,8 +180,10 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 		return
 	}
 	if b.kind == .Table {
-		// The cells of a row are side by side: each line is a candidate.
-		for i in box.line_first ..< box.line_end {
+		// The cells of the row at the point are side by side: each line
+		// of the row is a candidate.
+		first, end := lines_near(part, box, from_top)
+		for i in first ..< end {
 			if link, ok = on_line(l, p, i, x, from_top); ok {
 				return
 			}
@@ -192,19 +201,30 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 // order of the document (the order of `document.outline`), with its
 // part of the page laid out down to it.
 heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool) {
-	if l.doc == nil || index < 0 {
+	if l.doc == nil {
 		return
 	}
-	seen := 0
+	block := document.heading_block(l.doc, index) or_return
+	return block_top(l, block)
+}
+
+// The tops of all of the headings, in the order of `heading_top`, in one
+// walk: up to `len(out)` of them. Returns how many headings there are.
+heading_tops :: proc(l: ^Layout, out: []f64) -> (count: int, changed: bool) {
+	if l.doc == nil {
+		return
+	}
 	for part, p in l.doc.parts {
 		for &b, slot in document.part_blocks(part) {
 			if b.kind != .Heading {
 				continue
 			}
-			if seen == index {
-				return block_top(l, l.doc.starts[p] + slot)
+			if count < len(out) {
+				top, moved, _ := block_top(l, l.doc.starts[p] + slot)
+				out[count] = top
+				changed ||= moved
 			}
-			seen += 1
+			count += 1
 		}
 	}
 	return

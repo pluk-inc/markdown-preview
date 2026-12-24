@@ -183,6 +183,12 @@ picture_want :: proc(p: ^Pictures, record: ^Picture, pixels: [2]i32 = {}) {
 	append(&p.wanted, Wanted{p.addresses[record.id - 1], pixels})
 }
 
+// The address of the picture that the page shows for an image: on a
+// dark page the dark one of a "<picture>", if it has one.
+image_address :: proc(l: ^Layout, target: document.Target) -> string {
+	return l.style.dark && target.dark != "" ? target.dark : target.address
+}
+
 // The picture of the image of a span. An address that the layout meets
 // for the first time goes to the list for the host. Nil with no
 // pictures, and for a span with no image.
@@ -194,7 +200,7 @@ image_picture :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	if l.pictures == nil || !has || target.math != .None {
 		return nil
 	}
-	record, fresh := picture_record(l.pictures, target.address)
+	record, fresh := picture_record(l.pictures, image_address(l, target))
 	if fresh {
 		picture_want(l.pictures, record)
 	}
@@ -209,7 +215,7 @@ image_known :: proc(l: ^Layout, span: document.Span) -> ^Picture {
 	if l.pictures == nil || !has {
 		return nil
 	}
-	record, _ := &l.pictures.by_address[target.address]
+	record, _ := &l.pictures.by_address[image_address(l, target)]
 	return record
 }
 
@@ -253,7 +259,7 @@ block_picture_changed :: proc(l: ^Layout, b: ^document.Block) -> bool {
 	for &t in document.block_texts(b) {
 		for span in t.spans {
 			if target, has := document.image_target(l.doc, span); has && document.is_object(span) {
-				if record, known := l.pictures.by_address[target.address]; known && record.changed {
+				if record, known := l.pictures.by_address[image_address(l, target)]; known && record.changed {
 					return true
 				}
 			}
@@ -303,37 +309,41 @@ IMAGE_EMPTY :: 1.0
 @(private)
 image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (width, height: f32, known: bool) {
 	limit := look.limit > 0 ? look.limit : l.column
-	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width
-	if record == nil || record.state != .Sized || record.width <= 0 || record.height <= 0 {
+	// The sizes of a picture and of its tag are of a page with no zoom:
+	// the zoom makes them larger with the text, as the page zoom of the
+	// web view does, and as paper at the size of its print does.
+	zoom := zoom_of(l)
+	wide := asked.width_part > 0 ? asked.width_part * limit : asked.width * zoom
+	asked_high := asked.height * zoom
+	known = record != nil && record.state == .Sized && record.width > 0 && record.height > 0
+	switch {
+	case !known && wide > 0 && asked_high > 0:
 		// With the two sizes from its tag, the place of a picture is
 		// right before its picture is there.
-		if wide > 0 && asked.height > 0 {
-			width, height = wide, asked.height
-			if width > limit {
-				height *= limit / width
-				width = limit
-			}
-			return width, max(height, 1), false
-		}
+		width, height = wide, asked_high
+	case !known:
 		side := math.round(IMAGE_EMPTY * look.size)
 		return side, side, false
-	}
-	width, height = record.width, record.height
-	switch {
-	case wide > 0 && asked.height > 0:
-		width, height = wide, asked.height
+	case wide > 0 && asked_high > 0:
+		width, height = wide, asked_high
 	case wide > 0:
-		height *= wide / width
-		width = wide
-	case asked.height > 0:
-		width *= asked.height / height
-		height = asked.height
+		width, height = wide, record.height * wide / record.width
+	case asked_high > 0:
+		width, height = record.width * asked_high / record.height, asked_high
+	case:
+		width, height = record.width * zoom, record.height * zoom
 	}
 	if width > limit {
 		height *= limit / width
 		width = limit
 	}
-	return width, max(height, 1), true
+	// Paper: no higher than a page, which a picture cannot go past
+	// (`paper_height`).
+	if page := paper_height(l); page > 0 && height > page {
+		width *= page / height
+		height = page
+	}
+	return width, max(height, 1), known
 }
 
 // The size that the tag of an image of raw HTML asks for: in points, 0
@@ -383,11 +393,7 @@ image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked =
 // file has; for each other one, a box in `rects`.
 @(private)
 image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline: f32, scale: f32, top, origin_y: f64, rects: ^[dynamic]base.Quad) {
-	record := image_picture(l, span)
-	room, known := image_room(l, look, record, image_asked(l, span))
-	// The corners of a small picture are no rounder than a half circle.
-	high := room.ascent + room.descent
-	radius := min(IMAGE_RADIUS, room.width / 2, high / 2)
+	record, room, high, radius, known := image_box(l, look, span)
 	quad := rect_quad(x, baseline - room.ascent, room.width, high, l.style.code_background, radius, scale, top, origin_y)
 	if !known {
 		append(rects, quad)
@@ -490,7 +496,9 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 		return
 	}
 	box := part.boxes[slot]
-	for i in box.line_first ..< box.line_end {
+	// Of a table, the lines of the row at the point only.
+	first_line, end_line := lines_near(part, box, from_top)
+	for i in first_line ..< end_line {
 		line := part.lines[i]
 		para := &part.paras[line.para]
 		if para.src == nil || from_top < line.top || from_top >= line.top + line.height || x < line.x || x > line.x + line.line.width {
@@ -528,3 +536,14 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 	return
 }
 
+// The picture of an image of a line, its room, its height, the radius of
+// its corners (a small picture's are no rounder than a half circle), and
+// if its size is known.
+@(private)
+image_box :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> (record: ^Picture, room: text.Object, high, radius: f32, known: bool) {
+	record = image_picture(l, span)
+	room, known = image_room(l, look, record, image_asked(l, span))
+	high = room.ascent + room.descent
+	radius = min(IMAGE_RADIUS, room.width / 2, high / 2)
+	return
+}

@@ -200,6 +200,9 @@ enum ReleaseNotes {
     /// How long to wait before asking again while the capsule shows an
     /// update step.
     private static let busyRetryDelay: TimeInterval = 10
+    /// Whether this install used the app before this launch: a build of
+    /// any release wrote a key of use or recorded its build. Set by
+    /// `noteLaunch()`.
     private static var hadUsedAppBeforeLaunch = false
     private static var isAnnouncementScheduled = false
     private static var didHandleAnnouncement = false
@@ -215,7 +218,9 @@ enum ReleaseNotes {
     /// Call from `applicationWillFinishLaunching(_:)`, before any window —
     /// restored ones included — can write the prior-use keys for this launch.
     static func noteLaunch() {
-        hadUsedAppBeforeLaunch = priorUseKeys.contains { UserDefaults.standard.bool(forKey: $0) }
+        let defaults = UserDefaults.standard
+        hadUsedAppBeforeLaunch = priorUseKeys.contains { defaults.bool(forKey: $0) }
+            || defaults.object(forKey: ReleaseNotesPolicy.lastBuildKey) != nil
     }
 
     /// Called each time a document window shows content. Once per update,

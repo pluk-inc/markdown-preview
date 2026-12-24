@@ -32,8 +32,10 @@ final class NSAlert {
     var messageText = ""
     var informativeText = ""
     static var respond: ((Response) -> Void)?
+    static var lastMessage: String?
     func addButton(withTitle: String) {}
-    func beginSheetModal(for window: Window, completionHandler: @escaping (Response) -> Void) {
+    func beginSheetModal(for window: Window, completionHandler: @escaping (Response) -> Void = { _ in }) {
+        NSAlert.lastMessage = messageText
         NSAlert.respond = completionHandler
     }
 }
@@ -54,6 +56,7 @@ final class Document {
     func replaceContents(markdown: String, fileURL: URL? = nil) { contents = markdown }
 }
 enum NSSound { static func beep() {} }
+enum RendererSetting { case web, native; static var current = RendererSetting.web }
 // What the session needs of an editor, as in production.
 protocol DocumentEditor: AnyObject {
     var contentDidChange: (() -> Void)? { get set }
@@ -90,6 +93,8 @@ final class Split {
     // The native renderer's view, when a case has one: it is the editor
     // then, and the web editor is not used.
     var nativeEditor: NativeEditor?
+    // The view that a render makes, for a window that had no page.
+    var nativeEditorOfRender: NativeEditor?
     var isNativeEditing = false
     var documentEditor: (any DocumentEditor)? { isNativeEditing ? nativeEditor : editorViewController }
     func enterNativeEditMode() -> NativeEditor? {
@@ -135,14 +140,18 @@ final class Controller {
         completion()
     }
     var isPerformingAutomaticSave = false
-    // Received shares and release notes are read-only; not under test here.
-    var isReadOnlyDocument = false
+    // Received shares and release notes: the reason that a save is refused.
+    var readOnlyReason: String?
+    var isReadOnlyDocument: Bool { readOnlyReason != nil }
     var currentMarkdown: String?
     var currentFileURL: URL?
     var markdownDocument: Document? = Document()
     var documentWindow = Window()
     var rendered = ""
-    func renderCurrentDocument(text: String, fileURL: URL) { rendered = text }
+    func renderCurrentDocument(text: String, fileURL: URL?) {
+        rendered = text
+        if let made = mainSplit?.nativeEditorOfRender { mainSplit?.nativeEditor = made }
+    }
     func handleRename(to url: URL) { currentFileURL = url }
 '''
 for name in ['enterEditMode', 'beginEditorBaseline', 'editorContentDidChange', 'previewPendingEdits', 'diskFileState', 'saveEditedMarkdown', 'toggleTaskCheckbox', 'saveReadModeChange', 'rerenderCurrentPreview',
@@ -218,6 +227,48 @@ for choice in [Response.alertFirstButtonReturn, .alertSecondButtonReturn, .cance
     precondition(c.mainSplit!.editorViewController!.markdown == expected,
                  "Reentering Edit Mode must not resurrect the rejected draft")
     precondition(c.editorBaselineMarkdown == expectedDisk)
+}
+// A read-only document: the change is refused with its reason, and the
+// page shows the document again.
+do {
+    let c = try fixture("read-only")
+    c.readOnlyReason = "Shared documents are read-only"
+    NSAlert.lastMessage = nil
+    c.toggleTaskCheckbox(onLine: 3, checked: true)
+    precondition(NSAlert.lastMessage == "Shared documents are read-only", "A read-only save must say why")
+    NSAlert.respond = nil
+    precondition(tryDisk(c) == original && c.currentMarkdown == original && c.rendered == original)
+    precondition(!c.hasUnsavedEditorChanges)
+}
+// A document with no file: the change stays in its draft, which Save
+// writes with the panel.
+do {
+    let c = Controller()
+    c.currentMarkdown = original
+    c.saveReadModeChange(checked)
+    precondition(c.editorDraftMarkdown == checked && c.currentMarkdown == checked && c.hasUnsavedEditorChanges
+                 && c.rendered == checked,
+                 "A change to a document with no file must stay in its draft")
+}
+// A new document with no file and the native renderer: the window has no
+// page yet, so Edit Mode renders the text first and the native view is
+// the editor. With the web renderer nothing is rendered.
+for setting in [RendererSetting.native, .web] {
+    RendererSetting.current = setting
+    defer { RendererSetting.current = .web }
+    let c = Controller()
+    c.currentMarkdown = ""
+    c.rendered = "not rendered"
+    let native = NativeEditor()
+    c.mainSplit!.nativeEditorOfRender = native
+    c.enterEditMode()
+    if setting == .native {
+        precondition(c.rendered == "" && c.mainSplit!.documentEditor === native,
+                     "A new document must open in the native view with the native renderer")
+    } else {
+        precondition(c.rendered == "not rendered" && c.mainSplit!.documentEditor !== native,
+                     "A new document must open in the web editor with the web renderer")
+    }
 }
 // The native renderer's view as the editor: the session takes the text
 // from it, wires only what each editor has, and leaves the web editor alone.

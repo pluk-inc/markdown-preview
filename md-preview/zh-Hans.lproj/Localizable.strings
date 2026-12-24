@@ -353,8 +353,8 @@
 "Reset App Link Approvals" = "重置应用链接授权";
 "App links" = "应用链接";
 "Renderer" = "渲染器";
-"Use the experimental native renderer" = "使用实验性原生渲染器";
-"Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics." = "打开文档速度更快，占用内存更少。目前尚不支持导出功能，且其编辑模式仅提供基本功能。";
+"Use the classic renderer" = "使用经典渲染器";
+"The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete." = "经典渲染器使用网页视图（Web View）。如果新渲染器中有功能无法正常使用，可以开启此选项。待新渲染器完善后，经典渲染器将被移除。";
 "Code block language" = "代码块语言";
 "Code" = "代码";
 "Use “%@”" = "使用“%@”";
@@ -416,6 +416,8 @@
 "Discord Community" = "Discord 社区";
 "Buy Me a Coffee" = "Buy Me a Coffee";
 "Close" = "关闭";
+"Enter Full Screen" = "进入全屏幕";
+"Exit Full Screen" = "退出全屏幕";
 "Support Markdown Preview" = "支持 Markdown Preview";
 "Markdown Preview is free and open source. A coffee helps keep it that way." = "Markdown Preview 免费且开源。一杯咖啡能帮助它保持下去。";
 "Bold Text" = "粗体文本";
@@ -586,3 +588,9 @@
 "Choose an image to show in place of this one." = "选择一张图片以替换当前图片。";
 /* Message of the folder chooser when a replaced image cannot be saved */
 "Choose the folder containing this Markdown file to save the image." = "选择包含此 Markdown 文件的文件夹以保存图片。";
+/* VoiceOver: the kind of a quote on the native page, as it says the kind of a heading or a list */
+"quote" = "引用";
+/* VoiceOver: the kind of a formula on the native page, said after its LaTeX source, as it says the kind of a heading */
+"math" = "公式";
+/* VoiceOver: the kind of a diagram on the native page, said after its type, as it says the kind of a heading */
+"diagram" = "图表";

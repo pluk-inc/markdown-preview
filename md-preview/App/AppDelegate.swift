@@ -61,14 +61,6 @@ private extension AppearanceMode {
         case .dark: return NSLocalizedString("Dark", comment: "Appearance mode")
         }
     }
-
-    var appearance: NSAppearance? {
-        switch self {
-        case .automatic: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        }
-    }
 }
 
 @main
@@ -153,8 +145,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LaunchSignposts.event("willFinishLaunching")
-        NativeRendererWarmUp.start()
+        RendererSetting.startNativeOnce()
         ReleaseNotes.noteLaunch()
+        NativeRendererWarmUp.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -889,6 +882,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         if let controller = NSApp.mainWindow?.windowController as? DocumentWindowController {
             return controller
         }
+        // The window of one table or diagram is key and main with no
+        // document: the document in front of the others is the active one.
+        if let controller = NSApp.orderedWindows.lazy
+            .compactMap({ $0.windowController as? DocumentWindowController }).first {
+            return controller
+        }
         return NSDocumentController.shared.documents
             .flatMap(\.windowControllers)
             .compactMap { $0 as? DocumentWindowController }
@@ -1279,7 +1278,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     private func tabWindow(forShortcut number: Int) -> NSWindow? {
-        guard let windows = NSApp.mainWindow?.tabGroup?.windows,
+        // While the window of one table or diagram is the main window,
+        // the tabs are those of the document in front.
+        let main = NSApp.mainWindow is PreviewPanelWindow ? activeDocumentWindowController?.window : NSApp.mainWindow
+        guard let windows = main?.tabGroup?.windows,
               windows.count > 1 else { return nil }
         if number == 9 { return windows.last }
         return windows.indices.contains(number - 1) ? windows[number - 1] : nil
@@ -1937,5 +1939,20 @@ private extension NSMenu {
             if let found = item.submenu?.firstItem(where: matches) { return found }
         }
         return nil
+    }
+}
+
+extension AppDelegate: NativeRendererAppParts {
+    var editorShowsSource: Bool { EditorSourceModeSetting.current }
+
+    func presentTable(markdown: String, title: String?, of page: NativeRendererView, sourceFrame: @escaping () -> NSRect?) {
+        NativeTableWindow.shared.present(markdown: markdown, title: title, assetBaseURL: page.assetBaseURL,
+                                         textZoom: page.textZoom, documentURL: page.documentURL,
+                                         openMarkdownFile: page.markdownFileOpened, relativeTo: page.window, sourceFrame: sourceFrame)
+    }
+
+    func presentDiagram(svg: String, source: String, title: String?, of page: NativeRendererView, sourceFrame: @escaping () -> NSRect?) {
+        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, source: source, sectionTitle: title), relativeTo: page.window,
+                                           sourceFrame: sourceFrame)
     }
 }

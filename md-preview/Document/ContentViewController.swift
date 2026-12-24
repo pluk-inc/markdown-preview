@@ -277,9 +277,10 @@ final class ContentViewController: NSViewController {
         if installedWebView?.hasRequestedDocument != true, let sourceURL {
             snapshotSource = (sourceURL, DocumentSnapshotCache.hash(markdown))
         }
-        // The same file again (a task was checked, another app saved it):
-        // the native reader stays at its place.
-        let isSameFile = sourceURL != nil && exportSource?.sourceURL == sourceURL
+        // The same document again (a task was checked, another app saved
+        // it): the native reader stays at its place. A window shows one
+        // document, so a second text with no file is its draft again.
+        let isSameFile = exportSource != nil && exportSource?.sourceURL == sourceURL
         exportSource = ExportSource(
             markdown: markdown,
             sourceURL: sourceURL,
@@ -315,7 +316,7 @@ final class ContentViewController: NSViewController {
             .toggleTaskCheckbox(onLine: line, checked: checked)
     }
 
-    // MARK: - Experimental native renderer
+    // MARK: - Native renderer
 
     /// The native renderer's view while it shows the document. In Edit
     /// mode it is the editor too (`MainSplitViewController`).
@@ -396,6 +397,11 @@ final class ContentViewController: NSViewController {
             renderer.linkActivated = { [weak self] href, inNewTab in
                 self?.activateNativeLink(href, inNewTab: inNewTab)
             }
+            renderer.markdownFileOpened = { [weak self] file, inNewTab in
+                guard let self else { return false }
+                if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
+                return true
+            }
             renderer.linkMenu = { [weak self] href in
                 self?.nativeLinkMenu(for: href)
             }
@@ -426,6 +432,7 @@ final class ContentViewController: NSViewController {
             }
         }
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.
@@ -497,6 +504,7 @@ final class ContentViewController: NSViewController {
         installedWebView?.clearContent()
         deferredNativeMarkdown = nil
         nativeRenderer?.assetBaseURL = nil
+        nativeRenderer?.documentURL = nil
         nativeRenderer?.open("", keepsScroll: false)
     }
 
@@ -535,6 +543,7 @@ final class ContentViewController: NSViewController {
         )
         // The pictures of the native page are files of the new folder.
         nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
+        nativeRenderer?.documentURL = exportSource?.sourceURL
         nativeRenderer?.reloadImagesOfAnotherFolder()
     }
 
@@ -629,21 +638,35 @@ final class ContentViewController: NSViewController {
 
     func printDocument(completion: ((Bool) -> Void)? = nil) {
         // Finder's Print and `open -p` come here without the menu's check.
-        guard !isShowingNativeRenderer, let window = view.window, let source = exportSource else {
+        guard canPrintDocument, let window = view.window, let source = exportSource else {
             completion?(false)
+            return
+        }
+        if let nativeRenderer {
+            // The native page prints its own pages of paper, with the
+            // text as the reader has it now.
+            Task {
+                let didPrint = await NativePaperPrint.run(for: nativeRenderer, assetBase: source.assetBaseURL, from: window)
+                completion?(didPrint)
+            }
             return
         }
         webView.printDocument(assetBaseURL: source.assetBaseURL, from: window, completion: completion)
     }
 
-    /// Print and export read the web page, which the native renderer
-    /// does not load.
-    var hasExportableDocument: Bool {
-        exportSource != nil && !isShowingNativeRenderer
+    /// Print reads the web page, or the native renderer's paper. Not while
+    /// a native page waits for its first frame: it has no text yet.
+    var canPrintDocument: Bool {
+        exportSource != nil && (!isShowingNativeRenderer || nativeRenderer != nil)
     }
+
+    /// Export reads the web page, or the native renderer's text, as Print
+    /// does.
+    var hasExportableDocument: Bool { canPrintDocument }
 
     func exportDocument() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: false, from: window) { return }
         webView.exportDocument(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
@@ -654,12 +677,24 @@ final class ContentViewController: NSViewController {
 
     func exportPDF() {
         guard hasExportableDocument, let window = view.window, let source = exportSource else { return }
+        if exportNative(opensOnPDF: true, from: window) { return }
         webView.exportPDF(
             markdown: source.markdown,
             sourceURL: source.sourceURL,
             assetBaseURL: source.assetBaseURL,
             from: window
         )
+    }
+
+    /// The export panel of the native page. False for a web page.
+    private func exportNative(opensOnPDF: Bool, from window: NSWindow) -> Bool {
+        guard let nativeRenderer else { return false }
+        let source = exportSource
+        Task {
+            await NativePaperPrint.export(nativeRenderer, sourceURL: source?.sourceURL, assetBase: source?.assetBaseURL,
+                                          opensOnPDF: opensOnPDF, from: window)
+        }
+        return true
     }
 
     func zoomIn() { stepZoom(increasing: true) }
@@ -1237,9 +1272,7 @@ final class ContentViewController: NSViewController {
     /// Where a link of the native page goes, from its target as the
     /// document has it: resolved against the folder of the document.
     private func nativeLinkTarget(_ href: String) -> MarkdownLinkTarget? {
-        let assetBase = exportSource?.assetBaseURL
-        guard let url = MarkdownLinkTarget.url(forHref: href, assetBase: assetBase) else { return nil }
-        return MarkdownLinkTarget.resolve(url, assetBase: assetBase)
+        MarkdownLinkTarget.resolve(href: href, assetBase: exportSource?.assetBaseURL)
     }
 
     /// The menu of a link of the native page: the items of the web page's
@@ -1307,20 +1340,7 @@ final class ContentViewController: NSViewController {
     /// page. False for a fragment of no place, and with no native page.
     @discardableResult
     private func scrollNativePage(toFragment fragment: String) -> Bool {
-        guard let renderer = openNativeRenderer else { return false }
-        // The empty fragment is the top of the page, also when a heading
-        // has no letter and no digit, so that its name is empty too.
-        if fragment.isEmpty {
-            renderer.scrollToTop()
-            return true
-        }
-        let titles = renderer.outlineHeadings().map(\.title)
-        if let heading = MarkdownLinkTarget.headingIndex(forFragment: fragment, titles: titles) {
-            return renderer.scroll(toHeading: heading)
-        }
-        guard MarkdownLinkTarget.isTopFragment(fragment) else { return false }
-        renderer.scrollToTop()
-        return true
+        openNativeRenderer?.scroll(toFragment: fragment) ?? false
     }
 
     /// The place that a navigation asked for, in the native page that has

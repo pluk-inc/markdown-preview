@@ -898,7 +898,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         guard let svg = payload["svg"] as? String, !svg.isEmpty else { return }
         let sectionTitle = payload["sectionTitle"] as? String
         MermaidDiagramPopup.shared.present(
-            .init(svgHTML: svg, sectionTitle: sectionTitle),
+            .init(svgHTML: svg, source: payload["source"] as? String ?? "", sectionTitle: sectionTitle),
             relativeTo: window
         )
     }

@@ -538,7 +538,7 @@ edit_keeps_blocks :: proc(doc: ^Document, first, last: int, edit: Edit, depths :
 		if b.kind != .Paragraph && b.kind != .Heading && (depths || i >= before.count - tail || block_at(before, i).kind != b.kind) {
 			return false
 		}
-		if depths && (b.quote_depth != was.quote_depth || b.list_depth != was.list_depth) {
+		if depths && (!same_containers(b, was) || b.list_depth != was.list_depth) {
 			return false
 		}
 		said(b, &y)
@@ -559,16 +559,7 @@ Edit_Parse :: struct {
 
 @(private = "file")
 edit_parse :: proc(doc: ^Document, first, last: int, edit: Edit) -> (p: Edit_Parse, ok: bool) {
-	from := max(first - 1, 0)
-	for from > 0 && !starts_piece(doc, from) {
-		from -= 1
-	}
-	to := min(last + 2, doc.count)
-	for to < doc.count && !starts_piece(doc, to) {
-		to += 1
-	}
-	start := from == 0 ? 0 : block_start(doc, from)
-	end := to < doc.count ? block_start(doc, to) : len(doc.source)
+	from, to, start, end := piece_range(doc, max(first - 1, 0), min(last + 2, doc.count))
 	if edit.start < start || edit.end > end {
 		return
 	}
@@ -614,7 +605,7 @@ said :: proc(b: ^Block, out: ^[dynamic]u8) {
 // text. `lists`: they can be in other lists.
 @(private = "file")
 same_block :: proc(a, b: ^Block, lists: bool) -> bool {
-	if a.kind != b.kind || a.level != b.level || a.quote_depth != b.quote_depth {
+	if a.kind != b.kind || a.level != b.level || !same_containers(a, b) {
 		return false
 	}
 	if !lists && (a.list_depth != b.list_depth || a.marker != b.marker) {
@@ -1515,8 +1506,9 @@ code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: 
 				line = next
 			}
 		}
-		// Code in a fence keeps its lines as they are, with its fence.
-		if b.kind == .Code && !b.fenced {
+		// Code in a fence keeps its lines as they are, with its fence,
+		// and so does the HTML of a "<pre>".
+		if indented_code(b) {
 			indents_gone(&pieces, source, block_start(doc, i), content_end(doc, i))
 		}
 	}
@@ -1543,7 +1535,8 @@ code_edit :: proc(doc: ^Document, first, last: int, language: string, from, to: 
 uncode_edit :: proc(doc: ^Document, block: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
 	source := doc.source
 	b := block_at(doc, block)
-	if b.kind != .Code || b.card || b.quote_depth > 0 || b.list_depth > 0 {
+	// The code of a "<pre>" is no code of the source to take out.
+	if b.kind != .Code || b.card || b.two_shapes || b.quote_depth > 0 || b.list_depth > 0 {
 		return
 	}
 	pieces := make([dynamic]Piece, context.temp_allocator)

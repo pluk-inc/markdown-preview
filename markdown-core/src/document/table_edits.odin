@@ -35,7 +35,7 @@ Table_Op :: enum i32 {
 // stays the first row: no row comes above it and none changes places
 // with it. A table keeps one column.
 table_op_allowed :: proc(b: ^Block, op: Table_Op, row, column: int) -> bool {
-	rows := b.kind == .Table ? table_rows(b) : 0
+	rows := markdown_table(b) ? table_rows(b) : 0
 	if row < 0 || row >= rows || column < 0 || column >= b.columns {
 		return false
 	}

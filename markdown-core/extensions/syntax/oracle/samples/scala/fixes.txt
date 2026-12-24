@@ -1,0 +1,22 @@
+def f=1
+type T=Int
+def x_=(v: Int) = ()
+def _f=1
+def $f=2
+def _=1
+def ==(x: Int) = true
+def =>(x: Int) = x
+def f = 1
+def g =1
+type U[A]=List[A]
+//> using
+val n = 1
+//>
+using x y
+//> using	scala 3.5.0
+//>	using scala
+val s = s"""{"a": 1, " }"""
+val n2 = 1
+val t = s"$n and ${n2}"
+val u = raw"""a"b""""
+val v = s"" + s""""""

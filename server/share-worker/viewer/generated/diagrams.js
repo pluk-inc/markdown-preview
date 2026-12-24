@@ -298,6 +298,7 @@ window.MdpDiagrams = {
                 window.webkit?.messageHandlers?.mdPreviewHost?.postMessage({
                     kind: 'mermaidPopup',
                     svg: clone.outerHTML,
+                    source: sourceOf(figure),
                     sectionTitle: nearestHeadingText(figure)
                 });
             } catch (_) {}
@@ -436,11 +437,17 @@ window.MdpDiagrams = {
             }
         }
 
+        // The text the figure was drawn from, with no white space at
+        // its end.
+        function sourceOf(figure) {
+            return figure.querySelector('.mermaid')?.__mdSrc?.replace(/\s+$/, '') || '';
+        }
+
         // Copies the text the figure was drawn from, through the host's
         // `copyText`. The HTML button shows a check mark for a moment,
         // as a code block's does.
         async function copySource(figure) {
-            const value = figure.querySelector('.mermaid')?.__mdSrc?.replace(/\s+$/, '');
+            const value = sourceOf(figure);
             if (!value || !(await copyText(value))) return;
             const button = figure.querySelector('.mermaid-hud [data-mm-act="copy"]');
             if (!button) return;

@@ -35,6 +35,23 @@ CODE_PAD :: 16.0
 // above and below them, as the web page has it (`.markdown-alert`).
 ALERT_PAD_X :: 16.0
 ALERT_PAD_Y :: 12.0
+
+// The padding of the card of a code block, in points: `CODE_PAD` with
+// the zoom of the page, as a web page has it.
+@(private)
+code_pad :: proc(l: ^Layout) -> f32 {
+	return math.round(CODE_PAD * zoom_of(l))
+}
+
+// The room of the card of an alert around its blocks and the space
+// below its title, in points: `ALERT_PAD_X`, `ALERT_PAD_Y`, and
+// `ALERT_TITLE_GAP` with the zoom of the page.
+@(private)
+alert_pad :: proc(l: ^Layout) -> (x, y, title_gap: f32) {
+	zoom := zoom_of(l)
+	return math.round(ALERT_PAD_X * zoom), math.round(ALERT_PAD_Y * zoom), math.round(ALERT_TITLE_GAP * zoom)
+}
+
 // The background of inline code: the same space above the tall letters
 // as below the baseline, so that the text is in its middle; the low
 // letters (to 0.2) stay in it. In parts of the size of the code font:
@@ -42,6 +59,8 @@ ALERT_PAD_Y :: 12.0
 CODE_SPAN_PAD :: 0.24
 CODE_SPAN_ABOVE :: 0.74 + CODE_SPAN_PAD
 CODE_SPAN_BELOW :: CODE_SPAN_PAD
+// The radius of the corners of that background, in points.
+CODE_SPAN_RADIUS :: 4.5
 // The room at each side of the text of inline code, in body sizes.
 CODE_SPAN_SIDE :: 0.2
 // The gap between that background and the text beside it, in body sizes.
@@ -143,7 +162,6 @@ Decor_Kind :: enum u8 {
 	// A line of the grid of a table between two rows or two columns,
 	// drawn as a `Fill` with no edge; or, with a radius, the frame of the
 	// table: a line of one point in the rectangle, with round corners.
-	// The kind says where the cells are (`table_grid`).
 	Grid,
 	// The bar of a quote: a `Fill` with no edge, whose corners are round
 	// only where the quote starts and ends (`corners`). Where it goes on
@@ -203,6 +221,7 @@ Decor :: struct {
 }
 
 #assert(size_of(Decor) == 32)
+#assert(size_of(Row) == 12)
 
 // The place of one block and the range of its records in its part. The
 // top and the bottom count from the top of the part.
@@ -221,6 +240,44 @@ Box :: struct {
 	line_first, line_end:    int,
 	decor_first, decor_end:  int,
 	para_first, para_end:    int,
+	// A table: its rows that are laid out (`Row`). None for each other
+	// block.
+	row_first, row_end:      i32,
+	// The block before it had empty lines when it was laid out, which
+	// are the space above it (`space_above`).
+	after_empty:             bool,
+	// A table on paper whose columns do not fit at their least widths:
+	// how much smaller its records are than the layout made them
+	// (`paper_table`). 0 for each other block.
+	scale:                   f32,
+}
+
+// How large the records of a box are drawn: 1 but for a table that
+// paper makes smaller (`Box.scale`).
+@(private)
+box_scale :: proc(box: Box) -> f32 {
+	return box.scale > 0 ? box.scale : 1
+}
+
+// The first line of the cells of a table: the lines before it are of
+// what stands beside the table (the number of its list item), which
+// keeps its size when paper makes the table smaller.
+@(private)
+table_first_line :: proc(rows: []Row, box: Box) -> int {
+	return box.row_end > box.row_first ? int(rows[box.row_first].line) : box.line_end
+}
+
+// A row of a table that is laid out (`place_table`): its top, from the
+// top of its part, and its first record and first line (each row but the
+// last ends with its rule, a line of the grid as wide as the frame). The
+// records of the box before the first row are of its frame and of the
+// mark of a list item. The rows go down the page, so a height finds its
+// row with a binary search, and a row finds its records with no walk of
+// the ones above it (`row_at`, `row_edge`).
+Row :: struct {
+	top:   f32,
+	decor: i32,
+	line:  i32,
 }
 
 // The records of the blocks of one part of the document
@@ -249,6 +306,7 @@ Part :: struct {
 	decor:       []Decor,
 	boxes:       []Box, // do not overlap and go down the page
 	tasks:       []Task, // down the page
+	rows:        []Row, // of its tables, in the order of the boxes
 	memory:      rawptr, // of the records, while the layout does not work on the part
 	// How far the layout of the part is.
 	complete:    bool, // each block has all its records
@@ -280,6 +338,7 @@ Work :: struct {
 	decor: [dynamic]Decor,
 	boxes: [dynamic]Box,
 	tasks: [dynamic]Task,
+	rows:  [dynamic]Row,
 }
 
 Layout :: struct {
@@ -318,6 +377,11 @@ Layout :: struct {
 	// title block: open or not (folds.odin). A new layout of the same
 	// document keeps it.
 	folds:          map[int]bool,
+	// Goes up when an alert opens or closes, or all show open (the blocks
+	// that a closed alert hides are others then: `block_hidden`), and when
+	// the drawing of a figure fails (it shows as code: `figure_shows`).
+	// Read with no lock (`mdcore_document_revision`).
+	shape_changes:   int,
 	// Each alert shows open: the view is an editor.
 	unfolded:       bool,
 	// The chevron of one title block shows at a step of its turn
@@ -344,6 +408,9 @@ Layout :: struct {
 	// Which tables measure their cells with no shaping (tables.odin). A
 	// test sets it, to compare the two ways for one table.
 	cells:          Cell_Shaping,
+	// The widths of the cells of the table that the reader types in
+	// (tables.odin).
+	kept:           Kept_Cells,
 	// A cell of two lines or more had other lines with no shaping than
 	// its shaped text has (`place_table`): each such cell is shaped,
 	// for the life of the layout.
@@ -402,7 +469,9 @@ begin :: proc(l: ^Layout, doc: ^document.Document, style: base.Style, width: f32
 	l.style = style
 	l.m = base.metrics(style)
 	l.width = width
-	l.column = width - 2 * l.m.page_pad
+	// Paper has its margins at the sides: the padding of the page is
+	// only the room above and below its blocks there (`part_start`).
+	l.column = width - 2 * (on_paper(l) ? 0 : l.m.page_pad)
 	if l.m.column > 0 {
 		l.column = min(l.column, l.m.column)
 	}
@@ -446,6 +515,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	defer if panel_changed {
 		sum_tops(l)
 	}
+	kept_change(l)
 	if change.parts_removed == 0 && change.parts_added == 0 {
 		// The blocks of the range are at the places of the blocks
 		// before: only their records are made again.
@@ -457,7 +527,8 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 		if !rows {
 			remake_range(l, change.first, change.added)
 		}
-		if folds_spread(l, change) || change.added > 0 {
+		after := remake_after(l, change)
+		if folds_spread(l, change) || change.added > 0 || after {
 			sum_tops(l)
 			when ODIN_DEBUG {
 				problem := check(l)
@@ -478,6 +549,7 @@ apply_change :: proc(l: ^Layout, change: document.Change) {
 	for p in first ..< first + change.parts_added {
 		inject_at(&l.parts, p, part_new(l, p))
 	}
+	remake_after(l, change)
 	folds_spread(l, change)
 	sum_tops(l)
 	when ODIN_DEBUG {
@@ -502,10 +574,28 @@ remake_range :: proc(l: ^Layout, first, count: int) {
 // its first block.
 @(private)
 part_start :: proc(l: ^Layout, part: int) -> f32 {
-	return part == 0 ? l.m.page_pad * TOP_PAD : 0
+	return part == 0 ? page_top(l) : 0
 }
 
 TOP_PAD :: 0.6 // the room above the first block, in page paddings
+
+// The room above the panel of front matter, or the first block when there
+// is none: none on paper, whose margin is that room. Below the panel the
+// room is the one of the page, on paper too (`panel_begin`). A host can
+// give another room than the layout's own (`Style.page_top`): at a whole
+// point, as the left edge of the column is (`column_x`), so the room of
+// the sides gives the same room above at each zoom.
+page_top :: proc(l: ^Layout) -> f32 {
+	if on_paper(l) {
+		return 0
+	}
+	return l.style.page_top > 0 ? math.floor(f32(l.style.page_top)) : l.m.page_pad * TOP_PAD
+}
+
+// The room below the last block: none on paper, whose margin is that room.
+page_end :: proc(l: ^Layout) -> f32 {
+	return on_paper(l) ? 0 : l.m.page_pad
+}
 
 // Gives each part its top from the heights of the parts above it, and
 // the page its height.
@@ -518,15 +608,15 @@ sum_tops :: proc(l: ^Layout) {
 		top += f64(part.height)
 	}
 	if len(l.parts) == 0 {
-		top += f64(l.m.page_pad * TOP_PAD)
+		top += f64(page_top(l))
 		// Below a panel, the line of the caret of a document with no
 		// block is in the page: a panel higher than the view would
 		// leave it below the end of the page, where no scroll goes.
 		if l.panel.height > 0 {
-			top += f64(text_line_height(l, nil) + l.m.page_pad)
+			top += f64(text_line_height(l, nil) + page_end(l))
 		}
 	} else {
-		top += f64(l.m.page_pad)
+		top += f64(page_end(l))
 	}
 	l.content_height = top - l.origin
 }
@@ -543,7 +633,7 @@ open_part :: proc(l: ^Layout) -> ^Part {
 show_work :: proc(l: ^Layout) {
 	part := open_part(l)
 	part.paras, part.lines, part.decor = l.work.paras[:], l.work.lines[:], l.work.decor[:]
-	part.boxes, part.tasks = l.work.boxes[:], l.work.tasks[:]
+	part.boxes, part.tasks, part.rows = l.work.boxes[:], l.work.tasks[:], l.work.rows[:]
 }
 
 // Ends the work on the open part: its records go from the arrays that
@@ -568,10 +658,11 @@ close_part :: proc(l: ^Layout) {
 		len(work.lines) * size_of(Line) +
 		len(work.boxes) * size_of(Box) +
 		len(work.tasks) * size_of(Task) +
+		len(work.rows) * size_of(Row) +
 		len(work.decor) * size_of(Decor)
 	// The kinds with the largest alignment first, so each kind starts at
 	// an address that it can have.
-	#assert(align_of(Para) == 8 && align_of(Line) == 8 && align_of(Box) == 8 && align_of(Task) == 8 && align_of(Decor) <= 8)
+	#assert(align_of(Para) == 8 && align_of(Line) == 8 && align_of(Box) == 8 && align_of(Task) == 8 && align_of(Decor) <= 8 && align_of(Row) <= align_of(Decor))
 	memory, _ := mem.alloc_bytes_non_zeroed(bytes, 8)
 	part.memory = raw_data(memory)
 	part.paras = take(&memory, &work.paras)
@@ -579,6 +670,7 @@ close_part :: proc(l: ^Layout) {
 	part.boxes = take(&memory, &work.boxes)
 	part.tasks = take(&memory, &work.tasks)
 	part.decor = take(&memory, &work.decor)
+	part.rows = take(&memory, &work.rows)
 	l.open = -1
 }
 
@@ -597,6 +689,7 @@ open_for_work :: proc(l: ^Layout, index: int) {
 	append(&work.lines, ..part.lines)
 	append(&work.boxes, ..part.boxes)
 	append(&work.tasks, ..part.tasks)
+	append(&work.rows, ..part.rows)
 	append(&work.decor, ..part.decor)
 	free(part.memory)
 	part.memory = nil
@@ -611,6 +704,7 @@ work_delete :: proc(work: ^Work) {
 	delete(work.decor)
 	delete(work.boxes)
 	delete(work.tasks)
+	delete(work.rows)
 	work^ = {}
 }
 
@@ -621,6 +715,7 @@ work_clear :: proc(work: ^Work) {
 	clear(&work.decor)
 	clear(&work.boxes)
 	clear(&work.tasks)
+	clear(&work.rows)
 }
 
 @(private)
@@ -646,18 +741,24 @@ reset :: proc(l: ^Layout) {
 	work_clear(&l.work)
 	l.open = -1
 	l.content_height = 0
+	// Of another layout: another width, another style.
+	kept_clear(l)
 }
 
 destroy :: proc(l: ^Layout) {
 	reset(l)
 	panel_destroy(l)
 	delete(l.panel_edit.text)
+	delete(l.panel_edit.key)
 	for steps in l.icons {
 		delete(steps)
 	}
 	// Before the fonts go: it takes the widths from each of them.
 	widths_clear(l)
 	delete(l.widths)
+	delete(l.kept.cells)
+	delete(l.kept.checked)
+	delete(l.kept.made)
 	for f in l.fonts {
 		text.font_release(f.font)
 	}
@@ -755,12 +856,20 @@ span_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bo
 // The record of the font of a span (`sized_font`).
 @(private)
 span_sized_font :: proc(l: ^Layout, style: document.Inline_Set, size: f32, heading: bool) -> ^Sized_Font {
+	size := size
+	// The number of a footnote and text below or above the line are
+	// small (`span_raise` puts them there); "<small>" is a little
+	// smaller than the text.
+	if style & {.Note, .Sub, .Super} != {} {
+		size *= NOTE_SIZE
+	} else if .Small in style {
+		size *= SMALL_SIZE
+	}
 	if .Code in style {
 		return sized_font(l, .Mono, size * 0.9)
 	}
-	// The number of a footnote: small, and raised (`NOTE_RAISE`).
 	if .Note in style {
-		return sized_font(l, .Regular, size * NOTE_SIZE)
+		return sized_font(l, .Regular, size)
 	}
 	bold := .Bold in style
 	italic := .Italic in style
@@ -795,6 +904,24 @@ done_color :: proc(l: ^Layout) -> base.Color {
 // not kept in the layout, so a task that is checked needs no new layout.
 NOTE_SIZE :: 0.72 // of the number of a footnote in the text, in sizes of the text
 NOTE_RAISE :: 0.36 // how far its baseline is above the one of the text, in sizes of the text
+SUB_DROP :: 0.18 // how far the baseline of text in "<sub>" is below the one of the text
+SMALL_SIZE :: 0.85 // of text in "<small>"
+UNDERLINE_DROP :: 0.1 // how far the top of the line under text is below its baseline, in sizes of the text
+STRIKE_RISE :: 0.08 // how far the line through text is below the middle of its line, in sizes of the text
+
+// How far the baseline of the glyphs of a span is above the one of
+// its line, for text of a size: the number of a footnote and text in
+// "<sup>" above, text in "<sub>" below (less than 0). The layout has
+// the line of the text; the display moves the glyphs.
+span_raise :: proc(style: document.Inline_Set, size: f32) -> f32 {
+	switch {
+	case style & {.Note, .Super} != {}:
+		return NOTE_RAISE * size
+	case .Sub in style:
+		return -SUB_DROP * size
+	}
+	return 0
+}
 
 span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bool) -> base.Color {
 	// A mark of the source that shows at the caret.
@@ -825,7 +952,7 @@ push_decor :: proc(l: ^Layout, x, y, w, h: f32, color: base.Color, radius: f32 =
 TABLE_RADIUS :: 8
 
 // A line of the grid of a table (`Decor_Kind.Grid`), or with a radius
-// its frame, a ring with round corners (`layout.table_grid` reads them).
+// its frame, a ring with round corners.
 @(private)
 push_grid :: proc(l: ^Layout, x, y, w, h: f32, radius: f32 = 0) {
 	append(&l.work.decor, Decor{x = x, y = y, w = w, h = h, color = l.style.rule, radius = radius, kind = .Grid})
@@ -916,13 +1043,13 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
-	para.handle = text.paragraph_create(string(para.src.bytes[from:to]), runs[:])
+	para.handle = shape_text(l, string(para.src.bytes[from:to]), runs[:], on_paper(l) ? paper_pieces(l, part, para) : nil)
 }
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
-	para.handle = text.paragraph_create(label, runs[:])
+	para.handle = shape_text(l, label, runs[:])
 }
 
 // Breaks a paragraph of the open part into lines of `width` at (x, y).
@@ -935,9 +1062,15 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	}
 	y := y
 	start := 0
-	pictured := para.src != nil && !para.mono && l.doc.parts[l.open].blocks[len(l.work.boxes) - 1].pictured
+	block := &l.doc.parts[l.open].blocks[len(l.work.boxes) - 1]
+	pictured := para.src != nil && !para.mono && block.pictured
 	align := align
-	if pictured && formula_alone(l, para) {
+	// A formula that stands alone is in the middle of its room; in the
+	// text of a block with a marker (a list item, a task, a note, the
+	// title of an alert) it stays beside the marker. Other texts of such
+	// a block (the cells of a table) keep the middle.
+	beside_marker := block.marker != .None && para.src == &block.text
+	if pictured && !beside_marker && formula_alone(l, para) {
 		align = .Center
 	}
 	para.align = align
@@ -1043,9 +1176,15 @@ code_side :: proc(size: f32) -> f32 {
 // group of code span i.
 @(private)
 code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
-	span := t.spans[i]
-	start, end = span.start, span.end
-	for j := i - 1; j >= 0; j -= 1 {
+	first, last := i, i
+	for first > 0 && code_joined(t, first) {
+		first -= 1
+	}
+	for last + 1 < len(t.spans) && code_joined(t, last + 1) {
+		last += 1
+	}
+	start, end = t.spans[first].start, t.spans[last].end
+	for j := first - 1; j >= 0; j -= 1 {
 		if t.spans[j].end > t.spans[j].start {
 			if mark := t.spans[j]; .Mark in mark.style && mark.end == start {
 				for start > mark.start && t.bytes[start - 1] == '`' {
@@ -1055,7 +1194,7 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 			break
 		}
 	}
-	for j := i + 1; j < len(t.spans); j += 1 {
+	for j := last + 1; j < len(t.spans); j += 1 {
 		if t.spans[j].end > t.spans[j].start {
 			if mark := t.spans[j]; .Mark in mark.style && mark.start == end {
 				for end < mark.end && t.bytes[end] == '`' {
@@ -1066,6 +1205,20 @@ code_group :: proc(t: ^document.Text, i: int) -> (start, end: int) {
 		}
 	}
 	return
+}
+
+// Code span i goes on from the code span before it, in one group: it
+// touches it and has another style, as the text of "<kbd>A<b>B</b></kbd>"
+// (a key or not, as it). Two spans of one style are two elements
+// ("<kbd>A</kbd><kbd>B</kbd>"), which the parser keeps apart; so are
+// "<kbd>A</kbd><kbd><b>B</b></kbd>", which this takes as one key.
+@(private)
+code_joined :: proc(t: ^document.Text, i: int) -> bool {
+	if i == 0 {
+		return false
+	}
+	a, b := t.spans[i - 1], t.spans[i]
+	return is_code_span(a) && is_code_span(b) && a.end == b.start && a.style != b.style && (.Key in a.style) == (.Key in b.style)
 }
 
 // The empty room of the glyphs at the two edges of the group [start,
@@ -1102,11 +1255,18 @@ code_group_room :: proc(l: ^Layout, t: ^document.Text, start, end: int, look: Te
 }
 
 // The top and the height of the background of inline code span `span`
-// of a paragraph, from the line its text stands on.
+// of a paragraph, from the line its text stands on: raised or lowered
+// with its glyphs (`span_raise`).
 @(private)
 code_box_y :: proc(l: ^Layout, para: ^Para, span: document.Span, baseline: f32) -> (top, height: f32) {
-	code_size := span_sized_font(l, span.style, para.size, false).size
-	return baseline - code_size * CODE_SPAN_ABOVE, code_size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
+	return text_box_y(span_sized_font(l, span.style, para.size, false).size, baseline - span_raise(span.style, para.size))
+}
+
+// The top and the height of a box round text of a size on a line: the
+// space above its tall letters as below its baseline.
+@(private)
+text_box_y :: proc(size, baseline: f32) -> (top, height: f32) {
+	return baseline - size * CODE_SPAN_ABOVE, size * (CODE_SPAN_ABOVE + CODE_SPAN_BELOW)
 }
 
 // The background of the inline code that a caret at byte `at` of a
@@ -1127,7 +1287,14 @@ caret_code_box :: proc(l: ^Layout, para: ^Para, at: int, baseline: f32) -> (top,
 		if is_code_span(span) {
 			start, end := code_group(src, i)
 			if start < at && at < end {
-				top, height = code_box_y(l, para, span, baseline)
+				// The size and the raise of the code before the caret: a
+				// group can join code of other sizes ("<sup>" in a key).
+				// The span of the group for the backticks that show.
+				box := span
+				if j := document.span_index(src, at - 1); j < len(src.spans) && is_code_span(src.spans[j]) && src.spans[j].start >= start && src.spans[j].end <= end {
+					box = src.spans[j]
+				}
+				top, height = code_box_y(l, para, box, baseline)
 				return top, height, true
 			}
 		}
@@ -1159,7 +1326,8 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 		if span.start >= to {
 			break
 		}
-		if span.end > from && is_code_span(span) {
+		// One group for the spans of a group, from the first of them.
+		if span.end > from && is_code_span(span) && (len(groups) == 0 || !code_joined(t, first + i)) {
 			g: Group
 			g.start, g.end = code_group(t, first + i)
 			g.before, g.after, _, _ = code_group_room(l, t, g.start, g.end, look)
@@ -1248,8 +1416,20 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 	}
 }
 
-// The backgrounds of inline code and the lines through struck text.
-// `baseline`: the one the text of the line is drawn on.
+// The styles that `decorate_line` draws something for.
+DECORATED :: document.Inline_Set{.Code, .Strike, .Underline, .Highlight}
+
+// True for a span with a decoration that is placed from its shaped
+// text: the background of code, a line through or under the text, a
+// color behind it.
+@(private)
+span_decorated :: proc(span: document.Span) -> bool {
+	return span.style & DECORATED != {}
+}
+
+// The backgrounds of inline code and of highlighted text, and the
+// lines through and under text. `baseline`: the one the text of the
+// line is drawn on.
 @(private)
 decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline: f32) {
 	src := para.src
@@ -1257,20 +1437,38 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 		return
 	}
 	line_start, line_end := para.base + line.start, para.base + line.end
+	// The colors behind highlighted text go after the boxes of the code
+	// of the line, so they are in one order also in code and round it
+	// ("<code><mark>a</mark></code>", "<mark>a<code>b</code></mark>"):
+	// over the box, which shows through.
+	highlights: [dynamic]Decor
+	highlights.allocator = context.temp_allocator
+	defer append(&l.work.decor, ..highlights[:])
 	// Spans are in text order: start at the first one that reaches the line.
 	first_span := document.span_index(src, line_start)
 	for span, k in src.spans[first_span:] {
 		if span.start >= line_end {
 			break
 		}
-		if span.end <= line_start || span.style & {.Code, .Strike} == {} {
+		if span.end <= line_start || !span_decorated(span) {
 			continue
 		}
-		x1 := x + text.line_x_for_index(line, max(span.start, line_start) - para.base)
-		x2 := x + text.line_x_for_index(line, min(span.end, line_end) - para.base)
-		if .Code in span.style {
-			// Round the text, not the full height of the line.
+		raise := span_raise(span.style, para.size)
+		// The left and the right edge of the span: in text that goes
+		// from right to left its start is the right one.
+		x1, x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(span.end, line_end) - para.base))
+		// One box for a group, from its first span on the line.
+		if .Code in span.style && !(code_joined(src, first_span + k) && src.spans[first_span + k - 1].end > line_start) {
+			// Round the text, not the full height of the line: of all
+			// the spans of the group on it, which can be of other sizes
+			// and raised ("<code><sup>2</sup>x</code>").
 			y, h := code_box_y(l, para, span, baseline)
+			for j := first_span + k + 1; j < len(src.spans) && src.spans[j].start < line_end && code_joined(src, j); j += 1 {
+				jy, jh := code_box_y(l, para, src.spans[j], baseline)
+				bottom := max(y + h, jy + jh)
+				y = min(y, jy)
+				h = bottom - y
+			}
 			// The box covers the backticks round the code that show at
 			// the caret (`code_group`).
 			start, end := code_group(src, first_span + k)
@@ -1297,31 +1495,81 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 					right_room = line_right
 				}
 			}
-			left := (start > line_start ? gx1 + before / 2 : gx1) + left_room - side
 			// At the end of a line the place of the caret is before the
 			// room after its last character, not in its middle.
-			right: f32
-			switch {
-			case end < line_end:
-				right = gx2 - after / 2 - right_room + side
-			case end == line_end:
-				right = gx2 - right_room + side
-			case:
-				right = gx2 - right_room + side
+			// In text that goes from right to left the group starts at
+			// its right edge: the same rooms, the other way.
+			dir: f32 = gx1 <= gx2 ? 1 : -1
+			start_edge := gx1 + dir * ((start > line_start ? before / 2 : 0) + left_room - side)
+			end_edge := gx2 - dir * ((end < line_end ? after / 2 : 0) + right_room - side)
+			left, right := min_max(start_edge, end_edge)
+			// A key of a keyboard ("<kbd>") stands on a heavier edge at
+			// its bottom: a box of the color of the edge, lower by a
+			// line, behind the box. It has the edge too, so its bottom
+			// shows below the edge of the box at each scale of the
+			// pixels, also where the edge is one whole pixel.
+			if .Key in span.style {
+				push_decor(l, left, y + line_thickness(para.size), right - left, h, l.style.rule, CODE_SPAN_RADIUS, l.style.rule)
 			}
 			// The border has the color of the lines of a table.
-			push_decor(l, left, y, right - left, h, l.style.code_background, 4.5, l.style.rule)
+			push_decor(l, left, y, right - left, h, l.style.code_background, CODE_SPAN_RADIUS, l.style.rule)
+		}
+		if .Highlight in span.style {
+			// One box for the highlighted spans that touch ("<mark>a
+			// <b>b</b></mark>"), from the first of them: behind the
+			// glyphs, as high as a box round the text, with no room at
+			// its sides (the text goes on beside it).
+			i := first_span + k
+			if i == 0 || .Highlight not_in src.spans[i - 1].style || src.spans[i - 1].end <= line_start {
+				end := span.end
+				for i + 1 < len(src.spans) && src.spans[i + 1].start < line_end && (.Highlight in src.spans[i + 1].style) {
+					i += 1
+					end = src.spans[i].end
+				}
+				group_x1, group_x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(end, line_end) - para.base))
+				y, h := text_box_y(para.size, baseline)
+				append(&highlights, Decor{x = group_x1, y = y, w = group_x2 - group_x1, h = h, color = highlight_color(l), radius = 2})
+			}
+		}
+		if .Underline in span.style {
+			push_text_line(l, para, span.style, x1, x2, baseline - raise + para.size * UNDERLINE_DROP)
 		}
 		if .Strike in span.style {
-			thickness := max(1, math.round(para.size / 14))
-			y := top + para.line_height / 2 + para.size * 0.08
-			// The color of the text. Where that is softer in a checked
-			// task, the display takes it from the state of the block.
-			color := span_color(l, para, span.style, false)
-			soft := span_color(l, para, span.style, true) != color
-			append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = thickness, color = color, above = true, soft_done = soft})
+			push_text_line(l, para, span.style, x1, x2, top + para.line_height / 2 + para.size * STRIKE_RISE - raise)
 		}
 	}
+}
+
+// Two numbers, the smaller one first.
+@(private)
+min_max :: proc(a, b: f32) -> (lo, hi: f32) {
+	return min(a, b), max(a, b)
+}
+
+// A line through or under the text of a span, from x1 to x2, with its
+// top at y: over the selection, as the text is, in the color of the
+// text. Where that is softer in a checked task, the display takes it
+// from the state of the block.
+@(private)
+push_text_line :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, x1, x2, y: f32) {
+	color := span_color(l, para, style, false)
+	soft := span_color(l, para, style, true) != color
+	append(&l.work.decor, Decor{x = x1, y = y, w = x2 - x1, h = line_thickness(para.size), color = color, above = true, soft_done = soft})
+}
+
+// The color behind text in "<mark>" with no color from the host: the
+// one of the web page (`mark.md-highlight`).
+HIGHLIGHT_COLOR :: base.Color{0xff, 0xd8, 0x4d, 140}
+
+@(private)
+highlight_color :: proc(l: ^Layout) -> base.Color {
+	return l.style.highlight.a != 0 ? l.style.highlight : HIGHLIGHT_COLOR
+}
+
+// The width of a line through or under text of a size, in whole points.
+@(private)
+line_thickness :: proc(size: f32) -> f32 {
+	return max(1, math.round(size / 14))
 }
 
 @(private)
@@ -1331,7 +1579,7 @@ marker_text :: proc(l: ^Layout, part, slot: int) -> string {
 	case .Alert:
 		// The title of an alert with no title of its own.
 		if len(b.text.bytes) == 0 {
-			return alert_default_title(l, part, slot)
+			return alert_default_title(l, l.doc.starts[part] + slot, b)
 		}
 	case .Number:
 		return fmt.tprintf("%d.", b.number)
@@ -1451,8 +1699,11 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		return
 	}
 	if b.marker == .Alert {
-		// The icon; the title is laid out as the text of the block.
-		place_alert_icon(l, b, x, y)
+		// The icon; the title is laid out as the text of the block. A
+		// "<details>" has none, only its chevron (`place_alert_title`).
+		if kind, _ := document.alert_of(b); kind != .Details {
+			place_alert_icon(l, b, x, y)
+		}
 		return
 	}
 	label := marker_text(l, l.open, len(l.work.boxes) - 1)
@@ -1470,9 +1721,14 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 }
 
 // `figure`: the block shows as a figure, which has the space of a table
-// above it, as in the web page.
+// above it, as in the web page. None after empty lines (`follows_empty`,
+// from `after_empty`): each empty line of the source is a line of the
+// page (`empty_height`), and those lines are the space above the block.
 @(private)
-space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
+space_above :: proc(l: ^Layout, follows_empty: bool, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
+	if follows_empty {
+		return 0
+	}
 	switch b.spacing {
 	case .List_Start:
 		return l.m.paragraph
@@ -1495,11 +1751,37 @@ space_above :: proc(l: ^Layout, b: ^document.Block, heading_size: f32, figure :=
 	return l.m.paragraph
 }
 
-// The room of one empty paragraph: the space above a paragraph, and a
-// line of body text.
+// True for a block that has empty lines of the block before it above it.
+// They show also after a block in a closed alert: a line with nothing in
+// it ends a quote, so they are lines after the alert.
+@(private)
+after_empty :: proc(l: ^Layout, block: int) -> bool {
+	return block > 0 && document.block_at(l.doc, block - 1).empties > 0
+}
+
+// The block after the range of a change: the empty lines above it, its
+// space above, are of the last block of the range, so with none where it
+// had some, or some where it had none, it is laid out again. With no
+// records, its part gets another estimate (`remake_blocks`), which has
+// that space too: no box says what it was. True when it was done.
+@(private)
+remake_after :: proc(l: ^Layout, change: document.Change) -> bool {
+	next := change.first + change.added
+	if next >= change.count {
+		return false
+	}
+	p, slot := document.locate(l.doc, next)
+	if slot < len(l.parts[p].boxes) && l.parts[p].boxes[slot].after_empty == after_empty(l, next) {
+		return false
+	}
+	remake_range(l, next, 1)
+	return true
+}
+
+// The room of one empty line of the source: a line of body text.
 @(private)
 empty_height :: proc(l: ^Layout) -> f32 {
-	return l.m.paragraph + math.round(l.m.body * l.m.line_height)
+	return math.round(l.m.body * l.m.line_height)
 }
 
 // The height of a block that is not laid out, with the space above it:
@@ -1507,7 +1789,7 @@ empty_height :: proc(l: ^Layout) -> f32 {
 @(private)
 estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	if block_hidden(l, block, b) {
-		return 0
+		return f32(b.empties) * empty_height(l)
 	}
 	first := block == 0
 	// The mean width of a character, in sizes of its font.
@@ -1525,11 +1807,11 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		// And what its pictures are higher than a line.
 		height += estimate_images(l, b, {size = size, line_height = line, limit = width})
 		if b.card {
-			height += 2 * CODE_PAD
+			height += 2 * code_pad(l)
 		}
 	case .Code:
 		line := math.round(l.m.code_size * CODE_LINE_HEIGHT)
-		per_line := max(width - 2 * CODE_PAD, ROOM_LEAST) / (MONO_CHAR * l.m.code_size)
+		per_line := max(width - 2 * code_pad(l), ROOM_LEAST) / (MONO_CHAR * l.m.code_size)
 		// Each line of the code, found by its line break: a new layout
 		// does this for all of the code of the document.
 		lines: f32
@@ -1542,18 +1824,18 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 			}
 			rest = rest[end + 1:]
 		}
-		height = lines * line + 2 * CODE_PAD
+		height = lines * line + 2 * code_pad(l)
 	case .Rule:
 		height = 1
 	case .Table:
 		_, pad_y := cell_pad(l)
-		height = f32(table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
+		height = f32(document.table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
 	height += f32(b.empties) * empty_height(l)
 	// The padding of the cards of the alerts that start and end at it.
-	above, below := alert_room(b, 0, shown_closes(l, block, b))
-	return height + (first ? 0 : space_above(l, b, size)) + above + below
+	above, below := alert_room(l, b, 0, shown_closes(l, block, b))
+	return height + (first ? 0 : space_above(l, after_empty(l, block), b, size)) + above + below
 }
 
 // The estimated height of the blocks of a part from one of them on.
@@ -1582,17 +1864,18 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // (`document.NEST_MOST`), the levels are lists and then quotes.
 nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 	left = list_x(l, b)
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	quotes := 0
 	for level in 0 ..< document.nest_depth(b) {
 		#partial switch level_kind(b, level, quotes) {
 		case .Alert:
-			left += ALERT_PAD_X
-			right += ALERT_PAD_X
+			pad, _, _ := alert_pad(l)
+			left += pad
+			right += pad
 			quotes += 1
-		case .Quote:
+		case .Quote, .Html_Quote:
 			left += l.m.quote_indent
 			quotes += 1
 		}
@@ -1603,17 +1886,17 @@ nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 // True for a block in a quote, whose text has the soft color of quotes;
 // not for one only in alerts, which have the color of text.
 quoted :: proc(b: ^document.Block) -> bool {
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return false
 	}
 	quotes := 0
 	for level in 0 ..< document.nest_depth(b) {
 		switch level_kind(b, level, quotes) {
-		case .Quote:
+		case .Quote, .Html_Quote:
 			return true
 		case .Alert:
 			quotes += 1
-		case .Item, .None:
+		case .Item, .Details, .None:
 		}
 	}
 	return false
@@ -1637,14 +1920,20 @@ after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
 		return false
 	}
 	before := document.block_at(l.doc, index - 1)
-	return before.marker == .Alert && before.closes == 0
+	if before.marker != .Alert || before.closes != 0 {
+		return false
+	}
+	// The body of a "<details>" has the space of the blocks of a page
+	// below its title.
+	kind, _ := document.alert_of(before)
+	return kind != .Details
 }
 
 // The radius of the ends of the bar of a quote, which is 3 points wide.
 QUOTE_BAR_RADIUS :: 1.5
 
 // The records of the containers of a block, one for each of its quotes
-// and alerts (`quote_depth`; code, a table, and a figure grow that many):
+// and alerts (`document.quote_bars`; code, a table, and a figure grow that many):
 // the bar at the left of a quote, the slice of the card of an alert. Each
 // stands where its container starts inside the containers around it
 // (`Shape.nest`), so a list in a quote has the bar of the quote at the
@@ -1659,7 +1948,7 @@ QUOTE_BAR_RADIUS :: 1.5
 // level is a quote until the block has a record for each.
 @(private)
 push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes: int) {
-	if b.quote_depth == 0 {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	depth := document.nest_depth(b)
@@ -1673,8 +1962,12 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 			x += l.m.list_indent
 			continue
 		}
+		// A "<details>" has no bar, no card, and no room.
+		if kind == .Details {
+			continue
+		}
 		records += 1
-		above, _ := alert_room(b, level, closes)
+		above, _ := alert_room(l, b, level, closes)
 		gap: f32
 		corners: bit_set[Corner;u8]
 		if level < opens {
@@ -1688,8 +1981,9 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 		}
 		if kind == .Alert {
 			append(&l.work.decor, Decor{x = x, y = top - gap, w = right - x, h = height + gap, color = l.style.code_background, radius = CODE_RADIUS, corners = corners, kind = .Card})
-			x += ALERT_PAD_X
-			right -= ALERT_PAD_X
+			pad, _, _ := alert_pad(l)
+			x += pad
+			right -= pad
 		} else {
 			append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
 			x += l.m.quote_indent
@@ -1699,11 +1993,11 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 
 // The kind of a container of a block at a level: past the ones that the
 // block knows the kinds of, a quote while it has fewer `records` (bars
-// and cards) than its `quote_depth`.
+// and cards) than its `document.quote_bars`.
 @(private)
 level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kind {
 	if level >= document.NEST_MOST {
-		return records < b.quote_depth ? .Quote : .Item
+		return records < document.quote_bars(b) ? .Quote : .Item
 	}
 	return document.nest_at(b, level)
 }
@@ -1712,20 +2006,21 @@ level_kind :: proc(b: ^document.Block, level, records: int) -> document.Nest_Kin
 // that start at the block (`above`) and that end at it (`below`): the
 // padding of each card above its first block and below its last one.
 @(private)
-alert_room :: proc(b: ^document.Block, level, closes: int) -> (above, below: f32) {
+alert_room :: proc(l: ^Layout, b: ^document.Block, level, closes: int) -> (above, below: f32) {
 	if b.quote_depth == 0 || (b.opens == 0 && closes == 0) {
 		return
 	}
 	depth := min(document.nest_depth(b), document.NEST_MOST)
+	_, pad, _ := alert_pad(l)
 	for inner in level ..< depth {
 		if document.nest_at(b, inner) != .Alert {
 			continue
 		}
 		if inner >= document.nest_depth(b) - document.nest_opens(b) {
-			above += ALERT_PAD_Y
+			above += pad
 		}
 		if inner >= document.nest_depth(b) - closes {
-			below += ALERT_PAD_Y
+			below += pad
 		}
 	}
 	return
@@ -1740,9 +2035,9 @@ alert_room :: proc(b: ^document.Block, level, closes: int) -> (above, below: f32
 // one of the next block meet. Returns the bottom of the box.
 @(private)
 finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32, closes: int) -> f32 {
-	_, closing := alert_room(b, 0, closes)
+	_, closing := alert_room(l, b, 0, closes)
 	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
-	set_container_bottoms(l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
+	set_container_bottoms(l, l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
 	return bottom
 }
 
@@ -1750,8 +2045,8 @@ finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom
 // of its box: at the padding below the text for a container that ends at
 // the block, at the bottom of the box for one that goes on.
 @(private)
-set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
-	if b.quote_depth == 0 {
+set_container_bottoms :: proc(l: ^Layout, decor: []Decor, b: ^document.Block, closes: int, text_bottom, bottom: f32) {
+	if document.quote_bars(b) == 0 {
 		return
 	}
 	depth := document.nest_depth(b)
@@ -1760,13 +2055,18 @@ set_container_bottoms :: proc(decor: []Decor, b: ^document.Block, closes: int, t
 		if d.kind != .Bar && d.kind != .Card {
 			continue
 		}
-		for level < depth && level_kind(b, level, records) == .Item {
+		// A level of a list or a "<details>" has no record.
+		for level < depth {
+			kind := level_kind(b, level, records)
+			if kind != .Item && kind != .Details {
+				break
+			}
 			level += 1
 		}
 		if level >= depth {
 			break
 		}
-		_, below := alert_room(b, level, closes)
+		_, below := alert_room(l, b, level, closes)
 		d.h = (level >= depth - closes ? text_bottom + below : bottom) - d.y
 		level += 1
 		records += 1
@@ -1808,10 +2108,17 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		progressed = true
 		b := &blocks.blocks[slot]
 		block := l.doc.starts[index] + slot
-		// A block of the body of a closed alert does not show: a box of
-		// no height, with no records (folds.odin).
+		// A block of the body of a closed alert does not show: a box with
+		// no records (folds.odin), as high as its empty lines only. Those
+		// are lines after the alert (a line with nothing in it ends a
+		// quote), so they show below its card, as each empty line does.
 		if !l.in_block && block_hidden(l, block, b) {
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras)})
+			// Its estimate (`estimate_block`) goes out of the rest of the
+			// part, as for a block that shows.
+			top := l.y
+			l.y += f32(b.empties) * empty_height(l)
+			open_part(l).rest -= l.y - top
+			append(&work.boxes, Box{top = top, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows)), after_empty = after_empty(l, block)})
 			show_work(l)
 			continue
 		}
@@ -1837,14 +2144,17 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		}
 		if !l.in_block {
 			// The first block of the document has no space above it.
-			l.gap = index > 0 || slot > 0 ? space_above(l, b, heading_size, is_figure) : 0
+			follows_empty := after_empty(l, block)
+			l.gap = index > 0 || slot > 0 ? space_above(l, follows_empty, b, heading_size, is_figure) : 0
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
-			// The block right after the title of an alert is near it.
-			if above, _ := alert_room(b, 0, closes); above > 0 {
-				l.gap = max(l.gap, index > 0 || slot > 0 ? l.m.large_block : 0) + above
+			// After empty lines, those lines are the space above the card,
+			// as below it. The block right after the title of an alert is
+			// near it.
+			if above, _ := alert_room(l, b, 0, closes); above > 0 {
+				l.gap = max(l.gap, (index > 0 || slot > 0) && !follows_empty ? l.m.large_block : 0) + above
 			} else if after_title(l, index, slot, b) {
-				l.gap = ALERT_TITLE_GAP
+				_, _, l.gap = alert_pad(l)
 			}
 			l.y += l.gap
 			// The block has a box from here on: its estimate goes out of
@@ -1853,7 +2163,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			part := open_part(l)
 			part.block_rest = estimate_block(l, block, b)
 			part.rest -= part.block_rest
-			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras)})
+			append(&work.boxes, Box{top = l.y, bottom = l.y, line_first = len(work.lines), decor_first = len(work.decor), para_first = len(work.paras), row_first = i32(len(work.rows)), after_empty = follows_empty})
 			l.in_block = true
 			l.next = 0
 			l.figure = figure
@@ -1890,7 +2200,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				push_containers(l, b, l.y, 0, closes)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
-				place_marker(l, b, x, l.y + CODE_PAD, math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
+				place_marker(l, b, x, l.y + code_pad(l), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
 				_, pad_y := cell_pad(l)
@@ -1921,21 +2231,31 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				look.line_height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
 				look.mono = true
 				para := make_para(l, &b.text, 0, len(b.text.bytes), look)
-				l.y = place_para(l, para, x + CODE_PAD, top + CODE_PAD, max(width - 2 * CODE_PAD, ROOM_LEAST)) + CODE_PAD
+				pad := code_pad(l)
+				l.y = place_para(l, para, x + pad, top + pad, max(width - 2 * pad, ROOM_LEAST)) + pad
 				work.decor[card].h = l.y - top
 				break
 			}
 			if b.marker == .Alert {
 				// The title of an alert, after its icon (`place_marker`),
-				// in the color of its kind.
-				look = alert_title_look(l, alert_title_room(l, b, width))
+				// in the color of its kind. The title of a "<details>" has
+				// the look of the text of the page.
+				// A picture or a formula in it is no wider than the room
+				// of its text.
+				room := alert_title_room(l, b, width)
+				if alert_small_title(b) {
+					look = alert_title_look(l, room)
+				} else {
+					look.limit = room
+				}
 				if len(b.text.bytes) > 0 {
 					para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 					l.y = place_alert_title(l, block, b, para, x, l.y, width)
 					break
 				}
 				// No title of its own: the type of its tag, as the number
-				// of a list item is text of no source (`marker_text`).
+				// of a list item is text of no source (`marker_text`), or
+				// the word of the host for a "<details>".
 				label := marker_text(l, l.open, slot)
 				if label == "" {
 					l.y += look.line_height
@@ -1961,10 +2281,11 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				break
 			}
 			// All of a block that the caller wants to its end.
-			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), CODE_PAD, CODE_PAD, len(b.text.bytes), true)
+			pad := code_pad(l)
+			finished = place_code(l, b, x, width, slot <= until_slot ? max(f32) : until, code_look(l, b), pad, pad, len(b.text.bytes), true)
 			// Down to the padding below the last line that is there.
-			bottom := l.y + CODE_PAD
-			for &d in work.decor[box.decor_first:][:1 + b.quote_depth] {
+			bottom := l.y + pad
+			for &d in work.decor[box.decor_first:][:1 + document.quote_bars(b)] {
 				d.h = bottom - d.y
 			}
 			if finished {
@@ -1995,6 +2316,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		box.line_end = len(work.lines)
 		box.decor_end = len(work.decor)
 		box.para_end = len(work.paras)
+		box.row_end = i32(len(work.rows))
 		show_work(l)
 		part := open_part(l)
 		// The new lines keep their shaped text only inside the window.
@@ -2027,24 +2349,28 @@ end_work :: proc(l: ^Layout) {
 		part.complete = false
 		part.height = l.y + max(part.rest, 0)
 		if l.in_block {
-			box := work.boxes[len(work.boxes) - 1]
-			if b := &blocks.blocks[len(work.boxes) - 1]; b.kind == .Table {
-				// What is left of a table: each row that has no records
-				// is as high as the rows above it are, which is its real
-				// height in a table with no cell of two lines. And its
-				// empty paragraphs, which come at its end.
-				part.height += (l.y - box.top) / f32(max(l.next, 1)) * f32(max(table_rows(b) - l.next, 0))
-				part.height += f32(b.empties) * empty_height(l)
-			} else {
-				// What is left of a code block: of its first estimate,
-				// the share of the bytes that have no line yet. No look
-				// at the bytes again: a long block is laid out in many
-				// calls.
-				bytes := len(b.text.bytes)
-				part.height += part.block_rest * f32(max(bytes - l.next, 0)) / f32(max(bytes, 1))
-			}
+			part.height += in_block_rest(l, part, &blocks.blocks[len(work.boxes) - 1], work.boxes[len(work.boxes) - 1])
 		}
 	}
+}
+
+// The estimated height of what is left of the block that a part is laid
+// out in (`Part.in_block`), below `part.y`: the part's height has it, and
+// so does the frame of the block (`block_frames`).
+in_block_rest :: proc(l: ^Layout, part: ^Part, b: ^document.Block, box: Box) -> f32 {
+	if b.kind == .Table {
+		// What is left of a table: each row that has no records is as
+		// high as the rows above it are, which is its real height in a
+		// table with no cell of two lines. And its empty paragraphs,
+		// which come at its end.
+		rest := (part.y - box.top) / f32(max(part.next, 1)) * f32(max(document.table_rows(b) - part.next, 0))
+		return rest + f32(b.empties) * empty_height(l)
+	}
+	// What is left of a code block: of its first estimate, the share of
+	// the bytes that have no line yet. No look at the bytes again: a long
+	// block is laid out in many calls.
+	bytes := len(b.text.bytes)
+	return part.block_rest * f32(max(bytes - part.next, 0)) / f32(max(bytes, 1))
 }
 
 // Some blocks of a part got other content at their place in memory
@@ -2085,8 +2411,9 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 	b := stays ? work.boxes[first + count - 1] : work.boxes[len(work.boxes) - 1]
 	// Out of the way of the layout of the changed blocks, which puts its
 	// records at the end.
-	rest := Cut{first + count, b.line_end, b.decor_end, b.para_end, tasks_before(work, first + count), b.bottom}
-	cut_work(work, below, {first, a.line_first, a.decor_first, a.para_first, tasks_before(work, first), a.top}, rest, stays)
+	rest := Cut{box = first + count, line = b.line_end, decor = b.decor_end, para = b.para_end, task = tasks_before(work, first + count), row = int(b.row_end), top = b.bottom}
+	keep := Cut{box = first, line = a.line_first, decor = a.decor_first, para = a.para_first, task = tasks_before(work, first), row = int(a.row_first), top = a.top}
+	cut_work(work, below, keep, rest, stays)
 	show_work(l)
 	l.y, l.in_block, l.next, l.figure = above, false, 0, {}
 	// The lines that can have shaped text: the ones above the change now,
@@ -2120,11 +2447,11 @@ remake_blocks :: proc(l: ^Layout, index, first, count: int) {
 }
 
 // Where the records of a part are cut: the first box, line, decor, text,
-// and task from there on, and the top of what is there.
+// task, and row of a table from there on, and the top of what is there.
 @(private)
 Cut :: struct {
-	box, line, decor, para, task: int,
-	top:                          f32,
+	box, line, decor, para, task, row: int,
+	top:                               f32,
 }
 
 // How many tasks of the work are of blocks before `block`: the tasks go
@@ -2154,31 +2481,34 @@ cut_work :: proc(work, below: ^Work, keep, rest: Cut, stash: bool) {
 		append(&below.decor, ..work.decor[rest.decor:])
 		append(&below.paras, ..work.paras[rest.para:])
 		append(&below.tasks, ..work.tasks[rest.task:])
+		append(&below.rows, ..work.rows[rest.row:])
 	}
 	resize(&work.boxes, keep.box)
 	resize(&work.lines, keep.line)
 	resize(&work.decor, keep.decor)
 	resize(&work.paras, keep.para)
 	resize(&work.tasks, keep.task)
+	resize(&work.rows, keep.row)
 }
 
 // The records of `below` (`cut_work`) again, after the ones of the work,
 // as much lower as `down`; `rest` is where they were. Gives how many
-// lines, decor, and texts more are before them now.
+// lines, decor, texts, and rows more are before them now.
 @(private)
-put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (lines, decor, paras: int) {
+put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (lines, decor, paras, rows: int) {
 	work, below := &l.work, &l.below
-	lines, decor, paras = len(work.lines) - rest.line, len(work.decor) - rest.decor, len(work.paras) - rest.para
-	boxes, lines_at, decor_at, tasks_at := len(work.boxes), len(work.lines), len(work.decor), len(work.tasks)
+	lines, decor, paras, rows = len(work.lines) - rest.line, len(work.decor) - rest.decor, len(work.paras) - rest.para, len(work.rows) - rest.row
+	boxes, lines_at, decor_at, tasks_at, rows_at := len(work.boxes), len(work.lines), len(work.decor), len(work.tasks), len(work.rows)
 	append(&work.boxes, ..below.boxes[:])
 	append(&work.lines, ..below.lines[:])
 	append(&work.decor, ..below.decor[:])
 	append(&work.paras, ..below.paras[:])
 	append(&work.tasks, ..below.tasks[:])
+	append(&work.rows, ..below.rows[:])
 	work_clear(below)
 	// Nothing to move for a change that keeps the height and the count of
 	// each record, as a key in a cell of a table most often does.
-	if down != 0 || lines != 0 || decor != 0 || paras != 0 {
+	if down != 0 || lines != 0 || decor != 0 || paras != 0 || rows != 0 {
 		for &box in work.boxes[boxes:] {
 			box.top += down
 			box.bottom += down
@@ -2188,6 +2518,8 @@ put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (
 			box.decor_end += decor
 			box.para_first += paras
 			box.para_end += paras
+			box.row_first += i32(rows)
+			box.row_end += i32(rows)
 		}
 		for &line in work.lines[lines_at:] {
 			line.para += i32(paras)
@@ -2198,6 +2530,11 @@ put_below :: proc(l: ^Layout, part: ^Part, rest: Cut, down: f32, was: Part) -> (
 		}
 		for &task in work.tasks[tasks_at:] {
 			task.y += down
+		}
+		for &row in work.rows[rows_at:] {
+			row.top += down
+			row.decor += i32(decor)
+			row.line += i32(lines)
 		}
 	}
 	show_work(l)
@@ -2298,14 +2635,21 @@ lay_out_end :: proc(l: ^Layout, height, anchor_y: f64) -> (changed: bool) {
 }
 
 // Lays out a part down to one block, which a place is in
-// (`restore_place`).
-// That part is the anchor: it is where the view goes.
-lay_out_block :: proc(l: ^Layout, block: int) -> bool {
+// (`restore_place`). That part is the anchor: it is where the view goes.
+// With `view`, the height that the reader's view is at, the text there
+// stays where it is instead: a part above it that gets its real height
+// moves the top of the page and not that text (for a block that the
+// view does not go to). Returns true when it made records.
+lay_out_block :: proc(l: ^Layout, block: int, view: Maybe(f64) = nil) -> bool {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return false
 	}
 	p, slot := document.locate(l.doc, block)
-	return lay_out_part(l, p, p, slot)
+	anchor := p
+	if y, kept := view.?; kept {
+		anchor = part_at(l, y)
+	}
+	return lay_out_part(l, p, anchor, slot)
 }
 
 // Lays out lines of a code block down to `until`, each as its own
@@ -2328,8 +2672,9 @@ place_code :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, look: T
 	box := &l.work.boxes[len(l.work.boxes) - 1]
 	view: Code_View
 	if l.next == 0 {
-		// A new block: the state that the reader gave it.
-		view = card ? l.code_views[key] : {wrapped = true}
+		// A new block: the state that the reader gave it. Paper cannot
+		// scroll, so its code wraps.
+		view = card && !on_paper(l) ? l.code_views[key] : {wrapped = true}
 		if view.table {
 			// Of a table that was here before this block.
 			view = {}
@@ -2389,7 +2734,7 @@ code_settle :: proc(l: ^Layout, key: Code_Key, box: ^Box, wrapped: bool, width: 
 	if box.code_x == 0 {
 		return
 	}
-	x := clamp(box.code_x, 0, code_most_x(box^, width))
+	x := clamp(box.code_x, 0, code_most_x(l, box^, width))
 	if x != box.code_x {
 		code_lines_shift(l.work.lines[box.line_first:], l.work.paras[:], box.code_x - x)
 		code_view_set(l, key, {wrapped = wrapped, x = x})

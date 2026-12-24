@@ -70,12 +70,15 @@ place_at :: proc(l: ^Layout, y: f64) -> (place: Place, ok: bool) {
 				return {{block = l.doc.starts[p] + i}, (y - box.top) / max(box.bottom - box.top, 1)}, true
 			}
 			// The first line of text that ends below y. In a table that is
-			// a cell of the row at y, and each line is a candidate. In
-			// another block it is the line at y, or the first one for a y
-			// above them.
+			// a cell of the row at y (the first line of that row; a row
+			// above it ends above y), and each line of the row is a
+			// candidate. In another block it is the line at y, or the
+			// first one for a y above them.
 			from := box.line_first
 			if b.kind != .Table {
 				from = max(line_at_or_above(part, box, y), text_first(part, box))
+			} else if box.row_end > box.row_first {
+				from = int(part.rows[row_at(part.rows, box, y)].line)
 			}
 			for line in part.lines[from:box.line_end] {
 				para := &part.paras[line.para]
@@ -144,6 +147,10 @@ place_y :: proc(l: ^Layout, place: Place) -> (y: f64, ok: bool) {
 	src := document.text_at(l.doc, place.at)
 	found := line_of_byte(part, box, b, src, place.byte)
 	if found < 0 {
+		// An empty cell has no line: the top of its row.
+		if row := int(box.row_first) + place.cell / max(b.columns, 1); b.columns > 0 && row < int(box.row_end) {
+			return part.top + f64(part.rows[row].top), true
+		}
 		// The text of the block is another one now: its top.
 		return part.top + f64(box.top), true
 	}
@@ -177,8 +184,10 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 		return x <= max(l.column_x + l.column, line.x + line.line.width)
 	}
 	if l.doc.parts[p].blocks[i].kind == .Table {
-		// The cells of a row are side by side: each line is a candidate.
-		for line in part.lines[box.line_first:box.line_end] {
+		// The cells of the row at y are side by side: each line of the
+		// row is a candidate.
+		first, end := lines_near(part, box, y)
+		for line in part.lines[first:end] {
 			if on_line(l, part, line, x, y) {
 				return true
 			}
@@ -204,6 +213,22 @@ next_box :: proc(l: ^Layout, part, slot, step: int) -> (p, s: int, ok: bool) {
 	return p, s, true
 }
 
+// How far a line of text is from a point of the page, for `hit_test`:
+// the height away counts much more than the width away. False for a
+// line of no text (the mark of a list item).
+@(private)
+line_score :: proc(part: ^Part, line: Line, x: f32, y: f64) -> (score: f64, ok: bool) {
+	if part.paras[line.para].src == nil {
+		return
+	}
+	top := part.top + f64(line.top)
+	bottom := top + f64(line.height)
+	right := line.x + line.line.width
+	dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
+	dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
+	return dy * 1000 + f64(dx), true
+}
+
 // The caret position nearest to a point of the page, in what is laid out.
 hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool) {
 	// A figure is one thing: its start or its end.
@@ -224,25 +249,85 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	Best :: struct {
 		part, slot, line: int,
 		score:            f64,
+		// The line is of the cell of a table that the point is in: no
+		// text of another block is nearer to the point.
+		in_cell:          bool,
 	}
-	best := Best{-1, -1, -1, 1e30}
+	best := Best{-1, -1, -1, 1e30, false}
 	look :: proc(l: ^Layout, p, slot: int, x: f32, y: f64, best: ^Best) {
 		part := &l.parts[p]
 		box := part.boxes[slot]
-		for i in box.line_first ..< box.line_end {
-			line := part.lines[i]
-			para := &part.paras[line.para]
-			if para.src == nil {
-				continue
+		// Of a table, the row at y first, then the rows above and below
+		// it while a line of theirs can be nearer than the best one: a
+		// line of a row is as far from y as the row at least. A tie goes
+		// to the line that comes first, as in a look at each line.
+		if box.row_end > box.row_first {
+			// The height in the part, unrounded for the bounds below.
+			at := y - part.top
+			local := Best{-1, -1, -1, 1e30, false}
+			// `of`: only the lines of this text; nil for each line.
+			scan := proc(l: ^Layout, part: ^Part, box: Box, p, slot, row: int, x: f32, y: f64, local: ^Best, of: ^document.Text = nil) {
+				first := int(part.rows[row].line)
+				end := int(row_edge(part.rows, part.decor, box, row + 1).line)
+				for i in first ..< end {
+					if of != nil && part.paras[part.lines[i].para].src != of {
+						continue
+					}
+					if score, ok := line_score(part, part.lines[i], x, y); ok && (score < local.score || (score == local.score && i < local.line)) {
+						local^ = {p, slot, i, score, false}
+					}
+				}
 			}
-			top := part.top + f64(line.top)
-			bottom := top + f64(line.height)
-			right := line.x + line.line.width
-			dy := y < top ? top - y : (y >= bottom ? y - bottom : 0)
-			dx := x < line.x ? line.x - x : (x > right ? x - right : 0)
-			score := dy * 1000 + f64(dx)
-			if score < best.score {
-				best^ = {p, slot, i, score}
+			row := row_at(part.rows, box, f32(at))
+			// A point at the height of a row is at the text of the cell of
+			// its column: the nearest line of that cell, and not a line of
+			// another cell of the row that is nearer in height (a cell of
+			// one line beside one of two). A point left or right of the
+			// table is at the first or the last column.
+			b := &l.doc.parts[p].blocks[slot]
+			if frame, framed := table_frame_of(part, box, b); framed && f32(at) >= part.rows[box.row_first].top && f32(at) < frame_bottom(part.decor, box) {
+				column := 0
+				for column < b.columns - 1 && x >= column_right(frame, b, column) {
+					column += 1
+				}
+				if cell := (row - int(box.row_first)) * b.columns + column; cell < len(b.cells) {
+					scan(l, part, box, p, slot, row, x, y, &local, &b.cells[cell])
+				}
+			}
+			if local.line >= 0 {
+				local.in_cell = true
+				best^ = local
+				return
+			}
+			scan(l, part, box, p, slot, row, x, y, &local)
+			up, down := row - 1, row + 1
+			for up >= int(box.row_first) || down < int(box.row_end) {
+				if up >= int(box.row_first) {
+					// The bottom of the row above is the top of the next one.
+					if away := max(at - f64(part.rows[up + 1].top), 0); local.line < 0 || away * 1000 <= local.score {
+						scan(l, part, box, p, slot, up, x, y, &local)
+						up -= 1
+					} else {
+						up = int(box.row_first) - 1
+					}
+				}
+				if down < int(box.row_end) {
+					if away := max(f64(part.rows[down].top) - at, 0); local.line < 0 || away * 1000 < local.score {
+						scan(l, part, box, p, slot, down, x, y, &local)
+						down += 1
+					} else {
+						down = int(box.row_end)
+					}
+				}
+			}
+			if local.line >= 0 && local.score < best.score {
+				best^ = local
+			}
+			return
+		}
+		for i in box.line_first ..< box.line_end {
+			if score, ok := line_score(part, part.lines[i], x, y); ok && score < best.score {
+				best^ = {p, slot, i, score, false}
 			}
 		}
 	}
@@ -251,7 +336,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 	// text.
 	up_p, up_s, down_p, down_s := p, slot, p, slot
 	up, down := true, true
-	for reach := 1; (up || down) && (best.line < 0 || reach == 1); reach *= 4 {
+	for reach := 1; (up || down) && !best.in_cell && (best.line < 0 || reach == 1); reach *= 4 {
 		for _ in 0 ..< reach {
 			if up {
 				up_p, up_s, up = next_box(l, up_p, up_s, -1)
@@ -316,6 +401,7 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			}
 			block := l.doc.starts[p] + first + n
 			b := &l.doc.parts[p].blocks[first + n]
+			empties_selected(l, block, b, from, to, y0, y1, scale, origin_y, out)
 			if is_figure(part, box) {
 				figure_selected(l, part, box, b, block, from, to, scale, origin_y, out)
 				continue
@@ -330,7 +416,9 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			// In the card of a code block only, as its text.
 			quad_first := len(out)
 			defer clip_box(l, part, first + n, scale, out, quad_first)
-			for i in box.line_first ..< box.line_end {
+			// Of a table, the lines of the rows in the range only.
+			spans := box_spans(part, box, top, bottom)
+			for span in spans.lines do for i in span[0] ..< span[1] {
 				line := part.lines[i]
 				para := &part.paras[line.para]
 				if line.top + line.height < top || line.top > bottom {
@@ -349,6 +437,38 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 	}
 }
 
+// The empty lines of a block that the selection goes over: each has a
+// narrow mark at its start, where its caret is, as high as its line, so
+// the reader sees that the line break is selected. A line is selected
+// from its caret place on: a selection that ends in an empty line, where
+// its caret is, does not mark that line. Only the lines between y0 and
+// y1 (points).
+@(private)
+empties_selected :: proc(l: ^Layout, block: int, b: ^document.Block, from, to: document.Address, y0, y1: f64, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) {
+	for n in 1 ..= int(b.empties) {
+		at := document.empty_address(l.doc, block, n) or_break
+		if document.before(at, from) {
+			continue
+		}
+		if !document.before(at, to) {
+			break
+		}
+		x, top, height, _, _, p := caret_spot(l, at, false) or_break
+		y := l.parts[p].top + f64(top)
+		if y + f64(height) < y0 {
+			continue
+		}
+		if y > y1 {
+			break
+		}
+		append(out, rect_quad(x, top, EMPTY_MARK * l.m.body, height, l.style.selection, 0, scale, l.parts[p].top, origin_y))
+	}
+}
+
+// The width of the mark of a selected empty line, in body sizes: about
+// the width of a space.
+EMPTY_MARK :: 0.25
+
 // How round the corners of the box of selected cells are, in points. A
 // corner of the box at a corner of the table goes round the frame of the
 // table, on the same center (`TABLE_RADIUS`); each other corner has this
@@ -362,51 +482,41 @@ CELLS_OUTSET :: 1
 // lines of the grid show through.
 CELLS_TINT :: 0.1
 
-// The edges of the cells of a table, from its grid (`table_frame`,
-// `place_table`): `xs` has the left edge of each column and the right
-// edge of the table, `ys` the top of each row that is laid out and the
-// bottom of the last one, in points from the top of the part. A table
-// of many rows has some of its rows laid out (`len(ys) - 1` of them).
-// The frame gives the outer edges, the line at the bottom of each row
-// but the last and the line at the left of each column but the first
-// give the others. False when the records do not have the grid of a
-// table of `columns` columns and of `rows` rows at most.
+// The edges of the cells of a table, in points from the top of the
+// part: `xs` has the left edge of each column and the right edge of the
+// table, from its frame (`table_frame`); `rows` the records of the rows
+// that are laid out (`place_table`), which a table of many rows has some
+// of; and `bottom` the bottom of the last of them.
 @(private)
-table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := context.temp_allocator) -> (xs, ys: []f32, ok: bool) {
-	xs = make([]f32, columns + 1, allocator)
-	// A table of many rows has the records of the rows that are laid
-	// out: room for as many tops as there are records.
-	tops := make([dynamic]f32, 0, min(rows, box.decor_end - box.decor_first) + 1, allocator)
-	bottom: f32
-	down, frames := 0, 0
-	for d in part.decor[box.decor_first:box.decor_end] {
-		switch {
-		case d.kind != .Grid:
-		case d.radius > 0:
-			xs[0], xs[columns] = d.x, d.x + d.w
-			append(&tops, d.y)
-			bottom = d.y + d.h
-			frames += 1
-		case d.h == 1 && d.w > 1:
-			// The lines under the rows come in the order of the rows.
-			append(&tops, d.y + 1)
-		case:
-			down += 1
-			if down < columns {
-				xs[down] = d.x
-			}
-		}
-	}
-	if frames != 1 || down != columns - 1 || len(tops) > rows || len(tops) == 0 {
+Table_Grid :: struct {
+	xs:     []f32,
+	rows:   []Row,
+	bottom: f32,
+}
+
+// The grid of a table that has records, with `xs` in temporary memory.
+// False when it has no rows laid out.
+@(private)
+table_grid :: proc(part: ^Part, box: Box, b: ^document.Block) -> (g: Table_Grid, ok: bool) {
+	frame := table_frame_of(part, box, b) or_return
+	if box.row_end <= box.row_first {
 		return
 	}
-	// The bottom of the last row that is laid out. In a table that is
-	// laid out in part, that row has its line under it already, whose
-	// top is the bottom of the frame.
-	if tops[len(tops) - 1] < bottom {
-		append(&tops, bottom)
+	g.xs = make([]f32, b.columns + 1, context.temp_allocator)
+	for col in 0 ..< b.columns {
+		g.xs[col] = column_left(frame, b, col)
 	}
-	return xs, tops[:], true
+	g.xs[b.columns] = column_right(frame, b, b.columns - 1)
+	g.rows = part.rows[box.row_first:box.row_end]
+	g.bottom = frame_bottom(part.decor, box)
+	return g, true
+}
+
+// The top of a row of a grid that is laid out, or for the row after the
+// last of them, its bottom.
+@(private)
+grid_top :: proc(g: Table_Grid, row: int) -> f32 {
+	return row < len(g.rows) ? g.rows[row].top : g.bottom
 }
 
 // The quads of the box over selected cells of a table: a light tint of
@@ -419,10 +529,10 @@ table_grid :: proc(part: ^Part, box: Box, rows, columns: int, allocator := conte
 // place it on.
 @(private)
 cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells: document.Cells, scale: f32, origin_y: f64, out: ^[dynamic]base.Quad) -> bool {
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	g := table_grid(part, box, b) or_return
 	// Of a table of many rows, the rows that are laid out: the box goes
 	// down to the last of them, on the frame.
-	laid := len(ys) - 1
+	laid := len(g.rows)
 	if cells.rows[0] >= laid {
 		return true
 	}
@@ -433,8 +543,8 @@ cells_quads :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, cells
 	// The lines of the grid around the cells: the frame is in the table,
 	// the line above a row is in the row before, and the line left of a
 	// column is in that column.
-	x0, x1 := xs[cells.columns[0]], xs[cells.columns[1] + 1]
-	y0, y1 := ys[cells.rows[0]], ys[cells.rows[1] + 1]
+	x0, x1 := g.xs[cells.columns[0]], g.xs[cells.columns[1] + 1]
+	y0, y1 := grid_top(g, cells.rows[0]), grid_top(g, cells.rows[1] + 1)
 	if !top {
 		y0 -= 1
 	}
@@ -490,7 +600,9 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			}
 			quad_first := len(out)
 			defer clip_box(l, part, first + n, scale, out, quad_first)
-			for i in box.line_first ..< box.line_end {
+			// Of a table, the lines of the rows in the range only.
+			spans := box_spans(part, box, top, bottom)
+			for span in spans.lines do for i in span[0] ..< span[1] {
 				line := part.lines[i]
 				para := &part.paras[line.para]
 				if line.top + line.height < top || line.top > bottom || para.src == nil {
@@ -511,11 +623,7 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 					if shaped == nil {
 						shaped = shaped_line(l, p, i)
 					}
-					x1 := text.line_x_for_index(shaped.line, start - para.base)
-					x2 := text.line_x_for_index(shaped.line, end - para.base)
-					if x2 < x1 {
-						x1, x2 = x2, x1
-					}
+					x1, x2 := text.line_x_span(shaped.line, start - para.base, end - para.base)
 					color := from + k == active ? l.style.find_active : l.style.find
 					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), shaped.height, color, FIND_RADIUS, scale, part.top, origin_y))
 				}
@@ -589,7 +697,16 @@ line_of_byte :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.T
 			found = lo - 1
 		}
 	} else if src != nil {
-		for i in box.line_first ..< box.line_end {
+		// In a table, the lines of the row of the cell only.
+		first, end := box.line_first, box.line_end
+		if box.row_end > box.row_first {
+			row := int(box.row_first) + document.cell_of(b, src) / max(b.columns, 1)
+			if row < int(box.row_first) || row >= int(box.row_end) {
+				return
+			}
+			first, end = int(part.rows[row].line), int(row_edge(part.rows, part.decor, box, row + 1).line)
+		}
+		for i in first ..< end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
 			if para.src == src && para.base + line.line.start <= byte {
@@ -662,7 +779,7 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 		// break more in the text.
 		height := math.round(l.m.code_size * CODE_LINE_HEIGHT)
 		bytes := b.text.bytes[:]
-		top, byte := box.top + CODE_PAD, 0
+		top, byte := box.top + code_pad(l), 0
 		for i in box.line_first ..< box.line_end {
 			line := part.lines[i]
 			para := &part.paras[line.para]
@@ -706,7 +823,8 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 // and that part. A byte where a line of a paragraph ends and the next
 // one starts has two places: the start of the second line, and with
 // `upstream` the end of the first one. False when the block has no
-// records (`lay_out_block` makes them) or no text (a rule).
+// records (`lay_out_block` makes them), and for a rule but in its empty
+// paragraphs: it has no text.
 caret_place :: proc(l: ^Layout, at: document.Address, upstream := false) -> (x, top, height: f32, part_index: int, ok: bool) {
 	x, top, height, _, _, part_index, ok = caret_spot(l, at, upstream)
 	return
@@ -722,8 +840,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	p, slot := document.locate(l.doc, at.block)
 	part := &l.parts[p]
 	b := &l.doc.parts[p].blocks[slot]
+	// No text: only an empty paragraph of a rule has a place.
 	src := document.text_at(l.doc, at)
-	if slot >= len(part.boxes) || src == nil {
+	if slot >= len(part.boxes) || (src == nil && document.empty_of(l.doc, at) == 0) {
 		return
 	}
 	// A long code block can have its first lines only, and a table of
@@ -767,7 +886,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		// Text with no line: an empty paragraph, or the empty lines at
 		// the start of a code block. At the start of the block.
 		left, _ := nest_x(l, b)
-		x = l.column_x + left + (b.marker == .Alert ? alert_icon_room(l) : 0)
+		x = l.column_x + left + (b.marker == .Alert ? alert_title_x(l, b) : 0)
 		top = box.top
 		// A heading with no text keeps the line of its level
 		// (`place_para`), so the caret does not move when the first
@@ -775,8 +894,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		height = text_line_height(l, b)
 		if b.kind == .Code {
 			height = math.round(l.m.code_size * CODE_LINE_HEIGHT)
-			x += CODE_PAD
-			top += CODE_PAD + height * f32(strings.count(string(src.bytes[:min(at.byte, len(src.bytes))]), "\n"))
+			pad := code_pad(l)
+			x += pad
+			top += pad + height * f32(strings.count(string(src.bytes[:min(at.byte, len(src.bytes))]), "\n"))
 		}
 		bar_top, bar_height = caret_bar(l, b, top, height)
 		return x, top, height, bar_top, bar_height, p, true
@@ -845,13 +965,13 @@ empty_cell_caret :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, 
 	if cell < 0 || cell >= len(b.cells) {
 		return
 	}
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
+	g := table_grid(part, box, b) or_return
 	row, column := cell / b.columns, cell % b.columns
-	if row >= len(ys) - 1 {
+	if row >= len(g.rows) {
 		return
 	}
 	pad_x, pad_y := cell_pad(l)
-	return xs[column] + pad_x + aligned(b.aligns[column], xs[column + 1] - xs[column] - 2 * pad_x), ys[row] + pad_y, true
+	return g.xs[column] + pad_x + aligned(b.aligns[column], g.xs[column + 1] - g.xs[column] - 2 * pad_x), g.rows[row].top + pad_y, true
 }
 
 // The cell of a table with no text that a point is in (in points of the
@@ -869,17 +989,14 @@ empty_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> 
 // out.
 @(private)
 table_cell_hit :: proc(part: ^Part, box: Box, b: ^document.Block, x, y: f32) -> (row, column: int, ok: bool) {
-	xs, ys := table_grid(part, box, table_rows(b), b.columns) or_return
-	if x < xs[0] || x >= xs[len(xs) - 1] || y < ys[0] || y >= ys[len(ys) - 1] {
+	g := table_grid(part, box, b) or_return
+	if x < g.xs[0] || x >= g.xs[b.columns] || y < g.rows[0].top || y >= g.bottom {
 		return
 	}
-	for column + 1 < b.columns && x >= xs[column + 1] {
+	for column + 1 < b.columns && x >= g.xs[column + 1] {
 		column += 1
 	}
-	for row + 2 < len(ys) && y >= ys[row + 1] {
-		row += 1
-	}
-	return row, column, true
+	return row_at(part.rows, box, y) - int(box.row_first), column, true
 }
 
 // `caret_place` with the top of the line as a height of the page.
@@ -902,7 +1019,14 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 	// with no text is found only by a point in it. Less than a line of
 	// text also from a line that a picture made higher.
 	reach := f64(max(min(height, text_line_height(l, nil)) / 2, 4))
-	for probe := down ? here + f64(height) + 1 : here - 1; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
+	start := down ? here + f64(height) + 1 : here - 1
+	// From the last line of a cell of a table (the first one, for a step
+	// up), the next line is out of its row: no look at the height of the
+	// row that a higher cell beside it gives it.
+	if edge, last := cell_row_edge(l, at, here, down); last {
+		start = down ? max(start, edge + 1) : min(start, edge - 1)
+	}
+	for probe := start; probe >= l.origin && probe <= l.origin + l.content_height; probe += down ? reach : -reach {
 		next, next_upstream = caret_hit(l, goal, probe) or_return
 		_, y, _ := caret_y(l, next, next_upstream) or_return
 		if down ? y > here : y < here {
@@ -910,6 +1034,34 @@ caret_line_step :: proc(l: ^Layout, at: document.Address, upstream: bool, goal: 
 		}
 	}
 	return {}, false, false
+}
+
+// For a caret in a cell of a table, in the line at the height `here` of
+// the page: the bottom of its row when the cell has no line below that
+// one (`down`), or the top of its row when it has no line above it.
+// False for each other caret, and where the cell has a line that way.
+@(private)
+cell_row_edge :: proc(l: ^Layout, at: document.Address, here: f64, down: bool) -> (edge: f64, ok: bool) {
+	p, slot := document.locate(l.doc, at.block)
+	b := &l.doc.parts[p].blocks[slot]
+	part := &l.parts[p]
+	if b.kind != .Table || slot >= len(part.boxes) || at.cell < 0 || at.cell >= len(b.cells) {
+		return
+	}
+	box := part.boxes[slot]
+	row := int(box.row_first) + at.cell / b.columns
+	if row >= int(box.row_end) {
+		return
+	}
+	src := &b.cells[at.cell]
+	top := f32(here - part.top)
+	below := row_edge(part.rows, part.decor, box, row + 1)
+	for line in part.lines[part.rows[row].line:below.line] {
+		if part.paras[line.para].src == src && (down ? line.top > top + 0.5 : line.top < top - 0.5) {
+			return
+		}
+	}
+	return part.top + f64(down ? below.top : part.rows[row].top), true
 }
 
 // The place at the start or at the end of the line that a caret is in.
@@ -992,7 +1144,7 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 	if b != nil && b.kind == .Code {
 		return font(l, .Mono, l.m.code_size)
 	}
-	if b != nil && b.marker == .Alert {
+	if alert_small_title(b) {
 		return span_font(l, {}, alert_title_size(l), true)
 	}
 	heading := b != nil && b.kind == .Heading
@@ -1003,7 +1155,7 @@ block_font :: proc(l: ^Layout, b: ^document.Block) -> base.Font {
 // body text for no block.
 @(private)
 text_line_height :: proc(l: ^Layout, b: ^document.Block) -> f32 {
-	if b != nil && b.marker == .Alert {
+	if alert_small_title(b) {
 		return alert_title_line(l)
 	}
 	if b != nil && b.kind == .Heading {

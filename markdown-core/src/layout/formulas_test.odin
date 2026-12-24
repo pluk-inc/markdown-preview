@@ -96,6 +96,41 @@ test_a_formula_alone_is_in_the_middle :: proc(t: ^testing.T) {
 	testing.expect(t, abs(alone.x + alone.line.width / 2 - 300) < 1)
 }
 
+// A formula alone on the first line of a list item stands beside its
+// marker, where the text of the item starts; one under the first line
+// is in the middle of the room of the item.
+@(test)
+test_a_formula_beside_a_marker_is_not_in_the_middle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "- [ ] $$x^2$$\n- $$x$$\n- text\n\n  $$x$$\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	part := &f.page.parts[0]
+	task, bullet := part.lines[part.boxes[0].line_first], part.lines[part.boxes[1].line_first]
+	text_line, under := part.lines[part.boxes[2].line_first], part.lines[part.boxes[3].line_first]
+	testing.expect(t, abs(task.x - text_line.x) < 1)
+	testing.expect(t, abs(bullet.x - text_line.x) < 1)
+	testing.expect(t, under.x > text_line.x + 100)
+}
+
+// A formula alone in a cell of a table that starts a list item is in
+// the middle of its cell: only the text of the item is beside the
+// marker.
+@(test)
+test_a_formula_in_a_table_of_a_list_item_is_in_the_middle :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "- | a wide header of the column |\n  | --- |\n  | $$x$$ |\n", 600)
+	defer teardown(&f)
+	testing.expect_value(t, check(&f.page), "")
+	block := &f.doc.parts[0].blocks[0]
+	testing.expect_value(t, block.kind, document.Block_Kind.Table)
+	testing.expect_value(t, block.marker, document.Marker.Bullet)
+	// The header is at the start of the cell, the formula under it.
+	part := &f.page.parts[0]
+	header, cell := part.lines[part.boxes[0].line_first], part.lines[len(part.lines) - 1]
+	testing.expect(t, cell.x > header.x + 50)
+}
+
 // The source of a formula with an error keeps the characters of another
 // script, in a font that has them.
 @(test)
@@ -181,4 +216,54 @@ test_a_character_of_another_script_shows :: proc(t: ^testing.T) {
 	for other in f.page.formulas.others {
 		testing.expect(t, other.glyph != 0)
 	}
+}
+
+// A formula as a picture of its own (a book, `formula_picture`): its
+// glyphs and the line of its fraction, in the color of the text, inside
+// the size it gives in em; a formula with an error gives none.
+@(test)
+test_a_formula_picture_has_its_ops_in_its_size :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "a $\\frac{x}{y}$ b $\\nosuchcommand$\n", 600)
+	defer teardown(&f)
+	b := document.block_at(&f.doc, 0)
+	ops := make([dynamic]Paper_Op)
+	defer delete(ops)
+	formulas := 0
+	for span in b.text.spans {
+		target, is_formula := document.formula_target(&f.doc, span)
+		if !is_formula {
+			continue
+		}
+		clear(&ops)
+		width, height, depth, ok := formula_picture(&f.page, target, &ops)
+		formulas += 1
+		if formulas == 2 {
+			testing.expect(t, !ok)
+			testing.expect_value(t, len(ops), 0)
+			continue
+		}
+		testing.expect(t, ok)
+		// A fraction is higher than the text, and goes below its line.
+		testing.expect(t, width > 0.5 && height > 0.5 && depth > 0.1)
+		right, bottom := width * PICTURE_EM, (height + depth) * PICTURE_EM
+		glyphs, lines := 0, 0
+		for op in ops {
+			#partial switch o in op {
+			case Paper_Glyph:
+				glyphs += 1
+				testing.expect_value(t, o.color, f.style.text)
+				testing.expect(t, o.x >= 0 && o.x < right && o.y > 0 && o.y <= bottom)
+			case Paper_Fill:
+				lines += 1
+				testing.expect_value(t, o.color, f.style.text)
+				testing.expect(t, o.x >= 0 && o.x + o.w <= right + 0.5 && o.y > 0 && o.y + o.h < bottom)
+			case Paper_Shape:
+				lines += 1
+			}
+		}
+		testing.expect_value(t, glyphs, 2)
+		testing.expect_value(t, lines, 1)
+	}
+	testing.expect_value(t, formulas, 2)
 }

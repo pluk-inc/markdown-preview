@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.0.79] – 2026-12-23 – New renderer for everyone
+
+Markdown Preview 0.0.79 brings the new renderer to every Mac, a Copy and Expand Table pill, and table and diagram windows that open like Quick Look.
+
+### Highlights
+
+- **The New Renderer for Everyone.** Every Mac now uses the new renderer, so documents open faster and Markdown Preview uses about half the memory. This update turns it on once, also when you turned it off before. To go back, turn on Settings → Advanced → Use the classic renderer, and that choice stays ([#904](https://github.com/pluk-inc/markdown-preview/pull/904)).
+
+### Added
+
+- **Copy and Expand Table in a Pill.** Move the pointer to a table to see Copy and Expand Table in a pill above its top right corner, so the two are easy to find and stay in view while a long table scrolls ([#897](https://github.com/pluk-inc/markdown-preview/pull/897), [#903](https://github.com/pluk-inc/markdown-preview/pull/903)).
+
+### Changed
+
+- **Table and Diagram Windows Open like Quick Look.** Expand Table and a diagram’s Open in Window grow from their place on the page and go back to it when you close them, with the clean glass look of a Quick Look preview ([#895](https://github.com/pluk-inc/markdown-preview/pull/895), [#898](https://github.com/pluk-inc/markdown-preview/pull/898), [#905](https://github.com/pluk-inc/markdown-preview/pull/905)).
+
+### Fixed
+
+- **Table and Diagram Windows Keep Their Size.** Resize a table or diagram window and the next one opens at that size, not at its large first size ([#906](https://github.com/pluk-inc/markdown-preview/pull/906)).
+
+## [0.0.78] – 2026-12-18 – More for the new renderer
+
+Markdown Preview 0.0.78 brings much more to the new renderer: printing and export, refined tables, more HTML, Quick Look, VoiceOver, and a colored source view.
+
+### Highlights
+
+- **Print and Export with the New Renderer.** Print, or export as PDF, PNG, HTML, or EPUB, straight from the new renderer. PDFs keep their links, outline, and title, and a table too wide for the paper shrinks to fit instead of breaking words ([#851](https://github.com/pluk-inc/markdown-preview/pull/851), [#852](https://github.com/pluk-inc/markdown-preview/pull/852), [#853](https://github.com/pluk-inc/markdown-preview/pull/853), [#858](https://github.com/pluk-inc/markdown-preview/pull/858), [#866](https://github.com/pluk-inc/markdown-preview/pull/866), [#876](https://github.com/pluk-inc/markdown-preview/pull/876), [#878](https://github.com/pluk-inc/markdown-preview/pull/878), [#884](https://github.com/pluk-inc/markdown-preview/pull/884), [#885](https://github.com/pluk-inc/markdown-preview/pull/885)).
+- **Refined Tables.** Drag a column edge to resize it, scroll wide tables sideways, and add, delete, or move rows and columns from small handles or the right-click menu in Edit Mode. A brand new Expand Table opens a table in its own window, with the clean look of a Quick Look preview. Keys stay fast in tables with thousands of rows ([#817](https://github.com/pluk-inc/markdown-preview/pull/817), [#818](https://github.com/pluk-inc/markdown-preview/pull/818), [#820](https://github.com/pluk-inc/markdown-preview/pull/820), [#823](https://github.com/pluk-inc/markdown-preview/pull/823), [#831](https://github.com/pluk-inc/markdown-preview/pull/831), [#843](https://github.com/pluk-inc/markdown-preview/pull/843), [#845](https://github.com/pluk-inc/markdown-preview/pull/845), [#848](https://github.com/pluk-inc/markdown-preview/pull/848), [#867](https://github.com/pluk-inc/markdown-preview/pull/867)).
+- **Quick Look with the New Renderer.** Press Space in Finder to see the same page as in the app when the new renderer is on ([#838](https://github.com/pluk-inc/markdown-preview/pull/838)).
+
+### Added
+
+- **A Source View in the New Renderer.** Switch to the Markdown source to type, select, find, and undo, with each kind of Markdown text in its own color, and Return, Tab, brackets, and the formatting bar working as you expect ([#840](https://github.com/pluk-inc/markdown-preview/pull/840), [#842](https://github.com/pluk-inc/markdown-preview/pull/842), [#844](https://github.com/pluk-inc/markdown-preview/pull/844), [#847](https://github.com/pluk-inc/markdown-preview/pull/847), [#849](https://github.com/pluk-inc/markdown-preview/pull/849), [#868](https://github.com/pluk-inc/markdown-preview/pull/868), [#889](https://github.com/pluk-inc/markdown-preview/pull/889)).
+- **More HTML Support.** The new renderer shows HTML tables, folding `<details>` sections, quotes, rules, preformatted code, keys, underline, highlight, subscript, superscript, and the dark-mode logo of a `<picture>`. In Edit Mode, inline HTML tags show at the caret like Markdown marks ([#859](https://github.com/pluk-inc/markdown-preview/pull/859), [#863](https://github.com/pluk-inc/markdown-preview/pull/863), [#871](https://github.com/pluk-inc/markdown-preview/pull/871), [#872](https://github.com/pluk-inc/markdown-preview/pull/872), [#879](https://github.com/pluk-inc/markdown-preview/pull/879), [#890](https://github.com/pluk-inc/markdown-preview/pull/890), [#891](https://github.com/pluk-inc/markdown-preview/pull/891)).
+- **VoiceOver on the New Renderer.** VoiceOver reads the page, opens links, notes, and callouts, reads tables cell by cell with their header row, and reads Edit Mode as the Markdown source ([#855](https://github.com/pluk-inc/markdown-preview/pull/855), [#860](https://github.com/pluk-inc/markdown-preview/pull/860), [#864](https://github.com/pluk-inc/markdown-preview/pull/864), [#865](https://github.com/pluk-inc/markdown-preview/pull/865), [#869](https://github.com/pluk-inc/markdown-preview/pull/869)).
+- **Callouts That Fold.** Click a callout’s title to open or close it ([#813](https://github.com/pluk-inc/markdown-preview/pull/813)).
+- **Scala Code Colors.** Scala code blocks now show in color ([#830](https://github.com/pluk-inc/markdown-preview/pull/830)).
+- **Front Matter Rows with Return.** Press Return in the front matter to add a new entry ([#870](https://github.com/pluk-inc/markdown-preview/pull/870)).
+
+### Fixed
+
+- **Empty Lines You Can Type On.** Each empty line is a line the caret stops on, Return in a heading splits it like other editors, and the space after a horizontal rule matches the space above ([#874](https://github.com/pluk-inc/markdown-preview/pull/874), [#881](https://github.com/pluk-inc/markdown-preview/pull/881), [#883](https://github.com/pluk-inc/markdown-preview/pull/883)).
+- **Text Column Grows with Text Size.** The column gets wider when you make the text larger, so lines keep their length ([#834](https://github.com/pluk-inc/markdown-preview/pull/834)).
+- **Arrow Pointer in the Toolbar.** The pointer goes back to an arrow in the toolbar after it leaves a table or code block ([#832](https://github.com/pluk-inc/markdown-preview/pull/832)).
+- **Steadier Tables.** The view stays still when you edit a row of a long table, the Down key stays in its column, and no edge line shows while a table scrolls sideways ([#824](https://github.com/pluk-inc/markdown-preview/pull/824), [#836](https://github.com/pluk-inc/markdown-preview/pull/836), [#846](https://github.com/pluk-inc/markdown-preview/pull/846)).
+- **Smaller Fixes.** The scroll bar shows for a scroll right after a document opens, new documents open in the new editor, a formula stays beside its checkbox or bullet, a callout’s icon lines up with its title, and a code block’s language list opens below its name ([#814](https://github.com/pluk-inc/markdown-preview/pull/814), [#839](https://github.com/pluk-inc/markdown-preview/pull/839), [#873](https://github.com/pluk-inc/markdown-preview/pull/873), [#875](https://github.com/pluk-inc/markdown-preview/pull/875), [#887](https://github.com/pluk-inc/markdown-preview/pull/887)).
+
+### Contributors
+
+- [@assayire](https://github.com/assayire) — asked for Scala code colors ([#829](https://github.com/pluk-inc/markdown-preview/issues/829)).
+- [@bezig01](https://github.com/bezig01) — reported the text column that did not grow with the text size ([#827](https://github.com/pluk-inc/markdown-preview/issues/827)).
+- [@xiaohan912](https://github.com/xiaohan912) — reported the text cursor that stayed in the toolbar ([#822](https://github.com/pluk-inc/markdown-preview/issues/822)).
+
 ## [0.0.77] – 2026-12-09 – New renderer, French and Traditional Chinese support
 
 Markdown Preview 0.0.77 brings a faster new renderer, French and Traditional Chinese, and an A4 serif PDF style.

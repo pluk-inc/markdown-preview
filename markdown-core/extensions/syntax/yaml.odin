@@ -474,16 +474,6 @@ number :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
 	return at, false
 }
 
-// `\S+`
-@(private = "file")
-non_spaces :: proc(text: string, at: int, m: ^Match) -> (end: int, ok: bool) {
-	end = at
-	for end < len(text) && space_length(text, end) == 0 {
-		end += char_length(text, end)
-	}
-	return end, end > at
-}
-
 // `[^\s,{}[\]]+`: Strings inside of value containers (objects) can't
 // contain braces, brackets, or commas
 @(private = "file")
@@ -497,18 +487,6 @@ container_characters :: proc(text: string, at: int, m: ^Match) -> (end: int, ok:
 		end += char_length(text, end)
 	}
 	return end, end > at
-}
-
-// The set of first bytes of `\S`: each byte that is not white space of
-// ASCII (a character of more bytes can be a space; the matcher looks).
-@(private = "file")
-non_space_first :: proc() -> First {
-	first := ANY
-	first.end = false
-	for b in ([?]u8{'\t', '\n', '\v', '\f', '\r', ' '}) {
-		first.bytes[b >> 6] &~= 1 << uint(b & 63)
-	}
-	return first
 }
 
 yaml :: proc(shared: ^Common) -> ^Mode {

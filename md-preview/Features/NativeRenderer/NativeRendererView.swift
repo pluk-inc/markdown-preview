@@ -2,7 +2,7 @@
 //  NativeRendererView.swift
 //  md-preview
 //
-//  The experimental native renderer's view (`RendererSetting.native`). The
+//  The native renderer's view (`RendererSetting.native`). The
 //  Markdown core in `markdown-core/` (Odin) does the work: md4c parses,
 //  CoreText shapes the text and breaks the lines, and Metal draws one quad
 //  per glyph into a layer of this view. This view owns the layer, the
@@ -35,7 +35,7 @@ import QuickLookUI
 
 final class NativeRendererView: NSView {
     /// The core's renderer. Read in `deinit`, which is why it is unsafe.
-    nonisolated(unsafe) private var ctx: UnsafeMutableRawPointer?
+    nonisolated(unsafe) private(set) var ctx: UnsafeMutableRawPointer?
     private var hasDocument = false
     private let scrollView = NSScrollView()
     private let page = PageArea()
@@ -131,6 +131,16 @@ final class NativeRendererView: NSView {
         )
     }
 
+    /// Room below the end of the page, for a control that the host puts
+    /// over the lower edge of the view (the Copy button of a Quick Look
+    /// preview): the last line scrolls up from under it.
+    var bottomInset: CGFloat = 0 {
+        didSet {
+            guard bottomInset != oldValue else { return }
+            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: bottomInset, right: 0)
+        }
+    }
+
     /// The offset of the page in the view, in points. Below `topScrollY`
     /// and past the end while the scroll view stretches at an end.
     private var scrollY: CGFloat { scrollView.contentView.bounds.origin.y }
@@ -145,7 +155,7 @@ final class NativeRendererView: NSView {
             // A page at its top stays at its top.
             let wasAtTop = scrollY <= topScrollY + 0.5
             endScrollAnimation()
-            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: bottomInset, right: 0)
             // The first line that the reader sees is another one now.
             mdcore_set_top_inset(ctx, topInset)
             updateCoveredEdgeBacking()
@@ -227,16 +237,18 @@ final class NativeRendererView: NSView {
     private func clamped(_ y: CGFloat) -> CGFloat {
         Self.clamped(
             y, top: page.frame.minY, height: page.frame.height,
-            inset: scrollView.contentInsets.top, viewHeight: scrollView.contentView.bounds.height
+            inset: scrollView.contentInsets.top, viewHeight: scrollView.contentView.bounds.height,
+            bottom: scrollView.contentInsets.bottom
         )
     }
 
     /// An offset, kept inside a page that is `height` tall from `top`
-    /// down, in a view whose first `inset` points are covered.
+    /// down, in a view whose first `inset` points are covered, with
+    /// `bottom` points of room below the end of the page.
     nonisolated private static func clamped(
-        _ y: CGFloat, top: CGFloat, height: CGFloat, inset: CGFloat, viewHeight: CGFloat
+        _ y: CGFloat, top: CGFloat, height: CGFloat, inset: CGFloat, viewHeight: CGFloat, bottom: CGFloat
     ) -> CGFloat {
-        min(max(top - inset, y), max(top - inset, top + height - viewHeight))
+        min(max(top - inset, y), max(top - inset, top + height + bottom - viewHeight))
     }
 
     @objc private func scrollerStyleDidChange() {
@@ -247,7 +259,7 @@ final class NativeRendererView: NSView {
     /// room has its strip free at all times, also while a short document
     /// shows no bar: the width of the page then does not depend on its
     /// height, so a bar that comes or goes starts no second layout.
-    private var pageWidth: CGFloat {
+    var pageWidth: CGFloat {
         guard scrollView.scrollerStyle == .legacy else { return bounds.width }
         return max(bounds.width - NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy), 1)
     }
@@ -272,9 +284,11 @@ final class NativeRendererView: NSView {
         // The pills go with their block (a conversion, no call of the
         // core), and then another place of the page is under the pointer.
         followPills()
-        // The controls of a table are at the place of before: they go,
-        // and the look at the pointer that follows shows them again.
-        tableHandles?.hide()
+        // The controls on the edges of a table are at the place of
+        // before: they go, and the look at the pointer that follows shows
+        // them again. The pill of the table goes with its table.
+        tableHandles?.scrolled()
+        noteScrolling()
         updatePointerShape()
         updateTaskCheckBoxes()
         updateCodeScrollers()
@@ -400,6 +414,19 @@ final class NativeRendererView: NSView {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
+    /// Lets the overlay scroll bars show at the next scroll, for a page
+    /// that is taller than the view now. After each scroll of the view,
+    /// also one by the app (a new `topInset`), the system counts the bars
+    /// as shown for 0.5 s; on a page with nothing to scroll none shows.
+    /// A scroll by the reader that starts in that time then shows no bar
+    /// until it ends. A new style makes the state of the bars again. The
+    /// bars of the other style show at all times.
+    private func resetOverlayScrollers() {
+        guard scrollView.scrollerStyle == .overlay else { return }
+        scrollView.scrollerStyle = .legacy
+        scrollView.scrollerStyle = .overlay
+    }
+
     /// Gives the scroll view's page the range that the page has in the
     /// core: its top and its height. The two change when the core lays
     /// out a part whose height was estimated. The top is not 0 then; the
@@ -421,10 +448,12 @@ final class NativeRendererView: NSView {
         let moved = revision != layoutRevision || frameChanged
         layoutRevision = revision
         if frameChanged {
+            let couldScroll = page.frame.height > visible
             page.frame = frame
             // A height in the page area is a height of the core's page,
             // for the check boxes and the pointer.
             page.setBoundsOrigin(frame.origin)
+            if !couldScroll, frame.height > visible { resetOverlayScrollers() }
         }
         if moved {
             // A new layout can have met images whose pictures it does
@@ -441,7 +470,7 @@ final class NativeRendererView: NSView {
             // The places that the controls of a table have are old: the
             // look at the pointer that follows asks the core again.
             tableHandles?.layoutChanged()
-            // After each layout and each frame that laid out more: other
+                // After each layout and each frame that laid out more: other
             // text can be under a pointer that did not move.
             updatePointerShape()
         }
@@ -451,6 +480,9 @@ final class NativeRendererView: NSView {
         // its place again.
         if isEditable { updateCaretIndicator() }
         if markedText != nil { inputContext?.invalidateCharacterCoordinates() }
+        // A client of accessibility that asked hears of a new document
+        // (in Edit Mode: `updateCaretIndicator` above).
+        accessibility?.noteChanges()
     }
 
     /// The zoom of the document: the text size is the body size times this.
@@ -608,6 +640,14 @@ final class NativeRendererView: NSView {
         layoutSubtreeIfNeeded()
     }
 
+    /// The text has all of the width of the view, whatever the width of
+    /// the text in the settings is: a window of one table. The room above
+    /// the first block is then the room at its sides, and the scroller of
+    /// a table that scrolls sideways is at the bottom of the view.
+    var fillsWidth = false {
+        didSet { if fillsWidth != oldValue { applyStyle() } }
+    }
+
     /// Reads the reader settings and the theme again and shows the document
     /// with them. For a change of a setting, the theme, or the appearance.
     ///
@@ -634,7 +674,7 @@ final class NativeRendererView: NSView {
     private var coreStyle: NativeRendererStyle?
 
     private func giveStyleToCore() {
-        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, width: fillsWidth ? .fillsWidth : .column)
         style.apply(to: ctx)
         coreStyle = style
         // The scroll view paints the page color. The system makes its edge
@@ -688,7 +728,7 @@ final class NativeRendererView: NSView {
     var documentDidLoadRest: (() -> Void)?
 
     /// Gives the core a text, or its first bytes.
-    nonisolated private static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
+    nonisolated static func give(_ text: inout String, upTo end: Int? = nil, to ctx: UnsafeMutableRawPointer?) {
         text.withUTF8 { utf8 in
             utf8.withMemoryRebound(to: CChar.self) { mdcore_set_markdown(ctx, $0.baseAddress, end ?? $0.count) }
         }
@@ -763,7 +803,8 @@ final class NativeRendererView: NSView {
         didSet {
             guard isEditable != oldValue else { return }
             markedText = nil
-            // The controls of a table are for Edit Mode only.
+            // The controls of a table are of the mode of before: they come
+            // again with the next look at the pointer.
             tableHandles?.hide()
             discardImagePopover()
             discardLanguagePopover()
@@ -782,6 +823,55 @@ final class NativeRendererView: NSView {
             updatePageArea()
             updateCaretIndicator()
             noteFormatting()
+            applySourceMode()
+            // The page is another kind of element now (`PageArea`): a
+            // client reads the focus again.
+            if NSWorkspace.shared.isVoiceOverEnabled {
+                NSAccessibility.post(element: page, notification: .focusedUIElementChanged)
+            }
+        }
+    }
+
+    // MARK: Source mode
+
+    /// Shows the Markdown source or the page, as the setting says: the
+    /// source shows in Edit mode only, as in the web editor.
+    func applySourceMode() {
+        showsSource = isEditable && appParts?.editorShowsSource == true
+    }
+
+    /// The view shows the Markdown source as plain text, not the page.
+    /// The document and its steps of Undo are the same ones, and the text
+    /// at the top of the view stays there.
+    private var showsSource = false {
+        didSet {
+            guard showsSource != oldValue else { return }
+            // The controls of the host are of the page of before.
+            tableHandles?.hide()
+            discardImagePopover()
+            discardLanguagePopover()
+            endFrontValue(commit: true)
+            let on = showsSource
+            // The text of an input method that is not final was for
+            // the view of before.
+            markedText = nil
+            inputContext?.discardMarkedText()
+            // The core takes the caret and the selection with it: they
+            // are offsets of the same source in the two views.
+            if hasPageToDraw {
+                drawNewPage { [ctx] in mdcore_set_source_mode(ctx, on) }
+            } else {
+                mdcore_set_source_mode(ctx, on)
+            }
+            // A view that had no caret gets one, as at the start of
+            // Edit mode.
+            placeCaretInView()
+            // The bar shows the style at the caret, and the source has
+            // no styles.
+            noteFormatting()
+            updateCaretIndicator()
+            // A search that is on has the matches of the other view now.
+            noteFindCount()
         }
     }
 
@@ -882,9 +972,9 @@ final class NativeRendererView: NSView {
     /// the source of the document, in bytes, and the text itself, which
     /// the system's text input counts in UTF-16 units. The next form of
     /// it, or the final text, takes its place.
-    /// `lead`: the bytes that the core put before the text when it went
-    /// into an empty line (a line break). They go with the text when
-    /// the input method takes all of it back.
+    /// `lead`: the bytes that the core put before the text, if any (the
+    /// first line of code in a fence with no line). They go with the
+    /// text when the input method takes all of it back.
     private var markedText: (start: Int, length: Int, text: String, selection: NSRange, lead: Int)?
     /// The caret that the reader sees: the system's own, which blinks as
     /// the system's settings say. It is on the page, at the place that
@@ -949,16 +1039,53 @@ final class NativeRendererView: NSView {
     /// value went into the document while the field is open. `typed`:
     /// the value had no quotes when the field got its text, so the text
     /// has no escapes, also after a change gave the value quotes.
-    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool)?
+    /// `adding`: the field is the key of a new entry in an empty row
+    /// below the entry `entry`, whose value is `index`
+    /// (`mdcore_front_adding`); `commits` then counts the fetches whose
+    /// text had the entry (`sourceTextWithFrontKey`).
+    fileprivate var frontField: (field: FrontTagsView, index: Int, rowHeight: CGFloat, entry: Int, commits: Int, typed: Bool,
+                                 adding: Bool)?
     /// The control that closes the panel of front matter to its first
     /// row, and opens it.
     fileprivate var frontDisclosure: NSButton?
     fileprivate static let frontClosedKey = "MarkdownPreview.frontMatterClosed"
+    /// This page shows its front matter closed to its first row: what it
+    /// gave the core last (`mdcore_set_front_closed`). Kept here, as the
+    /// core gives no panel while the source shows.
+    private var frontClosed = false
     fileprivate var imageRing: NSView?
 
     /// The folder of the document: an image with a relative address is a
     /// file in it. Set before the document is opened. `nil` for a
     /// document with no file, which has no pictures.
+    /// False for the page of a window of one table: it has no Expand
+    /// Table, as the table is at the width of the window already.
+    var expandsTables = true
+
+    /// The parts of the app around the page. Nil in a host with no menu
+    /// bar and no windows of its own (a Quick Look preview): a diagram
+    /// has no button for a window of its own there.
+    private var appParts: NativeRendererAppParts? { NSApp.delegate as? NativeRendererAppParts }
+
+    /// A table opens in a window of its own: the page has the pill of a
+    /// table (Copy and Expand Table), and the host has such windows.
+    var canExpandTables: Bool { expandsTables && appParts != nil }
+
+    /// Loads a picture of the web: all of it, or its first bytes. A host
+    /// with no network of its own gives another way (the service of a
+    /// Quick Look preview). Set before the document is opened.
+    var webPictureLoader: NativeImageStore.WebLoader = WebPictureDownload.load {
+        didSet { imagesAreOfAnotherFolder = true }
+    }
+
+    /// The Markdown file of the page, for a window of one of its tables:
+    /// a link there to a place of the document goes to this file.
+    var documentURL: URL?
+    /// Opens a Markdown file (with a place in it) as a link of the page
+    /// does: in its window, or in a new tab (`inNewTab`). False when the
+    /// page that opens it is gone.
+    var markdownFileOpened: ((_ file: URL, _ inNewTab: Bool) -> Bool)?
+
     var assetBaseURL: URL? {
         didSet {
             if assetBaseURL != oldValue { imagesAreOfAnotherFolder = true }
@@ -993,7 +1120,8 @@ final class NativeRendererView: NSView {
     private func forgetImagesOfAnotherFolder() {
         guard imagesAreOfAnotherFolder else { return }
         imagesAreOfAnotherFolder = false
-        replaceImageStore(with: NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages))
+        replaceImageStore(with: NativeImageStore(assetBase: assetBaseURL, loadsWebImages: loadsWebImages,
+                                                 webLoader: webPictureLoader))
         pendingImageSizes = []
         mdcore_forget_images(ctx)
     }
@@ -1084,9 +1212,10 @@ final class NativeRendererView: NSView {
     /// drag moves the page's coordinates, not the pointer.
     fileprivate var figureDrag: (block: Int, last: NSPoint)?
     /// The column of a table whose edge a drag moves
-    /// (`mdcore_table_set_column`): the edge as it was at the press, and
-    /// the x of the press in the window.
-    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat)?
+    /// (`mdcore_table_set_column`): the edge as it was at the press, the
+    /// x of the press in the window, and whether the column has the width
+    /// of the press (`dragColumn(to:)`).
+    fileprivate var columnDrag: (edge: mdcore_table_edge, downX: CGFloat, atStart: Bool)?
     /// The edge of a column that the core shows as a line
     /// (`mdcore_table_edge_show`).
     private struct ColumnEdge: Equatable { let id, column: Int }
@@ -1144,8 +1273,15 @@ final class NativeRendererView: NSView {
     /// The window is on screen and not covered (not a tab in the back,
     /// not minimized).
     private var windowShows: Bool {
-        window?.occlusionState.contains(.visible) == true
+        // The host hides the page when the web page draws the preview.
+        if windowIsInAnotherProcess { return window != nil && !isHidden }
+        return window?.occlusionState.contains(.visible) == true
     }
+
+    /// True for a view that another process shows (a Quick Look preview):
+    /// its own window is never on screen, so it never says that it is
+    /// visible.
+    var windowIsInAnotherProcess = false
 
     @objc private func imagesCanMoveChanged() {
         imageAnimator.play()
@@ -1175,6 +1311,16 @@ final class NativeRendererView: NSView {
         let sizes = pendingImageSizes
         pendingImageSizes = []
         guard !sizes.isEmpty else { return }
+        Self.give(sizes, to: ctx)
+        // The page has another height, and the text below the images
+        // another place.
+        setNeedsDraw()
+        updatePageArea()
+    }
+    /// Gives the core the sizes of pictures (`nil`: no picture). From any
+    /// thread: the core lays out the blocks of the pictures again.
+    nonisolated static func give(_ sizes: [(address: String, size: NativeImageStore.Size?)],
+                                 to ctx: UnsafeMutableRawPointer?) {
         // The addresses as C strings that live for the call.
         let names = sizes.map { strdup($0.address) }
         defer { names.forEach { free($0) } }
@@ -1184,11 +1330,8 @@ final class NativeRendererView: NSView {
                               pixels_wide: entry.size?.pixelsWide ?? 0)
         }
         mdcore_set_image_sizes(ctx, answers, answers.count)
-        // The page has another height, and the text below the images
-        // another place.
-        setNeedsDraw()
-        updatePageArea()
     }
+
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 
     /// Puts a check box on each task near the visible part of the page.
@@ -1243,6 +1386,7 @@ final class NativeRendererView: NSView {
         for task in tasks {
             let button = taskCheckBoxes[task.line] ?? spareTaskCheckBoxes.popLast() ?? {
                 let button = TaskCheckBox(checkboxWithTitle: "", target: self, action: #selector(taskCheckBoxClicked))
+                button.isEnabled = tasksChange
                 button.setFrameSize(shape.size)
                 page.addSubview(button)
                 return button
@@ -1285,10 +1429,36 @@ final class NativeRendererView: NSView {
     @objc private func taskCheckBoxClicked(_ sender: NSButton) {
         // What the reader clicked, before the wait: the end of a load
         // gives each box the state of the document again.
-        let line = sender.tag
-        let checked = sender.state == .on
+        setTask(line: sender.tag, checked: sender.state == .on)
+    }
+
+    /// A task's check box can change the document: not in a preview that
+    /// only shows it (Quick Look).
+    var tasksChange: Bool { isEditable || taskCheckboxToggled != nil }
+
+    /// Lays out all of a block for an accessibility client, which reads
+    /// its lines and their places.
+    @discardableResult
+    func layOutForAccessibility(_ block: Int) -> Bool {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return false }
+        updatePageArea()
+        return true
+    }
+
+    /// Checks or opens the task whose "[ ]" is on a source line (a click
+    /// on its box, an accessibility client). False when it did not change.
+    @discardableResult
+    func setTask(line: Int, checked: Bool) -> Bool {
+        guard tasksChange else { return false }
         finishLoading()
-        sender.state = checked ? .on : .off
+        // Each box shows the state of the document after this, also the
+        // one that was clicked when the change did not happen.
+        defer {
+            taskBoxRange = nil
+            updateTaskCheckBoxes()
+            // A client of accessibility hears the new state of a click.
+            accessibility?.noteChanges()
+        }
         // The core changes the state of this one task in place: no new
         // parse, no new layout, and the page does not move. The text that
         // the view shows gets the same change, so `open` knows the
@@ -1297,16 +1467,103 @@ final class NativeRendererView: NSView {
         if isEditable {
             // In Edit mode the core has the text: the mark changes
             // there, and the owner saves it with the other edits.
-            if mdcore_set_task_checked(ctx, line, checked) { didEdit() }
-            return
+            guard mdcore_set_task_checked(ctx, line, checked) else { return false }
+            didEdit()
+            return true
         }
+        var changed = false
         if let shown = shownMarkdown,
-           let changed = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
+           let text = TaskCheckboxSource.settingChecked(checked, onLine: line, in: shown),
            mdcore_set_task_checked(ctx, line, checked) {
-            shownMarkdown = changed
+            shownMarkdown = text
+            changed = true
             setNeedsDraw()
         }
         taskCheckboxToggled?(line, checked)
+        return changed
+    }
+
+    // MARK: Accessibility
+
+    /// The elements that an accessibility client reads on the page, made
+    /// when one first asks (`PageArea`).
+    private var accessibility: PageAccessibility?
+
+    fileprivate var pageAccessibility: PageAccessibility {
+        if let accessibility { return accessibility }
+        let made = PageAccessibility(view: self, page: page)
+        accessibility = made
+        return made
+    }
+
+    /// The text area of Edit Mode for an accessibility client, made when
+    /// one first asks (`PageArea`).
+    private var sourceAccess: SourceAccessibility?
+
+    fileprivate var sourceAccessibility: SourceAccessibility {
+        if let sourceAccess { return sourceAccess }
+        let made = SourceAccessibility(view: self, page: page, tree: pageAccessibility)
+        sourceAccess = made
+        return made
+    }
+
+    /// Selects a range of the source (UTF-8 bytes) for an accessibility
+    /// client, as a move of the caret does: the page shows the caret.
+    func selectSource(from: Int, to: Int) {
+        guard isEditable, hasCaret else { return }
+        finishLoading()
+        guard mdcore_select_range(ctx, from, to) else { return }
+        caretWasSet()
+        caretDidMove()
+        updateCaretIndicator()
+    }
+
+    // In Edit Mode the view has the keys, and the page is the text area
+    // that a client reads (`PageArea`).
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            found = isEditable ? page : super.accessibilityFocusedUIElement
+        }
+        return found
+    }
+
+    /// Lays out the part of the page that has a block and scrolls to the
+    /// block, or a cell of it (-1 for all of it), when it does not show:
+    /// an accessibility client goes to it.
+    func showBlockForAccessibility(_ block: Int, cell: Int) {
+        guard hasDocument, mdcore_block_lay_out(ctx, block) else { return }
+        // The page can have another height with that part laid out.
+        updatePageArea()
+        var frame = mdcore_frame()
+        guard mdcore_block_frame(ctx, block, cell, &frame) else { return }
+        reveal(top: frame.y, height: frame.height, room: Self.headingRoom)
+        revealSideways(block, cell: cell)
+        setNeedsDraw()
+    }
+
+    /// A table wider than the text moves sideways to a cell, or to the
+    /// bytes `from` to `to` of its text (a link in a cell wider than the
+    /// text); its scroll view then shows the new place. The columns moved
+    /// under the controls of the table: they go, as for a scroll.
+    private func revealSideways(_ block: Int, cell: Int, from: Int = -1, to: Int = -1) {
+        guard cell >= 0, mdcore_block_reveal_cell(ctx, block, cell, from, to) else { return }
+        codeScrollerRange = nil
+        updateCodeScrollers()
+        tableHandles?.hide()
+        updatePointerShape()
+    }
+
+    /// Scrolls to a place of the page (a top and a height) when it does not
+    /// show all of it, or its top for one higher than the view, with
+    /// `room` above it.
+    private func reveal(top: CGFloat, height: CGFloat, room: CGFloat) {
+        // A scroll that runs would take the place out of the view.
+        endScrollAnimation()
+        let shown = visiblePageRange
+        if top < shown.lowerBound || top + min(height, shown.upperBound - shown.lowerBound) > shown.upperBound {
+            scroll(toY: top - topInset - room)
+        }
     }
 
     /// Shows a document. `keepsScroll` is for the same document again (the
@@ -1333,7 +1590,8 @@ final class NativeRendererView: NSView {
         shownMarkdown = markdown
         discardImagePopover()
         endFrontValue(commit: false)
-        mdcore_set_front_closed(ctx, UserDefaults.standard.bool(forKey: Self.frontClosedKey))
+        frontClosed = UserDefaults.standard.bool(forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         // The number of the block of the popover of a language can be
         // of another block now.
         discardLanguagePopover()
@@ -1397,7 +1655,10 @@ final class NativeRendererView: NSView {
         noteFindCount()
         if firstPart != nil { loadRest(of: text) }
         #if DEBUG
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.debugFigureControls() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.debugFigureControls()
+            self?.debugTableControls()
+        }
         #endif
     }
 
@@ -1427,6 +1688,18 @@ final class NativeRendererView: NSView {
         laidOutScale = scale
         laidOutPageWidth = pageWidth
         let size = bounds.size
+        // The new size, then its frame.
+        drawNewPage { [ctx] in
+            mdcore_set_page_width(ctx, pageWidth)
+            mdcore_resize(ctx, size.width, size.height, scale)
+        }
+        if firstCaretWaits { placeCaretInView() }
+    }
+
+    /// Draws the frame of a page that `change` gives another layout (a
+    /// new size, the source in the place of the page), with the frame
+    /// and the scroll view at the same offset.
+    private func drawNewPage(_ change: @escaping () -> Void) {
         // A key scroll in progress goes to an offset of the layout before:
         // it ends where it is. The places that the reader came to a
         // footnote from are heights of that layout too: a click on the
@@ -1435,18 +1708,17 @@ final class NativeRendererView: NSView {
         noteReturns.removeAll()
         let offset = scrollY
         let topInset = topInset
+        let bottomInset = bottomInset
         let viewHeight = scrollView.contentView.bounds.height
-        // The new size, then its frame.
         drawNow { [ctx] in
-            mdcore_set_page_width(ctx, pageWidth)
-            mdcore_resize(ctx, size.width, size.height, scale)
+            change()
             // Not past an end of the new page, where the scroll view
             // cannot go: the frame must be the one that stays.
             var top = 0.0, height = 0.0
             _ = mdcore_page_area(ctx, &top, &height)
-            return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight)
+            return Self.clamped(offset, top: top, height: height, inset: topInset, viewHeight: viewHeight,
+                                bottom: bottomInset)
         }
-        if firstCaretWaits { placeCaretInView() }
     }
 
     /// Draws a frame now and waits for it: the first frame of a document,
@@ -1547,8 +1819,9 @@ final class NativeRendererView: NSView {
 
     /// Shows the cursor for the place of the pointer. The core decides
     /// the shape, and the scroll view shows it as the cursor of its
-    /// document, which is the system's way for a scrolled page: no cursor
-    /// is set by hand, and none is left behind when the pointer goes out.
+    /// document, which is the system's way for a scrolled page. The one
+    /// cursor set by hand is the arrow when the pointer goes out of the
+    /// page (`dropPageCursor`).
     func updatePointerShape() {
         guard let window, window.isKeyWindow else { return }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -1568,7 +1841,13 @@ final class NativeRendererView: NSView {
         // The pointer is at the edge of a column of a table.
         var onColumnEdge = false
         var columnEdge = mdcore_table_edge()
-        if hasDocument, shown.contains(point) {
+        // A control of a table is over its table, and over the edge of a
+        // column there: the page under it has no pointer shape and no
+        // line of an edge. The controls are placed first, so a control
+        // that shows now counts.
+        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
+        let onTableControl = tableHandles?.covers(convert(point, from: page)) == true
+        if hasDocument, shown.contains(point), !onTableControl {
             switch mdcore_pointer_shape(ctx, point.x, point.y, &note, &columnEdge) {
             case MDCORE_POINTER_TEXT: cursor = .iBeam
             case MDCORE_POINTER_NOTE: cursor = .pointingHand
@@ -1591,8 +1870,13 @@ final class NativeRendererView: NSView {
                 // in Edit mode a click puts the caret there).
                 if !isEditable { cursor = figureDrag != nil ? .closedHand : .openHand }
             case MDCORE_POINTER_COLUMN:
-                cursor = .columnResize
-                onColumnEdge = true
+                // Not while the page or a table scrolls: the edges go past
+                // the pointer then, and each would show its line for a
+                // moment. The end of the scroll looks again.
+                if scrollEnd == nil {
+                    cursor = .columnResize
+                    onColumnEdge = true
+                }
             case MDCORE_POINTER_BUSY:
                 // A frame has the core. The main thread
                 // does not wait for it: the cursor stays, and one later
@@ -1617,17 +1901,23 @@ final class NativeRendererView: NSView {
         hoverFigure(onFigure ? point : nil)
         hoverCodeBlock(at: hasDocument && shown.contains(point) ? point : nil)
         hoverFrontItem(at: hasDocument && shown.contains(point) ? point : nil)
-        hoverTable(at: hasDocument && shown.contains(point) ? point : nil)
     }
 
-    // MARK: - The controls on the edges of a table
+    // MARK: - The controls of a table
 
-    /// Made for the first table that the pointer is on in Edit Mode.
+    /// Made for the first table that the pointer is on.
     private var tableHandles: TableHandles?
 
-    /// Where the controls of a table can show: not over the toolbar.
+    /// Where the controls of a table can show: not over the toolbar, and
+    /// not over a scroll bar that takes room.
     var tableControlsArea: NSRect {
-        NSRect(x: bounds.minX, y: topInset, width: bounds.width, height: bounds.maxY - topInset)
+        NSRect(x: bounds.minX, y: topInset, width: pageWidth, height: bounds.maxY - topInset)
+    }
+
+    /// The frame of the table of a cell in this view, at the scroll
+    /// offset of now.
+    func tableFrame(of cell: mdcore_table_cell) -> NSRect {
+        convert(NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height), from: page)
     }
 
     /// The place of the pointer in this view from the system: the
@@ -1657,7 +1947,7 @@ final class NativeRendererView: NSView {
         var cell = mdcore_table_cell()
         let found = mdcore_table_cell_near(ctx, point.x, point.y, TableHandles.rowBand, &cell)
         guard found > 0 else { return found < 0 ? .busy : .none }
-        let all = convert(NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height), from: page)
+        let all = tableFrame(of: cell)
         // The page is not turned or scaled in this view: the places of
         // the column and the row move as the frame of the table does.
         let dx = all.minX - cell.frame_x, dy = all.minY - cell.frame_y
@@ -1668,16 +1958,42 @@ final class NativeRendererView: NSView {
             tableFrame: all, pointer: pointer))
     }
 
+    /// The table that shows its controls for a pointer at a point of this
+    /// view: the one that the pointer is on, or one a little under it.
+    private func hoverTarget(at pointer: NSPoint) -> TableHandles.Pointer {
+        var found = tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero)
+        // A pointer a little above a table, on no table, shows the pill of
+        // that table: it is there when the pointer comes down to it. The
+        // look goes down in steps, the nearest first: one look at the full
+        // height goes past the bottom of a low table from near its top. A
+        // step is less than the height of a table of one row at the
+        // smallest text size, so no table is between two looks.
+        // Of the edge controls, only one that such a pointer is on shows
+        // (`TableHandles.show`).
+        for reach in stride(from: TableHandles.approachStep, through: TableHandles.approach, by: TableHandles.approachStep) {
+            guard case .none = found, canExpandTables else { break }
+            found = tableTarget(at: pointer, probe: NSSize(width: 0, height: reach))
+        }
+        return found
+    }
+
     /// The pointer is at `point` of the page, or not on the page (`nil`):
-    /// in Edit Mode, the controls of the table there show.
-    private func hoverTable(at point: NSPoint?) {
-        guard isEditable, let point, NSEvent.pressedMouseButtons == 0 else {
+    /// the controls of the table there show (the pill with Copy and
+    /// Expand Table, and in Edit Mode the controls on its edges).
+    fileprivate func hoverTable(at point: NSPoint?) {
+        guard let point else {
             tableHandles?.show(nil)
             return
         }
         let pointer = convert(point, from: page)
+        // While a button is down the controls go, but not the one that the
+        // press is on: its target stays until the button goes up.
+        if NSEvent.pressedMouseButtons != 0 {
+            if tableHandles?.covers(pointer) != true { tableHandles?.show(nil) }
+            return
+        }
         if tableHandles?.follows(pointer) == true { return }
-        switch tableTarget(at: pointer, probe: tableHandles?.probe(at: pointer) ?? .zero) {
+        switch hoverTarget(at: pointer) {
         case .busy: retryPointerShapeSoon()
         case .none: tableHandles?.show(nil)
         case .cell(let target):
@@ -1685,6 +2001,26 @@ final class NativeRendererView: NSView {
             tableHandles?.show(target)
         }
     }
+
+    #if DEBUG
+    /// Debug builds launched with `-MarkdownPreview.debugTableControls
+    /// "x,y"` show the controls of a table for a pointer at that point of
+    /// the view, and with a third number first scroll the page to that
+    /// offset: for a check in a window that is not in front, where the
+    /// app looks at no pointer.
+    fileprivate func debugTableControls() {
+        guard let value = UserDefaults.standard.string(forKey: "MarkdownPreview.debugTableControls") else { return }
+        let numbers = value.split(separator: ",").compactMap { Double($0) }
+        guard numbers.count >= 2 else { return }
+        if numbers.count > 2 { scroll(toY: numbers[2]) }
+        // After the scroll: its frame has the core for a short time.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, case .cell(let target) = self.hoverTarget(at: NSPoint(x: numbers[0], y: numbers[1])) else { return }
+            if self.tableHandles == nil { self.tableHandles = TableHandles(host: self, above: self.scrollView) }
+            self.tableHandles?.show(target)
+        }
+    }
+    #endif
 
     /// The core worked on a frame: what the pointer shows stays, and one
     /// call a little later asks again.
@@ -1813,6 +2149,12 @@ final class NativeRendererView: NSView {
             didEditAwayFromCaret()
             return
         }
+        changedInReadMode()
+    }
+
+    /// A control of the page changed the text in Read mode: the owner
+    /// saves it at once, as it does a click on a task.
+    private func changedInReadMode() {
         let markdown = sourceText()
         // `open` compares with the text that the view shows: the owner
         // gives this text back after it saved it, and nothing is to do.
@@ -1820,7 +2162,24 @@ final class NativeRendererView: NSView {
         hidePills()
         setNeedsDraw()
         updatePageArea()
+        // The saved text comes back as the text that shows, which tells
+        // Find nothing: the count of the matches is told here.
+        noteFindCount()
         documentChangedInReadMode?(markdown)
+    }
+
+    /// What a print of the page needs: the text of the document as the
+    /// reader has it now (with the changes that are not saved), the store
+    /// of its pictures, which has the ones that the page loaded, and
+    /// whether this page shows its front matter closed: another window
+    /// can have changed the setting since this one read it.
+    typealias PaperSource = (markdown: String, images: NativeImageStore, frontClosed: Bool)
+    func paperSource() -> PaperSource {
+        // A value of front matter that the reader typed and did not end
+        // with Return is in the text that prints, and so is the key of a
+        // new entry, as in the text that is saved.
+        commitFrontValue()
+        return (sourceTextWithFrontKey(counts: false), imageStore, frontClosed)
     }
 
     /// All of the text of the document, as the core has it now. Never
@@ -1879,8 +2238,8 @@ final class NativeRendererView: NSView {
         guard let target = pillTarget else { return }
         let hud = blockGlassHUD
         hud.show(.init(kind: target.isDiagram ? .diagram : .code, id: target.id, frame: convert(target.frame, from: page),
-                       level: target.level, hasPopup: target.isDiagram, wrapped: target.wrapped,
-                       language: target.language),
+                       level: target.level, hasPopup: target.isDiagram && appParts != nil, wrapped: target.wrapped,
+                       language: changesDocument ? target.language : nil),
                  scale: textZoom, visibleTop: topInset)
         if hud.shownBlock == nil { pillTarget = nil }
     }
@@ -1891,6 +2250,69 @@ final class NativeRendererView: NSView {
         guard let hud = blockHUD else { return }
         hud.leave(diagram ? .diagram : .code)
         if hud.shownBlock == nil { pillTarget = nil }
+    }
+
+    /// Opens a table alone in a window, at all of its width (Expand).
+    /// `cell` is a cell of it, with the frame of the table in the page:
+    /// the title of the window is the heading above it, and the window
+    /// grows from it.
+    func expandTable(at cell: mdcore_table_cell) {
+        guard let markdown = tableMarkdown(cell.id) else { return }
+        let title = sectionTitle(atTop: cell.frame_y)
+        let frame = NSRect(x: cell.frame_x, y: cell.frame_y, width: cell.frame_width, height: cell.frame_height)
+        appParts?.presentTable(markdown: markdown, title: title, of: self, sourceFrame: screenFrameSource(of: frame))
+    }
+
+    /// Puts the source of a table on the pasteboard, as Copy of the
+    /// window of a table does. False for a table that is not there now.
+    func copyTable(_ id: Int) -> Bool {
+        guard let markdown = tableMarkdown(id) else { return false }
+        return putOnPasteboard(markdown)
+    }
+
+    /// A table alone as a Markdown table, with the source of each cell
+    /// (a table of HTML: its HTML).
+    private func tableMarkdown(_ id: Int) -> String? {
+        // Of the whole document: a large one can still be loading.
+        finishLoading()
+        var length = 0
+        guard let bytes = mdcore_table_markdown(ctx, id, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    /// Gives where a rectangle of the page is on the screen, for a window
+    /// of one block that grows from the block and goes back to it: the
+    /// part of it that shows below the toolbar, at the scroll position of
+    /// the time of the call. `nil` when none of it shows (the page is on
+    /// another Space, in a tab that does not show, or scrolled away), and
+    /// when the page shows another file by then. The rectangle is of the
+    /// layout of now, as the one of a picture for the system's panel: after
+    /// a new layout of the same file, it is where the block was.
+    private func screenFrameSource(of pageRect: NSRect) -> () -> NSRect? {
+        let document = documentURL
+        return { [weak self] in
+            guard let self, self.documentURL == document, let window = self.window, window.isVisible,
+                  window.isOnActiveSpace, !self.isHiddenOrHasHiddenAncestor else { return nil }
+            let shown = NSRect(x: 0, y: self.topInset, width: self.bounds.width,
+                               height: self.bounds.height - self.topInset - self.bottomInset)
+            let part = self.convert(pageRect, from: self.page).intersection(shown)
+            guard part.width >= 1, part.height >= 1 else { return nil }
+            return window.convertToScreen(self.convert(part, to: nil))
+        }
+    }
+
+    /// The title of the section that a height of the page is in: the
+    /// heading above it, for the title of a window of one block.
+    private func sectionTitle(atTop top: CGFloat) -> String? {
+        var heading = mdcore_heading_at(ctx, top)
+        // -2: a frame has the core for a short time, so it asks again.
+        for _ in 0..<50 where heading == -2 {
+            usleep(1000)
+            heading = mdcore_heading_at(ctx, top)
+        }
+        guard heading >= 0 else { return nil }
+        let headings = outlineHeadings()
+        return headings.indices.contains(heading) ? headings[heading].title : nil
     }
 
     /// The pills go now, also while the pointer is on them.
@@ -1947,6 +2369,19 @@ final class NativeRendererView: NSView {
     fileprivate func toggleFold(at point: NSPoint) {
         let slide = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard hasDocument, mdcore_fold_toggle(ctx, point.x, point.y, slide) else { return }
+        foldChanged()
+    }
+
+    /// Opens or closes an alert by its title block, for an accessibility
+    /// client: at once, so the client finds its blocks or not right
+    /// after. False for a block that is no title of an alert that folds.
+    func toggleFoldForAccessibility(_ title: Int) -> Bool {
+        guard hasDocument, mdcore_fold_toggle_block(ctx, title, false) else { return false }
+        foldChanged()
+        return true
+    }
+
+    private func foldChanged() {
         // A key scroll in progress would go on from the old page.
         endScrollAnimation()
         setNeedsDraw()
@@ -1972,6 +2407,29 @@ final class NativeRendererView: NSView {
         guard shown != shownColumnEdge else { return }
         shownColumnEdge = shown
         if mdcore_table_edge_show(ctx, shown?.id ?? 0, shown?.column ?? -1) { setNeedsDraw() }
+    }
+
+    /// How near, in points, a drag of a column edge must come to the width
+    /// that the column had at the press to stop at that width.
+    private static let columnStartSnap: CGFloat = 4
+
+    /// Moves the edge of the column of `columnDrag` to the pointer at `x`
+    /// in the window. Near the width of the press the edge stops at that
+    /// width, and when the drag comes back to it, the trackpad taps once,
+    /// as a guide of the system does: the reader can find the old width
+    /// again without seeing it. A column that the room of its table
+    /// squeezed below the least width does not get its width again, so
+    /// it has no stop and no tap.
+    fileprivate func dragColumn(to x: CGFloat) {
+        guard let drag = columnDrag else { return }
+        let offset = x - drag.downX
+        let canReturn = drag.edge.width >= drag.edge.least - 0.01 && drag.edge.width <= drag.edge.most + 0.01
+        let atStart = canReturn && abs(offset) <= Self.columnStartSnap
+        columnDrag?.atStart = atStart
+        if atStart, !drag.atStart {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        setColumn(drag.edge, width: drag.edge.width + (atStart ? 0 : offset))
     }
 
     /// Gives the column of an edge another width, or with no width the
@@ -2007,18 +2465,23 @@ final class NativeRendererView: NSView {
     /// its scroller and its scrolling (the wheel, the trackpad with its
     /// momentum and its bounce). The core draws the text and moves it to
     /// where the scroll view is. By the number of the block.
+    /// In a window of one table (`fillsWidth`) the scroll view goes down
+    /// to the end of the page, which is the bottom of the window or lower:
+    /// the scroller is at the edge of the window, not under the table.
     private var codeScrollers: [Int: CodeScrollView] = [:]
     private var spareCodeScrollers: [CodeScrollView] = []
     private var codeScrollerBuffer = [mdcore_scrolling_code](repeating: mdcore_scrolling_code(), count: 16)
-    /// The range of the page that the scroll views are for, and its layout.
-    private var codeScrollerRange: (top: CGFloat, bottom: CGFloat, revision: Int)?
+    /// The range of the page that the scroll views are for, its layout,
+    /// and the end of the page that they go down to (0 when they do not).
+    private var codeScrollerRange: (top: CGFloat, bottom: CGFloat, revision: Int, pageEnd: CGFloat)?
 
     /// As `updateTaskCheckBoxes`, for the scroll views of code blocks.
     private func updateCodeScrollers() {
         let viewHeight = scrollView.contentView.bounds.height
+        let pageEnd = fillsWidth ? page.frame.maxY : 0
         if let range = codeScrollerRange,
            scrollY - viewHeight / 4 >= range.top, scrollY + viewHeight * 1.25 <= range.bottom,
-           range.revision == layoutRevision { return }
+           range.revision == layoutRevision, range.pageEnd == pageEnd { return }
         var count = 0
         if hasDocument {
             // A view of room above and below, but not while the window
@@ -2030,7 +2493,7 @@ final class NativeRendererView: NSView {
                 codeScrollerBuffer = Array(repeating: mdcore_scrolling_code(), count: count)
                 count = min(mdcore_scrolling_codes(ctx, top, bottom, &codeScrollerBuffer, count), count)
             }
-            codeScrollerRange = (top, bottom, layoutRevision)
+            codeScrollerRange = (top, bottom, layoutRevision, pageEnd)
         }
         // No animation of a move: the view goes with the text, which has
         // none.
@@ -2052,8 +2515,9 @@ final class NativeRendererView: NSView {
                 return made
             }()
             scroller.id = block.id
-            scroller.show(card: NSRect(x: block.x, y: block.y, width: block.width, height: block.height),
-                          scrollX: block.scroll_x, mostX: block.most_x)
+            var card = NSRect(x: block.x, y: block.y, width: block.width, height: block.height)
+            if fillsWidth { card.size.height = max(card.height, pageEnd - card.minY) }
+            scroller.show(card: card, scrollX: block.scroll_x, mostX: block.most_x)
             shown[block.id] = scroller
         }
         for scroller in codeScrollers.values {
@@ -2094,9 +2558,37 @@ final class NativeRendererView: NSView {
         return event
     }
 
+    /// Not nil while the page or a table scrolls: each move comes less
+    /// than `scrollPause` after the one before, and the timer fires after
+    /// the last one.
+    private var scrollEnd: Timer?
+    private static let scrollPause: TimeInterval = 0.15
+
+    private func noteScrolling() {
+        if let scrollEnd {
+            scrollEnd.fireDate = Date(timeIntervalSinceNow: Self.scrollPause)
+            return
+        }
+        let timer = Timer(timeInterval: Self.scrollPause, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scrollingEnded() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        scrollEnd = timer
+    }
+
+    /// The scroll stopped: what is under the pointer shows again.
+    private func scrollingEnded() {
+        scrollEnd = nil
+        updatePointerShape()
+    }
+
     /// The scroll view of a block moved: the text goes with it.
     private func codeBlockScrolled(_ scroller: CodeScrollView, to x: CGFloat) {
         guard mdcore_code_scroll_to(ctx, scroller.id, x) else { return }
+        // AppKit moves the scroll view with the steps of a gesture and its
+        // momentum, not each through the window's monitor: each move says
+        // that the scroll goes on.
+        noteScrolling()
         // The columns of a table that scrolls moved under the controls:
         // they go, and the look at the pointer shows them again.
         tableHandles?.hide()
@@ -2162,6 +2654,17 @@ final class NativeRendererView: NSView {
         bubble.animates = false
         bubble.show(relativeTo: NSRect(x: point.x - 4, y: point.y - 12, width: 8, height: 24), of: page, preferredEdge: .maxY)
         noteBubble = bubble
+    }
+
+    /// The pointer went out of the page: the cursor of the page does not
+    /// go with it. The system sets the arrow when the pointer leaves the
+    /// scroll view, but not when the cursor of the document changed a
+    /// moment before (text, then the space between two lines): then the
+    /// text cursor stayed in the toolbar. Only for the cursor that the
+    /// page showed: the one of the view that the pointer went into stays.
+    fileprivate func dropPageCursor() {
+        guard NSCursor.current === scrollView.documentCursor else { return }
+        NSCursor.arrow.set()
     }
 
     fileprivate func pointerLeftPage() {
@@ -2241,8 +2744,9 @@ final class NativeRendererView: NSView {
 
     @objc private func windowDidResignKey() {
         // The pointer is not this window's now: no event says when it
-        // leaves a link.
+        // leaves a link, or a table.
         hoverLink(false)
+        hoverTable(at: nil)
         updateCaretIndicator()
     }
 
@@ -2259,6 +2763,25 @@ final class NativeRendererView: NSView {
         var length = 0
         guard hasDocument, let target = mdcore_link_at(ctx, point.x, point.y, &length) else { return nil }
         return String(decoding: UnsafeRawBufferPointer(start: target, count: length), as: UTF8.self)
+    }
+
+    /// Goes to the place that a fragment of an address names: a heading,
+    /// by its text as an address has it, or the top of the page. False
+    /// for a fragment of no place.
+    @discardableResult
+    func scroll(toFragment fragment: String) -> Bool {
+        // The heading can be in the part of a large document that is
+        // not read yet.
+        finishLoading()
+        switch MarkdownLinkTarget.place(forFragment: fragment, titles: outlineHeadings().map(\.title)) {
+        case .heading(let heading):
+            return scroll(toHeading: heading)
+        case .top:
+            scrollToTop()
+            return true
+        case nil:
+            return false
+        }
     }
 
     /// Scrolls to a heading, counted from 0 in the order of the outline.
@@ -2368,27 +2891,75 @@ final class NativeRendererView: NSView {
         // A key scroll in progress would go on from the new place.
         endScrollAnimation()
         let number = note.number
-        var target = 0.0
         if note.isDefinition {
             if let back = noteReturns.removeValue(forKey: number) {
                 scroll(toY: back)
                 setNeedsDraw()
                 return
             }
-            guard mdcore_note_top(ctx, number, 1, &target) else { return }
-        } else {
-            guard mdcore_note_top(ctx, number, 0, &target) else {
-                // An inline footnote has its text only at its number: the
-                // click shows it there, with no wait.
-                noteBubbleNumber = number
-                showNoteBubble(number, at: point)
-                return
-            }
-            noteReturns[number] = scrollY
+            scroll(toNote: number, reference: true)
+        } else if scroll(toNote: number, reference: false) == nil {
+            // An inline footnote has its text only at its number: the
+            // click shows it there, with no wait.
+            noteBubbleNumber = number
+            showNoteBubble(number, at: point)
         }
+    }
+
+    /// Goes to the text of a footnote, or to its first reference, and
+    /// gives its top. Nil for an inline footnote, which has no text of its
+    /// own.
+    @discardableResult
+    private func scroll(toNote number: Int, reference: Bool) -> CGFloat? {
+        var target = 0.0
+        guard mdcore_note_top(ctx, number, reference ? 1 : 0, &target) else { return nil }
+        // From its text the reader goes back here.
+        if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.noteRoom)
+        setNeedsDraw()
+        return target
+    }
+
+    /// Waits until the core has all of a document that loads in two
+    /// steps, as a click does: an accessibility client then reads or
+    /// follows a note or a link of the whole document.
+    func finishLoadingForAccessibility() {
+        finishLoading()
+    }
+
+    /// Follows a link for an accessibility client, as a click in Read
+    /// mode does.
+    func followLinkForAccessibility(_ target: String) -> Bool {
+        guard hasDocument, let linkActivated else { return false }
+        linkActivated(target, false)
+        return true
+    }
+
+    /// Goes to the text of a footnote for an accessibility client, as a
+    /// click on its number does, and gives its top on the page.
+    func showNoteForAccessibility(_ number: Int) -> CGFloat? {
+        guard hasDocument else { return nil }
+        endScrollAnimation()
+        return scroll(toNote: number, reference: false)
+    }
+
+    /// Lays out a block and scrolls to a range of its text when it does
+    /// not show: an accessibility client goes to a link in it.
+    func showRangeForAccessibility(_ block: Int, cell: Int, from: Int, to: Int) {
+        guard layOutForAccessibility(block) else { return }
+        // All of its lines: a long link has more than the first guess.
+        var rects = [mdcore_rect](repeating: mdcore_rect(), count: 8)
+        var count = mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count)
+        if count > rects.count {
+            rects = [mdcore_rect](repeating: mdcore_rect(), count: count)
+            count = min(mdcore_block_range_rects(ctx, block, cell, from, to, &rects, rects.count), rects.count)
+        }
+        guard count > 0 else { return }
+        let top = rects[0].y, bottom = rects[count - 1].y + rects[count - 1].height
+        reveal(top: top, height: bottom - top, room: Self.headingRoom)
+        revealSideways(block, cell: cell, from: from, to: to)
         setNeedsDraw()
     }
 
@@ -2435,6 +3006,21 @@ final class NativeRendererView: NSView {
     /// editor does; Read mode copies as the web reader does: the source
     /// lines of whole blocks, the page text inside one block. One
     /// plain-text type.
+    /// A host with no menu bar (a Quick Look preview) has no Edit menu
+    /// that gives Select All and Copy their keys: the page with the
+    /// keyboard takes them itself.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if appParts == nil, event.type == .keyDown, window?.firstResponder === self,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": selectAll(nil); return true
+            case "c": copy(nil); return true
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     @objc func copy(_ sender: Any?) {
         finishLoading()
         guard let text = isEditable ? selectedSource : readerCopy else { return }
@@ -2456,7 +3042,8 @@ final class NativeRendererView: NSView {
     }
 
     /// Find in the native page: the core finds the matches in the text
-    /// that the page shows and gives them their highlight; the view goes
+    /// that the page shows (in the Markdown source, when the view shows
+    /// that) and gives them their highlight; the view goes
     /// to the match that the reader is at when it is not all in view. An
     /// empty query takes the highlights away. The result has no place:
     /// the scroll is done here.
@@ -2475,12 +3062,7 @@ final class NativeRendererView: NSView {
         // The page can have another height with that part laid out.
         updatePageArea()
         if placed {
-            // A scroll that runs would take the match out of the view.
-            endScrollAnimation()
-            let shown = visiblePageRange
-            if top < shown.lowerBound || top + height > shown.upperBound {
-                scroll(toY: top - topInset - visibleHeight / 3)
-            }
+            reveal(top: top, height: height, room: visibleHeight / 3)
         }
         // The frames of the bounce come from the render loop.
         setNeedsDraw()
@@ -2749,11 +3331,87 @@ private final class PageArea: NSView {
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
 
+    // An accessibility client reads the page as a document of elements
+    // (`PageAccessibility`); its own views (the check boxes of tasks, the
+    // scroll views of code) are not in it, as their blocks say what they
+    // do. The button of the front matter panel is, and the field of a
+    // value that the reader changes in it. In Edit Mode the page is a text
+    // area of the source (`SourceAccessibility`).
+    private var source: SourceAccessibility? {
+        guard let owner, owner.isEditable else { return nil }
+        return owner.sourceAccessibility
+    }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { source != nil ? .textArea : .group }
+    override func accessibilityRoleDescription() -> String? {
+        if source != nil { return NSAccessibility.Role.textArea.description(with: nil) }
+        return NSLocalizedString("Document", comment: "VoiceOver: the kind of the native page, which has the blocks of the document")
+    }
+    private var frontControls: [NSView] {
+        guard let owner else { return [] }
+        return [owner.frontDisclosure, owner.frontField?.field].compactMap { $0 }.filter { !$0.isHidden }
+    }
+    override func accessibilityChildren() -> [Any]? {
+        guard let owner else { return [] }
+        return source != nil ? frontControls : frontControls + owner.pageAccessibility.children
+    }
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        source?.rotors ?? owner?.pageAccessibility.rotors ?? []
+    }
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        nonisolated(unsafe) var found: Any?
+        MainActor.assumeIsolated {
+            // The controls of the front matter, as AppKit finds them.
+            for control in frontControls {
+                guard let window = control.window else { continue }
+                let inWindow = window.convertPoint(fromScreen: point)
+                if control.convert(control.bounds, to: nil).contains(inWindow) {
+                    found = control.accessibilityHitTest(point) ?? control
+                    return
+                }
+            }
+            if source == nil { found = owner?.pageAccessibility.element(atScreen: point) }
+        }
+        return found ?? self
+    }
+
+    override func isAccessibilityFocused() -> Bool {
+        source != nil && window?.firstResponder === owner
+    }
+    override func accessibilityValue() -> Any? { source?.source ?? super.accessibilityValue() }
+    override func accessibilityNumberOfCharacters() -> Int { source?.length ?? 0 }
+    override func accessibilitySelectedTextRange() -> NSRange { source?.selectedRange ?? NSRange(location: 0, length: 0) }
+    override func setAccessibilitySelectedTextRange(_ range: NSRange) { source?.select(range) }
+    override func accessibilitySelectedText() -> String? {
+        guard let source else { return nil }
+        return source.string(for: source.selectedRange)
+    }
+    override func accessibilityInsertionPointLineNumber() -> Int { source?.insertionLine ?? 0 }
+    override func accessibilityVisibleCharacterRange() -> NSRange { source?.visibleRange ?? NSRange(location: 0, length: 0) }
+    override func accessibilityString(for range: NSRange) -> String? { source?.string(for: range) }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        source?.string(for: range).map { NSAttributedString(string: $0) }
+    }
+    override func accessibilityRange(for index: Int) -> NSRange {
+        source?.range(for: index) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityRange(for point: NSPoint) -> NSRange {
+        source?.range(at: point) ?? NSRange(location: NSNotFound, length: 0)
+    }
+    override func accessibilityFrame(for range: NSRange) -> NSRect { source?.frame(for: range) ?? .zero }
+    override func accessibilityLine(for index: Int) -> Int { source?.line(for: index) ?? 0 }
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        source?.range(forLine: line) ?? NSRange(location: NSNotFound, length: 0)
+    }
+
     override func mouseEntered(with event: NSEvent) { owner?.updatePointerShape() }
-    /// The pointer is on no footnote of the page now, and on no diagram.
+    /// The pointer is on no footnote of the page now, on no table, and
+    /// on no diagram, and the cursor of the page does not go with it.
     override func mouseExited(with event: NSEvent) {
         owner?.pointerLeftPage()
+        owner?.hoverTable(at: nil)
         owner?.hoverFigure(nil)
+        owner?.dropPageCursor()
     }
     override func mouseMoved(with event: NSEvent) { owner?.updatePointerShape() }
 
@@ -2786,7 +3444,7 @@ private final class PageArea: NSView {
             if event.clickCount == 2 {
                 owner.setColumn(edge, width: nil)
             } else {
-                owner.columnDrag = (edge, event.locationInWindow.x)
+                owner.columnDrag = (edge, event.locationInWindow.x, true)
                 owner.showColumnEdge(edge)
             }
             owner.updatePointerShape()
@@ -2853,8 +3511,8 @@ private final class PageArea: NSView {
             owner.panFigure(drag.block, by: now.x - drag.last.x, drag.last.y - now.y)
             return
         }
-        if let owner, let drag = owner.columnDrag {
-            owner.setColumn(drag.edge, width: drag.edge.width + event.locationInWindow.x - drag.downX)
+        if let owner, owner.columnDrag != nil {
+            owner.dragColumn(to: event.locationInWindow.x)
             return
         }
         if let down = downPoint, abs(point.x - down.x) + abs(point.y - down.y) >= 3 {
@@ -3063,38 +3721,58 @@ extension NativeRendererView: NSServicesMenuRequestor {
     /// and Insert Table, and on a cell of a table the edits of its row and
     /// its column. `point` is in page coordinates. Nil for a menu with no
     /// item.
+    /// Copy and Copy as Plain Text for a host with no menu bar to copy
+    /// the items from (a Quick Look preview).
+    private func plainMenuItem(action: Selector) -> NSMenuItem? {
+        let title: String
+        switch action {
+        case #selector(copy(_:)): title = NSLocalizedString("Copy", comment: "Context menu item")
+        case #selector(copyAsPlainText(_:)): title = NSLocalizedString("Copy as Plain Text", comment: "Context menu item")
+        default: return nil
+        }
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
     fileprivate func textMenu(at point: NSPoint, tableCell: mdcore_table_cell? = nil) -> NSMenu? {
         var selected: String?
         if mdcore_has_selection(ctx) {
             finishLoading()
             selected = selectedText
         }
-        guard isEditable || selected != nil else { return nil }
-        let appDelegate = NSApp.delegate as? AppDelegate
+        guard isEditable || selected != nil || tableCell != nil else { return nil }
         // The edit commands of the Edit menu; only those that do
         // something here, as the menu of a text view has them.
         let edits = [#selector(cut(_:)), #selector(copy(_:)), #selector(copyAsPlainText(_:)), #selector(paste(_:))]
-            .compactMap { appDelegate?.makeContextMenuItem(action: $0) }
+            .compactMap { appParts?.makeContextMenuItem(action: $0) ?? plainMenuItem(action: $0) }
             .filter { validateMenuItem($0) }
         var groups: [[NSMenuItem]] = []
         if let selected { groups += lookUpGroups(selected, at: point) }
         if isEditable {
             let setBlockStyle: (String, String) -> Void = { [weak self] in self?.setBlockStyle($0, language: $1) }
             groups += [
-                [appDelegate?.makeFormatContextMenuItem()].compactMap { $0 },
+                [appParts?.makeFormatContextMenuItem()].compactMap { $0 },
                 edits,
-                appDelegate?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
+                appParts?.makeFormatContextMenuItems(commands: ["bold", "italic", "strikethrough", "code"]) ?? [],
                 EditorBlockStyleItem.codeItems(setBlockStyle),
                 [EditorBlockStyleItem.tableItem(setBlockStyle)],
-                tableCell.map(tableItems) ?? [],
             ]
         } else {
             groups.append(edits)
         }
+        if isEditable, let tableCell { groups.append(tableItems(tableCell)) }
+        if let tableCell, canExpandTables {
+            let item = NSMenuItem(title: NSLocalizedString("Expand Table", comment: "Open a table in full screen"),
+                                  action: #selector(expandTableItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tableCell
+            groups.append([item])
+        }
         if let selected {
             groups.append([NSSharingServicePicker(items: [selected]).standardShareMenuItem])
             if #available(macOS 15.2, *) { groups.append(NSMenuItem.writingToolsItems) }
-            if let speech = appDelegate?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
+            if let speech = appParts?.makeContextMenuItem(containing: #selector(startSpeaking(_:))) { groups.append([speech]) }
         }
         let menu = NSMenu()
         // The items of Writing Tools are in their group above.
@@ -3163,6 +3841,12 @@ extension NativeRendererView: NSServicesMenuRequestor {
         return menu
     }
 
+    /// The Expand Table item of the menu of the right button.
+    @objc private func expandTableItem(_ sender: NSMenuItem) {
+        guard let cell = sender.representedObject as? mdcore_table_cell else { return }
+        expandTable(at: cell)
+    }
+
     /// An item of the Row or the Column submenu: its edit, at its cell.
     @objc private func editTable(_ sender: NSMenuItem) {
         guard isEditable, let cell = sender.representedObject as? mdcore_table_cell else { return }
@@ -3170,6 +3854,11 @@ extension NativeRendererView: NSServicesMenuRequestor {
         markedText = nil
         if mdcore_table_op(ctx, cell.id, cell.row, cell.column, mdcore_table_op_kind(UInt32(sender.tag))) { didEdit() }
     }
+
+    /// False for a page that only shows its document (a Quick Look
+    /// preview): no owner saves a change of Read mode, so a code block
+    /// does not offer another language.
+    private var changesDocument: Bool { isEditable || documentChangedInReadMode != nil }
 
     /// Look Up and Translate of the selected text, and the search of the
     /// web with the engine that the reader chose for the system, as the
@@ -3477,9 +4166,12 @@ private final class ImageRingView: NSView {
 /// page, for a text and for a sequence (`FrontTagsView`). The page
 /// gives the view its room as the reader types, and does not draw the
 /// value (`mdcore_front_typing`). The core writes the YAML or the TOML
-/// of the new value (`mdcore_set_front_value`). Return and a click out
-/// of the view keep the value, Escape drops it, and Tab and Shift-Tab go
-/// to the next value and the one before.
+/// of the new value (`mdcore_set_front_value`). A click out of the view
+/// keeps the value, Escape drops it, and Tab and Shift-Tab go to the
+/// next value and the one before. Return keeps the value and adds an
+/// empty row below it, with a field for the key of a new entry: Return
+/// or Tab there writes the entry (`mdcore_add_front_entry`) and opens
+/// its value, and a row with no key goes away.
 ///
 /// In the two modes the item of a sequence below the pointer has the
 /// background of a token, which the page draws (`mdcore_front_point`),
@@ -3505,7 +4197,7 @@ extension NativeRendererView {
             button.imagePosition = .imageOnly
             button.contentTintColor = .tertiaryLabelColor
             button.setAccessibilityRole(.disclosureTriangle)
-            button.setAccessibilityLabel(L("Properties"))
+            button.setAccessibilityLabel(NSLocalizedString("Properties", comment: ""))
             page.addSubview(button)
             frontDisclosure = button
             return button
@@ -3526,8 +4218,9 @@ extension NativeRendererView {
         var panel = mdcore_front_panel_place()
         guard mdcore_front_panel(ctx, &panel) else { return }
         endFrontValue(commit: true)
-        UserDefaults.standard.set(!panel.closed, forKey: Self.frontClosedKey)
-        mdcore_set_front_closed(ctx, !panel.closed)
+        frontClosed = !panel.closed
+        UserDefaults.standard.set(frontClosed, forKey: Self.frontClosedKey)
+        mdcore_set_front_closed(ctx, frontClosed)
         setNeedsDraw()
         updatePageArea()
         followFrontDisclosure()
@@ -3558,20 +4251,26 @@ extension NativeRendererView {
         // the document does not get them between the two, which would
         // show its caret and the marks at it for that time.
         let hadField = frontField != nil
+        // A key of a new entry that the core does not write stays in its
+        // field, as with Return (`keepFrontKey`).
+        if frontKeyIsRefused() {
+            NSSound.beep()
+            return false
+        }
         var value = mdcore_front_value()
         // The entry to open, before the field before keeps its value:
         // that change can make an entry read-only, and the values after
         // it then have another index.
-        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        var entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        // The key of a new entry before it goes in as an entry: the
+        // entries after that one have a number more then.
+        let addedAfter = frontField.flatMap { $0.adding ? $0.entry : nil }
+        let entries = frontEntryCount()
         endFrontValue(commit: true, givesKeysToPage: false)
         // The change of the field before can have made a new layout.
         updatePageArea()
-        var index = index
-        if !mdcore_front_value_of(ctx, index, &value) || value.entry != entry {
-            index = (0..<mdcore_front_value_count(ctx)).first {
-                mdcore_front_value_of(ctx, $0, &value) && value.entry == entry
-            } ?? -1
-        }
+        if let addedAfter, entry > addedAfter, frontEntryCount() == entries + 1 { entry += 1 }
+        let index = frontValueIndex(of: entry, from: index)
         var panel = mdcore_front_panel_place()
         guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_value_of(ctx, index, &value),
               mdcore_front_panel(ctx, &panel) else {
@@ -3585,20 +4284,14 @@ extension NativeRendererView {
         // field of the system has its text at another place, and the
         // text moves when the field opens. A text is as wide as the page
         // makes it.
-        let field = FrontTagsView(panel: panel, text: value.items ? style.textColor : style.secondaryColor,
-                                  token: style.tokenColor, tokenHover: style.tokenHoverColor,
-                                  width: value.width, plain: !value.items) { [weak self] text in
-            guard let self else { return 0 }
-            return mdcore_front_text_width(self.ctx, text, text.utf8.count)
-        }
+        let field = makeFrontField(panel: panel, style: style, text: value.items ? style.textColor : style.secondaryColor,
+                                   width: value.width, plain: !value.items)
         if value.items {
             field.items = text.isEmpty ? [] : text.components(separatedBy: ", ")
         } else {
             field.text = text
         }
-        field.owner = self
-        page.addSubview(field)
-        frontField = (field, index, value.height, value.entry, 0, !value.quoted)
+        frontField = (field, index, value.height, value.entry, 0, !value.quoted, false)
         field.frame = frontFieldFrame(value, of: field)
         window?.makeFirstResponder(field)
         // The caret after the value, and not all of the value selected.
@@ -3606,6 +4299,128 @@ extension NativeRendererView {
         // The page does not draw the value that the field shows.
         frontValueTyped(opens: true)
         return true
+    }
+
+    /// How many entries the front matter has, as the panel shows them.
+    private func frontEntryCount() -> Int {
+        var panel = mdcore_front_panel_place()
+        return mdcore_front_panel(ctx, &panel) ? panel.entries : 0
+    }
+
+    /// The number of the value of an entry: `index` when it is still that
+    /// value, or -1 for an entry with no value that a reader changes.
+    private func frontValueIndex(of entry: Int, from index: Int) -> Int {
+        var value = mdcore_front_value()
+        if mdcore_front_value_of(ctx, index, &value), value.entry == entry { return index }
+        return (0..<mdcore_front_value_count(ctx)).first {
+            mdcore_front_value_of(ctx, $0, &value) && value.entry == entry
+        } ?? -1
+    }
+
+    /// A field of the page's own over the panel, in the page.
+    private func makeFrontField(panel: mdcore_front_panel_place, style: NativeRendererStyle, text: NSColor,
+                                width: CGFloat, plain: Bool) -> FrontTagsView {
+        let field = FrontTagsView(panel: panel, text: text, token: style.tokenColor, tokenHover: style.tokenHoverColor,
+                                  width: width, plain: plain) { [weak self] text in
+            guard let self else { return 0 }
+            return mdcore_front_text_width(self.ctx, text, text.utf8.count)
+        }
+        field.owner = self
+        page.addSubview(field)
+        return field
+    }
+
+    /// Keeps the value that is open, and opens an empty row below the
+    /// value `index` with a field for the key of a new entry.
+    @discardableResult
+    fileprivate func addFrontEntry(below index: Int) -> Bool {
+        var value = mdcore_front_value()
+        let entry = mdcore_front_value_of(ctx, index, &value) ? value.entry : -1
+        let hadField = frontField != nil
+        endFrontValue(commit: true, givesKeysToPage: false)
+        updatePageArea()
+        var panel = mdcore_front_panel_place()
+        var place = mdcore_front_value()
+        guard isEditable, entry >= 0, let style = coreStyle, mdcore_front_panel(ctx, &panel),
+              mdcore_front_adding(ctx, entry, "", 0) else {
+            if hadField { window?.makeFirstResponder(self) }
+            return false
+        }
+        updatePageArea()
+        guard mdcore_front_new_key(ctx, &place) else {
+            if mdcore_front_adding(ctx, -1, nil, 0) { updatePageArea() }
+            if hadField { window?.makeFirstResponder(self) }
+            return false
+        }
+        // The keys are in the color of the text.
+        let field = makeFrontField(panel: panel, style: style, text: style.textColor, width: place.width, plain: true)
+        frontField = (field, frontValueIndex(of: entry, from: index), place.height, entry, 0, true, true)
+        field.frame = frontFieldFrame(place, of: field)
+        window?.makeFirstResponder(field)
+        drawNow()
+        return true
+    }
+
+    /// The key of the new entry is kept: the entry goes into the document
+    /// and its value opens. A key that the core does not write (one that
+    /// the front matter has, or one with a colon) keeps the field open.
+    private func keepFrontKey() {
+        guard let front = frontField, front.adding else { return }
+        let key = front.field.string
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty else {
+            endFrontValue(commit: false, closes: true)
+            return
+        }
+        guard commitFrontKey() else {
+            NSSound.beep()
+            return
+        }
+        endFrontValue(commit: false, givesKeysToPage: false)
+        updatePageArea()
+        let index = frontValueIndex(of: front.entry + 1, from: front.index + 1)
+        if index < 0 || !editFrontValue(index) { window?.makeFirstResponder(self) }
+    }
+
+    /// True when the field of a new entry has a key that the core does
+    /// not write (`mdcore_front_entry_line`): one that the front matter
+    /// has, or one that the parser would not read back.
+    private func frontKeyIsRefused() -> Bool {
+        guard let front = frontField, front.adding else { return false }
+        let key = front.field.string
+        guard !key.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        return mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length) < 0
+    }
+
+    /// The key of the field of a new entry goes into the document as an
+    /// entry with no value. False when the core does not write it.
+    private func commitFrontKey() -> Bool {
+        guard let front = frontField, front.adding else { return false }
+        let key = front.field.string
+        guard mdcore_add_front_entry(ctx, front.entry, key, key.utf8.count) else { return false }
+        didEditAwayFromCaret()
+        return true
+    }
+
+    /// The text of the document with the entry of the key that the reader
+    /// types and did not keep yet: the document does not get it, so the
+    /// field stays as it is, and a second fetch has the entry one time.
+    /// `counts`: the text can be saved, so Escape then marks the document
+    /// as changed; not for a print or an export.
+    fileprivate func sourceTextWithFrontKey(counts: Bool = true) -> String {
+        let text = sourceText()
+        guard let front = frontField, front.adding else { return text }
+        let key = front.field.string
+        var line: UnsafePointer<CChar>?
+        var length = 0
+        let at = mdcore_front_entry_line(ctx, front.entry, key, key.utf8.count, &line, &length)
+        var bytes = Array(text.utf8)
+        guard at >= 0, at <= bytes.count, let line else { return text }
+        bytes.insert(contentsOf: UnsafeRawBufferPointer(start: line, count: length), at: at)
+        // Escape then drops an entry that the owner has (`endFrontValue`).
+        if counts { frontField?.commits += 1 }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// The frame of the field for a value: the rows of the page's value,
@@ -3625,6 +4440,15 @@ extension NativeRendererView {
     /// frame the value is there two times, or not at all, for a moment.
     fileprivate func frontValueTyped(opens: Bool = false) {
         guard let front = frontField else { return }
+        if front.adding {
+            let key = front.field.string
+            if mdcore_front_adding(ctx, front.entry, key, key.utf8.count) {
+                setNeedsDraw()
+                updatePageArea()
+                followFrontValue()
+            }
+            return
+        }
         let text = front.field.isPlain ? front.field.string : ""
         // The row of a sequence does not get lower when its view opens.
         let height = max(front.rowHeight, front.field.rowsHeight)
@@ -3641,6 +4465,15 @@ extension NativeRendererView {
     fileprivate func followFrontValue() {
         guard let front = frontField else { return }
         var value = mdcore_front_value()
+        if front.adding {
+            guard mdcore_front_new_key(ctx, &value) else {
+                endFrontValue(commit: false)
+                return
+            }
+            let frame = frontFieldFrame(value, of: front.field)
+            if front.field.frame != frame { front.field.frame = frame }
+            return
+        }
         // Also when the index is of another entry now: a change made
         // an entry before this one read-only.
         guard mdcore_front_value_of(ctx, front.index, &value), value.entry == front.entry else {
@@ -3657,7 +4490,9 @@ extension NativeRendererView {
     /// The value of the field goes into the document, when it is another
     /// one. The field stays.
     fileprivate func commitFrontValue() {
-        guard let front = frontField else { return }
+        // The key of a new entry goes into the document when the reader
+        // keeps it, and not while it is typed.
+        guard let front = frontField, !front.adding else { return }
         let text = front.field.isPlain ? front.field.string : front.field.items.joined(separator: ", ")
         if mdcore_set_front_value(ctx, front.index, text, text.utf8.count, front.typed) {
             let commits = front.commits + 1
@@ -3674,7 +4509,18 @@ extension NativeRendererView {
     /// in one turn waits for a drawable.
     fileprivate func endFrontValue(commit: Bool, givesKeysToPage: Bool = true, closes: Bool = false) {
         guard let front = frontField else { return }
-        if commit {
+        if front.adding {
+            if commit {
+                // A key that the core does not write goes with the field
+                // (the keys went to another view): a beep says so.
+                if frontKeyIsRefused() { NSSound.beep() } else { _ = commitFrontKey() }
+            } else if front.commits > 0 {
+                // A fetch gave the owner the text with the entry, which
+                // a save can have written: the document without it is
+                // another text than that one.
+                contentDidChange?()
+            }
+        } else if commit {
             commitFrontValue()
         } else if front.commits > 0 {
             // The owner asked for the text while the field was open
@@ -3692,8 +4538,8 @@ extension NativeRendererView {
         let hadKeys = window?.firstResponder === front.field && !front.field.givesKeysAway
         front.field.owner = nil
         front.field.removeFromSuperview()
-        // The page draws the value again.
-        if mdcore_front_typing(ctx, -1, nil, 0, 0) {
+        // The page draws the value again, or has no new row.
+        if front.adding ? mdcore_front_adding(ctx, -1, nil, 0) : mdcore_front_typing(ctx, -1, nil, 0, 0) {
             if closes { drawNow() } else { setNeedsDraw() }
             updatePageArea()
         }
@@ -3701,12 +4547,28 @@ extension NativeRendererView {
     }
 
     /// The field ends with a key: Tab, Shift-Tab, and the arrows down
-    /// and up go to the value after and before, each other end keeps the
-    /// value and closes. The arrow up in the first value does nothing.
+    /// and up go to the value after and before, Return opens a row for a
+    /// new entry below, each other end keeps the value and closes. The arrow up in the first value does nothing.
     fileprivate func frontFieldEnded(_ movement: NSTextMovement?) {
         guard let front = frontField else { return }
         let hasNext = front.index + 1 < mdcore_front_value_count(ctx)
+        if front.adding {
+            switch movement {
+            case .return, .tab, .down:
+                keepFrontKey()
+            case .backtab, .up:
+                editFrontValue(front.index)
+            case .cancel:
+                endFrontValue(commit: false, closes: true)
+            default:
+                endFrontValue(commit: true, closes: true)
+            }
+            return
+        }
         switch movement {
+        case .return:
+            // Return adds a row for a new entry below the value.
+            addFrontEntry(below: front.index)
         case .tab where hasNext, .down where hasNext:
             editFrontValue(front.index + 1)
         case .backtab where front.index > 0, .up where front.index > 0:
@@ -4343,9 +5205,10 @@ extension NativeRendererView: NSPopoverDelegate {
 extension NativeRendererView: DocumentEditor {
     func fetchMarkdown(_ completion: @escaping (String?) -> Void) {
         // A value of front matter that the reader typed and did not end
-        // with Return is in the text that is saved.
+        // with Return is in the text that is saved, and so is the key of
+        // a new entry.
         commitFrontValue()
-        completion(sourceText())
+        completion(sourceTextWithFrontKey())
     }
 
     func load(markdown: String, assetBaseURL: URL?) {
@@ -4362,6 +5225,11 @@ extension NativeRendererView: DocumentEditor {
 
     /// The headings of the core in order (`mdcore_outline`).
     func outlineHeadings() -> [MarkdownTOC.RawHeading] {
+        Self.outlineHeadings(of: ctx)
+    }
+
+    /// The headings of the outline of a context of the core.
+    static func outlineHeadings(of ctx: UnsafeMutableRawPointer?) -> [MarkdownTOC.RawHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?
         guard let headings = mdcore_outline(ctx, &count, &titles) else { return [] }
@@ -4375,9 +5243,10 @@ extension NativeRendererView: DocumentEditor {
 }
 
 extension NativeRendererView: FormattingEditor {
-    /// All the controls of the bar but the switch to the Markdown
-    /// source, which the native view has no form of.
-    var formattingControls: FormattingControls { [.heading, .emphasis, .link, .lists, .styling] }
+    /// All the controls of the bar.
+    var formattingControls: FormattingControls {
+        [.heading, .emphasis, .link, .lists, .styling, .sourceMode]
+    }
 
     /// The styles of the core by the names of the commands of the bar.
     private static let formats: [String: mdcore_format] = [
@@ -4470,7 +5339,7 @@ extension NativeRendererView: FormattingEditor {
         noteFormatting()
     }
 
-    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorViewController.LinkSelection?) -> Void) {
+    func fetchLinkSelection(expandingLink: Bool, _ completion: @escaping (EditorLinkSelection?) -> Void) {
         guard isEditable, hasCaret, markedText == nil else {
             completion(nil)
             return
@@ -4516,8 +5385,8 @@ extension NativeRendererView: FormattingEditor {
     func setBlockStyle(_ style: String, language: String) {
         guard let block = Self.blockStyles[style] else { return }
         if block == MDCORE_BLOCK_TABLE {
-            let first = Array(EditorHTML.newTableHeading(1).utf8)
-            let second = Array(EditorHTML.newTableHeading(2).utf8)
+            let first = Array(MarkdownTableSource.newTableHeading(1).utf8)
+            let second = Array(MarkdownTableSource.newTableHeading(2).utf8)
             format {
                 first.withUnsafeBufferPointer { first in
                     second.withUnsafeBufferPointer { second in
@@ -4624,6 +5493,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// Puts the system's caret where the core's caret is, and shows it
     /// while the view takes the keys.
     fileprivate func updateCaretIndicator() {
+        // Each change of the selection comes here (a drag too).
+        sourceAccess?.noteChanges()
         var x = 0.0, y = 0.0, height = 0.0
         let hasKeys = window?.firstResponder === self && window?.isKeyWindow == true
         let takesKeys = isEditable && hasCaret && hasKeys
@@ -4692,15 +5563,15 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// one step of Undo with the text typed before it; a paste is a step
     /// of its own.
     @discardableResult
-    private func put(_ text: String, typed: Bool = true) -> (start: Int, lead: Int, applied: Bool) {
+    private func put(_ text: String, typed: Bool = true, composing: Bool = false) -> (start: Int, lead: Int, applied: Bool) {
         var text = text
         let marked = markedText
         var start = marked?.start ?? mdcore_caret_offset(ctx)
         let end = start + (marked?.length ?? 0)
         markedText = nil
         guard hasCaret, start >= 0 else { return (start, 0, false) }
-        // With all of the text of the input method taken back, the line
-        // break that came with it goes too: the line is empty again.
+        // With all of the text of the input method taken back, what the
+        // core put before it goes too.
         if text.isEmpty { start -= marked?.lead ?? 0 }
         var applied = true
         text.withUTF8 { utf8 in
@@ -4713,6 +5584,11 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
                     // is a step of its own, not a new form of that text.
                     if !typed { mdcore_end_undo_group(ctx) }
                     mdcore_replace_text(ctx, start, end, $0.baseAddress, $0.count)
+                } else if $0.count > 0, composing {
+                    // The first form of the text of an input method goes
+                    // in as it is: a quote mark of a dead key gets no
+                    // pair, because the next form takes its place.
+                    applied = mdcore_insert_marked(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0, typed {
                     applied = mdcore_insert(ctx, $0.baseAddress, $0.count)
                 } else if $0.count > 0 {
@@ -4723,8 +5599,8 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         // The core put nothing in (a selection that it has no edit for):
         // no text of an input method is in the document.
         guard applied else { return (-1, 0, false) }
-        // The text ends at the caret. In an empty line the core put a
-        // line break before it, so it starts later than `start`.
+        // The text ends at the caret. Where the core put bytes before
+        // it, it starts later than `start`.
         let placed = mdcore_caret_offset(ctx) - text.utf8.count
         return (placed, marked?.lead ?? max(placed - start, 0), true)
     }
@@ -4775,7 +5651,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
         let units = text.utf16.count
         selection.location = min(max(selection.location, 0), units)
         selection.length = min(max(selection.length, 0), units - selection.location)
-        let (start, lead, _) = put(text)
+        let (start, lead, _) = put(text, composing: true)
         markedText = text.isEmpty || start < 0 ? nil : (start, text.utf8.count, text, selection, lead)
         didEdit()
     }
@@ -5145,11 +6021,12 @@ extension NativeRendererView {
             NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
             NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
             NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
+            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
         ].map { strdup($0) }
         defer { words.forEach { free($0) } }
         var messages = mdcore_figure_messages(
             other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6]
+            limit: words[4], empty: words[5], position: words[6], details: words[7]
         )
         mdcore_set_figure_messages(ctx, &messages)
     }
@@ -5238,7 +6115,7 @@ extension NativeRendererView {
         case "reset":
             if mdcore_figure_reset(ctx, block) { figureDidZoom(block) }
         case "copy": copyFigureSource(block)
-        case "popup": openFigureInWindow(block, top: figure.y)
+        case "popup": openFigureInWindow(figure)
         default: break
         }
     }
@@ -5299,13 +6176,19 @@ extension NativeRendererView {
     /// Copies the text of a diagram, with no white space at its end, as
     /// the web page copies it.
     private func copyFigureSource(_ block: Int) {
+        guard let text = figureSource(block) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The text of a diagram, with no white space at its end. `nil` for
+    /// a block with none.
+    private func figureSource(_ block: Int) -> String? {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
-        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return }
-        let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        guard let bytes = mdcore_figure_source(ctx, block, &length), length > 0 else { return nil }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
     #if DEBUG
@@ -5342,17 +6225,17 @@ extension NativeRendererView {
     #endif
 
     /// The diagram in a window of its own, the one of the web page
-    /// (`MermaidDiagramPopup`), with the title of the heading above it.
-    private func openFigureInWindow(_ block: Int, top: CGFloat) {
+    /// (`NativeRendererAppParts.presentDiagram`), with the title of the heading above it
+    /// and the text of the diagram for the Share and Copy of that window.
+    private func openFigureInWindow(_ figure: mdcore_figure) {
         // Of the whole document: a large one can still be loading.
         finishLoading()
         var length = 0
-        guard let bytes = mdcore_figure_markup(ctx, block, &length), length > 0 else { return }
+        guard let bytes = mdcore_figure_markup(ctx, figure.block, &length), length > 0 else { return }
         let svg = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
-        let heading = mdcore_heading_at(ctx, top)
-        let headings = heading >= 0 ? outlineHeadings() : []
-        let title = heading >= 0 && heading < headings.count ? headings[heading].title : nil
-        MermaidDiagramPopup.shared.present(.init(svgHTML: svg, sectionTitle: title), relativeTo: window)
+        let frame = NSRect(x: figure.x, y: figure.y, width: figure.width, height: figure.height)
+        appParts?.presentDiagram(svg: svg, source: figureSource(figure.block) ?? "", title: sectionTitle(atTop: figure.y),
+                                 of: self, sourceFrame: screenFrameSource(of: frame))
     }
 }
 
@@ -5413,7 +6296,8 @@ private nonisolated final class NativeFigureDrawer: @unchecked Sendable {
 /// the ends) and its scroller. It holds an empty view as wide as the
 /// lines; the core draws the text where the scroll view is (`scrolled`).
 /// It takes the pointer on its scroller and a sideways scroll over the
-/// card (`NativeRendererView.noteScroll`); a click on the text goes to the
+/// card (`NativeRendererView.noteScroll`; in a window of one table, also
+/// below the card, down to its scroller); a click on the text goes to the
 /// page. No `scrollWheel` of its own: that would turn off AppKit's
 /// responsive scrolling for it.
 private final class CodeScrollView: NSScrollView {

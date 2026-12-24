@@ -23,7 +23,13 @@ extension DocumentWindowController {
 
         // With the native renderer, its view is the editor: it has the
         // document already. The web editor comes in for the web renderer.
-        let native = split.enterNativeEditMode()
+        var native = split.enterNativeEditMode()
+        // A window with no file has no page yet (`display` renders only a
+        // file), and the native view comes with a render.
+        if native == nil, currentFileURL == nil, RendererSetting.current == .native {
+            renderCurrentDocument(text: markdown, fileURL: nil)
+            native = split.enterNativeEditMode()
+        }
         let editor: any DocumentEditor
         if let native {
             editor = native
@@ -688,6 +694,27 @@ extension DocumentWindowController {
     func saveReadModeChange(_ updated: String) {
         guard !isEditing, let baseline = currentMarkdown, updated != baseline else {
             rerenderCurrentPreview()
+            return
+        }
+        // The page allows the change in each document; one that is
+        // read-only says so here, and shows its text again.
+        if let readOnlyReason {
+            rerenderCurrentPreview()
+            let alert = NSAlert()
+            alert.messageText = readOnlyReason
+            alert.beginSheetModal(for: documentWindow)
+            return
+        }
+        // A document with no file yet: the change stays in its draft, as
+        // the text of Edit Mode does, and Save writes it (with the panel).
+        guard currentFileURL != nil else {
+            editorDraftMarkdown = updated
+            currentMarkdown = updated
+            hasUnsavedEditorChanges = true
+            markdownDocument?.replaceContents(markdown: updated)
+            // The preview keeps the text that it shows for a change of the
+            // renderer and for export: it must be the draft.
+            renderCurrentDocument(text: updated, fileURL: nil)
             return
         }
 

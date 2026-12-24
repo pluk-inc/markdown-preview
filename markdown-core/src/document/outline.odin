@@ -42,6 +42,42 @@ outline :: proc(doc: ^Document, titles: ^[dynamic]u8, out: ^[dynamic]Heading) {
 	}
 }
 
+// The block of a heading, counted from 0 in the order of the document
+// (the order of `outline`). False for no such heading.
+heading_block :: proc(doc: ^Document, index: int) -> (block: int, ok: bool) {
+	seen := 0
+	for part, p in doc.parts {
+		for &b, slot in part_blocks(part) {
+			if b.kind != .Heading {
+				continue
+			}
+			if seen == index {
+				return doc.starts[p] + slot, true
+			}
+			seen += 1
+		}
+	}
+	return
+}
+
+// The last heading that starts at an offset of the source or before it,
+// with the same count; -1 for none.
+heading_before :: proc(doc: ^Document, offset: int) -> int {
+	seen := 0
+	for part in doc.parts {
+		if part.source > offset {
+			break
+		}
+		for &b in part_blocks(part) {
+			if part.source + b.source > offset {
+				return seen - 1
+			}
+			seen += int(b.kind == .Heading)
+		}
+	}
+	return seen - 1
+}
+
 // The bytes at the start of a source that are no Markdown: a byte order
 // mark, and front matter after it: a first line of "---" (YAML) or "+++"
 // (TOML), with spaces around it, to the first line after it that closes

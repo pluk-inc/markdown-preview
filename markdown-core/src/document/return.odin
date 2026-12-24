@@ -1,47 +1,56 @@
 package document
 
+import "core:bytes"
 import "core:strings"
 
 // What Return and a delete do where the answer is of the block of the
 // caret, and not of the byte that the caret is at.
 
-// The line break of a source: the kind of its first one.
+// The line break of a source: the kind of its first one. With one
+// search for either byte, which reads many bytes at a time: a long
+// first line is read on each Return.
 line_ending :: proc(source: []u8) -> string {
-	for ch, i in source {
-		switch ch {
-		case '\n':
-			return "\n"
-		case '\r':
-			return i + 1 < len(source) && source[i + 1] == '\n' ? "\r\n" : "\r"
-		}
+	at := bytes.index_any(source, {'\r', '\n'})
+	if at < 0 || source[at] == '\n' {
+		return "\n"
 	}
-	return "\n"
+	return at + 1 < len(source) && source[at + 1] == '\n' ? "\r\n" : "\r"
 }
 
 // What Return puts into the source for a caret at an address of the
 // text of a block, where, and where the caret is after it:
 //
-// - In an empty paragraph, one more: a line break at the caret.
+// Each line of the source is a line of the page, as in an editor of
+// lines, so Return puts one line break in, and the line that it makes
+// is an empty line or the next line of the same text:
+//
+// - In an empty line, one more: a line break at the caret.
 // - In code, a line break at the caret with what the line of the caret
 //   starts with (its indent, the marks of a quote): a new line of the
 //   code, in a list item and in a quote too.
 // - At the end of the text of a list item, a new item of the same kind
 //   after it and after the lists in it (a number one higher, a task
 //   that is not done).
-// - In a list item with no text, the item goes and an empty paragraph
-//   is there: Return two times ends a list. Between two items, and for
-//   the first block of the source, the item only goes.
-// - At the end of each other text, an empty paragraph after the lines
-//   of the block: after the line under a heading, and after the marks
-//   that end bold text, which are after the caret in the source.
-// - In the text, the text after the caret is a paragraph of its own:
-//   two line breaks for the spaces and the line break at the caret.
+// - In a list item with no text, the line of the item is an empty line:
+//   Return two times ends a list. For the first block of the source,
+//   the item only goes.
+// - At the end of each other text, an empty line after the lines of
+//   the block: after the line under a heading, and after the marks that
+//   end bold text, which are after the caret in the source. Two line
+//   breaks where the source ends with no line break.
+// - Before the text of a heading, in its "#"s that show at the caret:
+//   an empty line before it, and the caret stays in the heading. For
+//   the first block, a heading of the same level with no text before
+//   it.
+// - In the text, a line break for the spaces at the caret: the text
+//   after the caret is the next line (of the same paragraph, in a
+//   paragraph). The spaces of the mark before the text ("# ") stay, so
+//   at the start of the text of a heading its mark stays as a heading
+//   with no text, which has a place for the caret.
 //
 // The text takes the place of the source from `start` to `end`. False
 // where Return does nothing here: in a table (`mdcore_insert_break`
-// puts "<br>" in the cell), and at the end of a text
-// whose next block is in a list (text between two blocks of a list
-// makes two lists of it). `text` is memory of `allocator`, the
+// puts "<br>" in the cell). `text` is memory of `allocator`, the
 // caller's to delete, also when it is empty.
 line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := context.allocator) -> (start, end: int, text: string, caret: int, ok: bool) {
 	b := block_at(doc, at.block)
@@ -87,22 +96,49 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 			return done(&out, offset, offset, caret)
 		}
 		line := max(line_start(source, offset), block_begin)
-		// The indent, and as many marks of a quote as the block is in
-		// quotes: a ">" after those is a character of the code.
-		lead, quotes := line, 0
-		for lead < offset && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && quotes < b.quote_depth)) {
-			quotes += int(source[lead] == '>')
-			lead += 1
-		}
+		lead := line_lead(source, line, offset, b.quote_depth)
 		strings.write_string(&out, nl)
 		strings.write_bytes(&out, source[line:lead])
 		return done(&out, offset, offset, offset + len(nl) + lead - line)
 	}
 	if !at_end {
-		// In the text: the spaces around the caret and one line break
-		// after it go, so the two halves have one empty line between.
+		// Where the text of the block starts in the source, after the
+		// marks of its first line ("# ", "> ", "- "), as the parser gives
+		// it. Only where it is used: for a heading, and for spaces before
+		// the caret in a paragraph.
+		line, text_start := block_begin, block_begin
+		if b.kind == .Heading || (b.kind == .Paragraph && offset > block_begin && (source[offset - 1] == ' ' || source[offset - 1] == '\t')) {
+			lines := block_lines(doc, at.block)
+			defer delete(lines)
+			if len(lines) > 0 {
+				line, text_start = lines[0].line, lines[0].start
+			}
+		}
+		// Before the text of a heading, in its "#"s that show at the
+		// caret: the heading stays, and the new line is before it, with
+		// the caret at the start of its text still. That line is an
+		// empty line of the block before it; for the first block, and
+		// where the lines between the two are not that block's (after a
+		// definition of a link or raw HTML), a heading of the same level
+		// with no text, which keeps the space after its "#"s. At the
+		// start of its text, after the mark, it is as other text, and so
+		// is a heading by the line under it, which has no mark.
+		if b.kind == .Heading && offset < text_start && b.quote_depth == 0 && b.list_depth == 0 {
+			after_block := at.block > 0 && len(strings.trim_space(string(source[min(block_lines_end(doc, at.block - 1), line):line]))) == 0
+			if !after_block {
+				strings.write_bytes(&out, source[line:text_start])
+			}
+			strings.write_string(&out, nl)
+			return done(&out, line, line, text_start + strings.builder_len(out))
+		}
+		// In the text: the spaces around the caret go, and a line break
+		// is in their place. Not the spaces before the start of the
+		// text, which are of the mark of the block ("# ", "- "): a mark
+		// with no space after it and no text has no place for the
+		// caret. At the end of a line the line break of the source
+		// stays, so the new line is an empty line.
 		start, end = offset, offset
-		for start > block_begin && (source[start - 1] == ' ' || source[start - 1] == '\t') {
+		for start > text_start && (source[start - 1] == ' ' || source[start - 1] == '\t') {
 			start -= 1
 		}
 		for end < len(source) && (source[end] == ' ' || source[end] == '\t') {
@@ -112,36 +148,26 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 		if end + 1 < len(source) && source[end] == '\\' && (source[end + 1] == '\n' || source[end + 1] == '\r') {
 			end += 1
 		}
-		if end < len(source) && (source[end] == '\n' || source[end] == '\r') {
-			_, end = line_at(source, end)
-		} else {
-			end = max(end, offset)
-		}
+		end = max(end, offset)
 		strings.write_string(&out, nl)
-		strings.write_string(&out, nl)
-		return done(&out, start, end, start + 2 * len(nl))
+		return done(&out, start, end, start + len(nl))
 	}
-	// At the end of the text: after the lines of the block. The empty
-	// paragraph is the first line after them, and the line after it
-	// ends it: a block with no empty line after it needs the two.
-	after, empty := block_empty_lines(doc, at.block)
-	breaks := empty == 0 ? 2 : 1
-	in_list_next := at.block + 1 < doc.count && in_list(block_at(doc, at.block + 1))
+	// At the end of the text: an empty line after the lines of the
+	// block.
+	after := block_lines_end(doc, at.block)
+	breaks := empty_line_breaks(source, after)
 	// A mark with nothing after it that is being typed (`typed_mark`): no
 	// list yet, so no new item; Return is as at the end of a paragraph.
 	if is_item(doc, at.block) && !b.typed {
 		if len(texts[at.cell].bytes) == 0 {
-			// No text: the line of the item becomes an empty paragraph.
-			// Between two items it only goes (a paragraph there makes
-			// two lists of the list), and so does the first block of
-			// the source, which has no text before it to end.
+			// No text: the line of the item becomes an empty line. The
+			// first block of the source only goes: no line before it is
+			// a place for the caret.
 			start, end = empty_item(doc, at.block) or_return
-			if in_list_next || at.block == 0 {
+			if at.block == 0 {
 				return done(&out, start, end, start)
 			}
-			for _ in 0 ..< breaks {
-				strings.write_string(&out, nl)
-			}
+			strings.write_string(&out, strings.repeat(nl, breaks, context.temp_allocator))
 			return done(&out, start, end, start + len(nl))
 		}
 		strings.write_string(&out, nl)
@@ -151,19 +177,14 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 			for last + 1 < doc.count && block_at(doc, last + 1).list_depth > b.list_depth {
 				last += 1
 			}
-			below, _ := block_empty_lines(doc, last)
+			below := block_lines_end(doc, last)
 			below = break_before(source, below)
 			return done(&out, below, below, below + strings.builder_len(out))
 		}
 		strings.builder_reset(&out)
 	}
-	if in_list_next {
-		return
-	}
 	after = break_before(source, after)
-	for _ in 0 ..< breaks {
-		strings.write_string(&out, nl)
-	}
+	strings.write_string(&out, strings.repeat(nl, breaks, context.temp_allocator))
 	return done(&out, after, after, after + len(nl))
 }
 
@@ -176,6 +197,13 @@ line_break :: proc(doc: ^Document, places: []Place, at: Address, allocator := co
 delete_back :: proc(doc: ^Document, places: []Place, at: Address) -> (start, end, caret: int, ok: bool) {
 	if n := empty_of(doc, at); n > 0 {
 		start, end = empty_range(doc, at.block, n)
+		// The first empty line of a rule: no text of the rule is before
+		// it to go back to, so the rule goes with the line, also when no
+		// block is before the rule. The caret is where the rule was.
+		if n == 1 && len(block_texts(block_at(doc, at.block))) == 0 {
+			first := block_start(doc, at.block)
+			return first, end, first, true
+		}
 		// The empty paragraph before it, or the end of the text.
 		before := at
 		before.empty -= 1
@@ -228,7 +256,7 @@ empty_item :: proc(doc: ^Document, block: int) -> (start, end: int, ok: bool) {
 	if block + 1 < doc.count && block_at(doc, block + 1).list_depth > b.list_depth {
 		return
 	}
-	end, _ = block_empty_lines(doc, block)
+	end = block_lines_end(doc, block)
 	if block == 0 {
 		return block_start(doc, 0), end, end > block_start(doc, 0)
 	}
@@ -244,8 +272,14 @@ empty_item :: proc(doc: ^Document, block: int) -> (start, end: int, ok: bool) {
 // that a list item cannot have.
 @(private)
 item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
-	source := doc.source
-	at := block_start(doc, block)
+	b := block_at(doc, block)
+	return item_mark_at(doc.source, block_start(doc, block), b.marker == .Task_Open || b.marker == .Task_Done, out)
+}
+
+// `item_mark` for a mark that is at `at` of the source, after spaces;
+// `task`: the item has a box.
+item_mark_at :: proc(source: []u8, at: int, task: bool, out: ^strings.Builder) -> bool {
+	at := at
 	start := at
 	for at < len(source) && (source[at] == ' ' || source[at] == '\t') {
 		at += 1
@@ -273,8 +307,7 @@ item_mark :: proc(doc: ^Document, block: int, out: ^strings.Builder) -> bool {
 		return false
 	}
 	strings.write_byte(out, ' ')
-	b := block_at(doc, block)
-	if b.marker == .Task_Open || b.marker == .Task_Done {
+	if task {
 		strings.write_string(out, "[ ] ")
 	}
 	return true
@@ -320,6 +353,18 @@ new_list_mark :: proc(doc: ^Document, block: int) -> (at: int, mark: u8) {
 		return mark_end - 1, '.'
 	}
 	return
+}
+
+// Where the text of a line starts, at `limit` at most: after its indent
+// and as many marks of a quote as `quotes` (the quotes that its block is
+// in): a ">" after those is a character of the text.
+line_lead :: proc(source: []u8, line, limit, quotes: int) -> int {
+	lead, found := line, 0
+	for lead < limit && (source[lead] == ' ' || source[lead] == '\t' || (source[lead] == '>' && found < quotes)) {
+		found += int(source[lead] == '>')
+		lead += 1
+	}
+	return lead
 }
 
 // The marks of quotes and the spaces at the start of a line, from `at`:

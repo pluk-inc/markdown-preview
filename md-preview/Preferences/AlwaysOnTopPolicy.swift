@@ -15,7 +15,7 @@ enum AlwaysOnTopPolicy {
     ///
     /// Pinned windows sit at the floating level, which keeps them above the
     /// windows of *other* applications. That is the entire point here, and it
-    /// is deliberately the opposite of `MermaidDiagramPopup`, whose panel
+    /// is deliberately the opposite of `MermaidDiagramPopup`, whose window
     /// stays at the normal level so a diagram never escapes the app it
     /// belongs to. Both choices are intentional: the diagram popup follows the
     /// document, whereas this window is one the reader has explicitly asked to

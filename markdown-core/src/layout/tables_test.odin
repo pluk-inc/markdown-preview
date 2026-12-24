@@ -124,6 +124,13 @@ expect_same :: proc(t: ^testing.T, got, want: ^Layout, near: f32, heights: bool,
 				if abs(moved.y - b.decor[i].y) <= max(abs(moved.y), 1) * 1e-6 {
 					moved.y = b.decor[i].y
 				}
+				// And a record of a cell whose column moved sideways
+				// (`columns_move`): its place from the left, the same way,
+				// and its width, which a new layout takes from its two
+				// edges at their new places.
+				if step := max(abs(moved.x), 1) * 1e-6; abs(moved.x - b.decor[i].x) <= step && abs(moved.w - b.decor[i].w) <= step {
+					moved.x, moved.w = b.decor[i].x, b.decor[i].w
+				}
 				if mem.compare_ptrs(&moved, &b.decor[i], size_of(Decor)) != 0 {
 					return fail(t, what, fmt.tprintf("decoration %d of part %d is %v, not %v", i, p, d, b.decor[i]), loc)
 				}
@@ -187,7 +194,7 @@ compare_with_shaped :: proc(t: ^testing.T, source: string, width: f32, what: str
 	// The widths of the columns are the same numbers.
 	for part, p in cheap.doc.parts[:len(cheap.doc.parts)] {
 		for &b, slot in document.part_blocks(part) {
-			if b.kind != .Table || table_rows(&b) == 0 {
+			if b.kind != .Table || document.table_rows(&b) == 0 {
 				continue
 			}
 			x := list_x(&cheap.page, &b) + f32(b.quote_depth) * cheap.page.m.quote_indent
@@ -1203,6 +1210,230 @@ test_random_edits_in_a_table_give_the_records_of_a_new_layout :: proc(t: ^testin
 	}
 }
 
+// Edits that follow each other in one layout, as the keys of a reader
+// do: from the second one on, the widths of the columns come from the
+// kept widths of the cells (`Kept_Cells`), and only the cells of the
+// changed rows are measured. After each edit the table has the records
+// of a new layout, and the kept widths are the ones that a table with
+// none kept makes. An edit outside of the table between them ends the
+// kept widths, and the next edit in the table keeps them again.
+@(test)
+test_edits_that_follow_each_other_in_a_table_keep_the_widths_of_its_cells :: proc(t: ^testing.T) {
+	state := rand.create(0x5eed5)
+	context.random_generator = rand.default_random_generator(&state)
+	table := mixed_source(300)
+	source := strings.concatenate({"# Title\n\n", table, "\nAfter the table.\n\n- an item\n"})
+	delete(table)
+	defer delete(source)
+	for width in ([]f32{900, 520}) {
+		f: Fixture
+		setup(&f, source, width)
+		defer teardown(&f)
+		all_of(&f.page)
+		read, outside := 0, 0
+		for step in 0 ..< 60 {
+			now: string
+			in_table := step % 9 != 8
+			if in_table {
+				now = random_table_edit(string(f.doc.source))
+			} else {
+				now, _ = strings.replace(string(f.doc.source), "After", "xAfter", 1)
+			}
+			// What the widths of the columns of this edit are read from.
+			was_ready := f.page.kept.state == .Ready
+			change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+			apply_change(&f.page, change)
+			expect_ok(t, &f.page)
+			all_of(&f.page)
+			what := fmt.tprintf("edit %d at %v", step, width)
+			expect_fresh(t, &f.page, now, width, what)
+			if !in_table {
+				outside += 1
+				testing.expectf(t, f.page.kept.state != .Ready, "%s: kept widths after an edit outside of the table", what)
+			} else if f.page.kept.state == .Ready {
+				read += was_ready && change.rows_head > 0 ? 1 : 0
+				// The numbers of a layout that keeps them for the first
+				// time: one more edit that changes no cell (a space at the
+				// end of the source) in a new layout of the same text.
+				fresh: Fixture
+				setup(&fresh, now, width)
+				all_of(&fresh.page)
+				b := &fresh.doc.parts[f.page.kept.part].blocks[f.page.kept.slot]
+				fresh.page.kept.state, fresh.page.kept.part, fresh.page.kept.slot = .Wanted, f.page.kept.part, f.page.kept.slot
+				fresh.page.kept.columns, fresh.page.kept.width = b.columns, table_room(&fresh.page, b)
+				widths, _ := table_widths(&fresh.page, f.page.kept.part, b, table_room(&fresh.page, b))
+				delete(widths)
+				free_all(context.temp_allocator)
+				same := len(fresh.page.kept.cells) == len(f.page.kept.cells)
+				for value, i in fresh.page.kept.cells {
+					same &&= transmute(u32)value == transmute(u32)f.page.kept.cells[i]
+				}
+				testing.expectf(t, same, "edit %d at %v: other kept widths than a new layout has", step, width)
+				teardown(&fresh)
+			}
+			delete(now)
+		}
+		// Most edits of rows read the kept widths.
+		testing.expectf(t, read >= 25, "%d edits read the kept widths at %v", read, width)
+		testing.expect(t, outside > 0)
+	}
+}
+
+// Keys that make a column wider, and then narrower again: the rows that
+// stay are not laid out again; they go to the places of the new widths
+// (`columns_move`), and the table has the records of a new layout. Of a
+// column of each alignment, with all of the table laid out and with a
+// part of it; the cells of the columns after it have inline code and a
+// line through their text.
+@(test)
+test_a_key_that_changes_the_width_of_a_column_moves_the_rows :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	// Cells with a record of their own after the columns that change:
+	// the box of inline code, and a line through text.
+	strings.write_string(&rows, "# Title\n\n| Left | Middle | Right | Code | Last |\n|:---|:---:|---:|---:|---|\n")
+	for row in 0 ..< 400 {
+		if row % 9 == 4 {
+			// Empty cells, and a cell of two lines.
+			fmt.sbprintf(&rows, "| | m%d<br>n | | `c%d` | |\n", row, row)
+			continue
+		}
+		fmt.sbprintf(&rows, "| l%d | m%d | r%d | a `c%d` b | ~~z%d~~ |\n", row, row, row, row, row)
+	}
+	strings.write_string(&rows, "\nAfter the table.\n")
+	for complete in ([]bool{true, false}) {
+		for column in ([]string{"l", "m", "r"}) {
+			f: Fixture
+			setup(&f, strings.to_string(rows), 900)
+			defer teardown(&f)
+			lay_out(&f.page, 0, 700, 0)
+			if complete {
+				all_of(&f.page)
+			}
+			// Wider with each key, and then narrower.
+			for step in 0 ..< 16 {
+				cell :: proc(column: string, keys: int) -> string {
+					return fmt.tprintf("| %s7%s |", column, strings.repeat("W", keys, context.temp_allocator))
+				}
+				now, replaced := strings.replace(string(f.doc.source), cell(column, step < 9 ? step : 16 - step), cell(column, step < 8 ? step + 1 : 15 - step), 1)
+				testing.expect(t, replaced)
+				apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+				expect_ok(t, &f.page)
+				if complete {
+					all_of(&f.page)
+					expect_fresh(t, &f.page, now, 900, fmt.tprintf("key %d in column %s", step, column))
+				}
+				delete(now)
+			}
+			// The first key keeps the widths of the cells; each later one
+			// moves the rows that are laid out.
+			testing.expectf(t, f.page.kept.moves >= 14, "%d keys moved the rows of column %s", f.page.kept.moves, column)
+			if !complete {
+				all_of(&f.page)
+				expect_fresh(t, &f.page, string(f.doc.source), 900, fmt.tprintf("keys in column %s of a table in progress", column))
+			}
+		}
+	}
+}
+
+// A table that is wider than its room, moved to its right end: a key
+// that makes a column narrower moves its rows, and the table is no
+// further left than it is wider than its room.
+@(test)
+test_a_narrower_column_moves_a_table_at_its_right_end :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| A | B | C | D | E | F | G | H |\n|---|---|:---:|---|---|---|---:|---|\n")
+	for row in 0 ..< 120 {
+		fmt.sbprintf(&rows, "| a column %d | of some `code` | and text %d | that is wide | in each row | of the table | number %d | last%s |\n", row, row, row, row == 5 ? "WWWWWWWW" : "")
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	slot := 0
+	key := Code_Key{0, f.doc.parts[0].blocks[slot].source}
+	_, _, most, wide := table_wide(&f.page, 0, slot)
+	testing.expect(t, wide && most > 0, "the table is wider than its room")
+	table_move(&f.page, key, slot, most)
+	for step in 0 ..< 7 {
+		now, _ := strings.replace(string(f.doc.source), "W |", " |", 1)
+		apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+		expect_ok(t, &f.page)
+		all_of(&f.page)
+		// A new layout, as far left as this one.
+		fresh: Fixture
+		setup(&fresh, now, 900)
+		all_of(&fresh.page)
+		_, _, most_now, _ := table_wide(&fresh.page, 0, slot)
+		at := f.page.parts[0].boxes[slot].code_x
+		testing.expectf(t, at == most_now && at < most, "key %d: the table is %v left, of %v", step, at, most_now)
+		table_move(&fresh.page, key, slot, at)
+		expect_same(t, &f.page, &fresh.page, 0, true, fmt.tprintf("key %d at the right end", step))
+		teardown(&fresh)
+		delete(now)
+	}
+	testing.expectf(t, f.page.kept.moves >= 5, "%d keys moved the rows", f.page.kept.moves)
+}
+
+// A column that is narrower than its widest cell, with a word that is
+// wider than the column, and keys in the column before it: the table
+// has the records of a new layout after each key.
+@(test)
+test_keys_beside_a_column_whose_cells_wrap_give_a_new_layout :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| Name | Notes | End |\n|---|---:|---|\n")
+	for row in 0 ..< 80 {
+		fmt.sbprintf(&rows, "| n%d | a long text of row %d that goes on and on with `code` and ~~more~~ words until it is wider than a column can be %s | e%d |\n", row, row, row % 7 == 3 ? "`averyveryverylongwordthatcannotbreakandiswiderthanthecolumnofthetablethatitisinwhenitiscapped`" : "", row)
+	}
+	for width in ([]f32{900, 420}) {
+		f: Fixture
+		setup(&f, strings.to_string(rows), width)
+		defer teardown(&f)
+		all_of(&f.page)
+		for step in 0 ..< 10 {
+			keys := step < 5 ? step : 10 - step
+			next := step < 5 ? step + 1 : 9 - step
+			now, replaced := strings.replace(string(f.doc.source), fmt.tprintf("| n9%s |", strings.repeat("W", keys, context.temp_allocator)), fmt.tprintf("| n9%s |", strings.repeat("W", next, context.temp_allocator)), 1)
+			testing.expect(t, replaced)
+			apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+			expect_ok(t, &f.page)
+			all_of(&f.page)
+			expect_fresh(t, &f.page, now, width, fmt.tprintf("key %d at the width %v", step, width))
+			delete(now)
+		}
+	}
+}
+
+// The header goes, and the first row of the body is the header: its
+// cells have the look of a header (a heavier font, so a wider text), and
+// not the kept widths that they had as cells of the body.
+@(test)
+test_a_row_of_the_body_that_becomes_the_header_has_no_kept_width :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| z | b | c |\n|---|---|---|\n| WWWWWWWWWWWWWWWW | x | y |\n")
+	for row in 0 ..< 120 {
+		fmt.sbprintf(&rows, "| r%d | x | y |\n", row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	// An edit in the body: the widths of the cells are kept.
+	first, _ := strings.replace(string(f.doc.source), "| r50 |", "| r50x |", 1)
+	apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, first)))
+	delete(first)
+	testing.expect_value(t, f.page.kept.state, Kept_State.Ready)
+	now, _ := strings.replace(string(f.doc.source), "| z | b | c |\n|---|---|---|\n| WWWWWWWWWWWWWWWW | x | y |\n", "| WWWWWWWWWWWWWWWW | x | y |\n|---|---|---|\n", 1)
+	defer delete(now)
+	apply_change(&f.page, document.apply(&f.doc, document.edit_between(f.doc.source, now)))
+	expect_ok(t, &f.page)
+	all_of(&f.page)
+	expect_fresh(t, &f.page, now, 900, "a row of the body as the header")
+}
+
 // An edit in a row of a table that keeps the widths of its columns lays
 // out the rows of the edit only: the other rows keep their records, also
 // the shaped text of the ones that showed. A table in progress keeps the
@@ -1314,6 +1545,10 @@ test_table_column_of_the_reader :: proc(t: ^testing.T) {
 		testing.expect_value(t, first.column, 0)
 		testing.expect_value(t, first.x, line)
 		testing.expectf(t, abs(first.width - (line - head.x)) < 0.01, "%v is not %v", first.width, line - head.x)
+		// The range of a drag of it: the least width of a column, and no
+		// widest for a table of the page, which scrolls sideways.
+		testing.expect_value(t, first.least, TABLE_COLUMN_LEAST + 2 * pad_x)
+		testing.expect(t, first.least <= first.width && first.width <= first.most)
 		last, on_last := table_edge_at(&f.page, head.x + head.w - 2, middle)
 		testing.expect(t, on_last)
 		testing.expect_value(t, last.column, 1)
@@ -1435,4 +1670,310 @@ test_the_cell_of_a_table_at_a_point_has_its_places :: proc(t: ^testing.T) {
 	testing.expect_value(t, far.x, cell.x)
 	testing.expect_value(t, far.width, cell.width)
 	testing.expect_value(t, far.frame_height, cell.frame_height)
+}
+
+// A point in a table of many rows, laid out in part and then all of it,
+// is in the row whose top is the last one above it: each row is found
+// from the records of the rows with a binary search, and the box of the
+// table holds one record for each row that is laid out.
+@(test)
+test_a_point_in_a_table_of_many_rows_finds_its_row :: proc(t: ^testing.T) {
+	source := rows_source(2000)
+	f: Fixture
+	setup(&f, source, 900)
+	delete(source)
+	defer teardown(&f)
+	for complete in ([]bool{false, true}) {
+		if complete {
+			all_of(&f.page)
+		} else {
+			lay_out(&f.page, 0, 700, 0)
+		}
+		expect_ok(t, &f.page)
+		part := &f.page.parts[0]
+		// After the heading.
+		box := part.boxes[1]
+		b := &f.doc.parts[0].blocks[1]
+		g, ok := table_grid(part, box, b)
+		if !testing.expect(t, ok) {
+			return
+		}
+		testing.expect_value(t, len(g.rows), complete ? document.table_rows(b) : part.next)
+		testing.expect(t, len(g.rows) > 1)
+		x := (g.xs[0] + g.xs[1]) / 2
+		for row in 0 ..< len(g.rows) {
+			top, bottom := grid_top(g, row), grid_top(g, row + 1)
+			testing.expect(t, bottom > top)
+			for y in ([]f32{top, (top + bottom) / 2, bottom - 0.5}) {
+				at, _, hit := table_cell_hit(part, box, b, x, y)
+				testing.expect(t, hit)
+				testing.expect_value(t, at, row)
+			}
+		}
+		// Out of the rows that are laid out.
+		_, _, below := table_cell_hit(part, box, b, x, g.bottom)
+		testing.expect(t, !below)
+	}
+}
+
+// The records of a table that the view draws (`box_spans`) are all of
+// the ones that reach into the view: each line and each record of the
+// table in a range of heights is in a span, also in a table of a list
+// item, whose mark comes before the rows.
+@(test)
+test_the_records_of_a_table_in_a_view_are_in_its_spans :: proc(t: ^testing.T) {
+	plain := rows_source(2000)
+	defer delete(plain)
+	listed := strings.concatenate({"- Item\n\n  | A | B |\n  |---|---|\n  | a | b |\n  | c | d |\n  | e | f |\n"})
+	defer delete(listed)
+	for source in ([]string{plain, listed}) {
+		for complete in ([]bool{false, true}) {
+			f: Fixture
+			setup(&f, source, 900)
+			defer teardown(&f)
+			if complete {
+				all_of(&f.page)
+			} else {
+				lay_out(&f.page, 0, 700, 0)
+			}
+			expect_ok(t, &f.page)
+			part := &f.page.parts[0]
+			for box, slot in part.boxes {
+				if f.doc.parts[0].blocks[slot].kind != .Table {
+					continue
+				}
+				testing.expect(t, box.row_end > box.row_first)
+				height := box.bottom - box.top
+				for i in 0 ..< 60 {
+					from := box.top - 20 + (height + 40) * f32(i) / 60
+					to := from + 37 * f32(i % 7 + 1)
+					s := box_spans(part, box, from, to)
+					in_span :: proc(spans: [2][2]int, at: int) -> bool {
+						return (at >= spans[0][0] && at < spans[0][1]) || (at >= spans[1][0] && at < spans[1][1])
+					}
+					for line, at in part.lines[box.line_first:box.line_end] {
+						if line.top + line.height >= from && line.top <= to {
+							testing.expect(t, in_span(s.lines, box.line_first + at), "a line in the view is not in a span")
+						}
+					}
+					for d, at in part.decor[box.decor_first:box.decor_end] {
+						if d.y + d.h >= from && d.y <= to {
+							testing.expect(t, in_span(s.decor, box.decor_first + at), "a record in the view is not in a span")
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// A click in a table finds the nearest line of the cell that the point
+// is in, and for a cell with no text the line that a look at all of the
+// lines of the table finds (`hit_test` looks at the rows around the
+// point only):
+// in cells of two lines, in empty cells, in a row with no text, in the
+// padding of the cells. (Out of the frame, the blocks above and below
+// are nearer.)
+@(test)
+test_a_click_in_a_table_finds_the_line_of_a_look_at_all_lines :: proc(t: ^testing.T) {
+	SOURCES :: []string {
+		"Above.\n\n| A | B | C |\n|---|---|---|\n| a1 | | c1 |\n|  |  |  |\n| a long cell that has more words than its column has room for in one line | b3 | |\n| a4 | b4 | c4 |\n\nBelow.\n",
+		// Two rows with no text between two with text: a point in them is
+		// as high above the one as below the other.
+		"Above.\n\n| H |\n|---|\n| long text |\n| |\n| |\n| b |\n\nBelow.\n",
+		// A last row with a cell of many lines beside a cell of one: a
+		// point low in the short cell is nearer in height to the text
+		// below the table than to the line of its cell.
+		"Above.\n\n| A | B |\n|---|---|\n| a | b |\n| one<br>two<br>three<br>four<br>five<br>six<br>seven | short |\n\nBelow.\n",
+	}
+	for source in SOURCES {
+		f: Fixture
+		setup(&f, source, 360)
+		defer teardown(&f)
+		all_of(&f.page)
+		expect_ok(t, &f.page)
+		part := &f.page.parts[0]
+		slot := 1
+		box := part.boxes[slot]
+		b := &f.doc.parts[0].blocks[slot]
+		testing.expect_value(t, int(box.row_end - box.row_first), document.table_rows(b))
+		frame := part.decor[box.decor_first + FRAME_AROUND]
+		for y := frame.y; y < frame.y + frame.h; y += 1 {
+			for x := frame.x - 4; x <= frame.x + frame.w + 4; x += 3 {
+				// The lines of the cell that the point is in, where that
+				// cell has text; if not, all of the lines of the table.
+				best, score := -1, f64(1e30)
+				// A point left or right of the table is at its first or
+				// last column.
+				own: ^document.Text
+				inside := clamp(x, frame.x, frame.x + frame.w - 1)
+				if row, column, in_cell := table_cell_hit(part, box, b, inside, y); in_cell {
+					own = &b.cells[row * b.columns + column]
+				}
+				for of_cell in ([]bool{true, false}) {
+					for line, i in part.lines[box.line_first:box.line_end] {
+						if of_cell && part.paras[line.para].src != own {
+							continue
+						}
+						if s, ok := line_score(part, line, x, part.top + f64(y)); ok && s < score {
+							best, score = box.line_first + i, s
+						}
+					}
+					if best >= 0 {
+						break
+					}
+				}
+				at, ok := hit_test(&f.page, x, part.top + f64(y))
+				if !testing.expect(t, ok && best >= 0) {
+					return
+				}
+				line := shaped_line(&f.page, 0, best)
+				para := &part.paras[line.para]
+				want := document.Address{block = f.doc.starts[0] + slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, x - line.x)}
+				testing.expect(t, at == want, fmt.tprintf("a click at %v, %v is at %v, not %v", x, y, at, want))
+			}
+		}
+	}
+}
+
+// A key in a row of a long table, below or above the reader's place: the
+// view shows the same row at the same height after it. (The place moved
+// to the top of the table before, and the view with it.)
+@(test)
+test_an_edit_in_a_long_table_keeps_the_row_of_the_reader :: proc(t: ^testing.T) {
+	EDITS :: []struct {
+		find, text: string,
+		down:       int, // the rows that came in above the place
+	} {
+		{"| row 1500 |", "| row 1500x |", 0},
+		{"| row 10 |", "| new | 1 | row |\n| row 10 |", 1},
+	}
+	source := rows_source(2000)
+	f: Fixture
+	setup(&f, source, 900)
+	delete(source)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	columns := f.doc.parts[0].blocks[1].columns
+	y := part.top + f64(part.rows[box.row_first + 1000].top) + 3
+	kept := take_place(&f.page, y)
+	testing.expect_value(t, kept.place.cell / columns, 1000)
+	for edit in EDITS {
+		now, replaced := strings.replace(string(f.doc.source), edit.find, edit.text, 1)
+		if !testing.expect(t, replaced, edit.find) {
+			return
+		}
+		change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+		delete(now)
+		row := kept.place.cell / columns
+		same: bool
+		kept.place.at, same = document.moved(change, kept.place.at)
+		testing.expect(t, same, edit.find)
+		testing.expect_value(t, kept.place.cell / columns, row + edit.down)
+		apply_change(&f.page, change)
+		restore_place(&f.page, kept)
+		all_of(&f.page)
+		expect_ok(t, &f.page)
+		again := take_place(&f.page, y)
+		testing.expect_value(t, again.place.at, kept.place.at)
+		kept = again
+	}
+}
+
+// The same with an empty first cell in each row: the place in the row
+// that changes goes to the start of the row, a cell with no line, and
+// the row keeps its height in the view.
+@(test)
+test_an_edit_in_a_row_with_an_empty_first_cell_keeps_the_row_of_the_reader :: proc(t: ^testing.T) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	strings.write_string(&b, "| A | B |\n|---|---|\n")
+	for row in 0 ..< 2000 {
+		fmt.sbprintf(&b, "| | note %d |\n", row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(b), 900)
+	defer teardown(&f)
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	box := part.boxes[0]
+	columns := f.doc.parts[0].blocks[0].columns
+	y := part.top + f64(part.rows[box.row_first + 1000].top) + 3
+	kept := take_place(&f.page, y)
+	testing.expect_value(t, kept.place.cell / columns, 1000)
+	now, _ := strings.replace(string(f.doc.source), "| note 999 |", "| note 999x |", 1)
+	change := document.apply(&f.doc, document.edit_between(f.doc.source, now))
+	delete(now)
+	kept.place.at, _ = document.moved(change, kept.place.at)
+	testing.expect_value(t, kept.place.at, document.Address{block = 0, cell = 1000 * columns})
+	apply_change(&f.page, change)
+	restore_place(&f.page, kept)
+	all_of(&f.page)
+	expect_ok(t, &f.page)
+	testing.expect_value(t, take_place(&f.page, y).place.cell / columns, 1000)
+}
+
+// A row whose first cell has two lines and whose other cells have one:
+// a point below the text of a cell of one line is at that cell, and the
+// caret goes up and down its column, from each row to the next one.
+@(test)
+test_the_caret_keeps_its_column_beside_a_cell_of_two_lines :: proc(t: ^testing.T) {
+	rows := strings.builder_make()
+	defer strings.builder_destroy(&rows)
+	strings.write_string(&rows, "| Notes | Name | End |\n|---|---|---|\n")
+	for row in 0 ..< 8 {
+		fmt.sbprintf(&rows, "| one<br>two | name %d | end %d |\n", row, row)
+	}
+	f: Fixture
+	setup(&f, strings.to_string(rows), 600)
+	defer teardown(&f)
+	all_of(&f.page)
+	block := f.doc.starts[0]
+	for column in 1 ..= 2 {
+		// A click below the one line of the cell, beside the second
+		// line of the first cell.
+		at := document.Address{block = block, cell = 3 + column}
+		x, y, height, placed := caret_y(&f.page, at, false)
+		testing.expect(t, placed)
+		hit, _, hit_ok := caret_hit(&f.page, x + 2, y + f64(height) * 1.5)
+		testing.expect(t, hit_ok && hit.cell == at.cell, fmt.tprintf("a click below the text of cell %d is in cell %d", at.cell, hit.cell))
+		// Down each row, and up again.
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, x, true)
+			testing.expect(t, moved && next.cell == at.cell + 3, fmt.tprintf("down from cell %d is cell %d", at.cell, next.cell))
+			at = next
+		}
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, x, false)
+			testing.expect(t, moved && next.cell == at.cell - 3, fmt.tprintf("up from cell %d is cell %d", at.cell, next.cell))
+			at = next
+		}
+	}
+	// A goal left of the table and one right of it (the caret came from a
+	// text above that is wider): the first column and the last one.
+	for goal, i in ([]f32{-50, 5000}) {
+		at := document.Address{block = block, cell = 3 + i * 2}
+		for row in 1 ..< 8 {
+			next, _, moved := caret_line_step(&f.page, at, false, goal, true)
+			if i == 0 && next.cell == at.cell && next.byte > at.byte {
+				// The second line of the cell of two lines.
+				at = next
+				next, _, moved = caret_line_step(&f.page, at, false, goal, true)
+			}
+			testing.expect(t, moved && next.cell == at.cell + 3, fmt.tprintf("down from cell %d with the goal %v is cell %d", at.cell, goal, next.cell))
+			at = next
+		}
+	}
+	// Up from the second line of a cell of two lines is its first line.
+	low := document.Address{block = block, cell = 6, byte = 8}
+	low_x, _, _, _ := caret_y(&f.page, low, false)
+	high, _, went := caret_line_step(&f.page, low, false, low_x, false)
+	testing.expect(t, went && high.cell == 6 && high.byte < 4, fmt.tprintf("up in a cell of two lines is %v", high))
+	// In the cell of two lines, the caret goes to its second line first.
+	first := document.Address{block = block, cell = 3}
+	x, _, _, _ := caret_y(&f.page, first, false)
+	second, _, moved := caret_line_step(&f.page, first, false, x, true)
+	testing.expect(t, moved && second.cell == 3 && second.byte > 0, fmt.tprintf("down in a cell of two lines is %v", second))
 }

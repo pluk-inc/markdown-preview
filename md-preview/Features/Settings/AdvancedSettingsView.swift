@@ -2,7 +2,7 @@
 //  AdvancedSettingsView.swift
 //  md-preview
 //
-//  Tools most people set once or never: the experimental renderer, the
+//  Tools most people set once or never: the classic renderer, the
 //  command line tools and the app link approvals.
 //
 
@@ -15,8 +15,12 @@ struct AdvancedSettingsView: View {
         Form {
             LabeledContent(columnLabel("Renderer")) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Toggle(L("Use the experimental native renderer"), isOn: $model.usesNativeRenderer)
-                    SettingsCaption(L("Opens documents faster and uses less memory. It does not have export yet, and its Edit Mode has only the basics."))
+                    // On for the web view: the native renderer is the
+                    // renderer of the app, the web view the one before it.
+                    Toggle(L("Use the classic renderer"), isOn: Binding(
+                        get: { !model.usesNativeRenderer },
+                        set: { model.usesNativeRenderer = !$0 }))
+                    SettingsCaption(L("The classic renderer uses a web view. Turn it on if something does not work in the new renderer. It will be removed when the new renderer is complete."))
                 }
             }
             .settingsGroupGap()

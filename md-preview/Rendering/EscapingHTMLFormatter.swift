@@ -704,9 +704,11 @@ nonisolated enum MarkdownHighlightSource {
 
 nonisolated enum TaskCheckboxSource {
     private static let markerRegex: NSRegularExpression = {
+        // The markers of all of the containers that open on the line come
+        // before the box: "- - [ ] A" is a task of an inner list.
         // swiftlint:disable:next force_try
         try! NSRegularExpression(
-            pattern: #"^(\s*(?:>\s*)*(?:[-+*]|\d+[.)])\s+\[)([ xX])(\])"#
+            pattern: #"^(\s*(?:>\s*)*(?:(?:[-+*]|\d+[.)])\s+(?:>\s*)*)+\[)([ xX])(\])"#
         )
     }()
 
@@ -764,6 +766,17 @@ nonisolated enum MarkdownTableEdit: Equatable {
 /// preview supplies the table's exact source range, so similarly-shaped tables
 /// and duplicate cell values remain unambiguous.
 nonisolated enum MarkdownTableSource {
+    static func tableColumnFormat(bundle: Bundle) -> String {
+        NSLocalizedString("Column %d", bundle: bundle, comment: "Empty table header, followed by its column number")
+    }
+
+    static func newTableHeading(_ number: Int, bundle: Bundle = .main) -> String {
+        String(format: tableColumnFormat(bundle: bundle), number)
+            .components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "|", with: "\\|")
+    }
+
     private enum Alignment {
         case none, left, center, right
     }
