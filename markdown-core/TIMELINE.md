@@ -2693,3 +2693,5 @@ not rewrite the history.
 - **2026-12-23** — The Linux app has the themes of the macOS app, zoom, and
   preferences that stay.
 - **2026-12-23** — The Linux app can be built as a Flatpak.
+- **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
+  with no copy.

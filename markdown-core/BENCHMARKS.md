@@ -5463,3 +5463,21 @@ frame after a jump to the top, 3.7 to 6.4 ms) with the same instructions
 
 Not measured: a real GPU, a real screen, and the work of a host to show
 the frame.
+
+## A shared frame on Linux (2026-12-23)
+
+A scroll of `samples/full.md` at a constant speed in the Linux app, in a full
+screen of 3024 by 1872 at 120 Hz: MacBook Pro M3 Pro, Asahi Linux, Hyprland,
+GTK 4.24 with its Vulkan renderer. Base `710037b`, which copies each frame to
+memory. Three runs each.
+
+| | Base | Shared buffer |
+| --- | --- | --- |
+| Refreshes with no new frame | 36 to 46 % | 0.1 to 0.7 % |
+| One paint of GTK | 11 ms | 2.3 ms |
+
+In a small window the missed refreshes went from 4.5 to 0.2 %.
+
+Not measured: a scroll by hand with a touchpad or a wheel, another GPU, and the
+clean-up of the code after these runs, which did not change how a frame is
+drawn.

@@ -20,6 +20,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// A frame in a buffer of the GPU (DMABUF) that the core shares with a host on
+// Linux. `fourcc` and `modifier` are those of drm_fourcc.h; the pixels are
+// premultiplied, the top row first. The file descriptors stay the core's, and
+// are open until the host calls `release`, one time, on any thread: the core
+// then draws another frame there.
+typedef struct mdcore_shared_image {
+    int width, height;
+    uint32_t fourcc;
+    int planes;
+    uint64_t modifier;
+    int fds[4], strides[4], offsets[4];
+    void (*release)(struct mdcore_shared_image *image);
+} mdcore_shared_image;
+
 // The surface of a view on Linux: memory for the pixels of a frame. The core
 // draws a frame on the GPU and copies it there. `take` is called on the
 // thread that draws, and can wait until the host has free memory. `give` is
@@ -36,6 +50,11 @@ typedef struct {
     // alpha, premultiplied, the top row first. Without it the host shows the
     // frame of before. `with_window`: of mdcore_draw_with_window.
     void (*give)(void *user, uint8_t *pixels, bool drawn, bool with_window);
+    // NULL, or takes a new frame with no copy, on the thread that draws; `take`
+    // and `give` are then not called for it. False when the host cannot show
+    // such images: this frame and all later ones of the process go to memory.
+    // So they do, with no call, where the driver cannot share.
+    bool (*share)(void *user, mdcore_shared_image *image, bool with_window);
 } mdcore_surface;
 
 // Creates a renderer that draws into the given surface: a CAMetalLayer, or

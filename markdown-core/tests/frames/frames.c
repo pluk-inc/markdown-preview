@@ -1,6 +1,7 @@
 #include <cairo.h>
 #include <cairo-pdf.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,11 +209,75 @@ static void sample(const char *folder, const char *file, const char *references,
     free(text);
 }
 
+typedef struct {
+    Memory memory;
+    mdcore_shared_image *held[8];
+    int count, asked;
+    bool refuses;
+} Host;
+
+static uint8_t *host_take(void *user, int width, int height, int *stride) {
+    return take(&((Host *)user)->memory, width, height, stride);
+}
+
+static void host_give(void *user, uint8_t *pixels, bool drawn, bool with_window) {
+    give(&((Host *)user)->memory, pixels, drawn, with_window);
+}
+
+static bool host_share(void *user, mdcore_shared_image *image, bool with_window) {
+    Host *h = user;
+    h->asked++;
+    if (h->refuses || h->count == 8) return false;
+    h->held[h->count++] = image;
+    return true;
+}
+
+static void shared(void) {
+    const char *name = "shared frames";
+    Host host = {0};
+    mdcore_surface surface = {&host, host_take, host_give, host_share};
+    void *ctx = mdcore_create(&surface);
+    mdcore_set_markdown(ctx, "# Shared", 8);
+    mdcore_resize(ctx, WIDTH, HEIGHT, 1);
+    mdcore_draw(ctx, 0);
+    if (host.asked == 0) {
+        if (host.memory.drawn != 1) fail(name, "no frame where the driver cannot share");
+        printf("%s: the driver cannot share\n", name);
+    } else {
+        mdcore_draw(ctx, 0);
+        if (host.count != 2 || host.memory.taken != 0) {
+            fail(name, "a frame that the host took also went to memory");
+        } else {
+            mdcore_shared_image *first = host.held[0], *second = host.held[1];
+            if (first == second) fail(name, "a frame was drawn over one that the host still has");
+            if (first->width != WIDTH || first->height != HEIGHT || first->planes < 1 || fcntl(first->fds[0], F_GETFD) < 0) fail(name, "an image is not whole");
+            first->release(first);
+            mdcore_draw(ctx, 0);
+            if (host.count != 3 || host.held[2] != first) fail(name, "an image that came back is not used again");
+            int late = second->fds[0];
+            first->release(first);
+            mdcore_release_drawables(ctx);
+            second->release(second);
+            if (fcntl(late, F_GETFD) >= 0) fail(name, "an image that came back late stays open");
+        }
+        int asked = host.asked;
+        host.refuses = true;
+        mdcore_draw(ctx, 0);
+        mdcore_draw(ctx, 0);
+        if (host.asked != asked + 1) fail(name, "a host that refused is asked again");
+        if (host.memory.drawn != 2) fail(name, "a refused frame did not go to memory");
+        printf("%s: checked\n", name);
+    }
+    mdcore_destroy(ctx);
+    free(host.memory.pixels);
+}
+
 int main(int count, char **arguments) {
     if (count != 4) {
         fprintf(stderr, "usage: frames <samples> <reference pictures, or - for none> <output>\n");
         return 2;
     }
+    shared();
     struct dirent **files;
     int n = scandir(arguments[1], &files, NULL, alphasort);
     int drawn = 0;

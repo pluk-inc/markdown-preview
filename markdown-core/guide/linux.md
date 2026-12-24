@@ -77,17 +77,36 @@ package. The app is in `linux/` (`linux/AGENTS.md`).
 
 ## How a frame is drawn
 
-- **All GL calls are in `frame_draw`, on the thread that draws.** The other
-  calls copy what the GPU needs to memory (`Object.uploads`), on any
-  thread, and the next frame that draws the object uploads it. A freed
+- **All GL calls are in `frame_draw`, on the thread that draws**, but for
+  `shared_empty`: it frees the shared buffers on the thread of the host, under
+  `gpu.lock` and with the context current, and gives the thread its own context
+  back. The other calls copy what the GPU needs to memory (`Object.uploads`), on
+  any thread, and the next frame that draws the object uploads it. A freed
   object puts its GL name in a list, which the next frame deletes.
 - **One context for the process**, with no window (`EGL_MESA_platform_surfaceless`),
   and a lock for each frame. Two views draw one after the other. The
   context that the thread had before (that of a host) is current again after.
-- The host gives memory for each frame (`mdcore_surface`), and the frame is
-  copied there. A test with a render thread showed that this is fast
-  enough up to 1080p; 4K has to be measured on a real GPU, and can need a
-  shared GPU buffer (DMABUF) in the place of the copy.
+- **A frame goes to the host in a buffer of the GPU (DMABUF), with no copy**
+  (`share` of `mdcore_surface`, `shared_linux.odin`). Measured on an M3 Pro
+  at 3024 x 1872 and 120 Hz (2026-12-23), a scroll of `samples/full.md`: with
+  the copy to memory and the upload by GTK, one paint took 11 ms and 36 to 46 %
+  of the refreshes were missed; with the shared buffer 2.3 ms and below 1 %.
+- Where the driver or the host cannot share, the frame is copied to memory of
+  the host (`take` and `give`).
+- A shared frame is finished (`glFinish`) before the host gets it, because the
+  host reads it with no fence. A free buffer waits behind the others, because
+  the display can still read it.
+- The first time that the driver or the host cannot share, `shared.off` ends it
+  for the process: no later frame tries again.
+- `release` of a shared buffer can come on any thread, so the lists of `shared`
+  have a lock of their own, and a buffer ends only under `gpu.lock` with the
+  context current (`shared_bury`). The free ones of another size end when the
+  first of a new size is made.
+- After `mdcore_release_drawables` a buffer that the host still has ends when it
+  comes back (`shared.hidden`), until the next frame. So a host must not call
+  `release` while it holds a lock that a frame waits for.
+- A plane that the driver gives no file descriptor is in the buffer of the
+  plane before it.
 - The pixels of pictures and colored glyphs are blue first, those of a
   frame red first: the textures swap the two (`TEXTURE_SWIZZLE_R`).
 - An upload that fails keeps its pixels, and the frame is given back as
@@ -131,5 +150,5 @@ Odin does not link for Linux on a Mac.
 ## Not tested
 
 A computer with a real desktop, other fonts than Noto and DejaVu, bitmap
-fonts, a real GPU, and a graphics driver without
+fonts, a real GPU other than that of an Apple M3 Pro, and a graphics driver without
 `EGL_MESA_platform_surfaceless`: no frame is drawn there.

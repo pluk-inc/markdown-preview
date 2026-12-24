@@ -10,7 +10,11 @@ a task cannot be clicked, not in a store, and only English.
 ## Rules
 
 - `src/frames.odin` owns the core of a page and its render thread. Each frame
-  is a `GdkTexture` over memory from a pool.
+  is a `GdkTexture` over a GPU buffer of the core (`frame_share`), or over
+  memory from a pool where GTK cannot show such a buffer. The free buffers are
+  those of all pages, and end when no page shows any more: a change of tabs
+  hides one page before it shows the other, so that waits for an idle moment. A page that
+  is hidden draws nothing, and drops the frame that was in progress.
 - **A scroll asks for its frame at once, and `snapshot` waits for it**, at
   most 8 ms (100 ms for a new size, so that a resize does not show the old
   one; after that it does, because an empty page flashes). So the

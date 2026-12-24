@@ -498,6 +498,7 @@ unrealize :: proc "c" (widget: ^gtk.Widget) {
 map_page :: proc "c" (widget: ^gtk.Widget) {
 	context = runtime.default_context()
 	parent_class.map_m(widget)
+	frames_show((cast(^Page)widget).frames)
 	ask_frame(cast(^Page)widget)
 }
 
