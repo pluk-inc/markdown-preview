@@ -2695,3 +2695,5 @@ not rewrite the history.
 - **2026-12-23** — The Linux app can be built as a Flatpak.
 - **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
   with no copy.
+- **2026-12-24** — The arrow and page keys of the Linux app move the page at
+  once, so a key that is held keeps all of its steps.
