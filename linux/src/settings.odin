@@ -47,11 +47,16 @@ settings: [^]gio.Settings
 @(private = "file")
 theme_css: ^gtk.CssProvider
 
+KEPT :: gio.SettingsBindFlags(u32(gio.SettingsBindFlags.GET) | u32(gio.SettingsBindFlags.SET) | u32(gio.SettingsBindFlags.GET_NO_CHANGES) | u32(gio.SettingsBindFlags.NO_SENSITIVITY))
+
 @(private = "file")
 APP_CSS :: `
 .md-page-color { color: var(--view-bg-color); }
 .md-link-color { color: var(--accent-color); }
 .md-accent-color { color: var(--accent-bg-color); }
+.md-pane > row { min-height: 28px; }
+.md-panes { margin: 6px; }
+.md-sidebar > .bottom-bar { background: none; }
 `
 
 settings_open :: proc() {

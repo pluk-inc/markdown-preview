@@ -17,8 +17,8 @@ if start "$DOCS/link.md"; then
     shot look-css 1.5
     xdotool mousemove 400 600
     shot look-css-later 1.5
-    [ "$(convert "$SHOTS/look-css.png" -format "%[hex:p{150,95}]" info:)" = FF0000 ] || fail "a link does not have the color of gtk.css: $(convert "$SHOTS/look-css.png" -format "%[hex:p{150,95}]" info:)"
-    [ "$(convert "$SHOTS/look-css-later.png" -format "%[hex:p{150,95}]" info:)" = 00FF00 ] || fail "a change of only the link color does not show: $(convert "$SHOTS/look-css-later.png" -format "%[hex:p{150,95}]" info:)"
+    [ "$(color look-css 150,95)" = FF0000 ] || fail "a link does not have the color of gtk.css: $(color look-css 150,95)"
+    [ "$(color look-css-later 150,95)" = 00FF00 ] || fail "a change of only the link color does not show: $(color look-css-later 150,95)"
     stop
 fi
 rm "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"

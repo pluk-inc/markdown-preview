@@ -59,6 +59,37 @@ if start "$DOCS/parts.md"; then
     sleep 0.6
     xdotool windowsize --sync "$WINDOW" 940 860
     shot outline-left 1
-    [ "$(convert "$SHOTS/outline-left.png" -format '%[hex:p{100,700}]' info:)" = FFFFFF ] || fail "the outline opens by itself"
+    [ "$(color outline-left 100,700)" = FFFFFF ] || fail "the outline opens by itself"
+    stop
+fi
+drag() {
+    xdotool mousemove "$1" 500 mousedown 1
+    for step in 1 2 3 4 5; do
+        xdotool mousemove $(($1 + ($2 - $1) * step / 5)) 500
+        sleep 0.05
+    done
+    xdotool mouseup 1
+    sleep 0.4
+}
+if start "$DOCS/parts.md"; then
+    shot outline-before 1
+    press $F9
+    drag 248 348
+    [ "$(setting sidebar-width)" = 340 ] || fail "a drag does not make the outline wider: $(setting sidebar-width)"
+    xdotool mousemove 600 500
+    shot outline-dragged 1
+    [ "$(color outline-dragged 335,700)" != FFFFFF ] || fail "the outline does not follow the drag"
+    [ "$(color outline-dragged 355,700)" = FFFFFF ] || fail "the outline is wider than the drag"
+    drag 348 800
+    [ "$(setting sidebar-width)" = 400 ] || fail "the outline has no largest width: $(setting sidebar-width)"
+    drag 408 20
+    [ "$(setting sidebar-width)" = 180 ] || fail "the outline has no smallest width: $(setting sidebar-width)"
+    drag 188 308
+    stop
+fi
+if start "$DOCS/parts.md"; then
+    shot outline-kept 1
+    [ "$(color outline-kept 290,700)" != FFFFFF ] || fail "the width of the outline is not kept"
+    press $F9
     stop
 fi

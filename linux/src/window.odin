@@ -21,8 +21,9 @@ Window :: struct {
 	empty:   ^gtk.Widget,
 	tabs:    ^adw.TabView,
 	marked:  ^adw.TabPage,
-	outline: Outline,
+	sidebar: Sidebar,
 	beside:  bool,
+	divider: Divider,
 }
 
 @(private = "file")
@@ -85,16 +86,17 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)bar)
 	adw.toolbar_view_set_content(content, cast(^gtk.Widget)w.stack)
 
-	outline_init(&w.outline)
-	w.outline.chosen, w.outline.data = outline_uncover, w
+	sidebar_init(&w.sidebar)
+	w.sidebar.outline.chosen, w.sidebar.outline.data = outline_uncover, w
+	w.sidebar.files.chosen, w.sidebar.files.data = file_chosen, w
 	w.split = cast(^adw.OverlaySplitView)adw.overlay_split_view_new()
 	w.beside = bool(gio.settings_get_boolean(settings, "outline"))
 	adw.overlay_split_view_set_pin_sidebar(w.split, true)
 	adw.overlay_split_view_set_show_sidebar(w.split, glib.boolean(w.beside))
 	gobj.signal_connect(w.split, "notify::show-sidebar", outline_toggled, w)
 	gobj.signal_connect(w.split, "notify::collapsed", outline_collapsed, w)
-	adw.overlay_split_view_set_sidebar(w.split, w.outline.view)
-	adw.overlay_split_view_set_content(w.split, cast(^gtk.Widget)content)
+	adw.overlay_split_view_set_sidebar(w.split, w.sidebar.view)
+	adw.overlay_split_view_set_content(w.split, divider_init(&w.divider, w.split, cast(^gtk.Widget)content))
 	action := gio.property_action_new("outline", w.split, "show-sidebar")
 	gio.action_map_add_action(cast(^gio.ActionMap)w.window, cast(^gio.Action)action)
 	gobj.object_unref(action)
@@ -115,7 +117,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 
 	tab_selected(nil, nil, w)
 	for bound in WINDOW_SETTINGS {
-		gio.settings_bind(settings, bound.key, w.window, bound.property, gio.SettingsBindFlags(u32(gio.SettingsBindFlags.GET) | u32(gio.SettingsBindFlags.SET) | u32(gio.SettingsBindFlags.GET_NO_CHANGES) | u32(gio.SettingsBindFlags.NO_SENSITIVITY)))
+		gio.settings_bind(settings, bound.key, w.window, bound.property, KEPT)
 	}
 	gtk.window_present(w.window)
 	return w
@@ -195,7 +197,7 @@ tab_selected :: proc "c" (_: ^adw.TabView, _: ^gobj.ParamSpec, w: ^Window) {
 	adw.window_title_set_title(w.title, name)
 	gtk.window_set_title(w.window, name)
 	gtk.stack_set_visible_child(w.stack, d == nil ? w.empty : cast(^gtk.Widget)w.tabs)
-	outline_show(&w.outline, d == nil ? nil : d.page)
+	sidebar_show(&w.sidebar, d)
 	for action in ([]cstring{"find", "find-next", "find-previous"}) {
 		found := gio.action_map_lookup_action(cast(^gio.ActionMap)w.window, action)
 		gio.simple_action_set_enabled(cast(^gio.SimpleAction)found, d != nil)
@@ -292,7 +294,7 @@ find_previous_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, dat
 outline_button :: proc() -> ^gtk.Widget {
 	button := gtk.toggle_button_new()
 	gtk.button_set_icon_name(cast(^gtk.Button)button, "sidebar-show-symbolic")
-	gtk.widget_set_tooltip_text(button, "Outline")
+	gtk.widget_set_tooltip_text(button, "Sidebar")
 	gtk.actionable_set_action_name(cast(^gtk.Actionable)button, "win.outline")
 	return button
 }
@@ -303,6 +305,7 @@ outline_toggled :: proc "c" (split: ^adw.OverlaySplitView, _: ^gobj.ParamSpec, w
 		w.beside = bool(adw.overlay_split_view_get_show_sidebar(split))
 		gio.settings_set_boolean(settings, "outline", glib.boolean(w.beside))
 	}
+	divider_update(&w.divider)
 }
 
 @(private = "file")
@@ -337,6 +340,7 @@ menu_button :: proc() -> ^gtk.Widget {
 outline_collapsed :: proc "c" (split: ^adw.OverlaySplitView, _: ^gobj.ParamSpec, w: ^Window) {
 	collapsed := bool(adw.overlay_split_view_get_collapsed(split))
 	adw.overlay_split_view_set_show_sidebar(split, glib.boolean(!collapsed && w.beside))
+	divider_update(&w.divider)
 }
 
 @(private = "file")
@@ -348,6 +352,11 @@ outline_uncover :: proc(data: rawptr) {
 }
 
 @(private = "file")
+file_chosen :: proc(data: rawptr, file: ^gio.File) {
+	window_open(cast(^Window)data, file)
+}
+
+@(private = "file")
 document_window :: proc(d: ^Document) -> ^Window {
 	root := gtk.widget_get_root(d.view)
 	return root == nil ? nil : window_of(cast(^gobj.Object)root)
@@ -356,7 +365,7 @@ document_window :: proc(d: ^Document) -> ^Window {
 @(private = "file")
 document_changed :: proc(d: ^Document) {
 	if w := document_window(d); w != nil && selected_document(w) == d {
-		outline_show(&w.outline, d.page)
+		outline_show(&w.sidebar.outline, d.page)
 	}
 }
 
@@ -364,7 +373,7 @@ document_changed :: proc(d: ^Document) {
 document_framed :: proc(data: rawptr) {
 	d := cast(^Document)data
 	if w := document_window(d); w != nil && selected_document(w) == d {
-		outline_follow(&w.outline)
+		outline_follow(&w.sidebar.outline)
 	}
 }
 
@@ -382,15 +391,17 @@ window_of :: proc(window: ^gobj.Object) -> ^Window {
 
 @(private = "file")
 window_destroyed :: proc "c" (_: ^gtk.Widget, w: ^Window) {
+	context = runtime.default_context()
 	gobj.signal_handlers_disconnect_matched(w.tabs, .MATCH_DATA, 0, 0, nil, nil, w)
 	gobj.signal_handlers_disconnect_matched(w.split, .MATCH_DATA, 0, 0, nil, nil, w)
+	sidebar_end(&w.sidebar)
 }
 
 @(private = "file")
 window_free :: proc "c" (data: rawptr) {
 	context = runtime.default_context()
 	w := cast(^Window)data
-	outline_free(&w.outline)
+	sidebar_free(&w.sidebar)
 	free(w)
 }
 

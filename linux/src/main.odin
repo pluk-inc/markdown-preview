@@ -25,7 +25,7 @@ SHORTCUTS := []Shortcut {
 	{"Find", "win.find", {0 = "<Control>f"}},
 	{"Next Match", "win.find-next", {0 = "<Control>g"}},
 	{"Previous Match", "win.find-previous", {0 = "<Control><Shift>g"}},
-	{"Outline", "win.outline", {0 = "F9"}},
+	{"Sidebar", "win.outline", {0 = "F9"}},
 	{"Zoom In", "app.zoom-in", {0 = "<Control>plus", 1 = "<Control>equal", 2 = "<Control>KP_Add"}},
 	{"Zoom Out", "app.zoom-out", {0 = "<Control>minus", 1 = "<Control>KP_Subtract"}},
 	{"Normal Size", "app.zoom-normal", {0 = "<Control>0", 1 = "<Control>KP_0"}},

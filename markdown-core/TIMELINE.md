@@ -2699,3 +2699,5 @@ not rewrite the history.
   once, so a key that is held keeps all of its steps.
 - **2026-12-24** — The page of the Linux app has the colors that the CSS of the
   desktop gives, that of the user included.
+- **2026-12-24** — The sidebar of the Linux app also shows the files of the
+  folder, and a drag of its edge makes it wider.

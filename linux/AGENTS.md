@@ -54,8 +54,23 @@ a task cannot be clicked, not in a store, and only English.
   marked until the page moves, because the last headings of a document cannot
   come to the top. `GtkListView` selects the row under the pointer when one
   click activates a row, so `row_selected` puts the mark back.
+- `src/sidebar.odin` has the two panes of the sidebar, the outline and the
+  files, with the switch below them. The choice stays (`sidebar` of the
+  settings) for the next window; one that is open keeps its own pane.
+- `src/files.odin` shows folders and Markdown files, as the project navigator
+  of the macOS app. It reads a folder when it opens, and none before the pane
+  shows. `GtkTreeListModel` also makes the model of a closed folder, to see if
+  it can open, and drops it at once: `folder_read` waits, and reads only for a
+  model that is still there. The root stays when the open file is below it. What changes the rows
+  waits for `mark`: a change inside `items-changed` breaks the list. A reveal
+  opens each folder on the way to the open file one time, so a folder that the
+  user closes stays closed. A sort asks for the key of an entry at each
+  comparison, so `entry_key` keeps it on the entry. A click on a file opens it
+  in a tab, as a link does. The selection is only the mark of the open file, as
+  in the outline, so `row_selected` puts it back.
 - The `outline` action of a window holds its split view, so the tabs in it end
-  after the `Window` is freed: `window_destroyed` disconnects the two first.
+  after the `Window` is freed: `window_destroyed` disconnects the two first,
+  and then the sidebar.
 - `src/settings.odin`: `build.sh` compiles the schema (`data/`) beside the
   app, and the app reads it there before the ones of the system, so a build
   runs with no install. The themes are the presets of the macOS app
@@ -108,6 +123,10 @@ a task cannot be clicked, not in a store, and only English.
   The backgrounds of code are the page with a little of the text color. The app has no code for one desktop. The colors of code text,
   alerts, and charts are those of the macOS app: `style.odin` is the twin of
   `NativeRendererStyle.swift` and of `codePalette`, so change them together.
+- `src/divider.odin` makes the sidebar resizable, which `AdwOverlaySplitView`
+  cannot do. Its grip is on the side of the page, because the scroll bar of the
+  sidebar is at the edge. The grip moves with the edge, so a drag counts from the
+  window. Over a narrow page the sidebar leaves a part of the page to click on.
 - The bindings are a copy (`bindings/README.md`).
 
 ## Build and check
