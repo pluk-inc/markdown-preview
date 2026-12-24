@@ -38,6 +38,7 @@ Page :: struct {
 	pointer:       Pointer,
 	figures:       Figures,
 	boxes:         Boxes,
+	hues:          Hues,
 	wide:          Wide,
 	images:        Images,
 	folder:        string,
@@ -211,6 +212,7 @@ instance_init :: proc "c" (instance: ^gobj.TypeInstance, _: glib.pointer) {
 	pointer_init(page)
 	figures_init(page)
 	boxes_init(page)
+	hues_init(page)
 
 	manager := adw.style_manager_get_default()
 	for signal in ([]cstring{"notify::dark", "notify::accent-color", "notify::document-font-name", "notify::monospace-font-name"}) {
@@ -233,6 +235,7 @@ dispose :: proc "c" (object: ^gobj.Object) {
 		pointer_end(page)
 		figures_end(page)
 		boxes_end(page)
+		hues_end(page)
 		wide_end(page)
 		images_close(page)
 		delete(page.folder)
@@ -418,6 +421,7 @@ size_allocate :: proc "c" (widget: ^gtk.Widget, width, height, baseline: i32) {
 	fit(page)
 	go_to_waiting_place(page)
 	boxes_place(page)
+	hues_place(page)
 	wide_place(page)
 	if page.pointer.menu != nil {
 		gtk.popover_present(cast(^gtk.Popover)page.pointer.menu)
@@ -522,7 +526,6 @@ css_changed :: proc "c" (widget: ^gtk.Widget, change: ^gtk.CssStyleChange) {
 	}
 }
 
-@(private = "file")
 style_changed :: proc "c" (_, _: rawptr, page: ^Page) {
 	page.stale_style = true
 	gtk.widget_queue_allocate(page)

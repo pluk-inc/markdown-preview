@@ -101,9 +101,12 @@ a task cannot be clicked, not in a store, and only English.
   window). The arrow and page keys move the page at once: that animation
   starts again at each repeat of a held key and loses a part of each step.
 - GTK paints the page color (the CSS class `view`), and the frame is
-  transparent. The colors of text, links, and selections are those of the
-  theme and the accent color; the colors of code, alerts, and charts are
-  those of the macOS app: `style.odin` is the twin of
+  transparent. The colors of the page, text, links, and selections are what
+  the CSS says, so the `gtk.css` of a user works too: `Hues` reads them from
+  widgets that draw nothing, because libadwaita has no call for the color of a
+  CSS variable. They have to be visible, or GTK does not tell them of a change.
+  The backgrounds of code are the page with a little of the text color. The app has no code for one desktop. The colors of code text,
+  alerts, and charts are those of the macOS app: `style.odin` is the twin of
   `NativeRendererStyle.swift` and of `codePalette`, so change them together.
 - The bindings are a copy (`bindings/README.md`).
 

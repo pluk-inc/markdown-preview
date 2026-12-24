@@ -2697,3 +2697,5 @@ not rewrite the history.
   with no copy.
 - **2026-12-24** — The arrow and page keys of the Linux app move the page at
   once, so a key that is held keeps all of its steps.
+- **2026-12-24** — The page of the Linux app has the colors that the CSS of the
+  desktop gives, that of the user included.
