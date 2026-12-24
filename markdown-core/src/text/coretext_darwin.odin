@@ -402,7 +402,7 @@ last_char_start :: proc(s: string, start, end: int) -> int {
 // its own in the shaped lines (an attribute that differs from the one of
 // the piece before), so a drawer that draws whole runs can give each its
 // color: a part of a run drawn by itself has wrong text in a PDF.
-paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int = nil) -> ^Paragraph {
+paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int = nil, dir := Direction.Natural) -> ^Paragraph {
 	p := new(Paragraph)
 	p.len = len(s)
 	ascii := true
@@ -537,6 +537,17 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 			CF.AttributedStringSetAttribute(p.astr, CF.Range{start, end - start}, CT.kRunDelegateAttributeName, CF.TypeRef(rawptr(delegate)))
 			CF.Release(CF.TypeRef(rawptr(delegate)))
 		}
+	}
+	if dir != .Natural && p.len16 > 0 {
+		writing_dir := dir == .RTL ? CT.WritingDirection.RightToLeft : CT.WritingDirection.LeftToRight
+		setting := CT.ParagraphStyleSetting {
+			spec      = .BaseWritingDirection,
+			valueSize = size_of(writing_dir),
+			value     = &writing_dir,
+		}
+		para_style := CT.ParagraphStyleCreate(&setting, 1)
+		CF.AttributedStringSetAttribute(p.astr, CF.Range{0, CF.Index(p.len16)}, CT.kParagraphStyleAttributeName, CF.TypeRef(rawptr(para_style)))
+		CF.Release(CF.TypeRef(rawptr(para_style)))
 	}
 	if paper {
 		set_paper(p, pieces)
@@ -1571,6 +1582,13 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, index), nil))
 }
 
+line_flush_x :: proc(line: Line, flush, room: f32) -> f32 {
+	if line.handle == nil {
+		return (room - line.width) * flush
+	}
+	return f32(CT.LineGetPenOffsetForFlush(line.handle, CG.Float(flush), f64(room)))
+}
+
 // The left and the right edge of the text from the byte `from` to the
 // byte `to` of a line, for text of one direction: from the side of
 // `from` that its character starts at, to the side of `to` that the
@@ -1578,10 +1596,87 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 // are one place for `line_x_for_index`: a word of Latin letters in a
 // line of Hebrew, with a space on each side, would have no width.)
 line_x_span :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	first, second := line_x_directed(line, from, to)
+	return min(first, second), max(first, second)
+}
+
+line_x_directed :: proc(line: Line, from, to: int) -> (start, end: f32) {
 	second: CG.Float
 	first := CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, from), nil)
 	CT.LineGetOffsetForStringIndex(line.handle, to_16(line.para, to), &second)
-	return f32(min(first, second)), f32(max(first, second))
+	return f32(first), f32(second)
+}
+
+line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
+	clear(out)
+	if line.handle == nil || from >= to {
+		return
+	}
+	from16, to16 := to_16(line.para, from), to_16(line.para, to)
+	if from16 >= to16 {
+		return
+	}
+	append_span :: proc(out: ^[dynamic][2]f32, lo, hi: f32) {
+		if hi <= lo {
+			return
+		}
+		if len(out) > 0 {
+			last := &out[len(out) - 1]
+			if lo <= last[1] + 0.5 && hi >= last[0] - 0.5 {
+				last[0] = min(last[0], lo)
+				last[1] = max(last[1], hi)
+				return
+			}
+		}
+		append(out, [2]f32{lo, hi})
+	}
+	runs := CT.LineGetGlyphRuns(line.handle)
+	for r in 0 ..< CF.ArrayGetCount(runs) {
+		run := CT.RunRef(CF.ArrayGetValueAtIndex(runs, r))
+		rr := CT.RunGetStringRange(run)
+		if rr.location + rr.length <= from16 || rr.location >= to16 {
+			continue
+		}
+		n := int(CT.RunGetGlyphCount(run))
+		if n == 0 {
+			continue
+		}
+		if rr.location >= from16 && rr.location + rr.length <= to16 {
+			pos: CG.Point
+			CT.RunGetPositions(run, CF.Range{0, 1}, &pos)
+			w := CT.RunGetTypographicBounds(run, CF.Range{0, 0}, nil, nil, nil)
+			append_span(out, f32(pos.x), f32(pos.x) + f32(w))
+			continue
+		}
+		stack_indices: [256]CF.Index
+		heap_indices: []CF.Index
+		indices := stack_indices[:min(n, len(stack_indices))]
+		if n > len(stack_indices) {
+			heap_indices = make([]CF.Index, n)
+			indices = heap_indices
+		}
+		defer delete(heap_indices)
+		CT.RunGetStringIndices(run, CF.Range{0, 0}, raw_data(indices))
+		g := 0
+		for g < n {
+			if indices[g] < from16 || indices[g] >= to16 {
+				g += 1
+				continue
+			}
+			g0 := g
+			for g < n && indices[g] >= from16 && indices[g] < to16 {
+				g += 1
+			}
+			pos: CG.Point
+			CT.RunGetPositions(run, CF.Range{CF.Index(g0), 1}, &pos)
+			w := CT.RunGetTypographicBounds(run, CF.Range{CF.Index(g0), CF.Index(g - g0)}, nil, nil, nil)
+			append_span(out, f32(pos.x), f32(pos.x) + f32(w))
+		}
+	}
+	if len(out) == 0 {
+		lo, hi := line_x_span(line, from, to)
+		append(out, [2]f32{lo, hi})
+	}
 }
 
 // The two places of a caret before the character at byte `index`: they

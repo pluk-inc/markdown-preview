@@ -301,7 +301,7 @@ formula_error_line :: proc(l: ^Layout, look: Text_Look, target: document.Target,
 	formula_runs_drop(&wrong.runs)
 	shown := formula_error_text(target)
 	runs := [1]text.Run{{start = 0, end = len(shown), font = formula_error_font(l, look)}}
-	para := text.paragraph_create(shown, runs[:])
+	para := text.paragraph_create(shown, runs[:], dir = .LTR)
 	defer text.paragraph_destroy(para)
 	line, ok := text.paragraph_next_line(para, 0, 1e6)
 	if !ok {

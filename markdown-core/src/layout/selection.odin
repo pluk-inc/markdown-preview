@@ -176,26 +176,34 @@ text_at :: proc(l: ^Layout, x: f32, y: f64) -> bool {
 		return false
 	}
 	box := part.boxes[i]
-	on_line :: proc(l: ^Layout, part: ^Part, line: Line, x, y: f32) -> bool {
+	b := &l.doc.parts[p].blocks[i]
+	block := l.doc.starts[p] + i
+	on_line :: proc(l: ^Layout, part: ^Part, line: Line, x, y, min_x, max_x: f32) -> bool {
 		para := &part.paras[line.para]
-		if para.src == nil || y < line.top || y >= line.top + line.height || x < line.x {
+		if para.src == nil || y < line.top || y >= line.top + line.height {
 			return false
 		}
-		return x <= max(l.column_x + l.column, line.x + line.line.width)
+		lo := para.rtl ? min(min_x, line.x) : line.x
+		hi := max(max_x, line.x + line.line.width)
+		return x >= lo && x <= hi
 	}
-	if l.doc.parts[p].blocks[i].kind == .Table {
+	if b.kind == .Table {
 		// The cells of the row at y are side by side: each line of the
 		// row is a candidate.
 		first, end := lines_near(part, box, y)
 		for line in part.lines[first:end] {
-			if on_line(l, part, line, x, y) {
+			if on_line(l, part, line, x, y, line.x, l.column_x + l.column) {
 				return true
 			}
 		}
 		return false
 	}
 	at := line_at_or_above(part, box, y)
-	return at >= text_first(part, box) && on_line(l, part, part.lines[at], x, y)
+	if at < text_first(part, box) {
+		return false
+	}
+	left, right := nest_x(l, b, block)
+	return on_line(l, part, part.lines[at], x, y, l.column_x + left, l.column_x + l.column - right)
 }
 
 // The box before or after one, in the parts that have boxes. False at
@@ -387,6 +395,8 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 	if !ok {
 		return
 	}
+	ranges: [dynamic][2]f32
+	defer delete(ranges)
 	for p in first_part_below(l, y0) ..< len(l.parts) {
 		part := &l.parts[p]
 		if part.top >= y1 {
@@ -426,12 +436,10 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 				}
 				start, end := selected_part(para, b, block, line, from, to) or_continue
 				line = shaped_line(l, p, i)^
-				x1 := text.line_x_for_index(line.line, start - para.base)
-				x2 := text.line_x_for_index(line.line, end - para.base)
-				if x2 < x1 {
-					x1, x2 = x2, x1
+				text.line_x_ranges(line.line, start - para.base, end - para.base, &ranges)
+				for r in ranges {
+					append(out, rect_quad(line.x + r[0], line.top, max(r[1] - r[0], 2), line.height, l.style.selection, 0, scale, part.top, origin_y))
 				}
-				append(out, rect_quad(line.x + x1, line.top, max(x2 - x1, 2), line.height, l.style.selection, 0, scale, part.top, origin_y))
 			}
 		}
 	}
@@ -885,7 +893,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	if found < 0 {
 		// Text with no line: an empty paragraph, or the empty lines at
 		// the start of a code block. At the start of the block.
-		left, _ := nest_x(l, b)
+		left, _ := nest_x(l, b, at.block)
 		x = l.column_x + left + (b.marker == .Alert ? alert_title_x(l, b) : 0)
 		top = box.top
 		// A heading with no text keeps the line of its level
@@ -921,7 +929,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 	if box_top, box_height, in_code := caret_code_box(l, para, at.byte, baseline); in_code {
 		bar_top, bar_height = box_top, box_height
 	}
-	return x + caret_spaces(l, at, x), line.top, height, bar_top, bar_height, p, true
+	return x + caret_spaces(l, at, x, para.rtl), line.top, height, bar_top, bar_height, p, true
 }
 
 // The line that a caret at a byte of a text is in (`line_of_byte`), or
@@ -945,7 +953,7 @@ caret_line :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.Tex
 // Not out of the column: the spaces at the end of a full line do not
 // go to a next line, and the caret stays in the page.
 @(private)
-caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32) -> f32 {
+caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32, rtl := false) -> f32 {
 	count := document.spaces_of(l.doc, at)
 	if count <= 0 {
 		return 0
@@ -953,7 +961,11 @@ caret_spaces :: proc(l: ^Layout, at: document.Address, x: f32) -> f32 {
 	runs := [1]text.Run{{start = 0, end = 1, font = block_font(l, document.block_at(l.doc, at.block))}}
 	space := text.paragraph_create(" ", runs[:])
 	defer text.paragraph_destroy(space)
-	return clamp(f32(count) * text.paragraph_natural_width(space), 0, max(l.column_x + l.column - x, 0))
+	width := f32(count) * text.paragraph_natural_width(space)
+	if rtl {
+		return -clamp(width, 0, max(x - l.column_x, 0))
+	}
+	return clamp(width, 0, max(l.column_x + l.column - x, 0))
 }
 
 // Where the text of a cell of a table with no text would start: the

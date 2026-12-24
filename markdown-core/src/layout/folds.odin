@@ -463,7 +463,7 @@ fold_at :: proc(l: ^Layout, x: f32, y: f64) -> (title: int, ok: bool) {
 	if !folds(b) || from_top < box.top || from_top >= box.bottom {
 		return
 	}
-	left, right := nest_x(l, b)
+	left, right := nest_x(l, b, l.doc.starts[p] + slot)
 	if x < l.column_x + left || x >= l.column_x + l.column - right {
 		return
 	}

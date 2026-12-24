@@ -43,7 +43,7 @@ part_frames :: proc(l: ^Layout, p, first, end: int, out: []Block_Frame) {
 	}
 	for s in first ..< end {
 		b := &blocks[s]
-		left, right := nest_x(l, b)
+		left, right := nest_x(l, b, block + s)
 		f := &out[s - first]
 		f.x, f.width = f64(l.column_x + left), f64(max(l.column - left - right, 0))
 		if s < len(part.boxes) {

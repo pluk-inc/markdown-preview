@@ -23,8 +23,9 @@ Align :: enum u8 {
 	Center,
 	Right,
 	// Each line of the text as wide as its room, but the last one and a
-	// line that ends with a line break, which stand at the left.
+	// line that ends with a line break, which stand at the start edge.
 	Justified,
+	Force_Left,
 }
 
 Quad_Kind :: enum u32 {

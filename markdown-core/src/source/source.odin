@@ -14,7 +14,6 @@ import "../text"
 import "core:bytes"
 import "core:math"
 import "core:slice"
-import "core:unicode/utf8"
 
 // How the view looks.
 Style :: struct {
@@ -486,9 +485,10 @@ shape_with :: proc(v: ^View, start, end: int, spans: []Span) -> Kept {
 		append(&runs, text.Run{start = at, end = end - start, font = v.fonts[0]})
 	}
 	line := v.text[start:end]
-	para := text.paragraph_create(string(line), runs[:])
+	rtl := text.reads_left(string(line))
+	para := text.paragraph_create(string(line), runs[:], dir = rtl ? .RTL : .Natural)
 	rows := make([dynamic]text.Line, 0, 1)
-	kept := Kept{para = para, spans = spans, rtl = reads_left(line)}
+	kept := Kept{para = para, spans = spans, rtl = rtl}
 	room := v.room
 	for at := 0; at < len(line); {
 		row := text.paragraph_next_line(para, at, room) or_break
@@ -581,58 +581,6 @@ hang_prefix :: proc(line: []u8) -> int {
 		at = next
 	}
 	return 0
-}
-
-// True for a line whose text goes from right to left: its first
-// character with a direction is a Hebrew or an Arabic one (or one of
-// the other scripts of that direction). The shaped text has the same
-// rule for the order of its glyphs.
-@(private)
-reads_left :: proc(line: []u8) -> bool {
-	for i := 0; i < len(line); {
-		ch := line[i]
-		if ch < 0x80 {
-			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') {
-				return false
-			}
-			i += 1
-			continue
-		}
-		r, size := utf8.decode_rune(line[i:])
-		i += size
-		// As the text system finds the direction of a paragraph (the
-		// first character with a direction of its own): LRM has one,
-		// and RLM (ALM is in the range below); the text of an isolate
-		// (LRI, RLI, FSI to its PDI) does not count; a mark of an
-		// embedding or an override (LRE … RLO, PDF) has none, as the
-		// other signs of its range.
-		switch {
-		case r == 0x200F:
-			return true
-		case r == 0x200E:
-			return false
-		case r >= 0x2066 && r <= 0x2068:
-			for depth := 1; depth > 0 && i < len(line); {
-				inner, inner_size := utf8.decode_rune(line[i:])
-				i += inner_size
-				if inner >= 0x2066 && inner <= 0x2068 {
-					depth += 1
-				} else if inner == 0x2069 {
-					depth -= 1
-				}
-			}
-			continue
-		}
-		switch r {
-		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFF, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
-			return true
-		case 0x00A0 ..= 0x00BF, 0x2000 ..= 0x2BFF, 0x3000 ..= 0x303F, 0xFE00 ..= 0xFE6F, 0xFF00 ..= 0xFF20, 0x1F000 ..= 0x1FAFF:
-		// Signs, spaces, arrows, pictures: no direction of their own.
-		case:
-			return false
-		}
-	}
-	return false
 }
 
 // How far right of the start of the text (`View.text_x`) a row of a

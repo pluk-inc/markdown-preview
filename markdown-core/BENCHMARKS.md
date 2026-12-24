@@ -5411,3 +5411,20 @@ run of `pictures` is the text and the places of the images. The copies of the ap
 the base too, showed the document `pictures` with its places empty, so
 that run is left out. A signed Debug build draws its images and the
 diagrams of another document.
+
+## Right-to-left layout in the native renderer (2026-12-24)
+
+Per-paragraph RTL detection, container/marker mirroring, per-cell table
+auto-RTL alignment, and multi-run mixed-bidi selection and decorations.
+Base `695f6600`.
+
+`core.py --base origin/main --documents all --case open --case layout --case type --case select --case source`
+(four runs; the caret walk stops on `bench/short.md` on `origin/main` as
+in the entries above): no regression on `short`, `cjk`, `table`, `real`,
+or `front`. `prose`, `paragraph`, `html`, `notes`, `pictures`, and
+`diagrams` ran with fewer instructions (-1.5 % to -16.6 %) because
+`decorate_line` avoids redundant offset queries on code-only spans. On
+`long`, first view was +1.3 % and later view +3.6 % instructions while
+full layout was -0.4 % and total CPU instructions stayed flat.
+
+Not measured: `app.py` (no Swift host changes).

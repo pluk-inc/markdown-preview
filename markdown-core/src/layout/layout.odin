@@ -125,6 +125,7 @@ Para :: struct {
 	// The title of an alert: the kind of the alert + 1, whose color its
 	// text has (`alert_color`); 0 for each other text.
 	tint:        u8,
+	rtl:         bool,
 	base:        int, // byte offset of the paragraph in src
 	len:         int, // bytes
 	using look:  Text_Look,
@@ -993,6 +994,7 @@ TASK_GAP :: 0.4 // between the box and the text
 // the width of its column).
 @(private)
 make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Look, block: i32 = -1, shaped: ^text.Paragraph = nil) -> int {
+	rtl := !look.mono && text.reads_left(string(src.bytes[from:to]))
 	paras := &l.work.paras
 	append(
 		paras,
@@ -1000,6 +1002,7 @@ make_para :: proc(l: ^Layout, src: ^document.Text, from, to: int, look: Text_Loo
 			handle = shaped,
 			src = src,
 			block = block,
+			rtl = rtl,
 			base = from,
 			len = to - from,
 			look = look,
@@ -1041,13 +1044,22 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
-	para.handle = shape_text(l, string(para.src.bytes[from:to]), runs[:], on_paper(l) ? paper_pieces(l, part, para) : nil)
+	s := string(para.src.bytes[from:to])
+	dir := text.Direction.Natural
+	if para.mono {
+		if text.reads_left(s) {
+			dir = .LTR
+		}
+	} else if para.rtl {
+		dir = .RTL
+	}
+	para.handle = shape_text(l, s, runs[:], on_paper(l) ? paper_pieces(l, part, para) : nil, dir)
 }
 
 @(private)
 shape_marker :: proc(l: ^Layout, para: ^Para, label: string) {
 	runs := [1]text.Run{{start = 0, end = len(label), font = font(l, para.heading ? .Semibold : .Regular, para.size)}}
-	para.handle = shape_text(l, label, runs[:])
+	para.handle = shape_text(l, label, runs[:], dir = para.rtl ? .RTL : .Natural)
 }
 
 // Breaks a paragraph of the open part into lines of `width` at (x, y).
@@ -1076,10 +1088,11 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		line := text.paragraph_next_line(para.handle, start, max(width, ROOM_LEAST)) or_break
 		// Justified: each line but the last one, and one that ends with
 		// a line break, is as wide as the room.
-		if align == .Justified && line.end < para.len && para.src != nil && !break_before(para, line.end) {
+		justified := align == .Justified && line.end < para.len && para.src != nil && !break_before(para, line.end)
+		if justified {
 			text.line_justify(&line, width)
 		}
-		lx := x + aligned(align, width - line.width)
+		lx := x + (justified ? 0 : line_x_offset(line, align, width, para.rtl))
 		// A line with a picture that is higher than the lines of the
 		// paragraph is as high as it must be for the picture.
 		height := para.line_height
@@ -1102,7 +1115,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 		last := l.work.lines[len(l.work.lines) - 1]
 		if int(last.para) == index {
 			if line, ok := text.paragraph_end_line(para.handle, last.line); ok {
-				append(&l.work.lines, Line{para = i32(index), height = para.line_height, line = line, x = x + aligned(align, width), top = y})
+				append(&l.work.lines, Line{para = i32(index), height = para.line_height, line = line, x = x + aligned(align, width, para.rtl), top = y})
 				y += para.line_height
 			}
 		}
@@ -1110,12 +1123,37 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 	return y
 }
 
+@(private)
+line_x_offset :: proc(line: text.Line, align: base.Align, width: f32, rtl: bool) -> f32 {
+	if rtl && text.line_shaped(line) {
+		return text.line_flush_x(line, flush_for(align, rtl), width)
+	}
+	return aligned(align, width - line.width, rtl)
+}
+
+@(private)
+flush_for :: proc(align: base.Align, rtl := false) -> f32 {
+	switch align {
+	case .Left, .Force_Left:
+		return 0
+	case .Center:
+		return 0.5
+	case .Right:
+		return 1
+	case .Justified:
+		return rtl ? 1 : 0
+	}
+	return 0
+}
+
 // How far right of the start of its room a line starts that is `room`
 // narrower than it.
 @(private)
-aligned :: proc(align: base.Align, room: f32) -> f32 {
+aligned :: proc(align: base.Align, room: f32, rtl := false) -> f32 {
 	switch align {
-	case .Left, .Justified:
+	case .Left, .Force_Left:
+	case .Justified:
+		return rtl ? room : 0
 	case .Center:
 		return room / 2
 	case .Right:
@@ -1124,15 +1162,39 @@ aligned :: proc(align: base.Align, room: f32) -> f32 {
 	return 0
 }
 
+@(private)
+block_rtl :: proc(b: ^document.Block) -> bool {
+	if b == nil || (b.kind != .Paragraph && b.kind != .Heading) || b.card || b.html_source {
+		return false
+	}
+	return text.reads_left(string(b.text.bytes))
+}
+
+@(private)
+quote_rtl :: proc(l: ^Layout, block, level: int) -> bool {
+	if l.doc == nil || block < 0 || block >= l.doc.count {
+		return false
+	}
+	first := block
+	for first > 0 {
+		bk := document.block_at(l.doc, first)
+		if level >= document.nest_depth(bk) - document.nest_opens(bk) {
+			break
+		}
+		first -= 1
+	}
+	return block_rtl(document.block_at(l.doc, first))
+}
+
 // Where the lines of a paragraph or a heading stand: the reader's
 // alignment (`Style.text_align`), or the block's own where a tag of HTML
 // says it (`Block.aligned`) or where it shows as its source.
 @(private)
-block_align :: proc(l: ^Layout, b: ^document.Block) -> base.Align {
+block_align :: proc(l: ^Layout, b: ^document.Block, rtl := false) -> base.Align {
 	if b.aligned || b.html_source {
 		return b.align
 	}
-	return reader_align(l, b.align)
+	return reader_align(l, rtl ? .Right : b.align)
 }
 
 // The reader's alignment of text (`Style.text_align`), or `own` for the
@@ -1442,6 +1504,8 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 	highlights: [dynamic]Decor
 	highlights.allocator = context.temp_allocator
 	defer append(&l.work.decor, ..highlights[:])
+	ranges: [dynamic][2]f32
+	ranges.allocator = context.temp_allocator
 	// Spans are in text order: start at the first one that reaches the line.
 	first_span := document.span_index(src, line_start)
 	for span, k in src.spans[first_span:] {
@@ -1452,9 +1516,6 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			continue
 		}
 		raise := span_raise(span.style, para.size)
-		// The left and the right edge of the span: in text that goes
-		// from right to left its start is the right one.
-		x1, x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(span.end, line_end) - para.base))
 		// One box for a group, from its first span on the line.
 		if .Code in span.style && !(code_joined(src, first_span + k) && src.spans[first_span + k - 1].end > line_start) {
 			// Round the text, not the full height of the line: of all
@@ -1470,8 +1531,16 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 			// The box covers the backticks round the code that show at
 			// the caret (`code_group`).
 			start, end := code_group(src, first_span + k)
-			gx1 := x + text.line_x_for_index(line, max(start, line_start) - para.base)
-			gx2 := x + text.line_x_for_index(line, min(end, line_end) - para.base)
+			c_from, c_to := max(start, line_start) - para.base, min(end, line_end) - para.base
+			gx1, gx2 := text.line_x_directed(line, c_from, c_to)
+			if gx1 == gx2 {
+				text.line_x_ranges(line, c_from, c_to, &ranges)
+				if len(ranges) > 0 {
+					gx1, gx2 = ranges[0][0], ranges[len(ranges) - 1][1]
+				}
+			}
+			gx1 += x
+			gx2 += x
 			// The room at its sides (`text_runs`) is in the line:
 			// the box takes its inner part and leaves the gap to the text
 			// beside it. The text system gives the place of a caret in
@@ -1524,16 +1593,23 @@ decorate_line :: proc(l: ^Layout, para: ^Para, line: text.Line, x, top, baseline
 					i += 1
 					end = src.spans[i].end
 				}
-				group_x1, group_x2 := min_max(x + text.line_x_for_index(line, max(span.start, line_start) - para.base), x + text.line_x_for_index(line, min(end, line_end) - para.base))
+				text.line_x_ranges(line, max(span.start, line_start) - para.base, min(end, line_end) - para.base, &ranges)
 				y, h := text_box_y(para.size, baseline)
-				append(&highlights, Decor{x = group_x1, y = y, w = group_x2 - group_x1, h = h, color = highlight_color(l), radius = 2})
+				for r in ranges {
+					append(&highlights, Decor{x = x + r[0], y = y, w = r[1] - r[0], h = h, color = highlight_color(l), radius = 2})
+				}
 			}
 		}
-		if .Underline in span.style {
-			push_text_line(l, para, span.style, x1, x2, baseline - raise + para.size * UNDERLINE_DROP)
-		}
-		if .Strike in span.style {
-			push_text_line(l, para, span.style, x1, x2, top + para.line_height / 2 + para.size * STRIKE_RISE - raise)
+		if .Underline in span.style || .Strike in span.style {
+			text.line_x_ranges(line, max(span.start, line_start) - para.base, min(span.end, line_end) - para.base, &ranges)
+			for r in ranges {
+				if .Underline in span.style {
+					push_text_line(l, para, span.style, x + r[0], x + r[1], baseline - raise + para.size * UNDERLINE_DROP)
+				}
+				if .Strike in span.style {
+					push_text_line(l, para, span.style, x + r[0], x + r[1], top + para.line_height / 2 + para.size * STRIKE_RISE - raise)
+				}
+			}
 		}
 	}
 }
@@ -1647,12 +1723,10 @@ task_box_size :: proc(m: base.Metrics) -> f32 {
 	return math.round(m.body * TASK_BOX)
 }
 
-// Keeps the place of the check box of a task item: left of x, at the
-// height of a bullet in its first line (`marker_middle`).
 @(private)
-place_task :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, text_font: base.Font) {
+place_task :: proc(l: ^Layout, b: ^document.Block, x, width, y, line_height: f32, text_font: base.Font) {
 	size := task_box_size(l.m)
-	bx := math.round(x - l.m.body * TASK_GAP - size)
+	bx := block_rtl(b) ? math.round(x + width + l.m.body * TASK_GAP) : math.round(x - l.m.body * TASK_GAP - size)
 	// Not on a whole point here: that is a point of the page, and y is
 	// from the top of the part (`tasks_between`).
 	middle, _ := marker_middle(y, line_height, text_font)
@@ -1660,22 +1734,17 @@ place_task :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, text_
 	append(&l.work.tasks, Task{bx, by, len(l.work.boxes) - 1})
 }
 
-// The bullet, number, or box of a list item, left of x. The bullet stands
-// a little in from the edge of the step of its list (`BULLET_IN`); a "-"
-// that is being typed is text at that edge (`list_x`), so the space that
-// makes it a list item moves it in by that much, once.
-// `text_font`: the font of the text of the first line of the item, or
-// nil for a block with no text (a rule).
 @(private)
-place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, text_font: base.Font) {
+place_marker :: proc(l: ^Layout, b: ^document.Block, x, width, y, line_height: f32, text_font: base.Font) {
 	if b.marker == .Task_Open || b.marker == .Task_Done {
-		place_task(l, b, x, y, line_height, text_font)
+		place_task(l, b, x, width, y, line_height, text_font)
 		return
 	}
 	// A mark that is being typed is the text of the block: no item yet.
 	if b.typed {
 		return
 	}
+	rtl := block_rtl(b)
 	if b.marker == .Bullet {
 		// A circle, not the bullet of the font: that one is a fifth of
 		// the size of the text in the system font, and each font has
@@ -1684,8 +1753,9 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		across := BULLET_SIZE * l.m.body
 		middle, baseline := marker_middle(y, line_height, text_font)
 		top := middle - across / 2
+		bx := rtl ? x + width + l.m.list_indent - BULLET_IN * l.m.body - across : x - l.m.list_indent + BULLET_IN * l.m.body
 		append(&l.work.decor, Decor {
-			x           = x - l.m.list_indent + BULLET_IN * l.m.body,
+			x           = bx,
 			y           = top,
 			w           = across,
 			h           = across,
@@ -1700,7 +1770,7 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		// The icon; the title is laid out as the text of the block. A
 		// "<details>" has none, only its chevron (`place_alert_title`).
 		if kind, _ := document.alert_of(b); kind != .Details {
-			place_alert_icon(l, b, x, y)
+			place_alert_icon(l, b, x, width, y)
 		}
 		return
 	}
@@ -1709,13 +1779,14 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, y, line_height: f32, tex
 		return
 	}
 	paras := &l.work.paras
-	append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), size = l.m.body, line_height = line_height, quote = quoted(b)})
+	append(paras, Para{block = i32(len(l.work.boxes) - 1), len = len(label), rtl = rtl, size = l.m.body, line_height = line_height, quote = quoted(b)})
 	shape_marker(l, &paras[len(paras) - 1], label)
-	// Right-aligned to the text, in one line: a number of more digits
-	// ("123.") goes further left, into the edge of the step, and never
-	// breaks into a second line.
 	room := NUMBER_ROOM * l.m.body
-	place_para(l, len(paras) - 1, x - BULLET_GAP * l.m.body - room, y, room, .Right)
+	if rtl {
+		place_para(l, len(paras) - 1, x + width + BULLET_GAP * l.m.body, y, room, .Left)
+	} else {
+		place_para(l, len(paras) - 1, x - BULLET_GAP * l.m.body - room, y, room, .Right)
+	}
 }
 
 // `figure`: the block shows as a figure, which has the space of a table
@@ -1793,7 +1864,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	// The mean width of a character, in sizes of its font.
 	CHAR :: 0.5
 	MONO_CHAR :: 0.6
-	x, right := nest_x(l, b)
+	x, right := nest_x(l, b, block)
 	width := max(l.column - x - right, ROOM_LEAST)
 	size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
 	height: f32
@@ -1855,13 +1926,13 @@ list_x :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 	return f32(max(depth, 0)) * l.m.list_indent
 }
 
-// How far the text of a block is from the left of the column and from
-// its right, for the containers that it is in (`Shape.nest`): a list
-// and a quote move it in at the left, the card of an alert at the two
-// sides. Past the containers that a block knows the kinds of
-// (`document.NEST_MOST`), the levels are lists and then quotes.
-nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
-	left = list_x(l, b)
+nest_x :: proc(l: ^Layout, b: ^document.Block, block := -1) -> (left, right: f32) {
+	rtl := block_rtl(b)
+	if rtl {
+		right = list_x(l, b)
+	} else {
+		left = list_x(l, b)
+	}
 	if document.quote_bars(b) == 0 {
 		return
 	}
@@ -1874,7 +1945,11 @@ nest_x :: proc(l: ^Layout, b: ^document.Block) -> (left, right: f32) {
 			right += pad
 			quotes += 1
 		case .Quote, .Html_Quote:
-			left += l.m.quote_indent
+			if block >= 0 ? quote_rtl(l, block, level) : rtl {
+				right += l.m.quote_indent
+			} else {
+				left += l.m.quote_indent
+			}
 			quotes += 1
 		}
 	}
@@ -1930,25 +2005,13 @@ after_title :: proc(l: ^Layout, part, slot: int, b: ^document.Block) -> bool {
 // The radius of the ends of the bar of a quote, which is 3 points wide.
 QUOTE_BAR_RADIUS :: 1.5
 
-// The records of the containers of a block, one for each of its quotes
-// and alerts (`document.quote_bars`; code, a table, and a figure grow that many):
-// the bar at the left of a quote, the slice of the card of an alert. Each
-// stands where its container starts inside the containers around it
-// (`Shape.nest`), so a list in a quote has the bar of the quote at the
-// left of its items. The record of a container that goes on from the
-// block before reaches up through the space between the two
-// (`Layout.gap`), and its corners are round only where the container
-// starts and ends (`Shape.opens`, `Shape.closes`): a quote of many blocks
-// has one bar, an alert one card. One that starts at the block reaches
-// up over the room of the cards of the alerts in it that start there
-// too (`alert_room`); `finish_containers` gives each its bottom. Past the
-// containers that a block knows the kinds of (`document.NEST_MOST`), a
-// level is a quote until the block has a record for each.
 @(private)
 push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes: int) {
 	if document.quote_bars(b) == 0 {
 		return
 	}
+	block := l.doc.starts[l.open] + len(l.work.boxes) - 1
+	rtl := block_rtl(b)
 	depth := document.nest_depth(b)
 	opens := depth - document.nest_opens(b)
 	x := l.column_x
@@ -1957,7 +2020,11 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 	for level in 0 ..< depth {
 		kind := level_kind(b, level, records)
 		if kind == .Item {
-			x += l.m.list_indent
+			if rtl {
+				right -= l.m.list_indent
+			} else {
+				x += l.m.list_indent
+			}
 			continue
 		}
 		// A "<details>" has no bar, no card, and no room.
@@ -1982,6 +2049,9 @@ push_containers :: proc(l: ^Layout, b: ^document.Block, top, height: f32, closes
 			pad, _, _ := alert_pad(l)
 			x += pad
 			right -= pad
+		} else if quote_rtl(l, block, level) {
+			append(&l.work.decor, Decor{x = right - 3, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
+			right -= l.m.quote_indent
 		} else {
 			append(&l.work.decor, Decor{x = x, y = top - gap, w = 3, h = height + gap, color = l.style.quote_bar, radius = QUOTE_BAR_RADIUS, corners = corners, kind = .Bar})
 			x += l.m.quote_indent
@@ -2124,7 +2194,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		// of a closed alert ends its card.
 		closes := shown_closes(l, block, b)
 		new_lines := len(work.lines)
-		left, right := nest_x(l, b)
+		left, right := nest_x(l, b, block)
 		x := l.column_x + left
 		width := l.column - left - right
 		heading_size := l.m.body * HEADING_SCALE[b.kind == .Heading ? b.level : 0]
@@ -2170,16 +2240,16 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			body_line := math.round(l.m.body * l.m.line_height)
 			switch b.kind {
 			case .Paragraph:
-				place_marker(l, b, x, l.y, body_line, block_font(l, b))
+				place_marker(l, b, x, width, l.y, body_line, block_font(l, b))
 			case .Heading:
-				place_marker(l, b, x, l.y, text_line_height(l, b), block_font(l, b))
+				place_marker(l, b, x, width, l.y, text_line_height(l, b), block_font(l, b))
 			case .Code:
 				if is_figure && figure.failed {
 					// The line of the frame first; it and the bars of the
 					// quotes grow with the lines (`place_message`).
 					message_begin(l, b, x, width)
 					zoom := zoom_of(l)
-					place_marker(l, b, x, l.y + MESSAGE_PAD_Y * zoom, message_look(l, b, figure).line_height, block_font(l, b))
+					place_marker(l, b, x, width, l.y + MESSAGE_PAD_Y * zoom, message_look(l, b, figure).line_height, block_font(l, b))
 					break
 				}
 				if is_figure {
@@ -2187,7 +2257,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 					// that it is a figure (`is_figure`).
 					top := l.y
 					l.y = place_figure(l, b, figure, x, top, width)
-					place_marker(l, b, x, top, body_line, block_font(l, b))
+					place_marker(l, b, x, width, top, body_line, block_font(l, b))
 					break
 				}
 				// The card and the quote bars are there from the first
@@ -2198,13 +2268,13 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				push_containers(l, b, l.y, 0, closes)
 				// The colors of its code, for the display.
 				code_colors_want(l.colors, l.doc.starts[index] + slot, b)
-				place_marker(l, b, x, l.y + code_pad(l), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
+				place_marker(l, b, x, width, l.y + code_pad(l), math.round(l.m.code_size * CODE_LINE_HEIGHT), block_font(l, b))
 			case .Table:
 				// The first row of a table is its header.
 				_, pad_y := cell_pad(l)
-				place_marker(l, b, x, l.y + pad_y, body_line, span_font(l, {}, l.m.body, true))
+				place_marker(l, b, x, width, l.y + pad_y, body_line, span_font(l, {}, l.m.body, true))
 			case .Rule:
-				place_marker(l, b, x, l.y - body_line / 2, body_line, nil)
+				place_marker(l, b, x, width, l.y - body_line / 2, body_line, nil)
 			}
 		}
 		box := &work.boxes[slot]
@@ -2266,7 +2336,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			}
 			para := make_para(l, &b.text, 0, len(b.text.bytes), look)
 			text_lines := len(work.lines)
-			l.y = place_para(l, para, x, l.y, width, block_align(l, b))
+			l.y = place_para(l, para, x, l.y, width, block_align(l, b, work.paras[para].rtl))
 			if b.pictured {
 				settle_marker(l, slot, text_lines)
 			}
