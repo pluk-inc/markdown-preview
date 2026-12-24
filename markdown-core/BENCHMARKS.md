@@ -4403,3 +4403,35 @@ disabled for the measurement.
 
 The program marked no app measurement. The launch times overlap, and
 the median instruction counts are within 0.6% on both documents.
+
+### Full layout comparison for #828 (2026-12-24)
+
+`core.py --base e96a377d --runs 4 --documents all` ran each document
+four times per build, alternating the base and `9e1c9326`. The same
+M1 Pro ran macOS 27.3.1 with a starting load of 11.9. Both cached
+builds used Xcode 27.2 and Odin 709b1cf. The corpus has no callouts,
+so these measurements cover general layout cost. They do not measure
+the lookup of a translated title.
+
+| Document | First view, base (ms) | First view, change (ms) | Full layout, base (CPU ms) | Full layout, change (CPU ms) | Full layout instructions (Δ) |
+| --- | --- | --- | --- | --- | --- |
+| `short` | 14.9 ±18% | 14.7 ±7% | 5.46 ±12% | 5.90 ±3% | -0.2% |
+| `long` | 14.3 ±85% | 14.0 ±6% | 967 ±29% | 986 ±28% | +0.2% |
+| `prose` | 16.9 ±29% | 15.5 ±3% | 665 ±8% | 624 ±8% | +0.0% |
+| `cjk` | 166 ±39% | 198 ±96% | 327 ±14% | 317 ±5% | +0.0% |
+| `table` | 14.4 ±6% | 13.9 ±1% | 92.3 ±12% | 102 ±4% | +0.1% |
+| `paragraph` | 25.5 ±29% | 26.2 ±5% | 7.73 ±5% | 7.37 ±12% | -0.4% |
+| `real` | 11.7 ±10% | 11.8 ±2% | 157 ±3% | 154 ±3% | -0.2% |
+| `front` | 15.8 ±8% | 15.5 ±4% | 7.92 ±9% | 7.60 ±7% | -0.8% |
+| `notes` | 18.0 ±4% | 18.5 ±3% | 307 ±4% | 310 ±4% | +0.1% |
+| `pictures` | 16.0 ±18% | 15.2 ±17% | 34.1 ±4% | 30.2 ±2% | +0.1% |
+| `diagrams` | 17.4 ±16% | 14.5 ±6% | 42.2 ±9% | 42.9 ±9% | +0.0% |
+
+The full run marked no difference in instructions or heap. It flagged a
+slower caret step in `short` and faster Find and full layout in
+`pictures`. None of these differences remained marked with
+`core.py --base e96a377d --careful --documents short,pictures` (ten
+runs per build, starting load 2.9). Full layout of `pictures` took
+31.4 vs 31.3 CPU ms on that repeat. The repeat marked only a faster
+Find in `short` (-12.3%) and fewer startup instructions in `pictures`
+(-3.3%).
