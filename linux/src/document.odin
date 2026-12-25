@@ -10,6 +10,8 @@ import "gtk:glib/gio"
 import gobj "gtk:glib/gobject"
 import "gtk:gtk"
 
+DOCUMENT_KEY :: "md-document"
+
 Document :: struct {
 	view:     ^gtk.Widget,
 	page:     ^Page,
@@ -58,6 +60,7 @@ document_new :: proc(file: ^gio.File, fragment: string) -> ^Document {
 	gtk.scrolled_window_set_child(cast(^gtk.ScrolledWindow)d.scroller, d.page)
 	d.view = gtk.stack_new()
 	gtk.stack_add_child(cast(^gtk.Stack)d.view, d.scroller)
+	gobj.object_set_data(cast(^gobj.Object)d.view, DOCUMENT_KEY, d)
 	gobj.signal_connect(d.view, "destroy", document_end, d)
 
 	watch(d, .Name, d.file)
@@ -65,12 +68,25 @@ document_new :: proc(file: ^gio.File, fragment: string) -> ^Document {
 	return d
 }
 
+document_of :: proc(view: ^gtk.Widget) -> ^Document {
+	return cast(^Document)gobj.object_get_data(cast(^gobj.Object)view, DOCUMENT_KEY)
+}
+
+document_go :: proc(d: ^Document, fragment: string) {
+	if d.page.has_document {
+		page_go_later(d.page, fragment)
+		return
+	}
+	delete(d.fragment)
+	d.fragment = strings.clone(fragment)
+}
+
 document_focus :: proc(d: ^Document) {
 	gtk.widget_grab_focus(d.page)
 }
 
 document_check :: proc(d: ^Document) {
-	target := real_path(d)
+	target := real_path(d.file)
 	defer posix.free(rawptr(target))
 	if target != nil && string(target) != d.real {
 		read(d)
@@ -78,8 +94,9 @@ document_check :: proc(d: ^Document) {
 }
 
 @(private = "file")
-document_end :: proc "c" (_: ^gtk.Widget, d: ^Document) {
+document_end :: proc "c" (view: ^gtk.Widget, d: ^Document) {
 	context = runtime.default_context()
+	gobj.object_set_data(cast(^gobj.Object)view, DOCUMENT_KEY, nil)
 	if d.reading != nil {
 		d.reading.document = nil
 		gio.cancellable_cancel(d.reading.stop)
@@ -114,16 +131,15 @@ watch_end :: proc(d: ^Document, which: Watched) {
 	}
 }
 
-@(private = "file")
-real_path :: proc(d: ^Document) -> cstring {
-	path := gio.file_get_path(d.file)
+real_path :: proc(file: ^gio.File) -> cstring {
+	path := gio.file_get_path(file)
 	defer glib.free(rawptr(path))
 	return path == nil ? nil : posix.realpath(path)
 }
 
 @(private = "file")
 watch_target :: proc(d: ^Document) {
-	target := real_path(d)
+	target := real_path(d.file)
 	defer posix.free(rawptr(target))
 	if target == nil || string(target) == d.real {
 		return

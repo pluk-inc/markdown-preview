@@ -59,21 +59,13 @@ if start "$HERE/pointer.md"; then
     copied clipboard beta "the menu does not copy the word under the pointer"
     click 600 152
 
-    FIRST=$WINDOW
     click 192 200
-    WINDOW=$(timeout 5 xdotool search --sync --onlyvisible --name '^other.md$' | head -1)
-    if [ -n "$WINDOW" ]; then
-        xdotool windowmove --sync "$WINDOW" 0 0 windowraise "$WINDOW" windowfocus --sync "$WINDOW"
-        shot pointer-other 1
-        xdotool key Home
-        shot pointer-other-top 1
-        changed pointer-other pointer-other-top "a link to a heading of a file opens its top"
-        eval "$(xdotool getwindowgeometry --shell "$WINDOW")"
-        click $((X + WIDTH - 27)) 27
-    else
-        fail "a link to a file opens no window"
-    fi
-    WINDOW=$FIRST
-    xdotool windowraise "$WINDOW" windowfocus --sync "$WINDOW"
+    titled other.md "a link to a file opens no tab"
+    shot pointer-other 1
+    xdotool key Home
+    shot pointer-other-top 1
+    changed pointer-other pointer-other-top "a link to a heading of a file opens its top"
+    xdotool key ctrl+w
+    titled pointer.md "a tab that closes does not go back to the link"
     stop
 fi

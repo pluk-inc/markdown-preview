@@ -17,7 +17,13 @@ Shortcut :: struct {
 }
 
 @(private = "file")
-SHORTCUTS := []Shortcut{{"win.open", "<Control>o"}, {"window.close", "<Control>w"}, {"app.quit", "<Control>q"}}
+SHORTCUTS := []Shortcut{
+	{"win.open", "<Control>o"},
+	{"win.close", "<Control>w"},
+	{"window.close", "<Control><Shift>w"},
+	{"app.new-window", "<Control>n"},
+	{"app.quit", "<Control>q"},
+}
 
 main :: proc() {
 	app := adw.application_new(APP_ID, .APPLICATION_HANDLES_OPEN)
@@ -31,12 +37,21 @@ main :: proc() {
 
 @(private = "file")
 started :: proc "c" (app: ^gtk.Application, _: rawptr) {
-	entry := gio.ActionEntry{name = "quit", activate = quit_activated}
-	gio.action_map_add_action_entries(cast(^gio.ActionMap)app, &entry, 1, app)
+	entries := [?]gio.ActionEntry {
+		{name = "new-window", activate = new_window_activated},
+		{name = "quit", activate = quit_activated},
+	}
+	gio.action_map_add_action_entries(cast(^gio.ActionMap)app, &entries[0], len(entries), app)
 	for shortcut in SHORTCUTS {
 		keys := [2]cstring{shortcut.keys, nil}
 		gtk.application_set_accels_for_action(app, shortcut.action, &keys[0])
 	}
+}
+
+@(private = "file")
+new_window_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, app: rawptr) {
+	context = runtime.default_context()
+	window_new(cast(^gtk.Application)app)
 }
 
 @(private = "file")
