@@ -23,6 +23,7 @@ Document :: struct {
 	fragment: string,
 	reading:  ^Reading,
 	again:    bool,
+	changed:  proc(d: ^Document),
 	real:     string,
 	moved:    bool,
 	monitors: [Watched]^gio.FileMonitor,
@@ -39,8 +40,9 @@ Reading :: struct {
 	stop:     ^gio.Cancellable,
 }
 
-document_new :: proc(file: ^gio.File, fragment: string) -> ^Document {
+document_new :: proc(file: ^gio.File, fragment: string, changed: proc(d: ^Document)) -> ^Document {
 	d := new(Document)
+	d.changed = changed
 	d.file = file
 	gobj.object_ref(file)
 	base := gio.file_get_basename(file)
@@ -197,6 +199,7 @@ read_done :: proc "c" (source: ^gobj.Object, result: [^]gio.AsyncResult, data: r
 	shown := d.page.has_document
 	if ok && !(shown && d.again) {
 		show(d, string((cast([^]u8)contents)[:length]))
+		d.changed(d)
 	} else if !ok && !shown {
 		show_failure(d, error.message)
 	}

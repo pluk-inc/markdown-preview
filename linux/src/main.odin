@@ -21,6 +21,7 @@ SHORTCUTS := []Shortcut{
 	{"win.open", "<Control>o"},
 	{"win.close", "<Control>w"},
 	{"window.close", "<Control><Shift>w"},
+	{"win.outline", "F9"},
 	{"app.new-window", "<Control>n"},
 	{"app.quit", "<Control>q"},
 }

@@ -42,6 +42,13 @@ a task cannot be clicked, no settings, no package, and only English.
   target of one has a monitor of its own. A link in the middle of the path has
   none: `document_check` looks at it when the window becomes active. A file that goes away leaves its
   page, because an editor that saves can remove the file first.
+- `src/outline.odin` asks `mdcore_heading_at` after each frame, not at each
+  scroll: the core has no answer while it draws. After a click the row stays
+  marked until the page moves, because the last headings of a document cannot
+  come to the top. `GtkListView` selects the row under the pointer when one
+  click activates a row, so `row_selected` puts the mark back.
+- The `outline` action of a window holds its split view, so the tabs in it end
+  after the `Window` is freed: `window_destroyed` disconnects the two first.
 - `src/figures.odin` draws diagrams off the main thread, in a `GTask` with no
   source object: a task that holds the page lets its `dispose` run on the
   thread of the task. `Figure_Drawer` lives as long as its last task.
@@ -70,6 +77,9 @@ a task cannot be clicked, no settings, no package, and only English.
   `http`, and ends each other answer than 200 at its headers. It asks `http` addresses as `https`, as the macOS app
   does. `MARKDOWN_PREVIEW_TEST_WEB` permits plain `http` to `127.0.0.1`, only
   for `tests/web.test.sh`.
+- `free_all` of the temporary memory is only for the end of a handler of GTK.
+  A helper that a handler can call uses `DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD`:
+  with `free_all` it takes away the strings of its caller.
 - A task that uses the temporary memory of Odin gives it back at its end: a
   thread of the pool of GLib that ends would keep its 4 MB.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
@@ -93,6 +103,7 @@ linux/tests/run.sh /tmp/app /tmp/shots
 `tests/run.sh` drives the app with real key, wheel, and pointer events on a
 virtual screen, and keeps a picture of each step. A comparison leaves out the
 strip of the scroll bar, which fades. Look at the pictures after a change of
-the page. It does not test a fractional scale: the virtual screen has none. `-define:TIMES=true` after the output folder of
+the page. `xdotool` sends Alt with a function key: send its number (F9 is 75).
+It does not test a fractional scale: the virtual screen has none. `-define:TIMES=true` after the output folder of
 `build.sh` prints how long each `snapshot` waited, and if its frame was the
 newest and had the right size.

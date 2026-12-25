@@ -2686,3 +2686,5 @@ not rewrite the history.
   disk, and keeps the reader's place. Files are read off the main thread.
 - **2026-12-23** — The Linux app has tabs. A link to a Markdown file opens in
   one, and a tab can move to another window.
+- **2026-12-23** — The Linux app has an outline beside the page, which marks
+  the heading that the reader is at.

@@ -44,6 +44,8 @@ Page :: struct {
 	waiting_place: string,
 	link_opened:   Link_Opened,
 	link_data:     rawptr,
+	framed:        proc(data: rawptr),
+	framed_data:   rawptr,
 }
 
 Page_Class :: struct {
@@ -123,10 +125,10 @@ page_reload :: proc(page: ^Page, markdown: string, moved: bool) {
 @(private = "file")
 go_to_waiting_place :: proc(page: ^Page) {
 	if page.waiting_place != "" && page.fitted.scale != 0 {
+		runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 		page_go(page, page.waiting_place)
 		delete(page.waiting_place)
 		page.waiting_place = ""
-		free_all(context.temp_allocator)
 	}
 }
 
@@ -142,6 +144,9 @@ page_frame_done :: proc(page: ^Page) {
 	}
 	if mdcore.mdcore_animates(page.frames.core) {
 		refresh_later(page)
+	}
+	if page.framed != nil {
+		page.framed(page.framed_data)
 	}
 }
 

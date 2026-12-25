@@ -88,6 +88,11 @@ titled() {
     fail "$2: \"$(xdotool getwindowname "$WINDOW")\""
 }
 
+press() {
+    xdotool key "$@"
+    sleep 0.6
+}
+
 start() {
     "$APP" "$1" 2>"$LOG" &
     PID=$!
