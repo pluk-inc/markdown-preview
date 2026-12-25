@@ -2679,3 +2679,5 @@ not rewrite the history.
 - **2026-12-22** — The Linux window shows diagrams (zoom and move too), the
   check boxes of tasks, and wide code and tables that scroll sideways, with
   the controls of GTK. The scroll has the same times as before them.
+- **2026-12-22** — The Linux window shows the pictures of files and of `data:`
+  addresses, SVG and animated GIF too.

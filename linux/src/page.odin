@@ -39,6 +39,7 @@ Page :: struct {
 	figures:       Figures,
 	boxes:         Boxes,
 	wide:          Wide,
+	images:        Images,
 	folder:        string,
 	waiting_place: string,
 	link_opened:   Link_Opened,
@@ -90,6 +91,7 @@ page_open :: proc(page: ^Page, markdown, folder, fragment: string) {
 	page.goal = nil
 	mdcore.mdcore_select_none(page.frames.core)
 	mdcore.mdcore_set_markdown(page.frames.core, raw_data(markdown), i64(len(markdown)))
+	images_open(page)
 	mdcore.mdcore_forget_code_views(page.frames.core)
 	wide_end(page)
 	page.figures.dragged = nil
@@ -117,6 +119,7 @@ page_frame_done :: proc(page: ^Page) {
 	pointer_update(page)
 	figures_ask(page)
 	figures_wait(page)
+	images_ask(page)
 	wide_update(page)
 	if page.shown < page.frames.done {
 		gtk.widget_queue_draw(page)
@@ -207,6 +210,7 @@ dispose :: proc "c" (object: ^gobj.Object) {
 		figures_end(page)
 		boxes_end(page)
 		wide_end(page)
+		images_close(page)
 		delete(page.folder)
 		delete(page.waiting_place)
 		frames_stop(page.frames)
@@ -426,17 +430,32 @@ scale_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
 }
 
 @(private = "file")
+animations_changed :: proc "c" (_: ^gtk.Settings, _: ^gobj.ParamSpec, page: ^Page) {
+	context = runtime.default_context()
+	images_ask(page)
+}
+
+@(private = "file")
+state_changed :: proc "c" (_: ^gtk.Surface, _: ^gobj.ParamSpec, page: ^Page) {
+	context = runtime.default_context()
+	images_ask(page)
+}
+
+@(private = "file")
 realize :: proc "c" (widget: ^gtk.Widget) {
 	parent_class.realize(widget)
 	page := cast(^Page)widget
 	page.surface = gtk.native_get_surface(gtk.widget_get_native(widget))
 	gobj.signal_connect(page.surface, "notify::scale", scale_changed, page)
+	gobj.signal_connect(page.surface, "notify::state", state_changed, page)
+	gobj.signal_connect(gtk.settings_get_default(), "notify::gtk-enable-animations", animations_changed, page)
 }
 
 @(private = "file")
 unrealize :: proc "c" (widget: ^gtk.Widget) {
 	page := cast(^Page)widget
 	gobj.signal_handlers_disconnect_matched(page.surface, .MATCH_DATA, 0, 0, nil, nil, page)
+	gobj.signal_handlers_disconnect_matched(gtk.settings_get_default(), .MATCH_DATA, 0, 0, nil, nil, page)
 	page.surface = nil
 	parent_class.unrealize(widget)
 }
