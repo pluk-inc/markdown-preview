@@ -218,6 +218,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
+| 2026-12-12 | Localized callout titles and generated table headings (#828, M1 Pro, 16 GB) | 488 / 503 drawn, 498 / 528 committed (base 494 / 501 and 505 / 527) | 70.2 / 90.5 (base 70.4 / 90.7), peak 76.7 / 97.0 (base 77.0 / 97.2) | 498 / 533 at 6 s (base 497 / 527) | 13.1 / 13.3 (base 13.0 / 13.2) | 6.36 / 1150 for full layout in CPU ms (base 5.34 / 1163) | 0.407 / 0.386 (base 0.414 / 0.387) | 7.28 / 20.1 (same as base) |
 | 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
 | 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
 
@@ -5486,6 +5487,36 @@ runs per build, starting load 2.9). Full layout of `pictures` took
 31.4 vs 31.3 CPU ms on that repeat. The repeat marked only a faster
 Find in `short` (-12.3%) and fewer startup instructions in `pictures`
 (-3.3%).
+
+### Default callout titles for #828 (2026-12-25)
+
+The document has 1,000 callouts. Repeat `NOTE`, `TIP`, `IMPORTANT`,
+`WARNING`, `CAUTION` in order 200 times. Each block has a line such as
+`> [!WARNING]` with no authored title, then `> Body 4.` (numbered 1 to
+1,000) and a blank line. In a local copy of `bench.m`, `open_view` passed
+the app's 27 French tag and title pairs to `mdcore_set_alert_titles`
+before loading the document on the PR build. The base used its built-in
+titles. The timed layout starts after the first view.
+
+`core.py --case layout --careful` alternated ten runs per build on the
+same M1 Pro with macOS 27.3.1, Xcode 27.3 and Odin 709b1cf (load 15.6).
+Both builds used the same cached Metal library from unchanged shader source.
+
+| Metric | Base `869e03d4` | PR `314d2d16` (French) | Difference |
+| --- | --- | --- | --- |
+| Full layout (CPU ms) | 31.2 ±15% | 31.9 ±7% | +2.4% time, +5.5% instructions (marked) |
+| Whole run including setup (CPU ms) | 74.3 ±13% | 75.3 ±5% | +1.4% time, +4.3% instructions (marked) |
+| Heap after layout (MB) | 5.22 | 5.24 ±3% | +0.4% |
+
+Only the instruction counts were marked in this comparison.
+A second run added a control with the same lookup and English titles
+on the PR build (ten runs each, load 4.9). The extra work appeared when
+the displayed text changed.
+
+| Full layout | Base | PR (English) | PR (French) |
+| --- | --- | --- | --- |
+| CPU ms | 31.1 ±8% | 30.9 ±10% | 31.8 ±5% |
+| Instructions (millions) | 222 ±2% | 221 ±2% | 229 ±2% |
 
 ## Right-to-left layout in the native renderer (2026-12-24)
 
