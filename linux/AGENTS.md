@@ -85,7 +85,10 @@ a task cannot be clicked, not in a store, and only English.
   Original does. `accent`, `code-background`, `sidebar-background` and the
   names of `CODE_NAMES` (`code-string`) are optional; without
   `accent` it is that of the system. The light or the dark look follows the
-  background. The order of `CODE_NAMES` is that of `nativeCodeRoles` in
+  background. On a light page `TEXT_CONTRAST` is the least contrast of the
+  text: a softer `foreground` gets darker in its own hue, because the thin
+  strokes of a document font look paler than the same color in a terminal.
+  The order of `CODE_NAMES` is that of `nativeCodeRoles` in
   the macOS app. In a Flatpak `XDG_CONFIG_HOME` is the folder of the sandbox,
   so the app asks `HOST_XDG_CONFIG_HOME` first.
 - The color file becomes the row of the theme in `THEMES`. A change of it

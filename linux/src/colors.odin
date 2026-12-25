@@ -32,6 +32,8 @@ CODE_NAMES := [?]string {
 	"code-declaration", "code-function", "code-variable", "code-preprocessor", "code-attribute", "code-url",
 }
 
+TEXT_CONTRAST :: 9.4
+
 Colors :: struct {
 	named: [Color_Name]Maybe(u32),
 	roles: [len(CODE_NAMES)]Maybe(u32),
@@ -101,6 +103,11 @@ colors_theme :: proc(found: Colors) -> Theme {
 	theme.code = found.named[.Code].? or_else mix(page, text, 0.05)
 	theme.roles = found.roles
 	theme.controls = true
+	if theme.look == .FORCE_LIGHT {
+		for part: f32 = 0; part < 1 && contrast(page, theme.text) < TEXT_CONTRAST; part += 0.01 {
+			theme.text = mix(text, 0x000000, part)
+		}
+	}
 	return theme
 }
 
@@ -126,6 +133,19 @@ colors_parse :: proc(contents: string) -> (found: Colors) {
 
 luminance :: proc(color: u32) -> f32 {
 	return (0.299 * f32(color >> 16 & 0xff) + 0.587 * f32(color >> 8 & 0xff) + 0.114 * f32(color & 0xff)) / 255
+}
+
+@(private = "file")
+contrast :: proc(page, text: u32) -> f32 {
+	light :: proc(color: u32) -> (sum: f32) {
+		weights := [3]f32{0.0722, 0.7152, 0.2126}
+		for weight, i in weights {
+			part := f32(color >> u32(i * 8) & 0xff) / 255
+			sum += weight * (part <= 0.04045 ? part / 12.92 : math.pow((part + 0.055) / 1.055, 2.4))
+		}
+		return
+	}
+	return (light(page) + 0.05) / (light(text) + 0.05)
 }
 
 @(private = "file")
