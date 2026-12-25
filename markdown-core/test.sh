@@ -9,6 +9,11 @@ set -eu
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
 PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+MATH="$SRC/pkg/ratex/lib"
+case "$(uname) $(uname -m)" in
+    "Linux aarch64") MATH="$MATH/linux_arm64" ;;
+    "Linux x86_64") MATH="$MATH/linux_amd64" ;;
+esac
 
 if [ "${1:-}" = --package ]; then
     LOG="$WORK/$(echo "$2" | tr / -).log"
@@ -19,7 +24,7 @@ if [ "${1:-}" = --package ]; then
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     if odin test "$SRC/$2" $ALL -out:"$WORK/$(echo "$2" | tr / -)-tests" -debug \
-        -extra-linker-flags:"-L$WORK -L$SRC/pkg/ratex/lib" > "$LOG" 2>&1; then
+        -extra-linker-flags:"-L$WORK -L$MATH" > "$LOG" 2>&1; then
         echo "$2: $(grep Finished "$LOG")"
         exit 0
     fi
@@ -42,10 +47,7 @@ for file in md4c entity; do
 done
 ar rcs "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-PACKAGES="extensions/syntax pkg/diagram src/document src/text src/source src/extension src/history src/svg"
-if [ "$(uname)" = Darwin ]; then
-    PACKAGES="$PACKAGES src/layout src/formula extensions/mermaid"
-fi
+PACKAGES="extensions/syntax pkg/diagram src/document src/layout src/text src/svg src/source src/formula src/extension src/history extensions/mermaid"
 echo "${*:-$PACKAGES}" | tr ' ' '\n' | xargs -n 1 -P 4 "$SRC/test.sh" --package
 
 if [ "$(uname)" != Darwin ] || [ $# -gt 0 ]; then
