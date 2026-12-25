@@ -5,7 +5,6 @@
 #include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
-#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QOpenGLContext>
@@ -25,9 +24,12 @@ namespace {
 
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
 constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24;
-constexpr qreal wheelStep = 100;      // points for one notch of a mouse wheel
-constexpr qreal glideRate = 18;       // how fast a glide closes in on its target, per second
+// The scroll of GTK 4 (gtkscrolledwindow.c), so the page feels as one there.
+constexpr qreal touchpadSpeed = 2.5;  // points for each point that the fingers move
 constexpr qreal friction = 4;         // how fast a flick of the touchpad slows down, per second
+constexpr qreal glideTime = .2;       // seconds of a glide to the top or the end
+constexpr ulong flickTime = 150;      // milliseconds at the end of a gesture that make its speed
+constexpr qreal addsFrom = .33, addsMost = 6; // how a flick adds to the one before it
 constexpr qreal dragScrollSpeed = 12; // points per second for each point outside the page
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
@@ -146,6 +148,22 @@ MarkdownPage::~MarkdownPage() {
     m_pool.waitForDone();
 }
 
+void MarkdownPage::setFonts(Fonts *fonts) {
+    if (fonts == m_fonts)
+        return;
+    if (m_fonts)
+        m_fonts->disconnect(this);
+    m_fonts = fonts;
+    if (m_fonts)
+        connect(m_fonts, &Fonts::changed, this, [this] {
+            m_staleStyle = true;
+            polish();
+        });
+    m_staleStyle = true;
+    polish();
+    emit fontsChanged();
+}
+
 void MarkdownPage::setTheme(Theme *theme) {
     if (theme == m_theme)
         return;
@@ -248,12 +266,13 @@ void MarkdownPage::giveStyle() {
     const QVariantMap colors = m_theme->colors();
     const auto named = [&](const char *key) { return colors.value(key).value<QColor>(); };
     const QColor ink = m_theme->foreground(), paper = m_theme->background(), accent = m_theme->accent();
+    const QColor written = named("foreground");
     const bool dark = !m_theme->light();
     const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : mixed(paper, ink, .55);
 
     mdcore_style style{};
-    const QByteArray family = QGuiApplication::font().family().toUtf8();
-    const QByteArray fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toUtf8();
+    const QByteArray family = (m_fonts ? m_fonts->document() : QGuiApplication::font().family()).toUtf8();
+    const QByteArray fixed = m_fonts && !m_fonts->code().isEmpty() ? m_fonts->code().toUtf8() : QByteArray("monospace");
     void *const fonts[] = {mdcore_font_create(family, bodySize * m_zoom, 400, false), mdcore_font_create(family, bodySize * m_zoom, 700, false),
                            mdcore_font_create(family, bodySize * m_zoom, 600, false), mdcore_font_create(fixed, bodySize * m_zoom, 400, false)};
     style.body_font = fonts[0];
@@ -275,8 +294,8 @@ void MarkdownPage::giveStyle() {
     style.selection_edge = color(accent);
     style.token = color(accent, .25);
     style.token_hover = color(accent, .4);
-    style.code_background = color(mixed(paper, ink, dark ? .08 : .05));
-    style.code_block = color(mixed(paper, ink, .05));
+    style.code_background = color(mixed(paper, written, dark ? .08 : .05));
+    style.code_block = color(mixed(paper, written, .05));
     style.code_border = color(mixed(paper, ink, dark ? .11 : .075));
     style.find = color(named("yellow"), .35);
     style.find_active = color(named("orange"), .6);
@@ -285,7 +304,7 @@ void MarkdownPage::giveStyle() {
     // Keyword, string, comment, doc keyword, number, type, builtin,
     // declaration, function, variable, preprocessor, attribute, url.
     const QColor code[13] = {named("magenta"), named("green"), soft, soft, named("orange"), named("yellow"), named("red"),
-                             named("blue"), named("blue"), ink, named("cyan"), named("yellow"), named("cyan")};
+                             named("blue"), named("blue"), written, named("cyan"), named("yellow"), named("cyan")};
     for (int i = 0; i < 13; ++i)
         style.code[i] = color(code[i]);
     // Note, tip, important, warning, caution, abstract, question.
@@ -379,8 +398,8 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     const FramePtr frame = m_frames->newest(now.width, now.height, frameWait, sizeWait);
 #ifdef FRAME_TIMES
     if (frame)
-        fprintf(stderr, "snapshot %.2f %d %d %s\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
-                frame->number == m_frames->asked(), frame->width == now.width && frame->height == now.height, frame->eglImage ? "shared" : "copied");
+        fprintf(stderr, "snapshot %.2f %d %d %s %.2f\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+                frame->number == m_frames->asked(), frame->width == now.width && frame->height == now.height, frame->eglImage ? "shared" : "copied", frame->y);
 #endif
     if (!frame)
         return node;
@@ -477,14 +496,16 @@ void MarkdownPage::jumpTo(qreal y) {
 }
 
 void MarkdownPage::glideTo(qreal y) {
-    m_velocity = 0;
+    stopMotion();
+    m_glideFrom = m_y;
+    m_glided = 0;
     m_target = std::clamp(y, m_top, lowest());
     updateMoving();
 }
 
 void MarkdownPage::stopMotion() {
     m_target.reset();
-    m_velocity = 0;
+    m_velocity = m_carried = 0;
     updateMoving();
 }
 
@@ -500,17 +521,15 @@ void MarkdownPage::updateMoving() {
 void MarkdownPage::advance(qreal seconds) {
     seconds = std::clamp(seconds, 0.0, .05);
     if (m_target) {
-        const qreal left = *m_target - m_y;
-        if (std::abs(left) < .5) {
-            setY(*m_target);
+        m_glided += seconds;
+        const qreal left = std::max(0.0, 1 - m_glided / glideTime);
+        setY(*m_target + (m_glideFrom - *m_target) * left * left * left);
+        if (left == 0)
             m_target.reset();
-        } else {
-            setY(m_y + left * (1 - std::exp(-glideRate * seconds)));
-        }
     } else if (m_velocity != 0) {
         const qreal slower = m_velocity * std::exp(-friction * seconds);
         const bool moved = setY(m_y + (m_velocity - slower) / friction);
-        m_velocity = moved && std::abs(slower) > 10 ? slower : 0;
+        m_velocity = moved && std::abs(slower) >= .1 ? slower : 0;
     }
     if (m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height())) {
         const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
@@ -524,11 +543,9 @@ void MarkdownPage::advance(qreal seconds) {
     updateMoving();
 }
 
-void MarkdownPage::scrollLines(qreal lines) { glideTo(m_target.value_or(m_y) + lines * lineStep); }
+void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
-void MarkdownPage::scrollPages(qreal pages) {
-    glideTo(m_target.value_or(m_y) + pages * std::max(height() - pageOverlap, lineStep));
-}
+void MarkdownPage::scrollPages(qreal pages) { jumpTo(m_y + pages * std::max(height() - pageOverlap, lineStep)); }
 
 void MarkdownPage::scrollToTop() { glideTo(m_top); }
 
@@ -547,8 +564,30 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
         return;
     }
     event->accept();
-    const bool touchpad = event->phase() != Qt::NoScrollPhase && (!event->pixelDelta().isNull() || event->phase() == Qt::ScrollEnd);
-    const QPointF delta = touchpad ? QPointF(event->pixelDelta()) : QPointF(event->angleDelta()) / 120 * wheelStep;
+    const bool touchpad = event->phase() != Qt::NoScrollPhase;
+    QPointF delta;
+    if (!touchpad) {
+        // One notch of a wheel goes further on a taller page.
+        delta = QPointF(event->angleDelta()) / 120 * std::pow(height(), 2.0 / 3);
+    } else {
+        // Qt rounds the points to whole ones, which shows in a slow scroll. On
+        // Wayland the angle is the same movement, in twelfths of a point, but
+        // its rounding adds up: the whole points say where it must be.
+        static const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+        const QPointF points = event->pixelDelta();
+        if (event->phase() == Qt::ScrollBegin)
+            m_ahead = {};
+        delta = points;
+        if (wayland) {
+            const QPointF ahead = m_ahead + QPointF(event->angleDelta()) / 12 - points;
+            const QPointF kept(std::clamp(ahead.x(), -.5, .5), std::clamp(ahead.y(), -.5, .5));
+            delta = points + kept - m_ahead;
+            m_ahead = kept;
+        }
+        delta *= touchpadSpeed;
+    }
+    if (event->modifiers() & Qt::ShiftModifier)
+        delta = delta.transposed();
 
     // Code and tables wider than the page move sideways below the pointer.
     if (std::abs(delta.x()) > std::abs(delta.y())) {
@@ -565,28 +604,50 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
     }
     if (!touchpad) {
         if (delta.y() != 0)
-            glideTo(m_target.value_or(m_y) - delta.y());
+            jumpTo(m_y - delta.y());
         return;
     }
-    const qreal seconds = (event->timestamp() - m_wheelTime) / 1000.0;
-    if (event->phase() == Qt::ScrollBegin) {
-        stopMotion();
-        m_fingers = 0;
-    } else if (event->phase() == Qt::ScrollEnd) {
-        // Fingers that rested before they left do not flick the page.
-        if (seconds < .06 && std::abs(m_fingers) > 60)
-            m_velocity = m_fingers;
-        m_fingers = 0;
-        updateMoving();
-        return;
-    }
+    const ulong now = event->timestamp();
+    if (event->phase() == Qt::ScrollBegin)
+        m_moves.clear();
     if (delta.y() != 0) {
-        stopMotion();
+        // The speed that the page has now counts for the next flick.
+        const qreal carried = m_velocity;
+        if (carried != 0) {
+            stopMotion();
+            m_carried = carried;
+            m_carriedAt = now;
+        } else if (m_target) {
+            stopMotion();
+        }
         setY(m_y - delta.y());
-        const qreal speed = seconds > 0 && seconds < .1 ? -delta.y() / seconds : 0;
-        m_fingers = m_fingers == 0 ? speed : m_fingers * .6 + speed * .4;
-        m_wheelTime = event->timestamp();
     }
+    // The end counts as a move too, so fingers that rest first slow a flick.
+    while (!m_moves.isEmpty() && m_moves.first().time + flickTime < now)
+        m_moves.removeFirst();
+    if (delta.y() != 0 || (event->phase() == Qt::ScrollEnd && !m_moves.isEmpty()))
+        m_moves.append({now, -delta.y()});
+    if (event->phase() == Qt::ScrollEnd) {
+        flick(now);
+        m_moves.clear();
+    }
+}
+
+void MarkdownPage::flick(ulong now) {
+    if (m_moves.isEmpty())
+        return;
+    const ulong first = m_moves.first().time;
+    qreal distance = 0;
+    for (const Move &move : std::as_const(m_moves))
+        distance += move.distance;
+    qreal velocity = now > first ? distance * 1000 / (now - first) : 0;
+    // Flicks one after the other get faster, as long as they go the same way.
+    const qreal before = m_carried * std::exp(-friction * (now - m_carriedAt) / 1000.0);
+    if (before != 0 && velocity / before >= addsFrom)
+        velocity += before * std::min((velocity / before - addsFrom) / (1 - addsFrom), addsMost);
+    m_carried = 0;
+    m_velocity = velocity;
+    updateMoving();
 }
 
 // The pointer.

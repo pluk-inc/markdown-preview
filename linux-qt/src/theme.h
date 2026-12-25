@@ -30,7 +30,9 @@ public:
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const;
     QColor background() const { return color("background"); }
-    QColor foreground() const { return color("foreground"); }
+    // Dark enough to read on a light background; colors["foreground"] is the
+    // one of the palette.
+    QColor foreground() const { return readable(color("foreground"), color("background")); }
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
@@ -40,6 +42,7 @@ public:
         bool light = false;
     };
     static Palette readThemeColors(const QString &path);
+    static QColor readable(const QColor &text, const QColor &page);
 
 signals:
     void changed();

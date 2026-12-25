@@ -1,3 +1,4 @@
+#include <QFontDatabase>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -14,6 +15,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "fonts.h"
 #include "markdownpage.h"
 #include "theme.h"
 #include "translator.h"
@@ -228,6 +230,52 @@ private slots:
                  QStringList({"hello-world", "hello-world-1", "größe_2---a", "hello-world-2"}));
     }
 
+    void readsTheFamilyOfAFontName_data() {
+        QTest::addColumn<QString>("family");
+        QTest::newRow("Adwaita Sans 12") << "Adwaita Sans";
+        QTest::newRow("Noto Serif Semi-Bold Italic 10.5") << "Noto Serif";
+        QTest::newRow("Source Sans 3 11") << "Source Sans 3";
+        QTest::newRow("Cantarell, Sans 11") << "Cantarell";
+        QTest::newRow("Bold 11") << "Bold";
+        QTest::newRow("") << "";
+    }
+
+    void readsTheFamilyOfAFontName() {
+        QFETCH(QString, family);
+        QCOMPARE(Fonts::family(QTest::currentDataTag()), family);
+    }
+
+    void codeFollowsTheMonospaceFont() {
+        // Two families that are installed and that fontconfig calls the same.
+        QStringList families;
+        for (const QString &name : QFontDatabase::families())
+            if (!name.contains('[') && !QFontDatabase::isPrivateFamily(name) && families.size() < 2 && QFontDatabase::isFixedPitch(name))
+                families.append(name);
+        QCOMPARE(families.size(), 2);
+        QTemporaryDir dir;
+        const QString path = dir.filePath("fonts.conf");
+        const auto config = [](const QString &family) {
+            return QString("<?xml version=\"1.0\"?><!DOCTYPE fontconfig SYSTEM \"fonts.dtd\"><fontconfig>"
+                           "<include>/etc/fonts/fonts.conf</include><match target=\"pattern\">"
+                           "<test name=\"family\" qual=\"any\"><string>monospace</string></test>"
+                           "<edit name=\"family\" mode=\"prepend_first\" binding=\"strong\"><string>%1</string></edit>"
+                           "</match></fontconfig>").arg(family).toUtf8();
+        };
+        QVERIFY(write(path, config(families[0])));
+        Fonts fonts(path);
+        QCOMPARE(fonts.code(), families[0]);
+        QSignalSpy changed(&fonts, &Fonts::changed);
+        QVERIFY(write(path, config(families[1])));
+        QTRY_COMPARE(fonts.code(), families[1]);
+        QCOMPARE(changed.size(), 1);
+    }
+
+    void onlySoftTextOnALightPageGetsDarker() {
+        QCOMPARE(Theme::readable(QColor("#4c4f69"), QColor("#eff1f5")), QColor("#3b3d51"));
+        QCOMPARE(Theme::readable(QColor("#212121"), QColor("#fafafa")), QColor("#212121"));
+        QCOMPARE(Theme::readable(QColor("#d4be98"), QColor("#282828")), QColor("#d4be98"));
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -422,6 +470,8 @@ private slots:
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
         Backend backend;
+        Fonts fonts;
+        qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
         qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
 
@@ -433,6 +483,7 @@ private slots:
         });
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fonts", &fonts);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -468,7 +519,58 @@ private slots:
         const qreal top = page->contentY();
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(page->contentY() > top + 300);
+        // The scroll bar shows with a scroll, and goes some time later.
+        auto *bar = window->findChild<QQuickItem *>("scrollBar");
+        QVERIFY(bar);
+        QTRY_VERIFY(bar->opacity() > .9);
+        QTRY_COMPARE(bar->opacity(), 0.);
+
+        // It gets a track when the pointer is near.
+        auto *track = window->findChild<QQuickItem *>("scrollTrack");
+        QVERIFY(track);
+        QCOMPARE(track->width(), 3.);
+        QTest::mouseMove(window, QPoint(window->width() - 12, 200));
+        QTRY_COMPARE(track->width(), 8.);
+        QTest::mouseMove(window, QPoint(window->width() / 2, 200));
+        QTRY_COMPARE(track->width(), 3.);
+
+        // The touchpad goes 2.5 points for each one, as in GTK.
+        ulong time = 1000;
+        auto fingers = [&](Qt::ScrollPhase phase, int y, ulong later) {
+            time += later;
+            QWheelEvent event(QPointF(300, 300), window->mapToGlobal(QPointF(300, 300)), QPoint(0, y), QPoint(0, y * 12),
+                              Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
+            event.setTimestamp(time);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        qreal from = page->contentY();
+        fingers(Qt::ScrollBegin, 0, 0);
+        for (int i = 0; i < 10; ++i)
+            fingers(Qt::ScrollUpdate, -4, 10);
+        QCOMPARE(page->contentY(), from + 100);
+        // Fingers that rest first do not flick the page.
+        fingers(Qt::ScrollEnd, 0, 200);
+        QVERIFY(!page->moving());
+        // A flick goes on for its speed divided by the friction.
+        auto flick = [&] {
+            fingers(Qt::ScrollBegin, 0, 0);
+            for (int i = 0; i < 5; ++i)
+                fingers(Qt::ScrollUpdate, -4, 10);
+            fingers(Qt::ScrollEnd, 0, 10);
+        };
+        from = page->contentY();
+        flick();
+        QVERIFY(page->moving());
         QTRY_VERIFY(!page->moving());
+        const qreal once = page->contentY() - from;
+        QVERIFY2(qAbs(once - (50 + 1000 / 4.)) < 3, QByteArray::number(once));
+        // One during another adds its speed to it.
+        from = page->contentY();
+        flick();
+        flick();
+        QTRY_VERIFY(!page->moving());
+        QVERIFY(page->contentY() - from > once * 1.8);
+
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(!page->moving() && page->contentY() > 4000);
         QTRY_COMPARE(page->contentY(), page->contentTop() + page->contentHeight() - page->height());

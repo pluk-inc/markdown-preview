@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "fonts.h"
 #include "markdownpage.h"
 #include "portalfilepicker.h"
 #include "theme.h"
@@ -35,15 +36,18 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
+    Fonts fonts;
     PortalFilePicker picker;
     Backend backend(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
     qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
+    qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
+    engine.rootContext()->setContextProperty("fonts", &fonts);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())

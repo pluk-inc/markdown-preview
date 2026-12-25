@@ -21,8 +21,8 @@ bin/test
 ```
 
 `-DCMAKE_CXX_FLAGS=-DFRAME_TIMES` prints for each frame how long the window
-waited for it, if it was the newest, if it had the right size, and if it came
-with no copy.
+waited for it, if it was the newest, if it had the right size, if it came
+with no copy, and where the page was.
 
 ## How a frame gets to the screen
 
@@ -31,6 +31,14 @@ a GPU buffer (DMABUF), `Frames::share` makes an EGL image of it, and
 `MarkdownPage::updatePaintNode` shows that as a texture, so nothing is copied.
 The core gets a buffer back one frame after it left the screen. Where the
 scene graph has no EGL, as in the tests, frames come through memory.
+
+## Fonts and text color
+
+`Fonts` follows the desktop live: the page has the document font
+(`document-font-name`, through the settings portal), and code has the
+monospace font of fontconfig, which is what `omarchy font set` writes. The
+GTK app takes the monospace font of GNOME's settings instead.
+`Theme::readable` makes soft text on a light page darker, as the GTK app does.
 
 ## Shortcuts
 

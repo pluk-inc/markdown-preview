@@ -172,6 +172,25 @@ QColor Theme::color(const QString &key) const {
     return fallbackColors().value(key, fallbackColors().value("foreground"));
 }
 
+// Soft text on a light page gets darker in its own hue, up to a least
+// contrast: the thin strokes of a document font look paler than the same color
+// in a terminal. The GTK app does the same (TEXT_CONTRAST in colors.odin).
+QColor Theme::readable(const QColor &text, const QColor &page) {
+    constexpr double leastContrast = 9.4;
+    const auto light = [](const QColor &color) {
+        const auto part = [](double value) { return value <= .04045 ? value / 12.92 : std::pow((value + .055) / 1.055, 2.4); };
+        return .2126 * part(color.redF()) + .7152 * part(color.greenF()) + .0722 * part(color.blueF());
+    };
+    if (qGray(page.rgb()) < 128)
+        return text;
+    QColor result = text;
+    for (int i = 0; i < 100 && (light(page) + .05) / (light(result) + .05) < leastContrast; ++i) {
+        const double kept = 1 - i / 100.0;
+        result = QColor(qRound(text.red() * kept), qRound(text.green() * kept), qRound(text.blue() * kept));
+    }
+    return result;
+}
+
 QVariantMap Theme::colors() const {
     QVariantMap colors;
     for (auto it = fallbackColors().begin(); it != fallbackColors().end(); ++it)

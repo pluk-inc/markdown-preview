@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import MarkdownPreview
 
 ApplicationWindow {
@@ -52,6 +53,7 @@ ApplicationWindow {
         clip: true
         focus: true
         theme: win.pageTheme
+        fonts: win.pageFonts
         onDocumentRequested: (path, fragment) => backend.open(path, fragment)
         onMenuRequested: (x, y) => menu.popup(page, x, y)
 
@@ -66,15 +68,79 @@ ApplicationWindow {
             onWheel: event => page.zoom *= Math.pow(1.1, event.angleDelta.y / 120)
         }
 
-        ScrollBar {
+        // The scroll bar of GNOME (libadwaita's _scrolling.scss and GTK's
+        // indicators): a thin line that shows with a scroll or the pointer, and
+        // gets a track and more width when the pointer comes near.
+        HoverHandler {
+            id: pointer
+            property point last
+            onPointChanged: {
+                // Qt tells of a pointer that rests too.
+                if (point.position === last)
+                    return
+                last = point.position
+                bar.near = hovered && point.position.x >= page.width - (bar.near ? 34 : 16)
+                bar.wake()
+            }
+            onHoveredChanged: if (!hovered) bar.near = false
+        }
+        Connections {
+            target: page
+            function onScrolled() { bar.wake() }
+        }
+
+        T.ScrollBar {
             id: bar
             objectName: "scrollBar"
+
+            property bool near: false
+            readonly property bool wide: near || pressed
+            property bool awake: false
+            property real thickness: wide ? 8 : 3
+            property real edge: wide ? 8 : 4
+            function wake() { awake = true; rest.restart() }
+
+            Behavior on thickness { NumberAnimation { duration: 200 } }
+            Behavior on edge { NumberAnimation { duration: 200 } }
+            Timer { id: rest; interval: 2000; onTriggered: bar.awake = false }
+
             anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
             orientation: Qt.Vertical
-            policy: ScrollBar.AsNeeded
-            minimumSize: 0.05
+            policy: T.ScrollBar.AsNeeded
+            visible: size < 1
+            minimumSize: Math.min(1, 40 / Math.max(1, height - 18))
             size: page.contentHeight > 0 ? Math.min(1, page.height / page.contentHeight) : 1
-            active: page.moving || hovered || pressed
+            implicitWidth: thickness + 2 * edge
+            topPadding: 9
+            bottomPadding: 9
+            leftPadding: edge
+            rightPadding: edge
+            opacity: awake || wide ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 1000; easing.type: Easing.OutCubic } }
+
+            background: Item {
+                Rectangle {
+                    objectName: "scrollTrack"
+                    anchors { fill: parent; topMargin: 9; bottomMargin: 9; leftMargin: bar.edge; rightMargin: bar.edge }
+                    radius: width / 2
+                    color: Qt.alpha(theme.foreground, bar.wide ? 0.1 : 0)
+                    Behavior on color { ColorAnimation { duration: 200 } }
+                }
+            }
+            contentItem: Rectangle {
+                radius: width / 2
+                color: Qt.alpha(theme.foreground, bar.pressed ? 0.6 : overThumb.hovered ? 0.4 : 0.2)
+                Behavior on color { ColorAnimation { duration: 200 } }
+                HoverHandler { id: overThumb }
+
+                // Keeps the bar visible on a picture of its own color.
+                Rectangle {
+                    anchors { fill: parent; margins: -1 }
+                    radius: width / 2
+                    color: "transparent"
+                    border.color: theme.light ? Qt.alpha(theme.background, bar.wide ? 0.6 : 0.35) : Qt.rgba(0, 0, 0.05, bar.wide ? 0.57 : 0.33)
+                }
+            }
             onPositionChanged: if (pressed) page.jumpTo(page.contentTop + position * page.contentHeight)
 
             Binding {
@@ -87,6 +153,7 @@ ApplicationWindow {
         }
     }
     readonly property var pageTheme: theme
+    readonly property var pageFonts: fonts
 
     DropArea {
         anchors.fill: parent

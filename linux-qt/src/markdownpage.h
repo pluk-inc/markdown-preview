@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "frames.h"
+#include "fonts.h"
 #include "theme.h"
 
 // The page of a document, drawn by the Markdown core, with its scroll, its
@@ -19,6 +20,7 @@
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
+    Q_PROPERTY(Fonts *fonts READ fonts WRITE setFonts NOTIFY fontsChanged)
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(qreal contentY READ contentY WRITE jumpTo NOTIFY scrolled)
     Q_PROPERTY(qreal contentTop READ contentTop NOTIFY areaChanged)
@@ -33,6 +35,8 @@ public:
 
     Theme *theme() const { return m_theme; }
     void setTheme(Theme *theme);
+    Fonts *fonts() const { return m_fonts; }
+    void setFonts(Fonts *fonts);
     qreal zoom() const { return m_zoom; }
     void setZoom(qreal zoom);
     qreal contentY() const { return m_y; }
@@ -60,6 +64,7 @@ public:
 
 signals:
     void themeChanged();
+    void fontsChanged();
     void zoomChanged();
     void scrolled();
     void areaChanged();
@@ -98,6 +103,7 @@ private:
     bool setY(qreal y);
     void glideTo(qreal y);
     void stopMotion();
+    void flick(ulong now);
     void updateMoving();
     qreal lowest() const;
     void press(QMouseEvent *event, int presses);
@@ -112,6 +118,7 @@ private:
     std::unique_ptr<Frames> m_frames;
     std::atomic<bool> m_told{false};
     QPointer<Theme> m_theme;
+    QPointer<Fonts> m_fonts;
     QByteArray m_markdown;
     QString m_folder, m_fragment;
     bool m_hasDocument = false, m_starting = false, m_shares = false;
@@ -122,10 +129,20 @@ private:
     qreal m_zoom = 1, m_y = 0, m_top = 0, m_pageHeight = 0;
     std::optional<qreal> m_target;
     qreal m_velocity = 0;
-    // The speed of the fingers on the touchpad, until they leave it.
-    qreal m_fingers = 0;
+    // A glide: where it started, and for how many seconds it goes.
+    qreal m_glideFrom = 0, m_glided = 0;
+    // What the fingers on the touchpad did last.
+    struct Move {
+        ulong time;
+        qreal distance;
+    };
+    QList<Move> m_moves;
+    // How far the page is ahead of the whole points that Qt counts.
+    QPointF m_ahead;
+    // The speed of the flick that these fingers stopped, and when.
+    qreal m_carried = 0;
+    ulong m_carriedAt = 0;
     bool m_moving = false;
-    ulong m_wheelTime = 0;
 
     QPointF m_pointer, m_down;
     bool m_pressed = false, m_dragging = false, m_hasSelection = false;
