@@ -40,15 +40,26 @@ place_alert_title :: proc(l: ^Layout, block: int, b: ^document.Block, para: int,
 	if !details {
 		l.work.paras[para].tint = u8(kind) + 1
 	}
+	rtl := l.work.paras[para].rtl
 	lines := len(l.work.lines)
-	bottom := place_para(l, para, x + alert_title_x(l, b), y, alert_title_room(l, b, width))
+	room := alert_title_room(l, b, width)
+	title_x := x + alert_title_x(l, b)
+	if rtl {
+		title_x = details ? x : x + (folds(b) ? alert_chevron_room(l) : 0)
+	}
+	bottom := place_para(l, para, title_x, y, room, rtl ? .Right : .Left)
 	if fold != .None && len(l.work.lines) > lines {
 		size := alert_title_size(l)
 		line := details ? l.work.lines[lines] : l.work.lines[len(l.work.lines) - 1]
-		chevron_x := details ? x : line.x + line.line.width + alert_chevron_room(l) - size
+		chevron_x: f32
+		if rtl {
+			chevron_x = details ? x + width - size : line.x - alert_chevron_room(l)
+		} else {
+			chevron_x = details ? x : line.x + line.line.width + alert_chevron_room(l) - size
+		}
 		icon := alert_closed(l, block, b) ? ICON_CLOSED : ICON_OPEN
-		y := details ? line.top + (line.height - size) / 2 : alert_title_middle(l, line.top, line.height) - size / 2
-		append(&l.work.decor, Decor{x = chevron_x, y = y, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
+		cy := details ? line.top + (line.height - size) / 2 : alert_title_middle(l, line.top, line.height) - size / 2
+		append(&l.work.decor, Decor{x = chevron_x, y = cy, w = size, h = size, color = alert_color(l, kind), icon = icon, kind = .Icon})
 	}
 	return bottom
 }
@@ -242,10 +253,11 @@ alert_default_title :: proc(l: ^Layout, block: int, b: ^document.Block) -> strin
 // The icon of the title of an alert at the start of its line: as high as
 // the title, in the middle of its capital letters.
 @(private)
-place_alert_icon :: proc(l: ^Layout, b: ^document.Block, x, y: f32) {
+place_alert_icon :: proc(l: ^Layout, b: ^document.Block, x, width, y: f32) {
 	kind, _ := document.alert_of(b)
 	size := alert_title_size(l)
-	append(&l.work.decor, Decor{x = x, y = alert_title_middle(l, y, alert_title_line(l)) - size / 2, w = size, h = size, color = alert_color(l, kind), icon = Icon(kind), kind = .Icon})
+	ix := block_rtl(b) ? x + width - size : x
+	append(&l.work.decor, Decor{x = ix, y = alert_title_middle(l, y, alert_title_line(l)) - size / 2, w = size, h = size, color = alert_color(l, kind), icon = Icon(kind), kind = .Icon})
 }
 
 // The quad of the icon of an alert (`Decor_Kind.Icon`), from the gray

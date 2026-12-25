@@ -712,6 +712,8 @@ enter_block :: proc "c" (type: Md_Block, detail: rawptr, userdata: rawptr) -> c.
 		if type == .Th {
 			align: base.Align
 			#partial switch (cast(^Md_Td_Detail)detail).align {
+			case .Left:
+				align = .Force_Left
 			case .Center:
 				align = .Center
 			case .Right:

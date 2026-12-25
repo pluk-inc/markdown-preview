@@ -90,3 +90,37 @@ Character and word spacing (2026-12-06, `Run.letter`, `Run.word`):
 - The page padding formula is copied from `ReaderLayoutSetting` (the web
   path cuts it to an integer, the native one does not), and the fall-back
   colors of `NativeRendererStyle` repeat the stylesheet's.
+
+Right-to-left text (2026-12-24, `text.reads_left`, `Para.rtl`):
+
+- Direction is detected per paragraph by the first strong character
+  (`text.reads_left`, shared with `source`), skipping neutral characters,
+  directional isolates, Arabic-Indic digits, and `\uFFFC` (inline math
+  and image objects). `text.paragraph_create` accepts a `Direction`
+  (`.Natural`, `.LTR`, `.RTL`) and applies `BaseWritingDirection` only
+  when non-natural, so LTR documents pay no extra `CTParagraphStyle`
+  cost.
+- RTL paragraphs and headings right-align when `Style.text_align` is
+  `.Document` and no raw HTML `align` attribute is set; justified RTL
+  paragraphs keep their final line and lines before hard breaks
+  right-aligned. RTL lines use `CTLineGetPenOffsetForFlush`
+  (`text.line_flush_x`) so trailing spaces on wrapped lines stay inside
+  the right edge.
+- Blockquotes place their bar and indent on the right when the first
+  block of the quote is RTL (keeping multi-paragraph quotes unbroken).
+  RTL list items, tasks, alerts, and `<details>` mirror their indent and
+  markers/icons to the right. Code blocks and formula error lines lock
+  to `.LTR` when needed so RTL comments do not reverse code syntax.
+- Table columns keep column 0 on the left; `base.Align.Force_Left`
+  distinguishes explicit `:---` (and HTML `align="left"`) from default
+  `---`, so RTL cells auto-align right in default columns while explicit
+  alignments stay respected. `align_mark` still serializes left columns
+  as `"---"`.
+- Mixed-direction inline decorations (`decorate_line`) and page
+  selections (`selection_quads`) use visual glyph runs
+  (`text.line_x_ranges` / `text.line_x_directed`) so LTR runs inside RTL
+  paragraphs do not collapse to zero width or highlight unselected
+  letters.
+- Known limit: when Edit Mode reveals raw `$...$` inline math inside an
+  RTL paragraph, weak `$` delimiters can visually cluster on one side of
+  the LTR LaTeX under CoreText's UAX #9 ordering.
