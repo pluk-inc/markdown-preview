@@ -11,9 +11,9 @@ import shared "../../shared"
 tick_step :: proc(span: f64, count: f64) -> f64 {
 	raw := span / layout.js_max(count, 1)
 	power := math.floor(shared.js_log10(raw))
-	unit := raw / math.pow(10, power)
+	unit := raw / shared.power_of_ten(power)
 	factor: f64 = unit >= 7.07 ? 10 : unit >= 3.16 ? 5 : unit >= 1.41 ? 2 : 1
-	return power < 0 ? -math.pow(10, -power) / factor : factor * math.pow(10, power)
+	return power < 0 ? -shared.power_of_ten(-power) / factor : factor * shared.power_of_ten(power)
 }
 
 tick_index :: proc(step: f64, value: f64) -> f64 {

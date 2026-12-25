@@ -6,6 +6,7 @@ import "core:fmt"
 import "core:mem/virtual"
 import "core:os"
 import "core:strings"
+import "core:sys/posix"
 import "core:testing"
 import "core:thread"
 import "core:time"
@@ -456,6 +457,11 @@ test_two_threads_at_a_time :: proc(t: ^testing.T) {
 // limit, and does hang on some of these).
 @(test)
 test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
+	thread_time :: proc() -> time.Duration {
+		now: posix.timespec
+		posix.clock_gettime(.THREAD_CPUTIME_ID, &now)
+		return time.Duration(now.tv_sec) * time.Second + time.Duration(now.tv_nsec)
+	}
 	// The languages are tried at the same time, each in a thread with
 	// its own memory, which says what went wrong.
 	Trial :: struct {
@@ -480,9 +486,9 @@ test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
 				for head in ([?]string{"", "// ", "\""}) {
 					source := strings.concatenate({head, strings.repeat(piece, (1 << 20) / len(piece), context.temp_allocator)}, context.temp_allocator)
 					clear(&made)
-					start := time.tick_now()
+					start := thread_time()
 					highlight(language_of(g), source, &made, g.options)
-					took := time.tick_since(start)
+					took := thread_time() - start
 					if took > trial.slowest {
 						trial.slowest = took
 						trial.slow = piece
@@ -502,8 +508,9 @@ test_a_hard_text_does_not_hang :: proc(t: ^testing.T) {
 		thread.join(th)
 		thread.destroy(th)
 		trial := trials[i]
-		// The threads share the processors, so a text has more time than it
-		// needs alone (under a second with no debug information).
+		// The time of the processor in this thread, not of the clock: the
+		// threads share the processors, and a computer can sleep. A text
+		// needs under a second with no debug information.
 		testing.expectf(t, trial.slowest < 20 * time.Second, "%s: 1 MB of %q took %v", trial.language, trial.slow, trial.slowest)
 		testing.expectf(t, trial.in_order, "%s: the runs of a hard text are not in order", trial.language)
 	}

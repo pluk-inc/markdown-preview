@@ -116,3 +116,25 @@ test_line_x_ranges_mixed_bidi :: proc(t: ^testing.T) {
 		testing.expect(t, first_w > 0 && second_w > 0 && first_w < ll.width && second_w < ll.width)
 	}
 }
+
+@(test)
+test_latin_text_in_a_right_to_left_paragraph :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 16)
+	defer font_release(font)
+
+	s := "hello!"
+	runs := [1]Run{{start = 0, end = len(s), font = font}}
+	p := paragraph_create(s, runs[:], dir = .RTL)
+	defer paragraph_destroy(p)
+	line, ok := paragraph_next_line(p, 0, 400)
+	testing.expect(t, ok)
+	defer line_destroy(line)
+
+	ranges := make([dynamic][2]f32)
+	defer delete(ranges)
+	line_x_ranges(line, len("hello"), len(s), &ranges)
+	testing.expect_value(t, len(ranges), 1)
+	if len(ranges) == 1 {
+		testing.expect(t, ranges[0][0] < 1)
+	}
+}
