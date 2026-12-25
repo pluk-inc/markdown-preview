@@ -216,6 +216,8 @@ instance_init :: proc "c" (instance: ^gobj.TypeInstance, _: glib.pointer) {
 	for signal in ([]cstring{"notify::dark", "notify::accent-color", "notify::document-font-name", "notify::monospace-font-name"}) {
 		gobj.signal_connect(manager, signal, style_changed, page)
 	}
+	gobj.signal_connect(settings, "changed::theme", style_changed, page)
+	gobj.signal_connect(settings, "changed::zoom", style_changed, page)
 }
 
 @(private = "file")
@@ -223,6 +225,7 @@ dispose :: proc "c" (object: ^gobj.Object) {
 	context = runtime.default_context()
 	page := cast(^Page)object
 	gobj.signal_handlers_disconnect_matched(adw.style_manager_get_default(), .MATCH_DATA, 0, 0, nil, nil, page)
+	gobj.signal_handlers_disconnect_matched(settings, .MATCH_DATA, 0, 0, nil, nil, page)
 	for orientation in gtk.Orientation {
 		drop_adjustment(page, orientation)
 	}
@@ -519,7 +522,7 @@ css_changed :: proc "c" (widget: ^gtk.Widget, change: ^gtk.CssStyleChange) {
 }
 
 @(private = "file")
-style_changed :: proc "c" (_: ^adw.StyleManager, _: ^gobj.ParamSpec, page: ^Page) {
+style_changed :: proc "c" (_, _: rawptr, page: ^Page) {
 	page.stale_style = true
 	gtk.widget_queue_allocate(page)
 }

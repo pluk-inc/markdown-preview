@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="sh.pluk.md-preview" path="/sh/pluk/md-preview/">
+    <key name="theme" type="s">
+      <default>'original'</default>
+      <summary>The theme of the page and the window</summary>
+    </key>
+    <key name="appearance" type="s">
+      <choices>
+        <choice value="system"/>
+        <choice value="light"/>
+        <choice value="dark"/>
+      </choices>
+      <default>'system'</default>
+      <summary>The light or the dark look, for a theme that has the two</summary>
+    </key>
+    <key name="zoom" type="d">
+      <range min="0.5" max="3.0"/>
+      <default>1.0</default>
+      <summary>The size of the page</summary>
+    </key>
+    <key name="outline" type="b">
+      <default>false</default>
+      <summary>The outline shows beside the page</summary>
+    </key>
+    <key name="window-width" type="i">
+      <default>940</default>
+      <summary>The width of a new window</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>860</default>
+      <summary>The height of a new window</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>A new window is maximized</summary>
+    </key>
+  </schema>
+</schemalist>

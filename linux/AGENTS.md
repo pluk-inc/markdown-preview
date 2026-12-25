@@ -5,7 +5,7 @@ drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
 reader window. No buttons on code and diagrams, a check box of
-a task cannot be clicked, no settings, no package, and only English.
+a task cannot be clicked, no package, and only English.
 
 ## Rules
 
@@ -52,6 +52,14 @@ a task cannot be clicked, no settings, no package, and only English.
   click activates a row, so `row_selected` puts the mark back.
 - The `outline` action of a window holds its split view, so the tabs in it end
   after the `Window` is freed: `window_destroyed` disconnects the two first.
+- `src/settings.odin`: `build.sh` compiles the schema (`data/`) beside the
+  app, and the app reads it there before the ones of the system, so a build
+  runs with no install. The themes are the presets of the macOS app
+  (`ThemePreset.swift`) with the serif font of the system. Zoom makes the page
+  larger, not the window: sizes, column and padding, as on macOS.
+- The outline of a wide window is a choice that stays (`Window.beside` and the
+  settings); the one over a narrow page is not, and `outline_uncover` closes
+  it before anything on the page needs the keys.
 - `src/figures.odin` draws diagrams off the main thread, in a `GTask` with no
   source object: a task that holds the page lets its `dispose` run on the
   thread of the task. `Figure_Drawer` lives as long as its last task.
