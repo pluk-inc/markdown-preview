@@ -1,6 +1,7 @@
 package main
 
 import "base:runtime"
+import "core:slice"
 import "core:sync"
 import "core:thread"
 import "core:time"
@@ -15,11 +16,12 @@ Frame :: struct {
 	texture:       ^gtk.Texture,
 	width, height: i32,
 	number:        int,
+	y:             f64,
 }
 
 Request :: struct {
 	y, target: f64,
-	scale:     f64,
+	height:    f64,
 }
 
 Frames :: struct {
@@ -36,6 +38,8 @@ Frames :: struct {
 	drawing: int,
 	done:    int,
 	newest:  Frame,
+	drawn:   Frame,
+	tasks:   [dynamic]mdcore.Host_Task,
 	stops:   bool,
 	told:    uint,
 	size:    [2]i32,
@@ -77,6 +81,7 @@ frames_stop :: proc(f: ^Frames) {
 	frame_drop(&f.newest)
 	mdcore.mdcore_destroy(f.core)
 	pool_leave(f.pool)
+	delete(f.tasks)
 	free(f)
 }
 
@@ -87,7 +92,7 @@ frames_ask :: proc(f: ^Frames, request: Request) {
 	sync.cond_signal(&f.asked)
 }
 
-frames_newest :: proc(f: ^Frames, width, height: i32, wait, wait_size: time.Duration) -> Frame {
+frames_newest :: proc(f: ^Frames, width, height: i32, wait, wait_size: time.Duration) -> (Frame, []mdcore.Host_Task) {
 	sync.guard(&f.lock)
 	start := time.tick_now()
 	for f.done < f.number {
@@ -100,7 +105,7 @@ frames_newest :: proc(f: ^Frames, width, height: i32, wait, wait_size: time.Dura
 	if f.newest.texture != nil {
 		gobj.object_ref(f.newest.texture)
 	}
-	return f.newest
+	return f.newest, slice.clone(f.tasks[:], context.temp_allocator)
 }
 
 frames_forget :: proc(f: ^Frames) {
@@ -120,6 +125,8 @@ frame_drop :: proc(frame: ^Frame) {
 
 @(private = "file")
 frames_run :: proc(f: ^Frames) {
+	tasks: [dynamic]mdcore.Host_Task
+	defer delete(tasks)
 	for {
 		sync.lock(&f.lock)
 		for !f.stops && f.done == f.number {
@@ -134,9 +141,16 @@ frames_run :: proc(f: ^Frames) {
 		sync.unlock(&f.lock)
 
 		mdcore.mdcore_draw_toward(f.core, request.y, request.target)
+		tasks_read(f.core, request.y, request.y + request.height, &tasks)
 
 		sync.lock(&f.lock)
 		f.done = f.drawing
+		if f.drawn.texture != nil {
+			frame_drop(&f.newest)
+			f.newest, f.drawn = f.drawn, {}
+			f.newest.y = request.y
+			f.tasks, tasks = tasks, f.tasks
+		}
 		if f.told == 0 && !f.stops {
 			f.told = uint(glib.idle_add_full(glib.PRIORITY_HIGH, frame_done, f, nil))
 		}
@@ -179,9 +193,8 @@ frame_give :: proc "c" (user: rawptr, pixels: [^]u8, drawn, with_window: bool) {
 	bytes := glib.bytes_new_with_free_func(pixels, glib.size(size), piece_free, new_clone(Piece{f.pool, pixels, size}))
 	texture := gtk.gdk_memory_texture_new(width, height, .MEMORY_R8G8B8A8_PREMULTIPLIED, bytes, glib.size(width) * 4)
 	glib.bytes_unref(bytes)
-	sync.guard(&f.lock)
-	frame_drop(&f.newest)
-	f.newest = {texture, width, height, f.drawing}
+	frame_drop(&f.drawn)
+	f.drawn = {texture = texture, width = width, height = height, number = f.drawing}
 }
 
 @(private = "file")
