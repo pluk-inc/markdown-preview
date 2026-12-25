@@ -43,7 +43,8 @@ a task cannot be clicked, not in a store, and only English.
 - `src/document.odin` has one file for its whole life, and reads it again when
   `GFileMonitor` says that a change is done, never at each change: a file that
   is half written would show. The monitor does not follow a link, so the
-  target of one has a monitor of its own. A link in the middle of the path has
+  target of one has a monitor of its own. So has a target that is not there yet
+  (`link_chain`). A link in the middle of the path has
   none: `document_check` looks at it when the window becomes active. A file that goes away leaves its
   page, because an editor that saves can remove the file first.
 - `src/find.odin`: each document has its own search bar. `GtkSearchBar` empties
@@ -94,7 +95,8 @@ a task cannot be clicked, not in a store, and only English.
   GIO looks for it every few seconds. If the file is a link, each link on
   the way and its end are watched (`link_chain`), because a change of one does
   not change the others. GIO takes `..` out of a path without a look at links,
-  so the chain has real folders.
+  so the chain has real folders. A link among the folders
+  has no monitor: `colors_check` looks again when a window becomes active.
 - The `nil` that ends the arguments of a C function such as
   `g_build_filename` needs a type (`cstring(nil)`): a bare one does not reach C
   as a null.
@@ -168,6 +170,8 @@ the page. `xdotool` sends Alt with a function key: send its number (F9 is 75).
 It does not test a fractional scale: the virtual screen has none. `-define:TIMES=true` after the output folder of
 `build.sh` prints how long each `snapshot` waited, and if its frame was the
 newest and had the right size.
+CI runs it as root, who may read each file: a test about permissions starts
+the app with `setpriv`, without that right (`reload.test.sh`).
 
 ## The package
 

@@ -178,6 +178,14 @@ MAX_LINKS :: 40
 watch_target :: proc(d: ^Document) {
 	target := real_path(d.file)
 	defer posix.free(rawptr(target))
+	if target == nil && d.real == "" {
+		runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
+		if chain := link_chain(d.file); len(chain) > 1 {
+			end := gio.file_new_for_path(strings.clone_to_cstring(chain[len(chain) - 1], context.temp_allocator))
+			watch(d, .Target, end)
+			gobj.object_unref(end)
+		}
+	}
 	if target == nil || string(target) == d.real {
 		return
 	}
@@ -196,7 +204,7 @@ watch_target :: proc(d: ^Document) {
 @(private = "file")
 file_changed :: proc "c" (_: ^gio.FileMonitor, _, _: ^gio.File, event: gio.FileMonitorEvent, d: ^Document) {
 	context = runtime.default_context()
-	if event == .EVENT_CHANGES_DONE_HINT {
+	if event == .EVENT_CHANGES_DONE_HINT || event == .EVENT_ATTRIBUTE_CHANGED && d.failure != nil {
 		read(d)
 	}
 }

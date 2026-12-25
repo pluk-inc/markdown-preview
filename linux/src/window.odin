@@ -178,7 +178,11 @@ window_open :: proc(w: ^Window, file: ^gio.File, fragment := "", source: ^adw.Ta
 @(private = "file")
 window_activated :: proc "c" (window: ^gtk.Window, _: ^gobj.ParamSpec, w: ^Window) {
 	context = runtime.default_context()
-	if d := selected_document(w); d != nil && gtk.window_is_active(window) {
+	if !gtk.window_is_active(window) {
+		return
+	}
+	colors_check()
+	if d := selected_document(w); d != nil {
 		document_check(d)
 	}
 }

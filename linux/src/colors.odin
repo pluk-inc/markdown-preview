@@ -82,6 +82,12 @@ colors_watch :: proc() {
 	}
 }
 
+colors_check :: proc() {
+	if colors_load() && theme_now().id == SYSTEM.id {
+		gobj.signal_emit_by_name(settings, "changed::theme", glib.intern_static_string("theme"))
+	}
+}
+
 colors_theme :: proc(found: Colors) -> Theme {
 	theme := SYSTEM
 	page, has_page := found.named[.Page].?
@@ -153,8 +159,6 @@ colors_changed :: proc "c" (_: ^gio.FileMonitor, _, _: ^gio.File, event: gio.Fil
 	context = runtime.default_context()
 	#partial switch event {
 	case .EVENT_CREATED, .EVENT_CHANGES_DONE_HINT, .EVENT_DELETED:
-		if colors_load() && theme_now().id == SYSTEM.id {
-			gobj.signal_emit_by_name(settings, "changed::theme", glib.intern_static_string("theme"))
-		}
+		colors_check()
 	}
 }
