@@ -40,7 +40,9 @@ renderer, and the library itself do not build there yet. There is no app.
 - libunibreak gives no break in `"x" (note)`. The backend adds one before
   an opening bracket after a space, because `widths_breaks_known` says
   that a line breaks there.
-- Each hard line has its own direction (`Item.base`).
+- Each hard line has its own direction (`Item.base`); the `dir`
+  of `paragraph_create` sets it for all of them, also for a line of only
+  ASCII, which skips FriBidi in every other case.
 - The white space at the end of a line from right to left is left of its
   text, at a negative x, as in CoreText. The text itself starts at 0.
 - At a change of direction, the first caret place is the start of the

@@ -33,7 +33,12 @@ Hb_Variation :: struct {
 	value: f32,
 }
 
-FRIBIDI_NEUTRAL :: u32(0x40)
+@(private)
+FRIBIDI_DIRECTIONS := [Direction]u32 {
+	.Natural = 0x40,
+	.LTR     = 0x110,
+	.RTL     = 0x111,
+}
 HB_LTR :: 4
 HB_RTL :: 5
 HB_LATIN :: u32('L') << 24 | u32('a') << 16 | u32('t') << 8 | u32('n')
