@@ -633,6 +633,15 @@ struct MD_UNICODE_FOLD_INFO_tag {
     }
 
     static int
+    md_is_cjk__(unsigned c)
+    {
+        return (c >= 0x1100 && c <= 0x11ff) || (c >= 0x2e80 && c <= 0xa4cf) ||
+               (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7ff) ||
+               (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) ||
+               (c >= 0xff01 && c <= 0xffee) || (c >= 0x20000 && c <= 0x3ffff);
+    }
+
+    static int
     md_is_unicode_punct__(unsigned codepoint)
     {
 #define R(cp_min, cp_max)   ((cp_min) | 0x40000000), ((cp_max) | 0x80000000)
@@ -904,6 +913,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
     #define ISUNICODEWHITESPACE(off)        md_is_unicode_whitespace__(CH(off))
     #define ISUNICODEWHITESPACEBEFORE(off)  md_is_unicode_whitespace__(CH((off)-1))
 
+    #define ISCJK(off)                      md_is_cjk__(md_decode_utf16le__(STR(off), ctx->size - (off), NULL))
+    #define ISCJKBEFORE(off)                md_is_cjk__(md_decode_utf16le_before__(ctx, off))
     #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf16le__(STR(off), ctx->size - (off), NULL))
     #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf16le_before__(ctx, off))
 
@@ -985,6 +996,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
     #define ISUNICODEWHITESPACE(off)        md_is_unicode_whitespace__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
     #define ISUNICODEWHITESPACEBEFORE(off)  md_is_unicode_whitespace__(md_decode_utf8_before__(ctx, off))
 
+    #define ISCJK(off)                      md_is_cjk__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
+    #define ISCJKBEFORE(off)                md_is_cjk__(md_decode_utf8_before__(ctx, off))
     #define ISUNICODEPUNCT(off)             md_is_unicode_punct__(md_decode_utf8__(STR(off), ctx->size - (off), NULL))
     #define ISUNICODEPUNCTBEFORE(off)       md_is_unicode_punct__(md_decode_utf8_before__(ctx, off))
 
@@ -998,6 +1011,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
     #define ISUNICODEWHITESPACE(off)        ISWHITESPACE(off)
     #define ISUNICODEWHITESPACEBEFORE(off)  ISWHITESPACE((off)-1)
 
+    #define ISCJK(off)                      FALSE
+    #define ISCJKBEFORE(off)                FALSE
     #define ISUNICODEPUNCT(off)             ISPUNCT(off)
     #define ISUNICODEPUNCTBEFORE(off)       ISPUNCT((off)-1)
 
@@ -3359,6 +3374,14 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines, int table_m
                     right_level = 1;
                 else
                     right_level = 2;
+
+                if(ch == _T('*')  &&  left_level != 0  &&  right_level != 0  &&
+                   (left_level == 1  ||  right_level == 1)  &&
+                   (ISCJKBEFORE(off)  ||  ISCJK(tmp)))
+                {
+                    left_level = 2;
+                    right_level = 2;
+                }
 
                 /* Intra-word underscore doesn't have special meaning. */
                 if(ch == _T('_')  &&  left_level == 2  &&  right_level == 2) {
