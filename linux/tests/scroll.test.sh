@@ -19,6 +19,19 @@ if start "$SAMPLES/full.md"; then
     xdotool key Up
     shot scroll-top 1.5
     same scroll-home scroll-top "Home does not go to the top"
+    for _ in $(seq 12); do
+        xdotool key Down
+        sleep 0.4
+    done
+    shot scroll-slow-keys 1.5
+    press Home
+    sleep 1
+    xdotool key --delay 25 $(yes Down | head -12)
+    shot scroll-fast-keys 1.5
+    same scroll-slow-keys scroll-fast-keys "a key that repeats loses a part of its steps"
+    changed scroll-top scroll-fast-keys "Down does not scroll"
+    press Home
+    sleep 1
     for i in $(seq 20); do
         xdotool windowsize "$WINDOW" $((940 - i * 12)) $((860 - i * 8))
     done

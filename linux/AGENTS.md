@@ -97,7 +97,9 @@ a task cannot be clicked, not in a store, and only English.
   with `free_all` it takes away the strings of its caller.
 - A task that uses the temporary memory of Odin gives it back at its end: a
   thread of the pool of GLib that ends would keep its 4 MB.
-- GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
+- GTK animates the scroll of Home and End (`scroll-child` of the scrolled
+  window). The arrow and page keys move the page at once: that animation
+  starts again at each repeat of a held key and loses a part of each step.
 - GTK paints the page color (the CSS class `view`), and the frame is
   transparent. The colors of text, links, and selections are those of the
   theme and the accent color; the colors of code, alerts, and charts are

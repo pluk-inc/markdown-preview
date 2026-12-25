@@ -13,7 +13,7 @@ import gobj "gtk:glib/gobject"
 import "gtk:graphene"
 import "gtk:gtk"
 
-LINE_STEP :: 48
+LINE_STEP :: 64
 PAGE_OVERLAP :: 60
 FRAME_WAIT :: 8 * time.Millisecond
 SIZE_WAIT :: 100 * time.Millisecond
@@ -575,7 +575,20 @@ key_pressed :: proc "c" (_: ^gtk.EventControllerKey, key, _: glib.uint_, state: 
 			page.goal = nil
 		}
 	}
-	done: glib.boolean
-	gobj.signal_emit_by_name(scroller, "scroll-child", scroll, glib.boolean(false), &done)
+	step, sheet := gtk.adjustment_get_step_increment(vertical), gtk.adjustment_get_page_increment(vertical)
+	#partial switch scroll {
+	case .SCROLL_STEP_DOWN:
+	case .SCROLL_STEP_UP:
+		step = -step
+	case .SCROLL_PAGE_DOWN:
+		step = sheet
+	case .SCROLL_PAGE_UP:
+		step = -sheet
+	case:
+		done: glib.boolean
+		gobj.signal_emit_by_name(scroller, "scroll-child", scroll, glib.boolean(false), &done)
+		return true
+	}
+	gtk.adjustment_set_value(vertical, gtk.adjustment_get_value(vertical) + step)
 	return true
 }
