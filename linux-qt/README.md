@@ -5,9 +5,8 @@ A Qt Quick window around the Markdown core of this repository
 file, scrolls it, follows a change of the file, and takes its colors from the
 Omarchy theme.
 
-Not here yet: tabs, the sidebar with the outline and the files, settings,
-pictures from the web, animated pictures, scroll bars on wide code, and
-dragging or zooming a diagram.
+Not here yet: tabs, settings, pictures from the web, animated pictures,
+scroll bars on wide code, and dragging or zooming a diagram.
 
 ## Build
 
@@ -48,9 +47,13 @@ GTK app takes the monospace font of GNOME's settings instead.
 | ↑ ↓, K J | Scroll |
 | Space, Page Down / Shift+Space, Page Up | Scroll one page |
 | Home, End | Go to the top or the end |
+| T | Outline: shows it, takes the keys to it, or closes it |
+| F | Files, in the same way |
+| F9 | Show or hide the sidebar |
+| ↑ ↓ ← →, Enter | Move and choose in the sidebar |
 | /, Ctrl+F | Find in the page |
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
-| Escape | Close Find |
+| Escape | Close Find or the sidebar |
 | Ctrl + − 0, Ctrl+wheel | Change the text size |
 | Ctrl+C, Ctrl+A | Copy, select all |
 | ? | Show or hide the shortcuts |

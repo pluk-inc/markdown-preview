@@ -12,6 +12,7 @@
 
 #include "frames.h"
 #include "fonts.h"
+#include "scrollmotion.h"
 #include "theme.h"
 
 // The page of a document, drawn by the Markdown core, with its scroll, its
@@ -20,6 +21,10 @@
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
+    // Each with its `title` and its `level`, from 0 for the largest one here.
+    Q_PROPERTY(QVariantList headings READ headings NOTIFY headingsChanged)
+    // The one that the top of the view is below, or -1.
+    Q_PROPERTY(int heading READ heading NOTIFY headingChanged)
     // The match that the reader is at, from 1, and how many there are.
     Q_PROPERTY(int findIndex READ findIndex NOTIFY findChanged)
     Q_PROPERTY(int findTotal READ findTotal NOTIFY findChanged)
@@ -62,6 +67,9 @@ public:
     Q_INVOKABLE void copy();
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE bool goToHeading(const QString &fragment);
+    Q_INVOKABLE void goToHeadingAt(int index);
+    QVariantList headings() const { return m_headings; }
+    int heading() const { return m_heading; }
     // A new text goes to its first match from the view on, the same one again
     // to the next match.
     Q_INVOKABLE void find(const QString &text, bool backwards = false);
@@ -82,6 +90,8 @@ signals:
     void movingChanged();
     void selectionChanged();
     void findChanged();
+    void headingsChanged();
+    void headingChanged();
     void documentRequested(const QString &path, const QString &fragment);
     void menuRequested(qreal x, qreal y);
 
@@ -115,13 +125,14 @@ private:
     bool setY(qreal y);
     void glideTo(qreal y);
     void stopMotion();
-    void flick(ulong now);
     void updateMoving();
     qreal lowest() const;
     void press(QMouseEvent *event, int presses);
     void updateCursor();
     void updateSelection();
     void updateFind();
+    void updateHeadings();
+    void updateHeading();
     void reveal(qreal top, qreal height);
     void followLink(const QByteArray &href);
     void answerImages();
@@ -142,23 +153,17 @@ private:
 
     qreal m_zoom = 1, m_y = 0, m_top = 0, m_pageHeight = 0;
     std::optional<qreal> m_target;
-    qreal m_velocity = 0;
+    ScrollMotion m_motion;
     // A glide: where it started, and for how many seconds it goes.
     qreal m_glideFrom = 0, m_glided = 0;
-    // What the fingers on the touchpad did last.
-    struct Move {
-        ulong time;
-        qreal distance;
-    };
-    QList<Move> m_moves;
-    // How far the page is ahead of the whole points that Qt counts.
-    QPointF m_ahead;
-    // The speed of the flick that these fingers stopped, and when.
-    qreal m_carried = 0;
-    ulong m_carriedAt = 0;
     bool m_moving = false;
 
     int m_findIndex = 0, m_findTotal = 0;
+    QVariantList m_headings;
+    int m_heading = -1;
+    // Where a jump to a heading ended: that one is marked until the page
+    // moves, as the last ones cannot come to the top.
+    std::optional<qreal> m_jumped;
 
     QPointF m_pointer, m_down;
     bool m_pressed = false, m_dragging = false, m_hasSelection = false;

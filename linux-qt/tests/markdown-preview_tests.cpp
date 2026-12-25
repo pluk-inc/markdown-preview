@@ -15,6 +15,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
 #include "theme.h"
@@ -170,7 +171,50 @@ class MarkdownPreviewTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() {
+        // The window keeps its sidebar in a file, which must not be the user's.
+        QVERIFY(m_config.isValid());
+        qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
+        QQuickStyle::setStyle("Material");
+    }
+
+    void treeShowsFoldersAndMarkdown() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("root/sub/deep") && QDir(dir.path()).mkpath("root/.hidden"));
+        for (const char *name : {"root/b.md", "root/a10.md", "root/A2.markdown", "root/no.txt", "root/.no.md", "root/sub/deep/x.md", "root/sub/y.md"})
+            QVERIFY(write(dir.filePath(name), "# x"));
+        const auto names = [](const FolderTree &tree) {
+            QStringList names;
+            for (int i = 0; i < tree.rowCount(); ++i)
+                names << QString(tree.data(tree.index(i), FolderTree::Depth).toInt(), '-') + tree.data(tree.index(i), FolderTree::Name).toString();
+            return names;
+        };
+        FolderTree tree;
+        tree.setCurrent(dir.filePath("root/b.md"));
+        QCOMPARE(tree.rowCount(), 0); // not read before it shows
+        tree.setActive(true);
+        QCOMPARE(names(tree), QStringList({"sub", "A2.markdown", "a10.md", "b.md"}));
+        QCOMPARE(tree.currentRow(), 3);
+
+        // The root stays for a file below it, and its folders open.
+        tree.setCurrent(dir.filePath("root/sub/deep/x.md"));
+        QCOMPARE(tree.rootName(), QString("root"));
+        QCOMPARE(names(tree), QStringList({"sub", "-deep", "--x.md", "-y.md", "A2.markdown", "a10.md", "b.md"}));
+        QCOMPARE(tree.currentRow(), 2);
+        QCOMPARE(tree.parentRow(2), 1);
+
+        // A folder that closes stays closed when the files change.
+        tree.toggle(0);
+        QCOMPARE(tree.currentRow(), -1);
+        QVERIFY(write(dir.filePath("root/c.md"), "# c"));
+        QTRY_COMPARE(names(tree), QStringList({"sub", "A2.markdown", "a10.md", "b.md", "c.md"}));
+
+        QSignalSpy reset(&tree, &QAbstractItemModel::modelReset);
+        tree.up();
+        QCOMPARE(tree.root(), dir.path());
+        QCOMPARE(names(tree).first(2), QStringList({"root", "-sub"}));
+        QCOMPARE(reset.size(), 0);
+    }
 
     void opensAFile() {
         QTemporaryDir dir;
@@ -471,8 +515,10 @@ private slots:
         Theme theme(dir.path());
         Backend backend;
         Fonts fonts;
+        FolderTree files;
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
+        qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
         qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
 
         QQmlApplicationEngine engine;
@@ -484,6 +530,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fonts", &fonts);
+        engine.rootContext()->setContextProperty("files", &files);
         engine.rootContext()->setContextProperty("backend", &backend);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -628,6 +675,66 @@ private slots:
         QTest::qWait(300);
         QVERIFY(qAbs(page->contentY() - place) < 200);
 
+        // The sidebar: its key shows it with the keys in it, and closes it.
+        auto *sidebar = window->findChild<QQuickItem *>("sidebar");
+        QVERIFY(sidebar && !sidebar->isVisible());
+        const qreal wide = page->width();
+        QTest::keyClick(window, Qt::Key_T);
+        QVERIFY(sidebar->isVisible());
+        QCOMPARE(page->width(), wide - sidebar->width());
+        QCOMPARE(page->headings().size(), 2);
+        QCOMPARE(page->headings()[1].toMap()["title"].toString(), QString("Last"));
+        QCOMPARE(page->headings()[1].toMap()["level"].toInt(), 1);
+        page->jumpTo(page->contentTop());
+        QTRY_COMPARE(page->heading(), 0);
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(page->contentY(), page->contentTop()); // the list moves, not the page
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(page->contentY() > 4000);
+        QCOMPARE(page->heading(), 1);
+        QTest::qWait(200);
+        QCOMPARE(page->heading(), 1); // though it cannot come to the top
+
+        QVERIFY(write(dir.filePath("b.md"), "# Other"));
+        for (int i = 0; i < 150; ++i)
+            QVERIFY(write(dir.filePath(QString("z%1.md").arg(i)), "# Z"));
+        QTest::keyClick(window, Qt::Key_F);
+        QCOMPARE(files.currentRow(), 0);
+
+        // The list scrolls as the page does, and the page rests.
+        QQuickItem *list = nullptr;
+        for (auto *item : window->findChildren<QQuickItem *>("files"))
+            list = item;
+        QVERIFY(list);
+        const auto at = [&] { return list->property("contentY").toReal(); };
+        QTRY_VERIFY(list->property("contentHeight").toReal() > 4000 && list->height() > 100);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTest::qWait(50);
+        const qreal listTop = at(), pageRests = page->contentY();
+        const auto overList = [&](Qt::ScrollPhase phase, int y, ulong later) {
+            time += later;
+            QWheelEvent event(QPointF(100, 300), window->mapToGlobal(QPointF(100, 300)), QPoint(0, y), QPoint(0, y * 12),
+                              Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
+            event.setTimestamp(time);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        overList(Qt::ScrollBegin, 0, 0);
+        for (int i = 0; i < 5; ++i)
+            overList(Qt::ScrollUpdate, -4, 10);
+        QCOMPARE(at(), listTop + 50);
+        overList(Qt::ScrollEnd, 0, 10);
+        QTRY_VERIFY2(qAbs(at() - listTop - once) < 3, QByteArray::number(at() - listTop));
+        QCOMPARE(page->contentY(), pageRests);
+        QTest::keyClick(window, Qt::Key_J);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.name(), QString("b.md"));
+        QCOMPARE(files.currentRow(), 1);
+        QTRY_COMPARE(page->headings().size(), 1);
+        QTest::keyClick(window, Qt::Key_F);
+        QVERIFY(!sidebar->isVisible());
+        QVERIFY(page->hasActiveFocus());
+        QCOMPARE(page->width(), wide);
+
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
@@ -638,6 +745,9 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
+
+private:
+    QTemporaryDir m_config;
 };
 
 QTEST_MAIN(MarkdownPreviewTests)

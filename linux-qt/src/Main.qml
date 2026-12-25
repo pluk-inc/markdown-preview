@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Templates as T
+import QtCore
 import MarkdownPreview
 
 ApplicationWindow {
@@ -22,6 +22,21 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool hasFile: backend.path !== ""
+    // Beside the page, or over it when there is no room for both.
+    readonly property bool sidebarCovers: width < 700
+    readonly property int sidebarRoom: sidebar.visible && !sidebarCovers ? sidebar.width : 0
+
+    Settings {
+        id: kept
+        location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/markdown-preview/window.conf"
+        property bool sidebar: false
+        property string pane: "outline"
+        property int sidebarWidth: 260
+    }
+    Component.onCompleted: {
+        sidebar.pane = kept.pane === "files" ? "files" : "outline"
+        sidebar.open = kept.sidebar && !sidebarCovers
+    }
 
     Shortcut { sequence: "O"; enabled: !find.typing; onActivated: backend.pick() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.pick() }
@@ -33,13 +48,24 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl+Shift+G", "Shift+F3"]; enabled: win.hasFile; onActivated: find.go(true) }
     Shortcut { sequence: "N"; enabled: find.visible && !find.typing; onActivated: find.go(false) }
     Shortcut { sequence: "Shift+N"; enabled: find.visible && !find.typing; onActivated: find.go(true) }
-    Shortcut { sequence: "Escape"; enabled: find.visible && !help.opened && !menu.opened; onActivated: find.close() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: (find.visible || sidebar.keyed || sidebar.visible && win.sidebarCovers) && !help.opened && !menu.opened
+        onActivated: find.visible && !sidebar.keyed ? find.close() : sidebar.close()
+    }
+    Shortcut { sequence: "T"; enabled: win.hasFile && !find.typing; onActivated: sidebar.toggle("outline") }
+    Shortcut { sequence: "F"; enabled: win.hasFile && !find.typing; onActivated: sidebar.toggle("files") }
+    Shortcut { sequence: "F9"; enabled: win.hasFile; onActivated: sidebar.open ? sidebar.close() : sidebar.show(sidebar.pane) }
+    Shortcut { sequence: "Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
+    Shortcut { sequence: "Enter"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
+    Shortcut { sequence: "Right"; enabled: sidebar.keyed; onActivated: sidebar.sideways(!win.rightToLeft) }
+    Shortcut { sequence: "Left"; enabled: sidebar.keyed; onActivated: sidebar.sideways(win.rightToLeft) }
     Shortcut { sequence: "?"; enabled: !find.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Down"; onActivated: page.scrollLines(1) }
-    Shortcut { sequence: "J"; enabled: !find.typing; onActivated: page.scrollLines(1) }
-    Shortcut { sequence: "Up"; onActivated: page.scrollLines(-1) }
-    Shortcut { sequence: "K"; enabled: !find.typing; onActivated: page.scrollLines(-1) }
+    Shortcut { sequence: "Down"; onActivated: sidebar.keyed ? sidebar.list.move(1) : page.scrollLines(1) }
+    Shortcut { sequence: "J"; enabled: !find.typing; onActivated: sidebar.keyed ? sidebar.list.move(1) : page.scrollLines(1) }
+    Shortcut { sequence: "Up"; onActivated: sidebar.keyed ? sidebar.list.move(-1) : page.scrollLines(-1) }
+    Shortcut { sequence: "K"; enabled: !find.typing; onActivated: sidebar.keyed ? sidebar.list.move(-1) : page.scrollLines(-1) }
     Shortcut { sequence: "PgDown"; onActivated: page.scrollPages(1) }
     Shortcut { sequence: "Space"; enabled: !find.typing; onActivated: page.scrollPages(1) }
     Shortcut { sequence: "PgUp"; onActivated: page.scrollPages(-1) }
@@ -64,6 +90,8 @@ ApplicationWindow {
         id: page
         objectName: "page"
         anchors.fill: parent
+        anchors.leftMargin: win.rightToLeft ? 0 : win.sidebarRoom
+        anchors.rightMargin: win.rightToLeft ? win.sidebarRoom : 0
         visible: win.hasFile
         clip: true
         focus: true
@@ -83,19 +111,14 @@ ApplicationWindow {
             onWheel: event => page.zoom *= Math.pow(1.1, event.angleDelta.y / 120)
         }
 
-        // The scroll bar of GNOME (libadwaita's _scrolling.scss and GTK's
-        // indicators): a thin line that shows with a scroll or the pointer, and
-        // gets a track and more width when the pointer comes near.
         HoverHandler {
-            id: pointer
             property point last
             onPointChanged: {
                 // Qt tells of a pointer that rests too.
                 if (point.position === last)
                     return
                 last = point.position
-                bar.near = hovered && point.position.x >= page.width - (bar.near ? 34 : 16)
-                bar.wake()
+                bar.pointerAt(last.x, page.width)
             }
             onHoveredChanged: if (!hovered) bar.near = false
         }
@@ -104,58 +127,11 @@ ApplicationWindow {
             function onScrolled() { bar.wake() }
         }
 
-        T.ScrollBar {
+        SlimScrollBar {
             id: bar
             objectName: "scrollBar"
-
-            property bool near: false
-            readonly property bool wide: near || pressed
-            property bool awake: false
-            property real thickness: wide ? 8 : 3
-            property real edge: wide ? 8 : 4
-            function wake() { awake = true; rest.restart() }
-
-            Behavior on thickness { NumberAnimation { duration: 200 } }
-            Behavior on edge { NumberAnimation { duration: 200 } }
-            Timer { id: rest; interval: 2000; onTriggered: bar.awake = false }
-
             anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
-            orientation: Qt.Vertical
-            policy: T.ScrollBar.AsNeeded
-            visible: size < 1
-            minimumSize: Math.min(1, 40 / Math.max(1, height - 18))
             size: page.contentHeight > 0 ? Math.min(1, page.height / page.contentHeight) : 1
-            implicitWidth: thickness + 2 * edge
-            topPadding: 9
-            bottomPadding: 9
-            leftPadding: edge
-            rightPadding: edge
-            opacity: awake || wide ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 1000; easing.type: Easing.OutCubic } }
-
-            background: Item {
-                Rectangle {
-                    objectName: "scrollTrack"
-                    anchors { fill: parent; topMargin: 9; bottomMargin: 9; leftMargin: bar.edge; rightMargin: bar.edge }
-                    radius: width / 2
-                    color: Qt.alpha(theme.foreground, bar.wide ? 0.1 : 0)
-                    Behavior on color { ColorAnimation { duration: 200 } }
-                }
-            }
-            contentItem: Rectangle {
-                radius: width / 2
-                color: Qt.alpha(theme.foreground, bar.pressed ? 0.6 : overThumb.hovered ? 0.4 : 0.2)
-                Behavior on color { ColorAnimation { duration: 200 } }
-                HoverHandler { id: overThumb }
-
-                // Keeps the bar visible on a picture of its own color.
-                Rectangle {
-                    anchors { fill: parent; margins: -1 }
-                    radius: width / 2
-                    color: "transparent"
-                    border.color: theme.light ? Qt.alpha(theme.background, bar.wide ? 0.6 : 0.35) : Qt.rgba(0, 0, 0.05, bar.wide ? 0.57 : 0.33)
-                }
-            }
             onPositionChanged: if (pressed) page.jumpTo(page.contentTop + position * page.contentHeight)
 
             Binding {
@@ -170,6 +146,8 @@ ApplicationWindow {
     readonly property var pageTheme: theme
     readonly property MarkdownPage thePage: page
     readonly property var pageFonts: fonts
+    readonly property var theFiles: files
+    Binding { target: files; property: "current"; value: backend.path }
 
     DropArea {
         anchors.fill: parent
@@ -216,13 +194,48 @@ ApplicationWindow {
             }
         }
 
+        // Over a narrow page, a click beside the sidebar closes it.
+        Rectangle {
+            anchors.fill: parent
+            visible: sidebar.visible && win.sidebarCovers
+            color: Qt.rgba(0, 0, 0, 0.25)
+            MouseArea { anchors.fill: parent; onClicked: sidebar.close(); onWheel: wheel => wheel.accepted = true }
+        }
+
+        Sidebar {
+            id: sidebar
+            objectName: "sidebar"
+            anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
+            width: Math.round(Math.min(kept.sidebarWidth, win.width * (win.sidebarCovers ? 0.85 : 0.5)))
+            visible: open && win.hasFile
+            page: win.thePage
+            files: win.theFiles
+            onFileChosen: path => backend.open(path)
+            onChosen: if (win.sidebarCovers) close()
+            // One that covers the page is not a choice that stays.
+            onOpenChanged: if (!win.sidebarCovers) kept.sidebar = open
+            onPaneChanged: kept.pane = pane
+
+            // Its edge makes it wider.
+            MouseArea {
+                anchors { top: parent.top; bottom: parent.bottom; right: parent.right; rightMargin: -4 }
+                width: 8
+                cursorShape: Qt.SplitHCursor
+                preventStealing: true
+                onPositionChanged: mouse => {
+                    const x = mapToItem(null, mouse.x, 0).x
+                    kept.sidebarWidth = Math.max(180, Math.min(480, win.rightToLeft ? win.width - x : x))
+                }
+            }
+        }
+
         FindBar {
             id: find
             objectName: "findBar"
             page: win.thePage
             // Clear of the scroll bar.
             anchors { top: parent.top; right: parent.right; topMargin: 12; rightMargin: 28 }
-            width: Math.min(implicitWidth, parent.width - 40)
+            width: Math.min(implicitWidth, win.width - win.sidebarRoom - 40)
         }
 
         // What went wrong, until it is clicked away or another file opens.
@@ -258,6 +271,8 @@ ApplicationWindow {
         MenuItem { text: qsTr("Select all"); onTriggered: page.selectAll() }
         MenuSeparator { }
         MenuItem { text: qsTr("Find"); onTriggered: find.open() }
+        MenuItem { text: qsTr("Outline"); onTriggered: sidebar.show("outline") }
+        MenuItem { text: qsTr("Files"); onTriggered: sidebar.show("files") }
         MenuItem { text: qsTr("Open another file"); onTriggered: backend.pick() }
         MenuItem { text: qsTr("Shortcuts"); onTriggered: help.open() }
     }
@@ -288,6 +303,8 @@ ApplicationWindow {
                     { keys: "↑ ↓  K J", action: qsTr("Scroll") },
                     { keys: "Space", action: qsTr("Scroll one page") },
                     { keys: "Home End", action: qsTr("Go to the top or the end") },
+                    { keys: "T", action: qsTr("Outline") },
+                    { keys: "F", action: qsTr("Files") },
                     { keys: "/  Ctrl F", action: qsTr("Find") },
                     { keys: "N  Shift N", action: qsTr("Next or previous match") },
                     { keys: "Ctrl + − 0", action: qsTr("Change the text size") },

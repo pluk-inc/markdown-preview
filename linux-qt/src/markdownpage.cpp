@@ -1,5 +1,7 @@
 #include "markdownpage.h"
 
+#include "foldertree.h"
+
 #include <EGL/egl.h>
 #include <QClipboard>
 #include <QCursor>
@@ -24,12 +26,7 @@ namespace {
 
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
 constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24, findRoom = 60;
-// The scroll of GTK 4 (gtkscrolledwindow.c), so the page feels as one there.
-constexpr qreal touchpadSpeed = 2.5;  // points for each point that the fingers move
-constexpr qreal friction = 4;         // how fast a flick of the touchpad slows down, per second
-constexpr qreal glideTime = .2;       // seconds of a glide to the top or the end
-constexpr ulong flickTime = 150;      // milliseconds at the end of a gesture that make its speed
-constexpr qreal addsFrom = .33, addsMost = 6; // how a flick adds to the one before it
+constexpr qreal glideTime = .2;       // seconds of a glide to the top or the end, as in GTK
 constexpr qreal dragScrollSpeed = 12; // points per second for each point outside the page
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
@@ -212,6 +209,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     stopMotion();
     m_pressed = m_dragging = false;
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
+    updateHeadings();
     updateArea();
     updateSelection();
     ask();
@@ -235,6 +233,7 @@ void MarkdownPage::giveDocument() {
     mdcore_forget_code_views(core());
     mdcore_forget_images(core());
     m_markdown.clear();
+    updateHeadings();
     layOut();
     setY(m_top);
     if (!m_fragment.isEmpty())
@@ -361,6 +360,7 @@ void MarkdownPage::frameDone() {
     m_told = false;
     updateArea();
     updateFind();
+    updateHeading();
     if (mdcore_wants_images(core()))
         answerImages();
     drawFigures();
@@ -476,7 +476,13 @@ bool MarkdownPage::updateArea() {
     }
     if (m_target)
         m_target = std::clamp(*m_target, m_top, lowest());
-    return setY(m_y);
+    // The end of the page moves when it gets its real height. That is no
+    // scroll of the reader, so the heading of a jump stays marked.
+    const bool jumped = m_jumped == m_y;
+    const bool moved = setY(m_y);
+    if (jumped)
+        m_jumped = m_y;
+    return moved;
 }
 
 bool MarkdownPage::setY(qreal y) {
@@ -506,13 +512,13 @@ void MarkdownPage::glideTo(qreal y) {
 
 void MarkdownPage::stopMotion() {
     m_target.reset();
-    m_velocity = m_carried = 0;
+    m_motion.stop();
     updateMoving();
 }
 
 void MarkdownPage::updateMoving() {
     const bool outside = m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height());
-    const bool moving = m_target || m_velocity != 0 || outside || (core() && mdcore_animates(core()));
+    const bool moving = m_target || m_motion.moving() || outside || (core() && mdcore_animates(core()));
     if (moving != m_moving) {
         m_moving = moving;
         emit movingChanged();
@@ -527,10 +533,8 @@ void MarkdownPage::advance(qreal seconds) {
         setY(*m_target + (m_glideFrom - *m_target) * left * left * left);
         if (left == 0)
             m_target.reset();
-    } else if (m_velocity != 0) {
-        const qreal slower = m_velocity * std::exp(-friction * seconds);
-        const bool moved = setY(m_y + (m_velocity - slower) / friction);
-        m_velocity = moved && std::abs(slower) >= .1 ? slower : 0;
+    } else if (m_motion.moving() && !setY(m_y + m_motion.advance(seconds)) && seconds > 0) {
+        m_motion.stop();
     }
     if (m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height())) {
         const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
@@ -566,29 +570,7 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
     }
     event->accept();
     const bool touchpad = event->phase() != Qt::NoScrollPhase;
-    QPointF delta;
-    if (!touchpad) {
-        // One notch of a wheel goes further on a taller page.
-        delta = QPointF(event->angleDelta()) / 120 * std::pow(height(), 2.0 / 3);
-    } else {
-        // Qt rounds the points to whole ones, which shows in a slow scroll. On
-        // Wayland the angle is the same movement, in twelfths of a point, but
-        // its rounding adds up: the whole points say where it must be.
-        static const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-        const QPointF points = event->pixelDelta();
-        if (event->phase() == Qt::ScrollBegin)
-            m_ahead = {};
-        delta = points;
-        if (wayland) {
-            const QPointF ahead = m_ahead + QPointF(event->angleDelta()) / 12 - points;
-            const QPointF kept(std::clamp(ahead.x(), -.5, .5), std::clamp(ahead.y(), -.5, .5));
-            delta = points + kept - m_ahead;
-            m_ahead = kept;
-        }
-        delta *= touchpadSpeed;
-    }
-    if (event->modifiers() & Qt::ShiftModifier)
-        delta = delta.transposed();
+    const QPointF delta = m_motion.delta(event, height());
 
     // Code and tables wider than the page move sideways below the pointer.
     if (std::abs(delta.x()) > std::abs(delta.y())) {
@@ -608,46 +590,11 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
             jumpTo(m_y - delta.y());
         return;
     }
-    const ulong now = event->timestamp();
-    if (event->phase() == Qt::ScrollBegin)
-        m_moves.clear();
-    if (delta.y() != 0) {
-        // The speed that the page has now counts for the next flick.
-        const qreal carried = m_velocity;
-        if (carried != 0) {
-            stopMotion();
-            m_carried = carried;
-            m_carriedAt = now;
-        } else if (m_target) {
-            stopMotion();
-        }
+    if (delta.y() != 0)
+        m_target.reset();
+    m_motion.fingers(event, -delta.y());
+    if (delta.y() != 0)
         setY(m_y - delta.y());
-    }
-    // The end counts as a move too, so fingers that rest first slow a flick.
-    while (!m_moves.isEmpty() && m_moves.first().time + flickTime < now)
-        m_moves.removeFirst();
-    if (delta.y() != 0 || (event->phase() == Qt::ScrollEnd && !m_moves.isEmpty()))
-        m_moves.append({now, -delta.y()});
-    if (event->phase() == Qt::ScrollEnd) {
-        flick(now);
-        m_moves.clear();
-    }
-}
-
-void MarkdownPage::flick(ulong now) {
-    if (m_moves.isEmpty())
-        return;
-    const ulong first = m_moves.first().time;
-    qreal distance = 0;
-    for (const Move &move : std::as_const(m_moves))
-        distance += move.distance;
-    qreal velocity = now > first ? distance * 1000 / (now - first) : 0;
-    // Flicks one after the other get faster, as long as they go the same way.
-    const qreal before = m_carried * std::exp(-friction * (now - m_carriedAt) / 1000.0);
-    if (before != 0 && velocity / before >= addsFrom)
-        velocity += before * std::min((velocity / before - addsFrom) / (1 - addsFrom), addsMost);
-    m_carried = 0;
-    m_velocity = velocity;
     updateMoving();
 }
 
@@ -791,6 +738,55 @@ void MarkdownPage::selectAll() {
     ask();
 }
 
+// The outline.
+
+void MarkdownPage::updateHeadings() {
+    long count = 0;
+    const unsigned char *bytes = nullptr;
+    const mdcore_heading *found = mdcore_outline(core(), &count, &bytes);
+    int top = 6;
+    for (long i = 0; i < count; ++i)
+        top = std::min(top, int(found[i].level));
+    QVariantList headings;
+    for (long i = 0; i < count; ++i)
+        headings << QVariantMap{
+            {"title", QString::fromUtf8(reinterpret_cast<const char *>(bytes) + found[i].title_start, found[i].title_end - found[i].title_start)},
+            {"level", int(found[i].level) - top}};
+    if (headings == m_headings)
+        return;
+    m_headings = headings;
+    if (m_heading >= m_headings.size()) {
+        m_heading = -1;
+        emit headingChanged();
+    }
+    emit headingsChanged();
+}
+
+// After each frame, not each scroll: the core has no answer while it draws.
+void MarkdownPage::updateHeading() {
+    if (m_jumped == m_y)
+        return;
+    m_jumped.reset();
+    const long at = mdcore_heading_at(core(), m_y + pagePadding * m_zoom + 1);
+    if (at < -1 || at >= m_headings.size() || at == m_heading)
+        return;
+    m_heading = int(at);
+    emit headingChanged();
+}
+
+void MarkdownPage::goToHeadingAt(int index) {
+    double y = 0;
+    if (!core() || index < 0 || index >= m_headings.size() || !mdcore_heading_top(core(), index, &y))
+        return;
+    updateArea();
+    jumpTo(y - headingRoom);
+    m_jumped = m_y;
+    if (index != m_heading) {
+        m_heading = index;
+        emit headingChanged();
+    }
+}
+
 // Find.
 
 QString MarkdownPage::selectedLine() const {
@@ -890,9 +886,8 @@ void MarkdownPage::followLink(const QByteArray &href) {
         goToHeading(fragment);
         return;
     }
-    static const QStringList suffixes{"md", "markdown", "mdown", "mkdn", "mkd", "mdx"};
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));
-    if (suffixes.contains(QFileInfo(path).suffix().toLower()))
+    if (FolderTree::isMarkdown(path))
         emit documentRequested(path, fragment);
 }
 

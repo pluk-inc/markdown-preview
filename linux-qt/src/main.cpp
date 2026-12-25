@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
 #include "portalfilepicker.h"
@@ -37,9 +38,11 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Fonts fonts;
+    FolderTree files;
     PortalFilePicker picker;
     Backend backend(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
+    qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
     qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
     qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
 
@@ -48,6 +51,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("fonts", &fonts);
+    engine.rootContext()->setContextProperty("files", &files);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
