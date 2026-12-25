@@ -4,8 +4,7 @@ A GTK 4 and libadwaita app in Odin that shows Markdown files. The page is
 drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
-reader window. No pictures, diagrams, or check boxes of tasks, no selection,
-no tabs, no settings, no package, and only English; a file is read on the
+reader window. No pictures, diagrams, or check boxes of tasks, no tabs, no settings, no package, and only English; a file is read on the
 main thread.
 
 ## Rules
@@ -27,6 +26,13 @@ main thread.
   what needs a new layout there waits for the next refresh (`refresh_later`).
 - Home and End go to a place of the document, not to a distance: `goal` is
   that place, and the core keeps the text there while the scroll runs.
+- `src/pointer.odin` asks the core at each move of the pointer only for
+  `mdcore_pointer_shape`, which never waits; the other questions wait for the
+  frame that is drawn, so they come after a press, or for a tooltip on a link.
+- A scroll by touch cancels the press of the page, and GTK then sends the end
+  of the drag too: only `press_cancelled` keeps it from a click on a link.
+- A link to a Markdown file opens a window: there are no tabs, and no way
+  back in a window.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).
 - GTK paints the page color (the CSS class `view`), and the frame is
   transparent. The colors of text, links, and selections are those of the
@@ -41,6 +47,7 @@ On Linux, with the packages of `.github/workflows/linux.yml`:
 
 ```bash
 linux/build.sh /tmp/app && /tmp/app/markdown-preview samples/full.md
+linux/build.sh /tmp/app test
 linux/tests/run.sh /tmp/app /tmp/shots
 ```
 

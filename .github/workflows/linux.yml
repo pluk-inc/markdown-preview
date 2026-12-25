@@ -45,7 +45,7 @@ jobs:
             libadwaita-1-dev libegl-dev libgles-dev libgtk-4-dev libthai-dev libunibreak-dev \
             libegl-mesa0 libgl1-mesa-dri adwaita-icon-theme gsettings-desktop-schemas \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono \
-            dbus-daemon imagemagick xauth xdotool xvfb
+            dbus-daemon imagemagick xauth xclip xdotool xvfb
 
       - name: Install Odin
         run: |
@@ -57,6 +57,9 @@ jobs:
 
       - name: Build the app
         run: linux/build.sh /tmp/app
+
+      - name: Run the unit tests
+        run: linux/build.sh /tmp/app test
 
       - name: Drive the app on a virtual screen
         run: linux/tests/run.sh /tmp/app /tmp/shots

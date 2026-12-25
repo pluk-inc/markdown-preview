@@ -2672,3 +2672,7 @@ not rewrite the history.
   scroll, so the frame comes in the refresh of its event (no frame of 950
   was late at 1080p, with an 800 KB document and no GPU; median wait 2 to
   3 ms).
+- **2026-12-22** — The Linux window selects and copies text, follows links and
+  footnotes, folds alerts, and has a context menu (`linux/src/pointer.odin`).
+  The rules of links are written again in `linux/src/links.odin`, with the
+  cases of `MarkdownLinkTargetTests` as its tests.
