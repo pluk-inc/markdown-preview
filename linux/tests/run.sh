@@ -31,6 +31,8 @@ if [ -z "${PART:-}" ]; then
     exit "$FAILED"
 fi
 
+mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
+printf "[Settings]\ngtk-cursor-blink=0\n" >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
 LOG="$SHOTS/$(basename "$PART" .test.sh).log"
 FAILURES=0
 PID=

@@ -318,6 +318,15 @@ scroll_to :: proc(page: ^Page, y: f64) {
 	ask_frame(page)
 }
 
+page_reveal :: proc(page: ^Page, top, height: f64) {
+	update_area(page)
+	vertical := page.adjustments[.VERTICAL]
+	y, view := gtk.adjustment_get_value(vertical), gtk.adjustment_get_page_size(vertical)
+	if top < y + FIND_ROOM || top + height > y + view - FIND_ROOM {
+		scroll_to(page, top - view / 3)
+	}
+}
+
 @(private = "file")
 scrolled :: proc "c" (_: ^gtk.Adjustment, page: ^Page) {
 	context = runtime.default_context()

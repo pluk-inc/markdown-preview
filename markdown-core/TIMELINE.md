@@ -2688,3 +2688,5 @@ not rewrite the history.
   one, and a tab can move to another window.
 - **2026-12-23** — The Linux app has an outline beside the page, which marks
   the heading that the reader is at.
+- **2026-12-23** — The Linux app has Find, with the matches and the count of
+  the core.

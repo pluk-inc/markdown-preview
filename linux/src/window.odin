@@ -31,6 +31,9 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	gobj.object_set_data_full(cast(^gobj.Object)w.window, WINDOW_KEY, w, window_free)
 	entries := []gio.ActionEntry {
 		{name = "open", activate = open_activated},
+		{name = "find", activate = find_activated},
+		{name = "find-next", activate = find_next_activated},
+		{name = "find-previous", activate = find_previous_activated},
 		{name = "close", activate = close_activated},
 		{name = "tab-close", activate = tab_close_activated},
 		{name = "tab-close-others", activate = tab_close_others_activated},
@@ -43,6 +46,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	adw.header_bar_set_title_widget(header, cast(^gtk.Widget)w.title)
 	adw.header_bar_pack_start(header, outline_button())
 	adw.header_bar_pack_start(header, open_button())
+	adw.header_bar_pack_end(header, find_button())
 
 	w.empty = adw.status_page_new()
 	status := cast(^adw.StatusPage)w.empty
@@ -101,7 +105,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	gobj.signal_connect(drop, "drop", files_dropped, w)
 	gtk.widget_add_controller(cast(^gtk.Widget)w.window, cast(^gtk.EventController)drop)
 
-	gtk.window_set_title(w.window, APP_NAME)
+	tab_selected(nil, nil, w)
 	gtk.window_set_default_size(w.window, 940, 860)
 	gtk.window_present(w.window)
 	return w
@@ -182,6 +186,10 @@ tab_selected :: proc "c" (_: ^adw.TabView, _: ^gobj.ParamSpec, w: ^Window) {
 	gtk.window_set_title(w.window, name)
 	gtk.stack_set_visible_child(w.stack, d == nil ? w.empty : cast(^gtk.Widget)w.tabs)
 	outline_show(&w.outline, d == nil ? nil : d.page)
+	for action in ([]cstring{"find", "find-next", "find-previous"}) {
+		found := gio.action_map_lookup_action(cast(^gio.ActionMap)w.window, action)
+		gio.simple_action_set_enabled(cast(^gio.SimpleAction)found, d != nil)
+	}
 	if d != nil {
 		document_check(d)
 	}
@@ -239,6 +247,35 @@ close_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, data: rawpt
 	} else {
 		gtk.window_close(w.window)
 	}
+}
+
+@(private = "file")
+find_button :: proc() -> ^gtk.Widget {
+	button := gtk.button_new_from_icon_name("edit-find-symbolic")
+	gtk.widget_set_tooltip_text(button, "Find")
+	gtk.actionable_set_action_name(cast(^gtk.Actionable)button, "win.find")
+	return button
+}
+
+@(private = "file")
+find_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, data: rawptr) {
+	context = runtime.default_context()
+	outline_uncover(data)
+	find_open(&selected_document(cast(^Window)data).find)
+}
+
+@(private = "file")
+find_next_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, data: rawptr) {
+	context = runtime.default_context()
+	outline_uncover(data)
+	find_go(&selected_document(cast(^Window)data).find)
+}
+
+@(private = "file")
+find_previous_activated :: proc "c" (_: ^gio.SimpleAction, _: ^glib.Variant, data: rawptr) {
+	context = runtime.default_context()
+	outline_uncover(data)
+	find_go(&selected_document(cast(^Window)data).find, backwards = true)
 }
 
 @(private = "file")
