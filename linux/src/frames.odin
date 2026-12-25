@@ -26,6 +26,7 @@ Request :: struct {
 
 Frames :: struct {
 	core:    rawptr,
+	display: ^gtk.Display,
 	surface: renderer.Surface,
 	page:    ^Page,
 	pool:    ^Pool,
@@ -42,6 +43,8 @@ Frames :: struct {
 	tasks:   [dynamic]mdcore.Host_Task,
 	stops:   bool,
 	told:    uint,
+	emptied: glib.uint_,
+	hidden:  bool,
 	size:    [2]i32,
 }
 
@@ -58,12 +61,17 @@ Piece :: struct {
 	size:   int,
 }
 
+@(private = "file")
+shown: int
+
 frames_start :: proc(page: ^Page) -> ^Frames {
 	f := new(Frames)
 	f.page = page
 	f.pool = new(Pool)
 	f.pool.users = 1
-	f.surface = {f, frame_take, frame_give}
+	f.display = gtk.gdk_display_get_default()
+	gtk.gdk_display_get_dmabuf_formats(f.display)
+	f.surface = {f, frame_take, frame_give, frame_share}
 	f.core = mdcore.mdcore_create(&f.surface)
 	f.thread = thread.create_and_start_with_poly_data(f, frames_run)
 	return f
@@ -77,6 +85,10 @@ frames_stop :: proc(f: ^Frames) {
 	thread.destroy(f.thread)
 	if f.told != 0 {
 		glib.source_remove(glib.uint_(f.told))
+	}
+	if f.emptied != 0 {
+		glib.source_remove(f.emptied)
+		mdcore.mdcore_release_drawables(f.core)
 	}
 	frame_drop(&f.newest)
 	mdcore.mdcore_destroy(f.core)
@@ -108,12 +120,35 @@ frames_newest :: proc(f: ^Frames, width, height: i32, wait, wait_size: time.Dura
 	return f.newest, slice.clone(f.tasks[:], context.temp_allocator)
 }
 
-frames_forget :: proc(f: ^Frames) {
+frames_show :: proc(f: ^Frames) {
+	shown += 1
 	sync.guard(&f.lock)
+	f.hidden = false
+	sync.cond_signal(&f.asked)
+}
+
+frames_forget :: proc(f: ^Frames) {
+	shown -= 1
+	if shown == 0 && f.emptied == 0 {
+		f.emptied = glib.idle_add(frames_empty, f)
+	}
+	sync.guard(&f.lock)
+	f.hidden = true
 	frame_drop(&f.newest)
 	sync.guard(&f.pool.lock)
 	pool_empty(f.pool)
 	f.pool.size = 0
+}
+
+@(private = "file")
+frames_empty :: proc "c" (data: rawptr) -> glib.boolean {
+	context = runtime.default_context()
+	f := cast(^Frames)data
+	f.emptied = 0
+	if shown == 0 {
+		mdcore.mdcore_release_drawables(f.core)
+	}
+	return false
 }
 
 frame_drop :: proc(frame: ^Frame) {
@@ -129,7 +164,7 @@ frames_run :: proc(f: ^Frames) {
 	defer delete(tasks)
 	for {
 		sync.lock(&f.lock)
-		for !f.stops && f.done == f.number {
+		for !f.stops && (f.hidden || f.done == f.number) {
 			sync.cond_wait(&f.asked, &f.lock)
 		}
 		if f.stops {
@@ -145,7 +180,9 @@ frames_run :: proc(f: ^Frames) {
 
 		sync.lock(&f.lock)
 		f.done = f.drawing
-		if f.drawn.texture != nil {
+		if f.hidden {
+			frame_drop(&f.drawn)
+		} else if f.drawn.texture != nil {
 			frame_drop(&f.newest)
 			f.newest, f.drawn = f.drawn, {}
 			f.newest.y = request.y
@@ -195,6 +232,35 @@ frame_give :: proc "c" (user: rawptr, pixels: [^]u8, drawn, with_window: bool) {
 	glib.bytes_unref(bytes)
 	frame_drop(&f.drawn)
 	f.drawn = {texture = texture, width = width, height = height, number = f.drawing}
+}
+
+@(private = "file")
+frame_share :: proc "c" (user: rawptr, image: ^renderer.Shared_Image, with_window: bool) -> bool {
+	context = runtime.default_context()
+	f := cast(^Frames)user
+	builder := gtk.gdk_dmabuf_texture_builder_new()
+	defer gobj.object_unref(builder)
+	gtk.gdk_dmabuf_texture_builder_set_display(builder, f.display)
+	gtk.gdk_dmabuf_texture_builder_set_width(builder, u32(image.width))
+	gtk.gdk_dmabuf_texture_builder_set_height(builder, u32(image.height))
+	gtk.gdk_dmabuf_texture_builder_set_fourcc(builder, glib.uint32(image.fourcc))
+	gtk.gdk_dmabuf_texture_builder_set_modifier(builder, glib.uint64(image.modifier))
+	gtk.gdk_dmabuf_texture_builder_set_premultiplied(builder, true)
+	gtk.gdk_dmabuf_texture_builder_set_n_planes(builder, u32(image.planes))
+	for i in 0 ..< image.planes {
+		gtk.gdk_dmabuf_texture_builder_set_fd(builder, u32(i), image.fds[i])
+		gtk.gdk_dmabuf_texture_builder_set_stride(builder, u32(i), u32(image.strides[i]))
+		gtk.gdk_dmabuf_texture_builder_set_offset(builder, u32(i), u32(image.offsets[i]))
+	}
+	error: ^glib.Error
+	texture := gtk.gdk_dmabuf_texture_builder_build(builder, cast(glib.DestroyNotify)rawptr(image.release), image, &error)
+	if texture == nil {
+		glib.clear_error(&error)
+		return false
+	}
+	frame_drop(&f.drawn)
+	f.drawn = {texture = texture, width = image.width, height = image.height, number = f.drawing}
+	return true
 }
 
 @(private = "file")
