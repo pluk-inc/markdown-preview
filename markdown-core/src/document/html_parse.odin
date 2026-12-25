@@ -1289,7 +1289,7 @@ html_table :: proc(p: ^Parser, run: ^Html_Run, token: Html_Token, s: string, at:
 			}
 			append(&cells, cell.text)
 			if align, has := cell.align.?; has && !known[column] {
-				aligns[column], known[column] = align, true
+				aligns[column], known[column] = align == .Left ? .Force_Left : align, true
 			}
 		}
 	}

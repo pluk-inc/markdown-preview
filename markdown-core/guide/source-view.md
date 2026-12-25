@@ -206,19 +206,12 @@ These came from the maintainer. Do not undo one without asking.
   its text, the direction of a line, the band of the line of the caret,
   and Writing Tools (Decisions, "Find in the source has its own
   matches, as ranges of bytes" and "A row of the source has a start of
-  its own"). Their open parts: the direction of a line is read from its
-  first letter with a table of scripts, and the shaper has its own
-  rule for the order of the glyphs (the two say the same for Hebrew
-  and Arabic text; a line that starts with a digit of those scripts or
-  a direction mark can differ: `text` should give the direction of
-  the shaped paragraph); the selection of the page across text of two
-  directions has no width where a match has one now
-  (`text.line_x_span` is used by the matches of the two views and by
-  the selection and the strike line of the source); a selection or a
-  match that ends in the middle of a run of the other direction is one
-  rectangle between its two ends in the two views, so it can cover
-  letters that are not in it (a rectangle for each visual run is the
-  full answer); a key while the
+  its own"). Their open parts: `text.reads_left` is now shared between
+  `source` and `layout`, and passes `.RTL` to `text.paragraph_create` so
+  the shaper agrees with it on RTL lines; page selections now use visual
+  run rectangles (`text.line_x_ranges`), while Find matches and source
+  selections still use one rectangle (`text.line_x_span`) between their
+  two ends; a key while the
   matches show moves each match after it (8 bytes each: a search for
   one letter in 10 MB is a million of them); the prefix of a line is
   read from its bytes in `source` (`hang_prefix`), with the rule of

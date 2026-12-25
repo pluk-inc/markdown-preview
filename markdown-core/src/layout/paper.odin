@@ -29,8 +29,8 @@ on_paper :: proc(l: ^Layout) -> bool {
 // paper each takes the fill color of the context (`text.paragraph_create`,
 // `text.paper_draw_line`). `pieces`: where its color changes on paper.
 // A paragraph that is only measured needs no call of this.
-shape_text :: proc(l: ^Layout, s: string, runs: []text.Run, pieces: []int = nil) -> ^text.Paragraph {
-	return text.paragraph_create(s, runs, on_paper(l), pieces)
+shape_text :: proc(l: ^Layout, s: string, runs: []text.Run, pieces: []int = nil, dir := text.Direction.Natural) -> ^text.Paragraph {
+	return text.paragraph_create(s, runs, on_paper(l), pieces, dir)
 }
 
 // The height that an item which cannot be cut (a picture, a figure) has

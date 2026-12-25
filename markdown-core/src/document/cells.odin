@@ -224,7 +224,7 @@ align_mark :: proc(align: base.Align) -> string {
 		return ":---:"
 	case .Right:
 		return "---:"
-	case .Left, .Justified:
+	case .Left, .Force_Left, .Justified:
 	}
 	return "---"
 }

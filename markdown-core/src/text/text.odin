@@ -7,6 +7,63 @@
 package text
 
 import "../base"
+import "core:unicode/utf8"
+
+Direction :: enum u8 {
+	Natural,
+	LTR,
+	RTL,
+}
+
+reads_left :: proc(s: string) -> bool {
+	for i := 0; i < len(s); {
+		ch := s[i]
+		if ch < 0x80 {
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') {
+				return false
+			}
+			i += 1
+			continue
+		}
+		r, size := utf8.decode_rune_in_string(s[i:])
+		i += size
+		switch {
+		case r == 0x200F || r == 0x061C:
+			return true
+		case r == 0x200E:
+			return false
+		case r >= 0x2066 && r <= 0x2068:
+			for depth := 1; depth > 0 && i < len(s); {
+				inner, inner_size := utf8.decode_rune_in_string(s[i:])
+				i += inner_size
+				if inner >= 0x2066 && inner <= 0x2068 {
+					depth += 1
+				} else if inner == 0x2069 {
+					depth -= 1
+				}
+			}
+			continue
+		}
+		switch r {
+		case 0x0591 ..= 0x05BD, 0x05BF, 0x05C1 ..= 0x05C2, 0x05C4 ..= 0x05C5, 0x05C7,
+		     0x0600 ..= 0x0607, 0x0609 ..= 0x060A, 0x060C, 0x060E ..= 0x061A,
+		     0x064B ..= 0x066C, 0x0670, 0x06D6 ..= 0x06E4, 0x06E7 ..= 0x06ED, 0x06F0 ..= 0x06F9,
+		     0x07A6 ..= 0x07B0, 0xFB1E, 0xFD3E ..= 0xFD3F, 0xFEFF:
+			continue
+		case 0x0590 ..= 0x08FF, 0xFB1D ..= 0xFDFF, 0xFE70 ..= 0xFEFE, 0x10800 ..= 0x10FFF, 0x1E800 ..= 0x1EFFF:
+			return true
+		case 0x0080 ..= 0x00A9, 0x00AB ..= 0x00B4, 0x00B6 ..= 0x00B9, 0x00BB ..= 0x00BF,
+		     0x00D7, 0x00F7, 0x02B9 ..= 0x02FF, 0x0300 ..= 0x036F,
+		     0x2000 ..= 0x2BFF, 0x3000 ..= 0x303F, 0xFE00 ..= 0xFE6F,
+		     0xFF00 ..= 0xFF20, 0xFF3B ..= 0xFF40, 0xFF5B ..= 0xFF65,
+		     0xFFF9 ..= 0xFFFF, 0x1F000 ..= 0x1FAFF:
+			continue
+		case:
+			return false
+		}
+	}
+	return false
+}
 
 // A part of a paragraph that has one font.
 Run :: struct {
