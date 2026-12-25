@@ -209,11 +209,11 @@ private slots:
         QVERIFY(write(dir.filePath("root/c.md"), "# c"));
         QTRY_COMPARE(names(tree), QStringList({"sub", "A2.markdown", "a10.md", "b.md", "c.md"}));
 
-        QSignalSpy reset(&tree, &QAbstractItemModel::modelReset);
-        tree.up();
-        QCOMPARE(tree.root(), dir.path());
-        QCOMPARE(names(tree).first(2), QStringList({"root", "-sub"}));
-        QCOMPARE(reset.size(), 0);
+        // A file somewhere else brings its own folder.
+        QVERIFY(QDir(dir.path()).mkpath("other") && write(dir.filePath("other/z.md"), "# z"));
+        tree.setCurrent(dir.filePath("other/z.md"));
+        QCOMPARE(tree.rootName(), QString("other"));
+        QCOMPARE(names(tree), QStringList({"z.md"}));
     }
 
     void opensAFile() {

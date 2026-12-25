@@ -111,37 +111,21 @@ FocusScope {
             PaneButton { objectName: "filesButton"; name: "files"; text: qsTr("Files") }
         }
 
-        // The folder that the files are in, and the way out of it.
-        AbstractButton {
-            id: folderButton
-            objectName: "folderButton"
+        // The folder that the files are in.
+        Label {
+            objectName: "folderName"
             visible: sidebar.pane === "files" && sidebar.files.root !== ""
-            enabled: sidebar.files.root !== "/"
-            focusPolicy: Qt.NoFocus
             Layout.fillWidth: true
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
-            implicitHeight: 28
-            onClicked: sidebar.files.up()
-            Accessible.name: qsTr("Enclosing folder")
-            ToolTip.text: qsTr("Enclosing folder")
-            ToolTip.visible: hovered
-            ToolTip.delay: 600
-            background: Rectangle {
-                radius: Math.min(6, theme.radius)
-                color: Qt.alpha(theme.foreground, folderButton.hovered ? 0.06 : 0)
-            }
-            contentItem: Label {
-                leftPadding: 6
-                rightPadding: 6
-                text: (folderButton.enabled ? "↑  " : "") + sidebar.files.rootName
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.pixelSize: 13
-                font.bold: true
-                horizontalAlignment: Text.AlignLeft
-                verticalAlignment: Text.AlignVCenter
-            }
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.preferredHeight: 28
+            text: sidebar.files.rootName
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.pixelSize: 13
+            font.bold: true
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
         }
 
         SidebarList {

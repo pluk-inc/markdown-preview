@@ -92,15 +92,6 @@ void FolderTree::setRoot(const QString &root) {
     emit rootChanged();
 }
 
-void FolderTree::up() {
-    const QString before = m_root, above = QFileInfo(m_root).path();
-    if (m_root.isEmpty() || above == m_root)
-        return;
-    m_open.insert(before);
-    setRoot(above);
-    update();
-}
-
 void FolderTree::toggle(int row) {
     if (row < 0 || row >= m_entries.size() || !m_entries[row].folder)
         return;

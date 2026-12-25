@@ -35,8 +35,6 @@ public:
     void setActive(bool active);
 
     Q_INVOKABLE void toggle(int row);
-    // Shows the folder that the root is in.
-    Q_INVOKABLE void up();
     // The row of the folder that a row is in, or -1.
     Q_INVOKABLE int parentRow(int row) const;
     Q_INVOKABLE QVariantMap at(int row) const;
