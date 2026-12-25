@@ -1,0 +1,140 @@
+#pragma once
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QPointer>
+#include <QQuickItem>
+#include <QThreadPool>
+#include <atomic>
+#include <memory>
+#include <optional>
+
+#include "frames.h"
+#include "theme.h"
+
+// The page of a document, drawn by the Markdown core, with its scroll, its
+// selection, and its links. It scrolls itself, because the top of the page
+// is not always 0 and moves while the core lays the document out.
+class MarkdownPage : public QQuickItem {
+    Q_OBJECT
+    Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
+    Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(qreal contentY READ contentY WRITE jumpTo NOTIFY scrolled)
+    Q_PROPERTY(qreal contentTop READ contentTop NOTIFY areaChanged)
+    Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY areaChanged)
+    // While true the window calls advance() for each frame of the screen.
+    Q_PROPERTY(bool moving READ moving NOTIFY movingChanged)
+    Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
+
+public:
+    explicit MarkdownPage(QQuickItem *parent = nullptr);
+    ~MarkdownPage() override;
+
+    Theme *theme() const { return m_theme; }
+    void setTheme(Theme *theme);
+    qreal zoom() const { return m_zoom; }
+    void setZoom(qreal zoom);
+    qreal contentY() const { return m_y; }
+    qreal contentTop() const { return m_top; }
+    qreal contentHeight() const { return m_pageHeight; }
+    bool moving() const { return m_moving; }
+    bool hasSelection() const { return m_hasSelection; }
+    // Whether the frames reach the scene graph with no copy.
+    bool sharesFrames() const { return m_shares; }
+
+    Q_INVOKABLE void open(const QByteArray &markdown, const QString &folder, const QString &fragment = {});
+    // The same document after a change of its file: the reader keeps the place.
+    Q_INVOKABLE void reload(const QByteArray &markdown);
+    Q_INVOKABLE void advance(qreal seconds);
+    Q_INVOKABLE void jumpTo(qreal y);
+    Q_INVOKABLE void scrollLines(qreal lines);
+    Q_INVOKABLE void scrollPages(qreal pages);
+    Q_INVOKABLE void scrollToTop();
+    Q_INVOKABLE void scrollToEnd();
+    Q_INVOKABLE void copy();
+    Q_INVOKABLE void selectAll();
+    Q_INVOKABLE bool goToHeading(const QString &fragment);
+
+    static QStringList headingSlugs(const QStringList &titles);
+
+signals:
+    void themeChanged();
+    void zoomChanged();
+    void scrolled();
+    void areaChanged();
+    void movingChanged();
+    void selectionChanged();
+    void documentRequested(const QString &path, const QString &fragment);
+    void menuRequested(qreal x, qreal y);
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
+    void updatePolish() override;
+    void geometryChange(const QRectF &now, const QRectF &before) override;
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+
+private:
+    struct Place {
+        int width = 0, height = 0;
+        qreal left = 0, top = 0, scale = 0;
+    };
+    void *core() const { return m_frames ? m_frames->core() : nullptr; }
+    Place place() const;
+    void start(void *display);
+    void giveDocument();
+    void giveStyle();
+    void layOut();
+    void ask();
+    void frameDone();
+    bool updateArea();
+    bool setY(qreal y);
+    void glideTo(qreal y);
+    void stopMotion();
+    void updateMoving();
+    qreal lowest() const;
+    void press(QMouseEvent *event, int presses);
+    void updateCursor();
+    void updateSelection();
+    void followLink(const QByteArray &href);
+    void answerImages();
+    void drawFigures();
+    QString imagePath(const QByteArray &address) const;
+    QString selectedText() const;
+
+    std::unique_ptr<Frames> m_frames;
+    std::atomic<bool> m_told{false};
+    QPointer<Theme> m_theme;
+    QByteArray m_markdown;
+    QString m_folder, m_fragment;
+    bool m_hasDocument = false, m_starting = false, m_shares = false;
+    bool m_staleStyle = true;
+    Place m_fitted;
+    quint64 m_shown = 0;
+
+    qreal m_zoom = 1, m_y = 0, m_top = 0, m_pageHeight = 0;
+    std::optional<qreal> m_target;
+    qreal m_velocity = 0;
+    // The speed of the fingers on the touchpad, until they leave it.
+    qreal m_fingers = 0;
+    bool m_moving = false;
+    ulong m_wheelTime = 0;
+
+    QPointF m_pointer, m_down;
+    bool m_pressed = false, m_dragging = false, m_hasSelection = false;
+    int m_presses = 0;
+    ulong m_pressTime = 0;
+    QByteArray m_link;
+
+    // Decodes pictures and draws diagrams. It ends before the core does.
+    QThreadPool m_pool;
+    bool m_drawsFigures = false;
+    quint64 m_document = 0;
+};

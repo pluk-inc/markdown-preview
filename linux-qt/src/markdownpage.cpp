@@ -1,0 +1,860 @@
+#include "markdownpage.h"
+
+#include <EGL/egl.h>
+#include <QClipboard>
+#include <QCursor>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QImageReader>
+#include <QOpenGLContext>
+#include <QOpenGLExtraFunctions>
+#include <QPainter>
+#include <QQuickWindow>
+#include <QSGClipNode>
+#include <QSGRendererInterface>
+#include <QSGSimpleTextureNode>
+#include <QSGTexture>
+#include <QStyleHints>
+#include <QTimer>
+#include <QUrl>
+#include <cmath>
+
+namespace {
+
+constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
+constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24;
+constexpr qreal wheelStep = 100;      // points for one notch of a mouse wheel
+constexpr qreal glideRate = 18;       // how fast a glide closes in on its target, per second
+constexpr qreal friction = 4;         // how fast a flick of the touchpad slows down, per second
+constexpr qreal dragScrollSpeed = 12; // points per second for each point outside the page
+constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
+
+mdcore_color color(const QColor &c, qreal alpha = 1) {
+    return {uint8_t(c.red()), uint8_t(c.green()), uint8_t(c.blue()), uint8_t(std::lround(c.alpha() * alpha))};
+}
+
+QColor mixed(const QColor &paper, const QColor &ink, qreal part) {
+    return QColor::fromRgbF(float(paper.redF() + (ink.redF() - paper.redF()) * part),
+                            float(paper.greenF() + (ink.greenF() - paper.greenF()) * part),
+                            float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
+}
+
+// A check box as it looks on the page: the core leaves the place free.
+QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark, const QColor &edge) {
+    QImage image(side, side, QImage::Format_RGBA8888_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const qreal line = std::max(1.0, side / 12.0);
+    const QRectF box = QRectF(0, 0, side, side).adjusted(line / 2, line / 2, -line / 2, -line / 2);
+    painter.setPen(QPen(checked ? accent : edge, line));
+    painter.setBrush(checked ? QBrush(accent) : Qt::NoBrush);
+    painter.drawRoundedRect(box, side * .15, side * .15);
+    if (checked) {
+        painter.setPen(QPen(mark, line * 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.drawPolyline(QPolygonF{{side * .27, side * .52}, {side * .44, side * .68}, {side * .74, side * .33}});
+    }
+    return image;
+}
+
+// Everything the scene graph has of a page. It lives on the render thread.
+class PageNode : public QSGNode {
+public:
+    ~PageNode() override {
+        removeAllChildNodes();
+        qDeleteAll(boxes);
+        delete picture;
+        delete texture;
+        delete checks[0];
+        delete checks[1];
+        if (name)
+            QOpenGLContext::currentContext()->functions()->glDeleteTextures(1, &name);
+    }
+
+    // Puts a frame into the node. False when a shared buffer can't be shown.
+    bool show(const FramePtr &next, QQuickWindow *window) {
+        QSGTexture *made = nullptr;
+        GLuint madeName = 0;
+        if (next->eglImage) {
+            using Target = void (*)(GLenum, void *);
+            auto *context = QOpenGLContext::currentContext();
+            const auto target = context ? reinterpret_cast<Target>(context->getProcAddress("glEGLImageTargetTexture2DOES")) : nullptr;
+            if (!target)
+                return false;
+            auto *gl = context->functions();
+            while (gl->glGetError() != GL_NO_ERROR) {
+            }
+            gl->glGenTextures(1, &madeName);
+            gl->glBindTexture(GL_TEXTURE_2D, madeName);
+            target(GL_TEXTURE_2D, next->eglImage);
+            const bool failed = gl->glGetError() != GL_NO_ERROR;
+            gl->glBindTexture(GL_TEXTURE_2D, 0);
+            if (!failed)
+                made = QNativeInterface::QSGOpenGLTexture::fromNative(madeName, window, {next->width, next->height},
+                                                                      QQuickWindow::TextureHasAlphaChannel);
+            if (!made) {
+                gl->glDeleteTextures(1, &madeName);
+                return false;
+            }
+        } else {
+            made = window->createTextureFromImage(next->pixels);
+        }
+        if (!picture) {
+            picture = new QSGSimpleTextureNode;
+            picture->setFlag(QSGNode::OwnedByParent, false);
+            picture->setFiltering(QSGTexture::Nearest);
+            appendChildNode(picture);
+        }
+        picture->setTexture(made);
+        delete texture;
+        if (name)
+            QOpenGLContext::currentContext()->functions()->glDeleteTextures(1, &name);
+        texture = made;
+        name = madeName;
+        // The GPU can still read the frame that was on the screen, so the
+        // core gets its buffer back one frame later.
+        previous = std::move(frame);
+        frame = next;
+        return true;
+    }
+
+    FramePtr frame, previous;
+    QSGTexture *texture = nullptr;
+    GLuint name = 0;
+    QSGSimpleTextureNode *picture = nullptr;
+    QSGTexture *checks[2] = {};
+    int checkSide = 0;
+    QRgb checkColors[3] = {};
+    std::vector<QSGSimpleTextureNode *> boxes;
+};
+
+} // namespace
+
+MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
+    setFlag(ItemHasContents);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
+    setAcceptHoverEvents(true);
+    m_pool.setMaxThreadCount(2);
+}
+
+MarkdownPage::~MarkdownPage() {
+    if (core())
+        mdcore_stop_figures(core());
+    m_pool.clear();
+    m_pool.waitForDone();
+}
+
+void MarkdownPage::setTheme(Theme *theme) {
+    if (theme == m_theme)
+        return;
+    if (m_theme)
+        m_theme->disconnect(this);
+    m_theme = theme;
+    if (m_theme)
+        connect(m_theme, &Theme::changed, this, [this] {
+            m_staleStyle = true;
+            polish();
+        });
+    m_staleStyle = true;
+    polish();
+    emit themeChanged();
+}
+
+void MarkdownPage::setZoom(qreal zoom) {
+    zoom = std::clamp(zoom, .5, 3.0);
+    if (qFuzzyCompare(zoom, m_zoom))
+        return;
+    m_zoom = zoom;
+    m_staleStyle = true;
+    stopMotion();
+    polish();
+    emit zoomChanged();
+}
+
+void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const QString &fragment) {
+    m_markdown = markdown;
+    m_folder = folder;
+    m_fragment = fragment;
+    m_hasDocument = true;
+    ++m_document;
+    stopMotion();
+    m_pressed = m_dragging = false;
+    if (m_frames)
+        giveDocument();
+    update();
+}
+
+void MarkdownPage::reload(const QByteArray &markdown) {
+    if (!m_frames) {
+        m_markdown = markdown;
+        return;
+    }
+    stopMotion();
+    m_pressed = m_dragging = false;
+    mdcore_set_markdown(core(), markdown.constData(), markdown.size());
+    updateArea();
+    updateSelection();
+    ask();
+}
+
+// The first frame of the scene graph says how the core can hand over its
+// frames, so the core starts only then.
+void MarkdownPage::start(void *display) {
+    m_frames = std::make_unique<Frames>(display, [this] {
+        if (!m_told.exchange(true))
+            QMetaObject::invokeMethod(this, [this] { frameDone(); }, Qt::QueuedConnection);
+    });
+    m_staleStyle = true;
+    if (m_hasDocument)
+        giveDocument();
+}
+
+void MarkdownPage::giveDocument() {
+    mdcore_select_none(core());
+    mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
+    mdcore_forget_code_views(core());
+    mdcore_forget_images(core());
+    m_markdown.clear();
+    layOut();
+    setY(m_top);
+    if (!m_fragment.isEmpty())
+        goToHeading(m_fragment);
+    m_fragment.clear();
+    updateSelection();
+    ask();
+}
+
+// The frame has whole pixels of the screen, or the text blurs at 125 and 150 %.
+MarkdownPage::Place MarkdownPage::place() const {
+    Place place;
+    if (!window())
+        return place;
+    place.scale = window()->effectiveDevicePixelRatio();
+    const QPointF at = mapToScene({0, 0});
+    const qreal x = std::round(at.x() * place.scale), y = std::round(at.y() * place.scale);
+    place.width = int(std::round((at.x() + width()) * place.scale) - x);
+    place.height = int(std::round((at.y() + height()) * place.scale) - y);
+    place.left = x / place.scale - at.x();
+    place.top = y / place.scale - at.y();
+    return place;
+}
+
+void MarkdownPage::giveStyle() {
+    m_staleStyle = false;
+    if (!m_theme)
+        return;
+    const QVariantMap colors = m_theme->colors();
+    const auto named = [&](const char *key) { return colors.value(key).value<QColor>(); };
+    const QColor ink = m_theme->foreground(), paper = m_theme->background(), accent = m_theme->accent();
+    const bool dark = !m_theme->light();
+    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : mixed(paper, ink, .55);
+
+    mdcore_style style{};
+    const QByteArray family = QGuiApplication::font().family().toUtf8();
+    const QByteArray fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toUtf8();
+    void *const fonts[] = {mdcore_font_create(family, bodySize * m_zoom, 400, false), mdcore_font_create(family, bodySize * m_zoom, 700, false),
+                           mdcore_font_create(family, bodySize * m_zoom, 600, false), mdcore_font_create(fixed, bodySize * m_zoom, 400, false)};
+    style.body_font = fonts[0];
+    style.bold_font = fonts[1];
+    style.heading_font = fonts[2];
+    style.code_font = fonts[3];
+    style.body_size = bodySize * m_zoom;
+    style.line_height = 1.6;
+    style.column_width = columnWidth * m_zoom;
+    style.page_padding = pagePadding * m_zoom;
+    style.zoom = m_zoom;
+    style.dark = dark;
+    style.text = color(ink);
+    style.secondary = color(ink, .55);
+    style.link = color(accent);
+    style.rule = color(ink, .15);
+    style.quote_bar = color(ink, .15);
+    style.selection = color(accent, .3);
+    style.selection_edge = color(accent);
+    style.token = color(accent, .25);
+    style.token_hover = color(accent, .4);
+    style.code_background = color(mixed(paper, ink, dark ? .08 : .05));
+    style.code_block = color(mixed(paper, ink, .05));
+    style.code_border = color(mixed(paper, ink, dark ? .11 : .075));
+    style.find = color(named("yellow"), .35);
+    style.find_active = color(named("orange"), .6);
+    style.highlight = color(named("yellow"), .35);
+
+    // Keyword, string, comment, doc keyword, number, type, builtin,
+    // declaration, function, variable, preprocessor, attribute, url.
+    const QColor code[13] = {named("magenta"), named("green"), soft, soft, named("orange"), named("yellow"), named("red"),
+                             named("blue"), named("blue"), ink, named("cyan"), named("yellow"), named("cyan")};
+    for (int i = 0; i < 13; ++i)
+        style.code[i] = color(code[i]);
+    // Note, tip, important, warning, caution, abstract, question.
+    const QColor alert[7] = {named("blue"), named("green"), named("magenta"), named("yellow"), named("red"), named("cyan"), named("orange")};
+    for (int i = 0; i < 7; ++i)
+        style.alert[i] = color(alert[i]);
+    const QColor chart[8] = {accent, named("magenta"), named("yellow"), named("cyan"), named("green"), named("orange"), named("red"), soft};
+    for (int i = 0; i < 8; ++i)
+        style.chart[i] = color(chart[i]);
+    style.critical = color(named("red"));
+    mdcore_set_style(core(), &style);
+    for (void *font : fonts)
+        mdcore_font_release(font);
+}
+
+void MarkdownPage::layOut() {
+    const Place now = place();
+    if (!core() || !m_hasDocument || now.width <= 0 || now.height <= 0)
+        return;
+    if (m_staleStyle)
+        giveStyle();
+    m_fitted = now;
+    mdcore_resize(core(), now.width / now.scale, now.height / now.scale, now.scale);
+    updateArea();
+    ask();
+}
+
+void MarkdownPage::updatePolish() {
+    const Place now = place();
+    if (m_staleStyle || now.width != m_fitted.width || now.height != m_fitted.height || now.scale != m_fitted.scale)
+        layOut();
+    update();
+}
+
+void MarkdownPage::geometryChange(const QRectF &now, const QRectF &before) {
+    QQuickItem::geometryChange(now, before);
+    polish();
+}
+
+void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
+    QQuickItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
+        polish();
+}
+
+void MarkdownPage::ask() {
+    if (!core() || !m_hasDocument || m_fitted.scale == 0)
+        return;
+    m_frames->ask(m_y, m_target.value_or(m_y), m_fitted.height / m_fitted.scale);
+    update();
+}
+
+void MarkdownPage::frameDone() {
+    m_told = false;
+    updateArea();
+    if (mdcore_wants_images(core()))
+        answerImages();
+    drawFigures();
+    updateCursor();
+    updateMoving();
+    if (m_shown < m_frames->done())
+        update();
+}
+
+QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
+    auto *node = static_cast<PageNode *>(old);
+    if (!m_frames) {
+        if (!m_starting) {
+            m_starting = true;
+            void *display = nullptr;
+            auto *renderer = window()->rendererInterface();
+            if (renderer->graphicsApi() == QSGRendererInterface::OpenGL) {
+                auto *context = static_cast<QOpenGLContext *>(renderer->getResource(window(), QSGRendererInterface::OpenGLContextResource));
+                if (auto *egl = context ? context->nativeInterface<QNativeInterface::QEGLContext>() : nullptr) {
+                    const char *extensions = eglQueryString(egl->display(), EGL_EXTENSIONS);
+                    if (extensions && strstr(extensions, "EGL_EXT_image_dma_buf_import_modifiers") && context->hasExtension("GL_OES_EGL_image"))
+                        display = egl->display();
+                }
+            }
+            QMetaObject::invokeMethod(this, [this, display] { start(display); }, Qt::QueuedConnection);
+        }
+        return node;
+    }
+    if (!m_hasDocument || m_fitted.scale == 0)
+        return node;
+
+    const Place now = place();
+#ifdef FRAME_TIMES
+    const auto start = std::chrono::steady_clock::now();
+#endif
+    const FramePtr frame = m_frames->newest(now.width, now.height, frameWait, sizeWait);
+#ifdef FRAME_TIMES
+    if (frame)
+        fprintf(stderr, "snapshot %.2f %d %d %s\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+                frame->number == m_frames->asked(), frame->width == now.width && frame->height == now.height, frame->eglImage ? "shared" : "copied");
+#endif
+    if (!frame)
+        return node;
+    if (!node)
+        node = new PageNode;
+    if (frame != node->frame) {
+        if (!node->show(frame, window())) {
+            // Draws again, through memory.
+            m_frames->refuseShared();
+            QMetaObject::invokeMethod(this, [this] { ask(); }, Qt::QueuedConnection);
+            return node;
+        }
+        m_shares = frame->eglImage != nullptr;
+    }
+    m_shown = frame->number;
+    node->picture->setRect(now.left, now.top, frame->width / now.scale, frame->height / now.scale);
+
+    // The boxes of the tasks go with the frame that they are of.
+    const auto &tasks = frame->tasks;
+    if (!tasks.empty() && m_theme) {
+        const int side = std::max(1, int(std::round(tasks.front().size * now.scale)));
+        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
+        if (side != node->checkSide || !std::equal(colors, colors + 3, node->checkColors)) {
+            for (auto *box : node->boxes) {
+                node->removeChildNode(box);
+                delete box;
+            }
+            node->boxes.clear();
+            for (int i = 0; i < 2; ++i) {
+                delete node->checks[i];
+                node->checks[i] = window()->createTextureFromImage(checkBox(side, i == 1, QColor::fromRgba(colors[0]), QColor::fromRgba(colors[1]), QColor::fromRgba(colors[2])));
+            }
+            node->checkSide = side;
+            std::copy(colors, colors + 3, node->checkColors);
+        }
+    }
+    while (node->boxes.size() > tasks.size()) {
+        node->removeChildNode(node->boxes.back());
+        delete node->boxes.back();
+        node->boxes.pop_back();
+    }
+    for (size_t i = 0; i < tasks.size() && node->checks[0]; ++i) {
+        if (i == node->boxes.size()) {
+            auto *box = new QSGSimpleTextureNode;
+            box->setFlag(QSGNode::OwnedByParent, false);
+            box->setTexture(node->checks[tasks[i].checked]);
+            node->boxes.push_back(box);
+            node->appendChildNode(box);
+        }
+        auto *box = node->boxes[i];
+        box->setTexture(node->checks[tasks[i].checked]);
+        const qreal x = std::round(tasks[i].x * now.scale) / now.scale, y = std::round((tasks[i].y - frame->y) * now.scale) / now.scale;
+        box->setRect(now.left + x, now.top + y, node->checkSide / now.scale, node->checkSide / now.scale);
+    }
+    return node;
+}
+
+// The scroll.
+
+qreal MarkdownPage::lowest() const {
+    return std::max(m_top, m_top + m_pageHeight - (m_fitted.scale ? m_fitted.height / m_fitted.scale : height()));
+}
+
+bool MarkdownPage::updateArea() {
+    if (!core() || m_fitted.scale == 0)
+        return false;
+    double top = 0, pageHeight = 0;
+    mdcore_page_area(core(), &top, &pageHeight);
+    if (top != m_top || pageHeight != m_pageHeight) {
+        m_top = top;
+        m_pageHeight = pageHeight;
+        emit areaChanged();
+    }
+    if (m_target)
+        m_target = std::clamp(*m_target, m_top, lowest());
+    return setY(m_y);
+}
+
+bool MarkdownPage::setY(qreal y) {
+    y = std::clamp(y, m_top, lowest());
+    if (y == m_y)
+        return false;
+    m_y = y;
+    if (core())
+        mdcore_note_scroll(core(), m_y);
+    emit scrolled();
+    ask();
+    return true;
+}
+
+void MarkdownPage::jumpTo(qreal y) {
+    stopMotion();
+    setY(y);
+}
+
+void MarkdownPage::glideTo(qreal y) {
+    m_velocity = 0;
+    m_target = std::clamp(y, m_top, lowest());
+    updateMoving();
+}
+
+void MarkdownPage::stopMotion() {
+    m_target.reset();
+    m_velocity = 0;
+    updateMoving();
+}
+
+void MarkdownPage::updateMoving() {
+    const bool outside = m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height());
+    const bool moving = m_target || m_velocity != 0 || outside || (core() && mdcore_animates(core()));
+    if (moving != m_moving) {
+        m_moving = moving;
+        emit movingChanged();
+    }
+}
+
+void MarkdownPage::advance(qreal seconds) {
+    seconds = std::clamp(seconds, 0.0, .05);
+    if (m_target) {
+        const qreal left = *m_target - m_y;
+        if (std::abs(left) < .5) {
+            setY(*m_target);
+            m_target.reset();
+        } else {
+            setY(m_y + left * (1 - std::exp(-glideRate * seconds)));
+        }
+    } else if (m_velocity != 0) {
+        const qreal slower = m_velocity * std::exp(-friction * seconds);
+        const bool moved = setY(m_y + (m_velocity - slower) / friction);
+        m_velocity = moved && std::abs(slower) > 10 ? slower : 0;
+    }
+    if (m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height())) {
+        const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
+        if (setY(m_y + past * dragScrollSpeed * seconds)) {
+            mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
+            updateSelection();
+        }
+    }
+    if (core() && mdcore_animates(core()))
+        ask();
+    updateMoving();
+}
+
+void MarkdownPage::scrollLines(qreal lines) { glideTo(m_target.value_or(m_y) + lines * lineStep); }
+
+void MarkdownPage::scrollPages(qreal pages) {
+    glideTo(m_target.value_or(m_y) + pages * std::max(height() - pageOverlap, lineStep));
+}
+
+void MarkdownPage::scrollToTop() { glideTo(m_top); }
+
+void MarkdownPage::scrollToEnd() {
+    if (!core())
+        return;
+    // Gives the end its real height, so the glide ends at the last line.
+    mdcore_layout_end(core());
+    updateArea();
+    glideTo(lowest());
+}
+
+void MarkdownPage::wheelEvent(QWheelEvent *event) {
+    if (!core() || !m_hasDocument || event->modifiers() & Qt::ControlModifier) {
+        event->ignore();
+        return;
+    }
+    event->accept();
+    const bool touchpad = event->phase() != Qt::NoScrollPhase && (!event->pixelDelta().isNull() || event->phase() == Qt::ScrollEnd);
+    const QPointF delta = touchpad ? QPointF(event->pixelDelta()) : QPointF(event->angleDelta()) / 120 * wheelStep;
+
+    // Code and tables wider than the page move sideways below the pointer.
+    if (std::abs(delta.x()) > std::abs(delta.y())) {
+        const QPointF at(event->position().x(), event->position().y() + m_y);
+        mdcore_scrolling_code codes[32];
+        const long count = std::min(32L, mdcore_scrolling_codes(core(), m_y, m_y + height(), codes, 32));
+        for (long i = 0; i < count; ++i) {
+            const auto &code = codes[i];
+            if (QRectF(code.x, code.y, code.width, code.height).contains(at)
+                && mdcore_code_scroll_to(core(), code.id, std::clamp(code.scroll_x - delta.x(), 0.0, code.most_x)))
+                ask();
+        }
+        return;
+    }
+    if (!touchpad) {
+        if (delta.y() != 0)
+            glideTo(m_target.value_or(m_y) - delta.y());
+        return;
+    }
+    const qreal seconds = (event->timestamp() - m_wheelTime) / 1000.0;
+    if (event->phase() == Qt::ScrollBegin) {
+        stopMotion();
+        m_fingers = 0;
+    } else if (event->phase() == Qt::ScrollEnd) {
+        // Fingers that rested before they left do not flick the page.
+        if (seconds < .06 && std::abs(m_fingers) > 60)
+            m_velocity = m_fingers;
+        m_fingers = 0;
+        updateMoving();
+        return;
+    }
+    if (delta.y() != 0) {
+        stopMotion();
+        setY(m_y - delta.y());
+        const qreal speed = seconds > 0 && seconds < .1 ? -delta.y() / seconds : 0;
+        m_fingers = m_fingers == 0 ? speed : m_fingers * .6 + speed * .4;
+        m_wheelTime = event->timestamp();
+    }
+}
+
+// The pointer.
+
+void MarkdownPage::press(QMouseEvent *event, int presses) {
+    forceActiveFocus();
+    if (!core() || !m_hasDocument)
+        return;
+    stopMotion();
+    m_pointer = event->position();
+    const QPointF at(m_pointer.x(), m_pointer.y() + m_y);
+    if (event->button() == Qt::RightButton) {
+        mdcore_select_word(core(), at.x(), at.y());
+        updateSelection();
+        ask();
+        emit menuRequested(m_pointer.x(), m_pointer.y());
+        return;
+    }
+    if (event->button() != Qt::LeftButton)
+        return;
+    m_down = m_pointer;
+    m_presses = presses;
+    m_pressTime = event->timestamp();
+    m_pressed = true;
+    m_dragging = false;
+    long length = 0;
+    const char *link = mdcore_link_at(core(), at.x(), at.y(), &length);
+    m_link = link ? QByteArray(link, length) : QByteArray();
+    mdcore_mouse(core(), at.x(), at.y(), presses >= 2 ? std::min(presses, 3) : 0);
+    updateSelection();
+    ask();
+}
+
+void MarkdownPage::mousePressEvent(QMouseEvent *event) {
+    const auto *hints = QGuiApplication::styleHints();
+    const bool third = m_presses == 2 && event->button() == Qt::LeftButton
+                       && event->timestamp() - m_pressTime < ulong(hints->mouseDoubleClickInterval())
+                       && (event->position() - m_down).manhattanLength() < hints->startDragDistance();
+    press(event, third ? 3 : 1);
+}
+
+void MarkdownPage::mouseDoubleClickEvent(QMouseEvent *event) { press(event, 2); }
+
+void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
+    if (!m_pressed || !core())
+        return;
+    m_pointer = event->position();
+    if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
+        return;
+    m_dragging = true;
+    mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
+    updateSelection();
+    updateMoving();
+    ask();
+}
+
+void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton || !m_pressed || !core())
+        return;
+    const bool dragged = m_dragging;
+    m_pressed = m_dragging = false;
+    updateMoving();
+    if ((dragged || m_presses >= 2) && m_hasSelection)
+        QGuiApplication::clipboard()->setText(selectedText(), QClipboard::Selection);
+    if (dragged || m_presses != 1)
+        return;
+    const QPointF at(m_down.x(), m_down.y() + m_y);
+    long note = 0;
+    bool definition = false;
+    double y = 0;
+    if (mdcore_note_at(core(), at.x(), at.y(), &note, &definition)) {
+        if (mdcore_note_top(core(), note, definition ? 1 : 0, &y)) {
+            updateArea();
+            glideTo(y - noteRoom);
+        }
+    } else if (!m_link.isEmpty()) {
+        followLink(m_link);
+    } else if (mdcore_fold_at(core(), at.x(), at.y()) && mdcore_fold_toggle(core(), at.x(), at.y(), true)) {
+        updateArea();
+        updateMoving();
+        ask();
+    }
+}
+
+void MarkdownPage::mouseUngrabEvent() {
+    m_pressed = m_dragging = false;
+    updateMoving();
+}
+
+void MarkdownPage::hoverMoveEvent(QHoverEvent *event) {
+    m_pointer = event->position();
+    updateCursor();
+}
+
+void MarkdownPage::updateCursor() {
+    if (!core() || !m_hasDocument || m_dragging)
+        return;
+    switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
+    case MDCORE_POINTER_BUSY: // The next frame asks again.
+        break;
+    case MDCORE_POINTER_TEXT:
+        setCursor(Qt::IBeamCursor);
+        break;
+    case MDCORE_POINTER_LINK:
+    case MDCORE_POINTER_NOTE:
+    case MDCORE_POINTER_PICTURE:
+        setCursor(Qt::PointingHandCursor);
+        break;
+    default:
+        setCursor(Qt::ArrowCursor);
+    }
+}
+
+// The selection and the links.
+
+QString MarkdownPage::selectedText() const {
+    long length = 0;
+    const char *text = core() ? mdcore_selection_reader_copy(core(), &length) : nullptr;
+    return text ? QString::fromUtf8(text, length) : QString();
+}
+
+void MarkdownPage::updateSelection() {
+    const bool has = core() && mdcore_has_selection(core());
+    if (has != m_hasSelection) {
+        m_hasSelection = has;
+        emit selectionChanged();
+    }
+}
+
+void MarkdownPage::copy() {
+    if (const QString text = selectedText(); !text.isEmpty())
+        QGuiApplication::clipboard()->setText(text);
+}
+
+void MarkdownPage::selectAll() {
+    if (!core() || !m_hasDocument)
+        return;
+    mdcore_select_all(core());
+    updateSelection();
+    ask();
+}
+
+// The names that links use for headings, as GitHub makes them.
+QStringList MarkdownPage::headingSlugs(const QStringList &titles) {
+    QStringList slugs;
+    QHash<QString, int> seen;
+    for (const QString &title : titles) {
+        QString base;
+        for (const char32_t c : title.trimmed().toLower().toUcs4()) {
+            if (QChar::isSpace(c))
+                base += '-';
+            else if (QChar::isLetterOrNumber(c) || QChar::isMark(c) || c == '_' || c == '-')
+                base += QString::fromUcs4(&c, 1);
+        }
+        QString slug = base;
+        while (seen.contains(slug))
+            slug = QStringLiteral("%1-%2").arg(base).arg(++seen[base]);
+        seen.insert(slug, 0);
+        slugs << slug;
+    }
+    return slugs;
+}
+
+bool MarkdownPage::goToHeading(const QString &fragment) {
+    if (!core())
+        return false;
+    long count = 0;
+    const unsigned char *bytes = nullptr;
+    const mdcore_heading *headings = mdcore_outline(core(), &count, &bytes);
+    QStringList titles;
+    for (long i = 0; i < count; ++i)
+        titles << QString::fromUtf8(reinterpret_cast<const char *>(bytes) + headings[i].title_start, headings[i].title_end - headings[i].title_start);
+    const qsizetype index = headingSlugs(titles).indexOf(fragment.toLower());
+    double y = 0;
+    if (index >= 0 && mdcore_heading_top(core(), long(index), &y)) {
+        updateArea();
+        jumpTo(y - headingRoom);
+        return true;
+    }
+    if (fragment.isEmpty() || fragment == "top") {
+        jumpTo(m_top);
+        return true;
+    }
+    return false;
+}
+
+void MarkdownPage::followLink(const QByteArray &href) {
+    const QUrl url(QString::fromUtf8(href.trimmed()));
+    const QString scheme = url.scheme().toLower();
+    if (scheme == "http" || scheme == "https" || scheme == "mailto") {
+        QDesktopServices::openUrl(url);
+        return;
+    }
+    // No other scheme opens: a document must not start programs.
+    if (!scheme.isEmpty() || !url.host().isEmpty())
+        return;
+    const QString fragment = url.fragment(QUrl::FullyDecoded);
+    if (url.path().isEmpty()) {
+        goToHeading(fragment);
+        return;
+    }
+    static const QStringList suffixes{"md", "markdown", "mdown", "mkdn", "mkd", "mdx"};
+    const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));
+    if (suffixes.contains(QFileInfo(path).suffix().toLower()))
+        emit documentRequested(path, fragment);
+}
+
+// Pictures and diagrams.
+
+QString MarkdownPage::imagePath(const QByteArray &address) const {
+    const QUrl url(QString::fromUtf8(address));
+    if (url.isLocalFile())
+        return url.toLocalFile();
+    return url.scheme().isEmpty() && url.host().isEmpty() ? QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)) : QString();
+}
+
+void MarkdownPage::answerImages() {
+    std::vector<QByteArray> addresses;
+    std::vector<mdcore_image_size> sizes;
+    long length = 0, wide = 0, high = 0;
+    while (const char *wanted = mdcore_image_wanted(core(), &length, &wide, &high)) {
+        const QByteArray address(wanted, length);
+        const QString path = imagePath(address);
+        if (wide == 0) {
+            // Only the head of the file is read for the size.
+            QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
+            QSize size = reader.canRead() ? reader.size() : QSize();
+            if (reader.transformation() & QImageIOHandler::TransformationRotate90)
+                size.transpose();
+            const bool vector = reader.format().startsWith("svg");
+            addresses.push_back(address);
+            sizes.push_back({nullptr, length, double(std::max(0, size.width())), double(std::max(0, size.height())), vector ? 0 : std::max(0, size.width())});
+            continue;
+        }
+        m_pool.start([this, address, path, size = QSize(int(wide), int(high)), document = m_document] {
+            QImageReader reader(path);
+            reader.setAutoTransform(true);
+            reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? size.transposed() : size);
+            const QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            QMetaObject::invokeMethod(this, [this, address, image, document] {
+                if (image.isNull() || document != m_document)
+                    return;
+                mdcore_set_image_pixels(core(), address.constData(), address.size(), image.constBits(), image.width(), image.height(), image.bytesPerLine());
+                ask();
+            }, Qt::QueuedConnection);
+        });
+    }
+    if (sizes.empty())
+        return;
+    for (size_t i = 0; i < sizes.size(); ++i)
+        sizes[i].address = addresses[i].constData();
+    mdcore_set_image_sizes(core(), sizes.data(), long(sizes.size()));
+    updateArea();
+    ask();
+}
+
+void MarkdownPage::drawFigures() {
+    if (m_drawsFigures || !mdcore_wants_figures(core()))
+        return;
+    m_drawsFigures = true;
+    m_pool.start([this, core = core()] {
+        mdcore_draw_figures(core);
+        QMetaObject::invokeMethod(this, [this] {
+            m_drawsFigures = false;
+            ask();
+            // A figure that got no memory waits for a moment of its own.
+            if (const double wait = mdcore_figures_retry_in(this->core()); wait >= 0)
+                QTimer::singleShot(int(std::ceil(wait * 1000)), this, [this] { ask(); });
+        }, Qt::QueuedConnection);
+    });
+}
