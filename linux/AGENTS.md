@@ -4,7 +4,7 @@ A GTK 4 and libadwaita app in Odin that shows Markdown files. The page is
 drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
-reader window. No pictures of the web, no buttons on code and diagrams, a check box of
+reader window. No buttons on code and diagrams, a check box of
 a task cannot be clicked, no tabs, no settings, no package, and only English; a file is read on the
 main thread.
 
@@ -53,6 +53,15 @@ main thread.
   read. It starts again when it comes back into the view,
   or goes on when it was away for less than one of its pictures. How many times it
   plays is what the decoder says; the new one of `gdk-pixbuf` plays forever.
+- `src/headers.odin` reads the size of a picture before the decode and refuses
+  more than 64 megapixels: the decoder of the system took 3 GB for a PNG of
+  150 KB. An SVG is never decoded at the size it gives, only at the size that is
+  shown. A format it does not know is shown only from a file, not from the web.
+- `src/web.odin` loads the pictures of the web with `libsoup`, on the main loop,
+  6 at a time, and stops each at 32 MB. It follows redirects itself, so that none goes to plain
+  `http`, and ends each other answer than 200 at its headers. It asks `http` addresses as `https`, as the macOS app
+  does. `MARKDOWN_PREVIEW_TEST_WEB` permits plain `http` to `127.0.0.1`, only
+  for `tests/web.test.sh`.
 - A task that uses the temporary memory of Odin gives it back at its end: a
   thread of the pool of GLib that ends would keep its 4 MB.
 - GTK animates the keyboard scroll (`scroll-child` of the scrolled window).

@@ -2681,3 +2681,4 @@ not rewrite the history.
   the controls of GTK. The scroll has the same times as before them.
 - **2026-12-22** — The Linux window shows the pictures of files and of `data:`
   addresses, SVG and animated GIF too.
+- **2026-12-22** — The Linux window loads the pictures of the web.

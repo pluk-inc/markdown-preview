@@ -28,6 +28,7 @@ SHORT_DELAY_SHOWN :: 100
 Images :: struct {
 	store:  ^Image_Store,
 	moving: map[string]^Moving,
+	web:    Downloads,
 }
 
 Moving :: struct {
@@ -75,6 +76,8 @@ Image_Item :: struct {
 	across:  int,
 	pixels:  []u8,
 	moving:  ^glib.Bytes,
+	bytes:   ^glib.Bytes,
+	held:    Maybe(Picture),
 }
 
 images_open :: proc(page: ^Page) {
@@ -92,6 +95,7 @@ images_close :: proc(page: ^Page) {
 		moving_leave(moving)
 	}
 	delete(page.images.moving)
+	downloads_close(&page.images.web)
 	if store := page.images.store; store != nil {
 		store.page = nil
 		sync.atomic_store(&store.closed, true)
@@ -116,7 +120,9 @@ images_ask :: proc(page: ^Page) {
 			break
 		}
 		item := Image_Item{address = strings.clone(string(bytes[:length])), wanted = {int(width), int(height)}}
-		if width > 0 && height > 0 {
+		if address, web := web_address(item.address); web {
+			web_ask(&page.images.web, job_new(page.images.store, item), address)
+		} else if width > 0 && height > 0 {
 			job_run(job_new(page.images.store, item))
 		} else if sizes == nil {
 			sizes = job_new(page.images.store, item)
@@ -131,6 +137,7 @@ images_ask :: proc(page: ^Page) {
 	if sizes != nil {
 		job_run(sizes)
 	}
+	free_all(context.temp_allocator)
 }
 
 @(private = "file")
@@ -141,7 +148,6 @@ job_new :: proc(store: ^Image_Store, item: Image_Item) -> ^Image_Job {
 	return job
 }
 
-@(private = "file")
 job_run :: proc(job: ^Image_Job) {
 	task := gio.task_new(nil, nil, job_done, nil)
 	gio.task_set_task_data(task, job, job_free)
@@ -158,6 +164,12 @@ job_free :: proc "c" (data: rawptr) {
 		delete(item.pixels)
 		if item.moving != nil {
 			glib.bytes_unref(item.moving)
+		}
+		if item.bytes != nil {
+			glib.bytes_unref(item.bytes)
+		}
+		if held, has := item.held.?; has {
+			picture_drop(held)
 		}
 	}
 	delete(job.items)
@@ -205,7 +217,7 @@ job_work :: proc "c" (task: ^gio.Task, _, data: rawptr, _: ^gio.Cancellable) {
 		if sync.atomic_load(&job.store.closed) {
 			break
 		}
-		picture, ok := store_picture(job.store, item.address, item.wanted)
+		picture, ok := store_picture(job.store, item)
 		if !ok {
 			continue
 		}
@@ -233,36 +245,48 @@ fitted :: proc(size: [2]int, side: int) -> [2]int {
 }
 
 @(private = "file")
-store_picture :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (picture: Picture, ok: bool) {
-	hold :: proc(picture: Picture) -> Picture {
-		if picture.still != nil {
-			gobj.object_ref(picture.still)
-		}
-		if picture.bytes != nil {
-			glib.bytes_ref(picture.bytes)
-		}
-		return picture
-	}
-	sync.lock(&store.lock)
+store_find :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (picture: Picture, ok: bool) {
 	picture, ok = store.pictures[address]
 	if ok && !picture.drawing {
 		across := int(pixbuf.pixbuf_get_width(picture.still))
 		ok = across >= wanted.x || across == picture.size.x
 	}
-	if ok {
-		picture = hold(picture)
+	return
+}
+
+store_hold :: proc(store: ^Image_Store, address: string, wanted: [2]int) -> (picture: Picture, ok: bool) {
+	sync.guard(&store.lock)
+	picture = store_find(store, address, wanted) or_return
+	return picture_hold(picture), true
+}
+
+@(private = "file")
+picture_hold :: proc(picture: Picture) -> Picture {
+	if picture.still != nil {
+		gobj.object_ref(picture.still)
 	}
-	sync.unlock(&store.lock)
-	if ok {
+	if picture.bytes != nil {
+		glib.bytes_ref(picture.bytes)
+	}
+	return picture
+}
+
+@(private = "file")
+store_picture :: proc(store: ^Image_Store, item: Image_Item) -> (picture: Picture, ok: bool) {
+	address, wanted := item.address, item.wanted
+	if held, has := item.held.?; has {
+		return picture_hold(held), true
+	}
+	if picture, ok = store_hold(store, address, wanted); ok {
 		return
 	}
-	bytes := image_bytes(address, store.folder)
+	bytes := item.bytes != nil ? glib.bytes_ref(item.bytes) : image_bytes(address, store.folder)
 	if bytes == nil {
 		return {}, false
 	}
 	defer glib.bytes_unref(bytes)
-	picture = picture_read(bytes) or_return
-	kept := hold(picture)
+	picture = picture_read(bytes, item.bytes == nil) or_return
+	kept := picture_hold(picture)
 	if area := picture.size.x * picture.size.y; !picture.drawing && area > LARGEST_STILL {
 		scale := max(math.sqrt(f64(LARGEST_STILL) / f64(area)), min(f64(wanted.x) / f64(picture.size.x), 1))
 		size := [2]int{max(int(f64(picture.size.x) * scale), 1), max(int(f64(picture.size.y) * scale), 1)}
@@ -364,7 +388,15 @@ data_bytes :: proc(address: string) -> ^glib.Bytes {
 	return glib.bytes_new_take(decoded, length)
 }
 
-picture_read :: proc(bytes: ^glib.Bytes) -> (picture: Picture, ok: bool) {
+picture_read :: proc(bytes: ^glib.Bytes, local: bool) -> (picture: Picture, ok: bool) {
+	length: glib.size
+	data := cast([^]u8)glib.bytes_get_data(bytes, &length)
+	if text := svg_text(string(data[:length])); text != "" {
+		return drawing_read(bytes, text)
+	}
+	if area, known := picture_area(data[:length]); area > LARGEST_DECODE || (!known && !local) {
+		return
+	}
 	stream := gio.memory_input_stream_new_from_bytes(bytes)
 	defer gobj.object_unref(stream)
 	frames := pixbuf.pixbuf_animation_new_from_stream(stream, nil, nil)
@@ -377,19 +409,28 @@ picture_read :: proc(bytes: ^glib.Bytes) -> (picture: Picture, ok: bool) {
 		return
 	}
 	picture.size = {int(pixbuf.pixbuf_get_width(still)), int(pixbuf.pixbuf_get_height(still))}
-	length: glib.size
-	text := cast([^]u8)glib.bytes_get_data(bytes, &length)
-	start := strings.trim_left_space(strings.trim_prefix(string(text[:length]), "\uFEFF"))
-	picture.drawing = strings.has_prefix(start, "<")
-	if picture.drawing {
-		gobj.object_unref(still)
-	} else {
-		picture.still = still
-	}
+	picture.still = still
 	moves := !pixbuf.pixbuf_animation_is_static_image(frames) && picture.size.x * picture.size.y <= LARGEST_MOVING
-	if picture.drawing || moves {
+	if moves {
 		picture.bytes = glib.bytes_ref(bytes)
 	}
+	return picture, true
+}
+
+@(private = "file")
+drawing_read :: proc(bytes: ^glib.Bytes, text: string) -> (picture: Picture, ok: bool) {
+	stream := gio.memory_input_stream_new_from_bytes(bytes)
+	defer gobj.object_unref(stream)
+	drawn := pixbuf.pixbuf_new_from_stream_at_scale(stream, 300, 150, true, nil, nil)
+	if drawn == nil {
+		return
+	}
+	defer gobj.object_unref(drawn)
+	picture.size = {int(pixbuf.pixbuf_get_width(drawn)), int(pixbuf.pixbuf_get_height(drawn))}
+	if size, known := svg_size(text); known {
+		picture.size = {int(math.round(size.x)), int(math.round(size.y))}
+	}
+	picture.drawing, picture.bytes = true, glib.bytes_ref(bytes)
 	return picture, true
 }
 
