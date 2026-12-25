@@ -6,7 +6,7 @@ The Markdown parser of the core: https://github.com/mity/md4c, commit
 
 Only the files the core needs are here: `md4c.c`, `md4c.h`, and the
 entity table `entity.c`, `entity.h`. They are the files of that commit
-with five changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
+with six changes, each a patch file here. The first, `source-offsets.patch`: the parser says where things
 are in the source, through five new optional callbacks at the end of
 `MD_PARSER`. `block_offset` gives the start of each block and where its
 lines end (the closing fence of code and the line under a heading are
@@ -57,12 +57,13 @@ core: two readers of the same source do not agree in each case. `build.sh` compi
 `mdcore_entity_lookup`, and the two for labels), so a host app that links another copy has no
 symbol conflict.
 
-To update: copy the same four files from a newer commit, apply the five
+To update: copy the same four files from a newer commit, apply the six
 patches in this folder (`patch -p1 < source-offsets.patch`, then
 `patch -p1 < footnotes-in-place.patch`, then
 `patch -p1 < math-flanks.patch`, then
 `patch -p1 < table-cells.patch`, then
-`patch -p1 < alert-tags.patch`), make each patch file again
+`patch -p1 < alert-tags.patch`, then
+`patch -p1 < cjk-emphasis.patch`), make each patch file again
 from the files before and after it, and change the commit above. The
 tests of the core check each block's place and each definition
 (`markdown-core/test.sh`).
@@ -96,3 +97,11 @@ the tag is the first block of the admonition, an `MD_BLOCK_H` of level
 of its line, as the "#" of a header is; the detail of
 `MD_BLOCK_ADMONITION` gives the type as written, where the tag is, and
 its fold mark.
+
+The sixth, `cjk-emphasis.patch`, is for bold and italic text in a script
+with no blanks between its words. CommonMark reads "**" after
+punctuation as the end of bold text only when a blank or punctuation
+comes next, so the marks of "**注意：**文字" stay as text. With the patch,
+punctuation at a run of "*" counts as a letter when a CJK character is
+on either side of the run. Runs of "_", and text with no CJK character,
+are read as upstream reads them.

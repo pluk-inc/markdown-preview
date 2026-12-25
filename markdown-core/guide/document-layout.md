@@ -14,6 +14,12 @@ These came from the maintainer. Do not undo one without asking.
 
 ## Rules for the code
 
+- **Punctuation beside a CJK character does not stop bold or italic text.**
+  CommonMark leaves the marks of "**注意：**文字" as text,
+  because no blank comes after them, and Chinese and Japanese put none
+  there. The rule is in the parser (`pkg/md4c/cjk-emphasis.patch`), for
+  runs of "*" only. Text with no CJK character is read as in CommonMark.
+  The classic renderer and the web editor do not have the rule.
 - The document keeps its source (`Document.source`), and each block has
   its range of it (`document.block_source`): from the start of its first
   line to the start of the next block's first line, so the ranges of all

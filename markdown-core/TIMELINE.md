@@ -2650,3 +2650,7 @@ not rewrite the history.
   state of a line (`text/line.odin`), the spaces of word spacing, and the
   box of a shape are shared code, for a second text backend. No change of
   what the app does.
+- **2026-12-25** — Bold and italic text can end between punctuation and
+  a CJK character, "**注意：**文字" (issue #559): a sixth patch of the
+  md4c copy, `pkg/md4c/cjk-emphasis.patch`. The 652 examples of the
+  CommonMark 0.31.2 spec give the same output of the parser as before.
