@@ -355,6 +355,10 @@ final class MainSplitViewController: NSSplitViewController {
         contentViewController?.setLoading(true)
     }
 
+    func stopWatchingImages() {
+        contentViewController?.stopWatchingImages()
+    }
+
     func clearContent() {
         cancelOutlineWork()
         inspectorViewController?.setSelectedText(nil)

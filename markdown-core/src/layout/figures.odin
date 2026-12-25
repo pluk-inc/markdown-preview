@@ -344,23 +344,19 @@ figure_most :: proc(l: ^Layout) -> f32 {
 	return most
 }
 
-// Frees the records of the figures that no block of the document has
-// now: an edit, a reload, or a new document made other ones, and each
-// record holds the text of its block (its key) and its markup. Their
-// numbers stay places in `addresses` that a new picture takes
-// (`FREE_SLOT`), and go to `Pictures.gone`: the owner frees their pixels. A
-// figure that a block gets again is made again. Nothing to do when no
-// figure was made since the last sweep: then none can be left over but
-// the ones of blocks that an edit took out, which wait for the next one.
-// The owner calls this after a change of the document. The picture of a
-// zoom (`Zoom`) goes too when no figure has that zoom now.
-figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = nil) {
-	if !p.figures_new {
+// Reclaim pictures no longer referenced by any block or zoom. Only
+// check images when a block containing one went away. An ordinary
+// text edit then costs nothing here unless a new figure was made.
+pictures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = nil, images := false) {
+	if (!p.figures_new && !images) || len(p.by_address) == 0 {
 		return
 	}
 	p.figures_new = false
 	for part in doc.parts {
 		for &b in document.part_blocks(part) {
+			if images && b.pictured {
+				keep_images(p, doc, &b)
+			}
 			if b.figure == 0 {
 				continue
 			}
@@ -378,7 +374,7 @@ figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = nil
 	}
 	for address in p.addresses {
 		record, has := &p.by_address[address]
-		if !has || !record.figure {
+		if !has || (!images && !record.figure) {
 			continue
 		}
 		if record.kept {
@@ -387,9 +383,19 @@ figures_sweep :: proc(p: ^Pictures, doc: ^document.Document, zooms: ^Zooms = nil
 		}
 		picture_free(p, address)
 	}
+	if images && len(p.wanted) > 0 {
+		n := 0
+		for request in p.wanted {
+			if request.address in p.by_address {
+				p.wanted[n] = request
+				n += 1
+			}
+		}
+		resize(&p.wanted, n)
+	}
 }
 
-// Frees the record of a figure, or of the picture of a zoom, at once: its
+// Frees the record of a picture, keeping an image key for the host. Its
 // number is a place that a new picture takes (`FREE_SLOT`), and goes to
 // `Pictures.gone`, for the owner to free its pixels.
 @(private)
@@ -401,7 +407,11 @@ picture_free :: proc(p: ^Pictures, address: string) {
 	delete(record.svg)
 	key := p.addresses[record.id - 1]
 	delete_key(&p.by_address, address)
-	delete(key)
+	if record.figure {
+		delete(key)
+	} else {
+		append(&p.removed, key)
+	}
 	p.addresses[record.id - 1] = FREE_SLOT
 	append(&p.free_ids, record.id)
 	append(&p.gone, record.id)
@@ -627,7 +637,7 @@ Zoom :: struct {
 	// the frame shows (`zoom_show`). It is found by its key (`zoom_key`),
 	// as the numbers of pictures start again when the owner forgets them
 	// (`pictures_clear`). A reset frees it at once (`zoom_free`), and a
-	// sweep one whose zoom went with its block (`figures_sweep`).
+	// sweep one whose zoom went with its block (`pictures_sweep`).
 	key:   u32,
 }
 

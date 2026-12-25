@@ -89,7 +89,9 @@ steps is the stack that starts with `feature/native-print-surface`.
   above too.
 - Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
   a `NativePaperSession` has a context with no surface, the text of the
-  page (unsaved changes too), and the page's store of pictures. Print
+  page (unsaved changes too), and its own image store. It can reuse
+  complete web pictures cached by the page. Removing a link on screen
+  cannot cancel a session's reads. Closing the session stops them. Print
   gives the page of "PDF Document" (below), but always in the light
   appearance (a dark page costs a printer much ink; the maintainer's
   choice): the maintainer asked for a print 1:1 with the window, with

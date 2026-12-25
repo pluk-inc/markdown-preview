@@ -53,6 +53,30 @@ sized :: proc(t: ^testing.T, f: ^Fixture, address: string, width, height: f32, l
 	testing.expect_value(t, check(&f.page), "", loc)
 }
 
+@(test)
+test_last_image_removes_its_picture_and_requests :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "![](a.png) ![](a.png) ![](b.png)\n", 600)
+	defer teardown(&f)
+	all(&f.page)
+	change := document.apply(&f.doc, {0, len(f.doc.source), "![](a.png)\n"})
+	apply_change(&f.page, change)
+	pictures_sweep(&f.pictures, &f.doc, images = change.removed_picture)
+	testing.expect_value(t, len(f.pictures.by_address), 1)
+	testing.expect(t, "a.png" in f.pictures.by_address)
+	testing.expect_value(t, len(f.pictures.wanted), 1)
+	testing.expect_value(t, len(f.pictures.removed), 1)
+	if len(f.pictures.removed) == 1 {
+		testing.expect_value(t, f.pictures.removed[0], "b.png")
+	}
+	change = document.apply(&f.doc, {0, len(f.doc.source), ""})
+	apply_change(&f.page, change)
+	pictures_sweep(&f.pictures, &f.doc, images = change.removed_picture)
+	testing.expect_value(t, len(f.pictures.by_address), 0)
+	testing.expect_value(t, len(f.pictures.wanted), 0)
+	testing.expect_value(t, len(f.pictures.removed), 2)
+}
+
 // A paragraph with only an image is as high as its picture, and the
 // blocks below it are below the picture.
 @(test)

@@ -181,7 +181,7 @@ final class NativePaperSession {
     init?(markdown: String, images: NativeImageStore, frontClosed: Bool) {
         guard let ctx = mdcore_create(nil) else { return nil }
         self.ctx = ctx
-        self.images = images
+        self.images = NativeImageStore(forPaper: images)
         self.markdown = markdown
         NativeRendererView.giveFigureMessages(to: ctx)
         // Front matter as the window shows it (the plan's D2).
@@ -570,7 +570,8 @@ final class NativePaperSession {
         pictures = [:]
         natural = [:]
         // After the work that uses the context has ended.
-        Task.detached {
+        Task.detached { [images] in
+            await images.close()
             _ = try? await work?.value
             mdcore_destroy(core.ctx)
         }

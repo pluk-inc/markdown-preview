@@ -2631,6 +2631,28 @@ not rewrite the history.
   what it must do for them, also from which threads the two come. The reason:
   a second backend (the web, later OpenGL) had to copy all of it. No
   change of what the app does.
+- **2026-12-20** — One FSEvents stream watches local images per document.
+  The native page keeps the store and replaces only the changed pictures,
+  including when their dimensions stay the same. Not built or run yet.
+- **2026-12-21** — The image watch matches /private paths from FSEvents.
+  Same-size replacement has a pixel test in Swift and a request test
+  with an offscreen Metal layer in tests/paper.m. Neither run yet.
+- **2026-12-21** — The native page groups writes during an image read
+  into one follow-up read per address. No build or app run yet.
+- **2026-12-21** — Both renderers now share one FileWatcher per local
+  image path in a document. After a rename or deletion it tries that
+  path once after 200 ms. No build or test run yet.
+- **2026-12-21** — When a block with an image goes, the existing sweep
+  checks the remaining image references. The host drains
+  `mdcore_image_removed` before new requests, stops animations, releases
+  watches and drops cached images. No build or project tests yet.
+- **2026-12-22** — Only the native document view watches local images.
+  Switching to the classic renderer releases the watches.
+- **2026-12-23** — Limited image watches across windows, covered symbolic
+  link replacement and checked replacement files through the media
+  resolver. New reads wait for cache eviction. Print and export own
+  their reads and can reuse cached web pictures. No build or project
+  tests run for this change.
 - **2026-12-24** — Right-to-left (RTL) layout support in the native
   renderer (`text.reads_left`, `Para.rtl`). First-strong-character
   detection moved from `source` into `text` (skipping neutrals,

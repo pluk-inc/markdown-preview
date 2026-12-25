@@ -39,6 +39,8 @@ final class ContentViewController: NSViewController {
     private var pendingNavigationScrollTarget: NavigationScrollTarget?
     private var shouldApplyNavigationTargetOnHeight = false
     private var exportSource: ExportSource?
+    private var imageWatch: ImageWatches?
+
     /// A received share waiting for its remote-content rules. A newer
     /// display or a clear cancels it, so it never renders over them.
     private var pendingShareDisplay: Task<Void, Never>?
@@ -281,6 +283,9 @@ final class ContentViewController: NSViewController {
         // it): the native reader stays at its place. A window shows one
         // document, so a second text with no file is its draft again.
         let isSameFile = exportSource != nil && exportSource?.sourceURL == sourceURL
+        if !isSameFile || assetBaseURL != exportSource?.assetBaseURL {
+            imageWatch = nil
+        }
         exportSource = ExportSource(
             markdown: markdown,
             sourceURL: sourceURL,
@@ -431,8 +436,7 @@ final class ContentViewController: NSViewController {
                 window.makeFirstResponder(renderer)
             }
         }
-        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        nativeRenderer?.documentURL = exportSource?.sourceURL
+        updateNativeSource()
         nativeRenderer?.open(markdown, keepsScroll: keepsScroll)
         // The frame is drawn, and goes to the screen with the other changes
         // of this turn of the run loop: "nativePaint" is their commit.
@@ -478,6 +482,7 @@ final class ContentViewController: NSViewController {
     }
 
     private func removeNativeRenderer() {
+        imageWatch = nil
         deferredNativeMarkdown = nil
         webView.suppressesPageLoads = false
         webView.isHidden = false
@@ -496,13 +501,18 @@ final class ContentViewController: NSViewController {
     /// DocumentWindowController stops on it.
     private(set) var hasPaintedFirstDocument = false
 
-    func clearContent() {
+    func stopWatchingImages() {
         pendingShareDisplay?.cancel()
         pendingShareDisplay = nil
+        deferredNativeMarkdown = nil
+        imageWatch = nil
+    }
+
+    func clearContent() {
+        stopWatchingImages()
         exportSource = nil
         resetScrollspy()
         installedWebView?.clearContent()
-        deferredNativeMarkdown = nil
         nativeRenderer?.assetBaseURL = nil
         nativeRenderer?.documentURL = nil
         nativeRenderer?.open("", keepsScroll: false)
@@ -541,10 +551,19 @@ final class ContentViewController: NSViewController {
             sourceURL: sourceURL,
             assetBaseURL: sourceURL.deletingLastPathComponent()
         )
-        // The pictures of the native page are files of the new folder.
-        nativeRenderer?.assetBaseURL = exportSource?.assetBaseURL
-        nativeRenderer?.documentURL = exportSource?.sourceURL
+        if source.assetBaseURL != exportSource?.assetBaseURL { imageWatch = nil }
+        updateNativeSource()
         nativeRenderer?.reloadImagesOfAnotherFolder()
+    }
+
+    private func updateNativeSource() {
+        guard let renderer = nativeRenderer else { return }
+        if imageWatch == nil, exportSource?.assetBaseURL != nil {
+            imageWatch = ImageWatches { [weak renderer] in renderer?.reloadImages($0) }
+            renderer.imageFilesChanged = { [weak imageWatch] in imageWatch?.watch($0, removing: $1) }
+        }
+        renderer.assetBaseURL = exportSource?.assetBaseURL
+        renderer.documentURL = exportSource?.sourceURL
     }
 
     /// Drops scrollspy state before a doc swap so the previous doc's

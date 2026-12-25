@@ -1101,11 +1101,38 @@ final class NativeRendererView: NSView {
     /// store before is the answer for another file.
     private var imageStore = NativeImageStore(assetBase: nil, loadsWebImages: true)
 
+    var imageFilesChanged: (@MainActor @Sendable ([String: [URL]], Set<String>) -> Void)?
+
+    private struct ImageRead {
+        let batch: UUID
+        var sizing = true
+        var pixels = 0
+        var reload = false
+    }
+    private var imageReads: [String: ImageRead] = [:]
+    private var imageEviction: Task<Void, Never>?
+
+    func reloadImages(_ addresses: Set<String>) {
+        var ready: [String] = []
+        for address in addresses {
+            guard let read = imageReads[address] else { continue }
+            imageAnimator.stop(address)
+            if read.sizing || read.pixels > 0 {
+                imageReads[address]?.reload = true
+            } else {
+                ready.append(address)
+            }
+        }
+        if !ready.isEmpty { loadImageSizes(ready, reload: true) }
+    }
+
     /// The loads of the store before are for a page that shows no more:
     /// they stop.
     private func replaceImageStore(with store: NativeImageStore) {
         let old = imageStore
         imageStore = store
+        imageReads = [:]
+        imageEviction = nil
         imageAnimator.reset(store: store)
         Task { await old.close() }
     }
@@ -1130,12 +1157,31 @@ final class NativeRendererView: NSView {
         updatePageArea()
     }
 
+    private func forgetRemovedImages() {
+        var length = 0
+        var removed = Set<String>()
+        while let bytes = mdcore_image_removed(ctx, &length) {
+            let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+            imageReads[address] = nil
+            imageAnimator.stop(address)
+            removed.insert(address)
+        }
+        guard !removed.isEmpty else { return }
+        imageFilesChanged?([:], removed)
+        pendingImageSizes.removeAll { removed.contains($0.address) }
+        imageEviction = Task { [previous = imageEviction, imageStore, removed] in
+            await previous?.value
+            await imageStore.forget(removed)
+        }
+    }
+
     /// Reads what the core asks for of the pictures of its images, off
     /// the main thread, and gives it to the core when it is there: the
     /// sizes of the pictures of files in one call (the images then get
     /// their places in one new layout), the size of each picture of the
     /// web when it comes, and the pixels of each picture.
     private func loadWantedImages() {
+        forgetRemovedImages()
         drawWantedFigures()
         var length = 0, pixelWidth = 0, pixelHeight = 0
         var unsized: [String] = []
@@ -1146,23 +1192,50 @@ final class NativeRendererView: NSView {
                 unsized.append(address)
                 continue
             }
+            guard let read = imageReads[address], !read.sizing, !read.reload else { continue }
             let width = pixelWidth, height = pixelHeight
+            imageReads[address]?.pixels += 1
             // Of an animation that plays: the picture that it is at.
             let frame = imageAnimator.frame(of: address)
             Task { [weak self] in
-                // Not for a store of the document before.
-                guard let pixels = await store.pixels(of: address, width: width, height: height, frame: frame),
-                      let self, store === self.imageStore else { return }
+                let pixels = await store.pixels(of: address, width: width, height: height, frame: frame)
+                guard let self, self.imageReads[address]?.batch == read.batch else { return }
+                self.imageReads[address]?.pixels -= 1
+                if self.imageReads[address]?.reload == true {
+                    if self.imageReads[address]?.pixels == 0 { self.loadImageSizes([address], reload: true) }
+                    return
+                }
+                guard let pixels else { return }
                 pixels.give(to: self.ctx, for: address)
                 if let animation = pixels.animation { self.imageAnimator.start(address, after: animation.delay) }
                 self.setNeedsDraw()
             }
         }
-        guard !unsized.isEmpty else { return }
-        Task { [weak self] in
-            await store.sizes(of: unsized) { answers in
+        if !unsized.isEmpty { loadImageSizes(unsized) }
+    }
+
+    private func loadImageSizes(_ addresses: [String], reload: Bool = false) {
+        let store = imageStore
+        let batch = UUID()
+        for address in addresses { imageReads[address] = ImageRead(batch: batch) }
+        var watch: (@MainActor @Sendable ([String: [URL]]) -> Void)?
+        if let imageFilesChanged {
+            watch = { [weak self] files in
+                guard let self else { return }
+                var current = files
+                for key in files.keys where self.imageReads[key]?.batch != batch { current[key] = nil }
+                imageFilesChanged(current, [])
+            }
+        }
+        Task { [weak self, watch, imageEviction] in
+            await imageEviction?.value
+            let current = addresses.filter { self?.imageReads[$0]?.batch == batch }
+            guard !current.isEmpty else { return }
+            await store.sizes(of: current, reload: reload, watch: watch) { [weak self] answers in
                 guard let self, store === self.imageStore else { return }
-                self.pendingImageSizes += answers
+                for answer in answers where self.imageReads[answer.address]?.batch == batch {
+                    self.pendingImageSizes.append(answer)
+                }
                 // The answers of one turn of the main thread in one call:
                 // the pictures of the web come one at a time, and each
                 // call is a new layout.
@@ -1303,6 +1376,15 @@ final class NativeRendererView: NSView {
 
     private func giveImageSizes() {
         imageSizesScheduled = false
+        forgetRemovedImages()
+        var retry: [String] = []
+        pendingImageSizes.removeAll { answer in
+            imageReads[answer.address]?.sizing = false
+            guard imageReads[answer.address]?.reload == true else { return false }
+            retry.append(answer.address)
+            return true
+        }
+        if !retry.isEmpty { loadImageSizes(retry, reload: true) }
         let sizes = pendingImageSizes
         pendingImageSizes = []
         guard !sizes.isEmpty else { return }

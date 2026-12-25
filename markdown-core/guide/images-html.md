@@ -65,6 +65,29 @@ These came from the maintainer. Do not undo one without asking.
   preview panel, and the pointer over a picture is the arrow (the
   maintainer asked for the two).
 
+## Local image changes
+
+The native document view shares one watch per path across image
+addresses. For a symbolic link it watches both the link itself
+(`O_SYMLINK`) and the resolved file. Each watch needs a descriptor.
+Across windows the app keeps only image descriptors below 256 and
+below half the process limit. Other pictures still load. Switching to
+the classic renderer or closing the window releases all watches.
+
+After a rename or deletion the view requests the image again after
+200 ms. Only `MarkdownAssetResolution.servableFile` can offer paths
+for a new watch. Watches start before reading the size. A change during
+a read schedules one more read. Giving the core the size again drops
+old pixels even when the dimensions match.
+
+When a block with images goes away, the core checks both themes of each
+remaining image. Requests borrow address keys, so the core drops stale
+requests before handing removed keys to the host. Drain
+`mdcore_image_removed` before `mdcore_image_wanted`. Copy the address
+before the next address call. The view drops watches, animations and
+pending answers for removed addresses. New size requests wait for cache
+eviction, including when Undo restores a link immediately.
+
 ## Open work
 
 - **Pictures of the web, the open parts** (from the review of the first
@@ -72,17 +95,14 @@ These came from the maintainer. Do not undo one without asking.
   the core until the document is opened again, the same as an address
   with no picture; a call that forgets one address
   (`mdcore_forget_image`) would let the host try again when the network
-  is back, and would serve a file that changes on the disk too. The
-  store reads a picture of the web with a loop of its own, beside the
+  is back. The store reads a picture of the web with a loop of its own, beside the
   one of Share as Link (`ShareLinkAssets.fetchWebImage`), which has
   another limit and no cache: one function with the session and the
   limit as its inputs would serve the two. An SVG has the size that the
   system reads from it; one with no size of its own was not tried.
 - **Images, the open parts** (`README.md` has the list for a reader):
-  the alternative
-  text in the box of an image with no picture, a file that changes on
-  the disk, a click and
-  a menu on a picture, a pasted picture for a document with no file,
+  the alternative text in the box of an image with no picture, a click
+  and a menu on a picture, a pasted picture for a document with no file,
   the picture of a nearby device (Services). In Edit Mode: no
   key opens the popover of an image (the maintainer chose the click;
   a reviewer asked for a key for readers who use no mouse). Not measured: the
@@ -108,9 +128,7 @@ These came from the maintainer. Do not undo one without asking.
   list for each display list would do; `pictures_trim` goes through
   all textures for each display list; the render loop asks the core
   after each frame if it wants pictures (`mdcore_wants_images`), one
-  more take of its lock; the pictures that the core knows
-  (`layout.Pictures`) stay for the life of the view, a few bytes for
-  each address.
+  more take of its lock.
 - A drag of a picture over the page moves the caret, which shows
   only while the view has the keys: with the keys in another view (a
   search field) or in another app (a drag from Finder to a window
