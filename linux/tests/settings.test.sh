@@ -2,7 +2,7 @@ choose() {
     gsettings --schemadir "$(dirname "$APP")" set sh.pluk.md-preview "$1" "$2"
 }
 look() {
-    [ "$(convert "$SHOTS/$1.png" -format "%[hex:p{$2}]" info:)" = "$3" ] || fail "$4: $(convert "$SHOTS/$1.png" -format "%[hex:p{$2}]" info:)"
+    [ "$(color "$1" "$2")" = "$3" ] || fail "$4: $(color "$1" "$2")"
 }
 if start "$SAMPLES/full.md"; then
     shot settings-plain 1
@@ -65,6 +65,6 @@ if start "$SAMPLES/full.md"; then
     shot settings-again 1
     eval "$(xdotool getwindowgeometry --shell "$WINDOW")"
     [ "$WIDTH" = 700 ] && [ "$HEIGHT" = 700 ] || fail "the window has another size: $WIDTH $HEIGHT"
-    [ "$(gsettings --schemadir "$(dirname "$APP")" get sh.pluk.md-preview outline)" = true ] || fail "the outline is not kept"
+    [ "$(setting outline)" = true ] || fail "the outline is not kept"
     stop
 fi

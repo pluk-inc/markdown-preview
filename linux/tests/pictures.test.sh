@@ -1,7 +1,3 @@
-color() {
-    convert "$SHOTS/$1.png" -format "%[hex:p{$2}]" info:
-}
-
 if start "$HERE/pictures.md"; then
     shot pictures-start 1.5
     [ "$(color pictures-start 100,180)" = FF0000 ] || fail "no picture of a PNG file"

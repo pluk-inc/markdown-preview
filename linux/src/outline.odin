@@ -5,7 +5,6 @@ import "core:c"
 import "core:strings"
 
 import mdcore "../../markdown-core/src"
-import adw "gtk:adwaita"
 import "gtk:glib"
 import "gtk:glib/gio"
 import gobj "gtk:glib/gobject"
@@ -18,7 +17,6 @@ NO_ROW :: max(glib.uint_)
 
 Outline :: struct {
 	view:      ^gtk.Widget,
-	stack:     ^gtk.Stack,
 	empty:     ^gtk.Widget,
 	list:      ^gtk.Widget,
 	titles:    ^gtk.StringList,
@@ -34,33 +32,20 @@ Outline :: struct {
 outline_init :: proc(o: ^Outline) {
 	o.titles = gtk.string_list_new(nil)
 	o.selection = gtk.single_selection_new(cast(^gio.ListModel)o.titles)
-	gtk.single_selection_set_autoselect(o.selection, false)
-	gtk.single_selection_set_can_unselect(o.selection, true)
-	outline_mark(o, NO_ROW)
-	gobj.signal_connect(o.selection, "notify::selected", row_selected, o)
 	factory := gtk.signal_list_item_factory_new()
 	gobj.signal_connect(factory, "setup", row_made, o)
 	gobj.signal_connect(factory, "bind", row_filled, o)
-	o.list = gtk.list_view_new(cast(^gtk.SelectionModel)o.selection, factory)
-	gtk.list_view_set_single_click_activate(cast(^gtk.ListView)o.list, true)
-	gtk.widget_add_css_class(o.list, "navigation-sidebar")
+	scroller: ^gtk.Widget
+	o.list, scroller = pane_list(o.selection, factory)
+	outline_mark(o, NO_ROW)
+	gobj.signal_connect(o.selection, "notify::selected", row_selected, o)
 	gobj.signal_connect(o.list, "activate", row_activated, o)
 
-	scroller := gtk.scrolled_window_new()
-	gtk.scrolled_window_set_policy(cast(^gtk.ScrolledWindow)scroller, .POLICY_NEVER, .POLICY_AUTOMATIC)
-	gtk.scrolled_window_set_child(cast(^gtk.ScrolledWindow)scroller, o.list)
 	o.empty = gtk.label_new("No Headings")
 	gtk.widget_add_css_class(o.empty, "dim-label")
-	o.stack = cast(^gtk.Stack)gtk.stack_new()
-	gtk.stack_add_child(o.stack, o.empty)
-	gtk.stack_add_child(o.stack, scroller)
-
-	header := cast(^adw.HeaderBar)adw.header_bar_new()
-	adw.header_bar_set_title_widget(header, cast(^gtk.Widget)adw.window_title_new("Outline", ""))
-	content := cast(^adw.ToolbarView)adw.toolbar_view_new()
-	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)header)
-	adw.toolbar_view_set_content(content, cast(^gtk.Widget)o.stack)
-	o.view = cast(^gtk.Widget)content
+	o.view = gtk.stack_new()
+	gtk.stack_add_child(cast(^gtk.Stack)o.view, o.empty)
+	gtk.stack_add_child(cast(^gtk.Stack)o.view, scroller)
 	gobj.signal_connect(o.view, "map", outline_mapped, o)
 }
 
@@ -91,7 +76,7 @@ outline_show :: proc(o: ^Outline, page: ^Page) {
 		count := gio.list_model_get_n_items(cast(^gio.ListModel)o.titles)
 		gtk.string_list_splice(o.titles, 0, count, raw_data(titles))
 	}
-	gtk.stack_set_visible_child(o.stack, len(headings) == 0 ? o.empty : gtk.widget_get_parent(o.list))
+	gtk.stack_set_visible_child(cast(^gtk.Stack)o.view, len(headings) == 0 ? o.empty : gtk.widget_get_parent(o.list))
 	outline_follow(o)
 }
 

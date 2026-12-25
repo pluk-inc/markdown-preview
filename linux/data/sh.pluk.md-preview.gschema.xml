@@ -23,6 +23,19 @@
       <default>false</default>
       <summary>The outline shows beside the page</summary>
     </key>
+    <key name="sidebar" type="s">
+      <choices>
+        <choice value="outline"/>
+        <choice value="files"/>
+      </choices>
+      <default>'outline'</default>
+      <summary>What the sidebar shows: the outline of the page, or the files beside it</summary>
+    </key>
+    <key name="sidebar-width" type="i">
+      <range min="180" max="400"/>
+      <default>240</default>
+      <summary>The width of the sidebar beside the page</summary>
+    </key>
     <key name="window-width" type="i">
       <default>940</default>
       <summary>The width of a new window</summary>

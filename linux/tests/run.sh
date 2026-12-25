@@ -62,6 +62,14 @@ part() {
     convert "$SHOTS/$1.png" -crop "$2" +repage "$SHOTS/$3.png"
 }
 
+color() {
+    convert "$SHOTS/$1.png" -format "%[hex:p{$2}]" info:
+}
+
+setting() {
+    gsettings --schemadir "$(dirname "$APP")" get sh.pluk.md-preview "$1"
+}
+
 changed() {
     [ "$(different "$1" "$2")" = yes ] || fail "$3"
 }
