@@ -1,0 +1,229 @@
+#include <cairo.h>
+#include <cairo-pdf.h>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "mdcore.h"
+
+enum { WIDTH = 800, HEIGHT = 1100 };
+static const double PAPER_WIDTH = 504, PAPER_HEIGHT = 712;
+static int failures = 0;
+
+typedef struct {
+    uint8_t *pixels;
+    int width, height;
+    int taken, given, drawn;
+} Memory;
+
+static uint8_t *take(void *user, int width, int height, int *stride) {
+    Memory *m = user;
+    m->pixels = realloc(m->pixels, (size_t)(width + 16) * height * 4);
+    m->width = width, m->height = height;
+    m->taken++;
+    *stride = (width + 16) * 4;
+    return m->pixels;
+}
+
+static void give(void *user, uint8_t *pixels, bool drawn, bool with_window) {
+    Memory *m = user;
+    m->given++;
+    m->drawn += drawn && pixels == m->pixels;
+}
+
+static void fail(const char *name, const char *what) {
+    failures++;
+    fprintf(stderr, "%s: %s\n", name, what);
+}
+
+static double now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+static cairo_surface_t *page(const Memory *m) {
+    cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_RGB24, m->width, m->height);
+    int stride = cairo_image_surface_get_stride(out);
+    uint8_t *to = cairo_image_surface_get_data(out);
+    for (int y = 0; y < m->height; y++)
+        for (int x = 0; x < m->width; x++) {
+            const uint8_t *p = m->pixels + (size_t)y * (m->width + 16) * 4 + x * 4;
+            uint32_t rest = 255 - p[3];
+            ((uint32_t *)(to + y * stride))[x] = (p[0] + rest) << 16 | (p[1] + rest) << 8 | (p[2] + rest);
+        }
+    cairo_surface_mark_dirty(out);
+    return out;
+}
+
+static void compare(const char *name, cairo_surface_t *got, const char *path) {
+    cairo_surface_t *want = cairo_image_surface_create_from_png(path);
+    int width = cairo_image_surface_get_width(got), height = cairo_image_surface_get_height(got);
+    if (cairo_surface_status(want) || cairo_image_surface_get_width(want) != width || cairo_image_surface_get_height(want) != height) {
+        fail(name, "no reference picture of this size");
+        cairo_surface_destroy(want);
+        return;
+    }
+    const uint8_t *a = cairo_image_surface_get_data(got), *b = cairo_image_surface_get_data(want);
+    int row_a = cairo_image_surface_get_stride(got), row_b = cairo_image_surface_get_stride(want);
+    long other = 0;
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+            for (int c = 0; c < 3; c++)
+                if (abs(a[y * row_a + x * 4 + c] - b[y * row_b + x * 4 + c]) > 40) {
+                    other++;
+                    break;
+                }
+    printf("%s: %ld pixels differ from the reference\n", name, other);
+    if (other > (long)width * height / 1000) fail(name, "the frame does not agree with its reference picture");
+    cairo_surface_destroy(want);
+}
+
+enum { W = 160, H = 100 };
+static uint8_t pixels[W * H * 4];
+
+static void give_images(void *ctx) {
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint8_t *p = pixels + (y * W + x) * 4;
+            p[0] = x < W / 2 ? 30 : 230, p[1] = y * 2, p[2] = x < W / 2 ? 230 : 30, p[3] = 255;
+        }
+    long length, width, height;
+    const char *address;
+    while ((address = mdcore_image_wanted(ctx, &length, &width, &height))) {
+        char copy[256];
+        snprintf(copy, sizeof copy, "%.*s", (int)length, address);
+        if (width == 0) {
+            mdcore_image_size size = {copy, (long)strlen(copy), W, H, W};
+            mdcore_set_image_sizes(ctx, &size, 1);
+        } else {
+            mdcore_set_image_pixels(ctx, copy, (long)strlen(copy), pixels, W, H, W * 4);
+        }
+    }
+}
+
+static void paper_picture(cairo_t *cr, const mdcore_paper_image *at) {
+    cairo_surface_t *picture = cairo_image_surface_create_for_data(pixels, CAIRO_FORMAT_ARGB32, W, H, W * 4);
+    cairo_save(cr);
+    cairo_translate(cr, at->x, at->y);
+    cairo_scale(cr, at->w / W, at->h / H);
+    cairo_set_source_surface(cr, picture, 0, 0);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(picture);
+}
+
+static void paper(const char *name, const char *text, long length, const char *out) {
+    void *ctx = mdcore_create(NULL);
+    mdcore_style style = {.body_size = 12, .line_height = 1.6, .text = {0, 0, 0, 255}, .secondary = {100, 100, 100, 255}, .link = {0, 0, 200, 255}, .paper = PAPER_HEIGHT};
+    mdcore_set_style(ctx, &style);
+    mdcore_set_markdown(ctx, text, length);
+    mdcore_resize(ctx, PAPER_WIDTH, PAPER_HEIGHT, 1);
+    for (int i = 0; i < 10 && !mdcore_paper_lay_out(ctx); i++) {
+        give_images(ctx);
+    }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%s.pdf", out, name);
+    cairo_surface_t *pdf = cairo_pdf_surface_create(path, 612, 792);
+    cairo_t *cr = cairo_create(pdf);
+    long pages = mdcore_paper_pages(ctx);
+    for (long i = 0; i < pages; i++) {
+        cairo_save(cr);
+        cairo_translate(cr, 54, 36);
+        cairo_surface_t *content = cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, NULL);
+        cairo_t *drawing = cairo_create(content);
+        mdcore_paper_draw(ctx, i, drawing);
+        mdcore_paper_image images[16];
+        long count = mdcore_paper_images(ctx, i, images, 16);
+        if (count > 16) fail(name, "a page of paper has more pictures than the test can hold");
+        for (long j = 0; j < count && j < 16; j++) paper_picture(drawing, &images[j]);
+        double x, y, width, height;
+        cairo_recording_surface_ink_extents(content, &x, &y, &width, &height);
+        if (width < 10 || height < 10) fail(name, "a page of paper is empty");
+        if (x < -20 || y < -20 || x + width > PAPER_WIDTH + 20 || y + height > PAPER_HEIGHT + 20) fail(name, "a page of paper has something outside it");
+        cairo_destroy(drawing);
+        cairo_set_source_surface(cr, content, 0, 0);
+        cairo_paint(cr);
+        cairo_surface_destroy(content);
+        cairo_restore(cr);
+        cairo_show_page(cr);
+    }
+    if (pages < 1) fail(name, "no page of paper");
+    if (cairo_status(cr)) fail(name, cairo_status_to_string(cairo_status(cr)));
+    cairo_destroy(cr);
+    cairo_surface_finish(pdf);
+    if (cairo_surface_status(pdf)) fail(name, "the PDF was not written");
+    cairo_surface_destroy(pdf);
+    mdcore_destroy(ctx);
+}
+
+static void sample(const char *folder, const char *file, const char *references, const char *out) {
+    char path[1024], name[256];
+    snprintf(name, sizeof name, "%.*s", (int)(strlen(file) - 3), file);
+    snprintf(path, sizeof path, "%s/%s", folder, file);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fail(name, "cannot be read");
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    long length = ftell(f);
+    rewind(f);
+    char *text = malloc(length + 1);
+    length = (long)fread(text, 1, length, f);
+    fclose(f);
+
+    Memory memory = {0};
+    mdcore_surface surface = {&memory, take, give};
+    void *ctx = mdcore_create(&surface);
+    mdcore_set_markdown(ctx, text, length);
+    mdcore_resize(ctx, WIDTH, HEIGHT, 1);
+    double start = now();
+    mdcore_draw(ctx, 0);
+    double first = now() - start;
+    for (int i = 0; i < 20 && (mdcore_wants_figures(ctx) || mdcore_wants_images(ctx)); i++) {
+        give_images(ctx);
+        mdcore_draw_figures(ctx);
+        mdcore_draw(ctx, 0);
+    }
+    start = now();
+    mdcore_draw(ctx, 0);
+    printf("%s: first frame %.1f ms, the last %.1f ms\n", name, first, now() - start);
+    if (memory.taken != memory.given || memory.drawn != memory.given) {
+        fail(name, "a frame was not drawn");
+    } else {
+        cairo_surface_t *picture = page(&memory);
+        snprintf(path, sizeof path, "%s/%s.png", out, name);
+        cairo_surface_write_to_png(picture, path);
+        if (strcmp(references, "-")) {
+            snprintf(path, sizeof path, "%s/%s.png", references, name);
+            compare(name, picture, path);
+        }
+        cairo_surface_destroy(picture);
+    }
+    mdcore_destroy(ctx);
+    paper(name, text, length, out);
+    free(memory.pixels);
+    free(text);
+}
+
+int main(int count, char **arguments) {
+    if (count != 4) {
+        fprintf(stderr, "usage: frames <samples> <reference pictures, or - for none> <output>\n");
+        return 2;
+    }
+    struct dirent **files;
+    int n = scandir(arguments[1], &files, NULL, alphasort);
+    int drawn = 0;
+    for (int i = 0; i < n; i++) {
+        size_t length = strlen(files[i]->d_name);
+        if (length > 3 && !strcmp(files[i]->d_name + length - 3, ".md")) {
+            sample(arguments[1], files[i]->d_name, arguments[2], arguments[3]);
+            drawn++;
+        }
+    }
+    if (!drawn) fail(arguments[1], "no samples");
+    printf(failures ? "frame tests failed: %d\n" : "frame tests passed\n", failures);
+    return failures ? 1 : 0;
+}

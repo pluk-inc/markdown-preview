@@ -2660,3 +2660,9 @@ not rewrite the history.
   of the diagrams, in 0.3 ms each.
 - **2026-12-22** — Formulas and the layout on Linux: the math library is
   built for it too, and the unit tests of every package pass there.
+- **2026-12-22** — The library builds on Linux: a renderer with OpenGL ES
+  (`renderer/gl_linux.odin`), and paper with Cairo. What a frame draws
+  and the steps of paper are shared code now (`renderer/frame.odin`,
+  `renderer/paper.odin`). CI draws the samples and compares them with
+  pictures in the repository. The comparison with the Mac, with the same
+  fonts, found that the box of inline code was too wide on Linux.

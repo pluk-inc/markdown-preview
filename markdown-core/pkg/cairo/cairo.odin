@@ -52,12 +52,14 @@ foreign lib {
 	image_surface_get_stride :: proc(surface: ^Surface) -> i32 ---
 	surface_mark_dirty :: proc(surface: ^Surface) ---
 	surface_flush :: proc(surface: ^Surface) ---
+	surface_finish :: proc(surface: ^Surface) ---
 	surface_destroy :: proc(surface: ^Surface) ---
 	create :: proc(surface: ^Surface) -> ^Context ---
 	destroy :: proc(cr: ^Context) ---
 	status :: proc(cr: ^Context) -> i32 ---
 	set_operator :: proc(cr: ^Context, operator: Operator) ---
 	set_source_rgba :: proc(cr: ^Context, r, g, b, a: f64) ---
+	set_source_surface :: proc(cr: ^Context, surface: ^Surface, x, y: f64) ---
 	set_source :: proc(cr: ^Context, source: ^Pattern) ---
 	pattern_create_linear :: proc(x0, y0, x1, y1: f64) -> ^Pattern ---
 	pattern_create_radial :: proc(x0, y0, r0, x1, y1, r1: f64) -> ^Pattern ---

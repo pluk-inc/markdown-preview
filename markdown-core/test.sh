@@ -3,8 +3,7 @@
 # They need no window and no GPU, but on a Mac the build of the library for
 # the tests of paper needs Xcode's Metal compiler, as the app build does.
 #
-#   markdown-core/test.sh                       all of them
-#   markdown-core/test.sh src/text src/source   some packages
+#   markdown-core/test.sh [package ...]
 set -eu
 
 SRC="$(cd "$(dirname "$0")" && pwd)"

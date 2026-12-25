@@ -3,6 +3,7 @@
 package diagram_shared
 
 import "core:strings"
+import "core:sys/posix"
 import "core:testing"
 import "core:time"
 
@@ -467,23 +468,30 @@ test_normalize_line_breaks :: proc(t: ^testing.T) {
 	testing.expect_value(t, normalize_line_breaks("plain"), "plain")
 }
 
+@(private)
+cpu_time :: proc() -> time.Duration {
+	now: posix.timespec
+	posix.clock_gettime(.THREAD_CPUTIME_ID, &now)
+	return time.Duration(i64(now.tv_sec) * 1e9 + i64(now.tv_nsec))
+}
+
 // The upstream's timing tests: each of these runs in linear time.
 @(test)
 test_preprocess_linear_time :: proc(t: ^testing.T) {
 	context.allocator = context.temp_allocator
 	defer free_all(context.temp_allocator)
-	start := time.tick_now()
+	start := cpu_time()
 	encode_entities(strings.concatenate({"graph TD\nstyle A ", strings.repeat("style:x#", 20000)}))
 	encode_entities(strings.concatenate({"classDef ", strings.repeat(":#", 50000)}))
-	testing.expect(t, time.tick_since(start) < 500 * time.Millisecond)
-	start = time.tick_now()
+	testing.expect(t, cpu_time() - start < 500 * time.Millisecond)
+	start = cpu_time()
 	preprocess(strings.concatenate({"graph TD\nA[\"", strings.repeat("<a", 50000), "\"]"}))
 	preprocess(strings.concatenate({strings.repeat("\n \n", 50000), "%% x"}))
-	testing.expect(t, time.tick_since(start) < 200 * time.Millisecond)
-	start = time.tick_now()
+	testing.expect(t, cpu_time() - start < 200 * time.Millisecond)
+	start = cpu_time()
 	_, err := parse_yaml(strings.concatenate({"a: {\n", strings.repeat(" b: 1,\n", 20000)}))
 	testing.expect(t, err != nil)
-	testing.expect(t, time.tick_since(start) < 500 * time.Millisecond)
+	testing.expect(t, cpu_time() - start < 500 * time.Millisecond)
 	_, err = parse_yaml(strings.concatenate({"{ a: ", strings.repeat("[", 20000), " }"}))
 	if testing.expect(t, err != nil) {
 		testing.expect_value(t, err.message, "YAML: nesting is too deep")

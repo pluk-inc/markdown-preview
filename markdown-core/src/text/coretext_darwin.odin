@@ -15,6 +15,8 @@ import CF "core:sys/darwin/CoreFoundation"
 import CG "core:sys/darwin/CoreGraphics"
 import CT "core:sys/darwin/CoreText"
 
+TEXTURE_MOST :: 16384 // the largest texture of the renderers
+
 @(private)
 CUT_KEEPS_KERNING :: true
 

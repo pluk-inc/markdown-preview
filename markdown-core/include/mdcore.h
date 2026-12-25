@@ -1,8 +1,8 @@
 // C API of the Markdown core (libmdcore.a).
 //
-// The host app owns a view with a CAMetalLayer, the scroll position, and the
-// input events. The core parses the Markdown, lays it out, and draws into
-// the layer. Sizes and positions are in points; "document space" is the
+// The host app owns a view with a surface (a CAMetalLayer on Apple systems,
+// an mdcore_surface on Linux), the scroll position, and the input events.
+// The core parses the Markdown, lays it out, and draws into the surface. Sizes and positions are in points; "document space" is the
 // view's y plus the scroll offset.
 //
 // Threads: a call on a renderer can come from any thread. The core lets
@@ -20,14 +20,33 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Creates a renderer that draws into the given CAMetalLayer. With NULL, a
+// The surface of a view on Linux: memory for the pixels of a frame. The core
+// draws a frame on the GPU and copies it there. `take` is called on the
+// thread that draws, and can wait until the host has free memory. `give` is
+// called there too, or in mdcore_resize, mdcore_release_drawables, and
+// mdcore_destroy for memory that waited for a frame. The state of the
+// renderer is not held then: `give` can ask for the page area.
+typedef struct {
+    void *user;
+    // Memory for a frame of `width` by `height` pixels, or NULL for none:
+    // the frame is then not drawn. `stride`: the bytes of a row, a multiple
+    // of 4 and at least 4 * width.
+    uint8_t *(*take)(void *user, int width, int height, int *stride);
+    // Gives the memory back. `drawn`: it has a new frame, red, green, blue,
+    // alpha, premultiplied, the top row first. Without it the host shows the
+    // frame of before. `with_window`: of mdcore_draw_with_window.
+    void (*give)(void *user, uint8_t *pixels, bool drawn, bool with_window);
+} mdcore_surface;
+
+// Creates a renderer that draws into the given surface: a CAMetalLayer, or
+// on Linux a pointer to an mdcore_surface, which the core copies. With NULL, a
 // renderer with no surface (for paper): it parses and lays out, and makes
 // no GPU object. mdcore_draw and the calls that give pixels to it
 // (mdcore_set_image_pixels, mdcore_set_image_frame, mdcore_draw_figures)
 // do nothing: paper is laid out with mdcore_paper_lay_out.
-void *mdcore_create(void *metal_layer);
+void *mdcore_create(void *surface);
 
-// Frees the renderer. The layer stays with the host.
+// Frees the renderer. The surface stays with the host.
 void mdcore_destroy(void *ctx);
 
 // A color: red, green, blue, alpha, not premultiplied.
@@ -36,7 +55,7 @@ typedef struct {
 } mdcore_color;
 
 // The reader style. The fonts are font objects of the platform's text system
-// (CTFont on Apple systems) at any size; the core makes
+// (CTFont on Apple systems; on Linux only null for now) at any size; the core makes
 // the sizes it needs and keeps its own reference. A null bold font falls back
 // on the body font, a null heading font on the bold font, and a null body or
 // code font on the system's.
@@ -675,7 +694,8 @@ long mdcore_paper_pages(void *ctx);
 // number of no page.
 bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
 
-// Paper: draws a page of the last mdcore_paper_pages into a CGContextRef
+// Paper: draws a page of the last mdcore_paper_pages into a drawing
+// context of the system (a CGContextRef, or a cairo_t on Linux)
 // whose user space is the page: points, x as the layout has it (the
 // column is where mdcore_resize put it), y down from the top of the page.
 // A host with a margin translates the context first; a context of
@@ -685,7 +705,7 @@ bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
 // its size). Nothing is drawn outside the height of the page. The core
 // draws no background, no pictures of images (mdcore_paper_images), and
 // no check boxes of tasks (mdcore_tasks with the range of the page).
-void mdcore_paper_draw(void *ctx, long page, void *cg_context);
+void mdcore_paper_draw(void *ctx, long page, void *context);
 
 // A picture of an image on a page of paper: its address (as
 // mdcore_image_wanted gives it, valid until the next call that changes
@@ -911,7 +931,7 @@ const char *mdcore_figure_markup(void *ctx, long block, long *length);
 // points as the laid out page shows it at no zoom (a drawing higher than
 // the page is fitted, as there), with the colors of the look
 // of the renderer (a book wants a light one: a renderer for paper). With
-// a CGContextRef (`cg`), whose y goes down from the top left, it also
+// a CGContextRef or a cairo_t (`cg`), whose y goes down from the top left, it also
 // draws the figure there at that size; a host scales the context for
 // more pixels. False for a block with no figure, for a figure that is
 // not drawn yet or not laid out, and for one that the core cannot draw.
