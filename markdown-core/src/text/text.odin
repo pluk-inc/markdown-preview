@@ -1,7 +1,8 @@
-// Text: fonts, paragraphs, lines, and glyph bitmaps. This file has the
-// types that every backend shares. A backend file (`coretext_darwin.odin`)
-// defines `Paragraph`, `Line`, and `Rasterizer` and the procedures on them;
-// the rest of the core sees text only through this package.
+// Text: fonts, paragraphs, lines, and glyph bitmaps. The files with no
+// platform in their name have what every backend shares. A backend file
+// (`coretext_darwin.odin`) defines `Paragraph`, `Line_Handle`, and
+// `Rasterizer`, and the procedures that ask the text system; the rest of
+// the core sees text only through this package.
 //
 // All text offsets are byte offsets in the UTF-8 string of the paragraph.
 package text
@@ -148,4 +149,35 @@ Bitmap :: struct {
 	w, h:   int, // px
 	left:   int, // px from the pen position to the left edge
 	top:    int, // px from the baseline up to the top edge
+}
+
+// The width of a text on one line, in a font, in points: as
+// `paragraph_natural_width` gives it for a paragraph of that text.
+text_width :: proc(s: string, font: base.Font) -> f32 {
+	if len(s) == 0 || font == nil {
+		return 0
+	}
+	runs := [1]Run{{start = 0, end = len(s), font = font}}
+	p := paragraph_create(s, runs[:])
+	defer paragraph_destroy(p)
+	return paragraph_natural_width(p)
+}
+
+// The two edges of the character that is the bytes `from` to `to` of a
+// line, left and right: of the places of a caret before it and after it,
+// the two that are nearest to each other. With one place for each they
+// are those two; where the direction changes, a caret has a place at the
+// end of the other run too, which is no edge of this character.
+line_char_edges :: proc(line: Line, from, to: int) -> (left, right: f32) {
+	a0, a1 := line_x_pair_for_index(line, from)
+	b0, b1 := line_x_pair_for_index(line, to)
+	left, right = a0, b0
+	for a in ([2]f32{a0, a1}) {
+		for b in ([2]f32{b0, b1}) {
+			if abs(a - b) < abs(left - right) && a != b {
+				left, right = a, b
+			}
+		}
+	}
+	return min(left, right), max(left, right)
 }
