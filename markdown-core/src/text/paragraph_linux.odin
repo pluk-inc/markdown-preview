@@ -102,7 +102,7 @@ runs_ordered :: proc(p: ^Paragraph, runs: []Run) {
 	}
 }
 
-paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int = nil) -> ^Paragraph {
+paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int = nil, dir := Direction.Natural) -> ^Paragraph {
 	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 	p := new(Paragraph)
 	p.len = len(s)
@@ -135,7 +135,7 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 		ascii &&= font_of(run.font).face.ascii
 	}
 	if !special {
-		itemize(p, 0, len(s), ascii)
+		itemize(p, 0, len(s), ascii, dir)
 	} else {
 		for start := 0; start < len(s); {
 			end := start
@@ -153,10 +153,10 @@ paragraph_create :: proc(s: string, runs: []Run, paper := false, pieces: []int =
 				next += n
 				end = next
 			}
-			base: u8
+			base := u8(dir == .RTL)
 			if end > start {
 				from := len(p.items)
-				base = itemize(p, start, end, ascii)
+				base = itemize(p, start, end, ascii, dir)
 				cut_special(p, from)
 			}
 			if next > end {
@@ -303,8 +303,8 @@ Fallback_Known :: struct {
 }
 
 @(private)
-itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) -> (base: u8) {
-	if ascii {
+itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool, dir: Direction) -> (base: u8) {
+	if ascii && dir != .RTL {
 		itemize_ascii(p, start, end)
 		return
 	}
@@ -312,7 +312,7 @@ itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) -> (base: u8) {
 	runes := make([]rune, len(text) + 1, context.temp_allocator)
 	at := make([]i32, len(text) + 1, context.temp_allocator)
 	n := 0
-	turns := false
+	turns := dir == .RTL
 	for r, i in text {
 		runes[n], at[n] = r, i32(start + i)
 		turns ||= r >= 0x590
@@ -325,7 +325,7 @@ itemize :: proc(p: ^Paragraph, start, end: int, ascii: bool) -> (base: u8) {
 		brackets := make([]u32, n, context.temp_allocator)
 		fribidi_get_bidi_types(raw_data(runes), i32(n), raw_data(types))
 		fribidi_get_bracket_types(raw_data(runes), i32(n), raw_data(types), raw_data(brackets))
-		direction := FRIBIDI_NEUTRAL
+		direction := FRIBIDI_DIRECTIONS[dir]
 		fribidi_get_par_embedding_levels_ex(raw_data(types), raw_data(brackets), i32(n), &direction, raw_data(levels))
 		base = u8(direction & 1)
 	}

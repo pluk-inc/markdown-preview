@@ -508,6 +508,33 @@ line_x_for_index :: proc(line: Line, index: int) -> f32 {
 	return f32(after)
 }
 
+line_flush_x :: proc(line: Line, flush, room: f32) -> f32 {
+	return (room - line.width) * flush
+}
+
+line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
+	clear(out)
+	if line.handle == nil || from >= to {
+		return
+	}
+	for v in line.handle.visuals {
+		start, end := max(int(v.start), from), min(int(v.end), to)
+		if start >= end {
+			continue
+		}
+		first, last := v.x, v.x + v.width
+		if start > int(v.start) || end < int(v.end) {
+			first, _ = caret_edge(line, start, start)
+			last, _ = caret_edge(line, end - 1, end)
+		}
+		span_append(out, f32(min(first, last)), f32(max(first, last)))
+	}
+	if len(out) == 0 {
+		lo, hi := line_x_span(line, from, to)
+		append(out, [2]f32{lo, hi})
+	}
+}
+
 line_index_for_x :: proc(line: Line, x: f32) -> int {
 	p := line.para
 	first, last := -1, -1
