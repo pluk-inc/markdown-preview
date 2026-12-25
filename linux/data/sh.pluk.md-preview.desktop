@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Markdown Preview
+GenericName=Markdown Viewer
+Comment=Read Markdown files
+Exec=markdown-preview %U
+Icon=sh.pluk.md-preview
+Terminal=false
+StartupNotify=true
+Categories=Office;Viewer;GTK;
+Keywords=markdown;md;reader;viewer;document;
+MimeType=text/markdown;text/x-markdown;

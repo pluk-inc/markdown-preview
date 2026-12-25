@@ -45,6 +45,7 @@ jobs:
             libadwaita-1-dev libegl-dev libgles-dev libgtk-4-dev libsoup-3.0-dev libthai-dev libunibreak-dev \
             libegl-mesa0 libgl1-mesa-dri adwaita-icon-theme gsettings-desktop-schemas \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core fonts-noto-mono \
+            appstream desktop-file-utils \
             dbus-daemon glib-networking imagemagick python3 xauth xclip xdotool xvfb
 
       - name: Install Odin
@@ -57,6 +58,12 @@ jobs:
 
       - name: Build the app
         run: linux/build.sh /tmp/app
+
+      - name: Check the files of the package
+        run: |
+          desktop-file-validate linux/data/*.desktop
+          appstreamcli validate --no-net linux/data/*.metainfo.xml
+          linux/install.sh /tmp/app /tmp/prefix
 
       - name: Run the unit tests
         run: linux/build.sh /tmp/app test
