@@ -80,6 +80,7 @@ window_new :: proc(app: ^gtk.Application) -> ^Window {
 	gtk.stack_add_child(w.stack, w.empty)
 	gtk.stack_add_child(w.stack, cast(^gtk.Widget)w.tabs)
 	content := cast(^adw.ToolbarView)adw.toolbar_view_new()
+	gtk.widget_add_css_class(cast(^gtk.Widget)content, "view")
 	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)header)
 	adw.toolbar_view_add_top_bar(content, cast(^gtk.Widget)bar)
 	adw.toolbar_view_set_content(content, cast(^gtk.Widget)w.stack)

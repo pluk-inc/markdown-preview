@@ -47,6 +47,13 @@ settings: [^]gio.Settings
 @(private = "file")
 theme_css: ^gtk.CssProvider
 
+@(private = "file")
+APP_CSS :: `
+.md-page-color { color: var(--view-bg-color); }
+.md-link-color { color: var(--accent-color); }
+.md-accent-color { color: var(--accent-bg-color); }
+`
+
 settings_open :: proc() {
 	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 	source := gio.settings_schema_source_get_default()
@@ -71,6 +78,10 @@ settings_open :: proc() {
 		gio.settings_schema_source_unref(own)
 	}
 
+	app_css := gtk.css_provider_new()
+	gtk.css_provider_load_from_string(app_css, APP_CSS)
+	gtk.style_context_add_provider_for_display(gtk.gdk_display_get_default(), cast(^gtk.StyleProvider)app_css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+	gobj.object_unref(app_css)
 	theme_css = gtk.css_provider_new()
 	gtk.style_context_add_provider_for_display(gtk.gdk_display_get_default(), cast(^gtk.StyleProvider)theme_css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 	gobj.signal_connect(settings, "changed::theme", look_changed, nil)
@@ -141,8 +152,10 @@ look_changed :: proc "c" (_: [^]gio.Settings, _: cstring, _: rawptr) {
 		css = fmt.ctprintf(
 			":root {{ --window-bg-color: #%06x; --window-fg-color: #%06x; --view-bg-color: #%06x; --view-fg-color: #%06x; " +
 			"--headerbar-bg-color: #%06x; --headerbar-fg-color: #%06x; --headerbar-backdrop-color: #%06x; " +
-			"--sidebar-bg-color: #%06x; --sidebar-fg-color: #%06x; --sidebar-backdrop-color: #%06x; }}",
+			"--sidebar-bg-color: #%06x; --sidebar-fg-color: #%06x; --sidebar-backdrop-color: #%06x; }} " +
+			".md-link-color {{ color: #%06x; }}",
 			theme.page, theme.text, theme.page, theme.text, theme.page, theme.text, theme.page, theme.code, theme.text, theme.code,
+			theme.accent,
 		)
 	}
 	gtk.css_provider_load_from_string(theme_css, css)

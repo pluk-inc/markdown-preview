@@ -7,6 +7,8 @@ import mdcore "../../markdown-core/src"
 import "../../markdown-core/src/base"
 import "../../markdown-core/src/text"
 import adw "gtk:adwaita"
+import "gtk:glib"
+import gobj "gtk:glib/gobject"
 import "gtk:gtk"
 import "gtk:pango"
 
@@ -21,14 +23,76 @@ ALERT_DARK := [7]u32{0x4493f8, 0x3fb950, 0xab7df8, 0xd29922, 0xf85149, 0x39c5cf,
 CHART_CODE := [7]int{0, 9, 11, 1, 5, 10, 2}
 CRITICAL_CODE :: 1
 
-style_give :: proc(core: rawptr, widget: ^gtk.Widget) {
+Hue :: enum {
+	Page,
+	Link,
+	Accent,
+}
+
+Hues :: [Hue]^gtk.Widget
+
+@(private = "file")
+hue_type: gobj.Type
+
+@(private = "file")
+hue_parent: ^gtk.WidgetClass
+
+HUE_CLASSES := [Hue]cstring {
+	.Page   = "md-page-color",
+	.Link   = "md-link-color",
+	.Accent = "md-accent-color",
+}
+
+hues_init :: proc(page: ^Page) {
+	if hue_type == 0 {
+		hue_type = gobj.type_register_static_simple(
+			gtk.widget_get_type(), "MdHue", size_of(gtk.WidgetClass), hue_class, size_of(gtk.Widget), nil, .FINAL,
+		)
+	}
+	for &hue, kind in page.hues {
+		hue = cast(^gtk.Widget)gobj.object_new(hue_type, nil)
+		gtk.widget_set_can_target(hue, false)
+		gtk.widget_add_css_class(hue, HUE_CLASSES[kind])
+		gtk.widget_set_parent(hue, page)
+	}
+}
+
+hues_end :: proc(page: ^Page) {
+	for &hue in page.hues {
+		gtk.widget_unparent(hue)
+		hue = nil
+	}
+}
+
+hues_place :: proc(page: ^Page) {
+	for hue in page.hues {
+		gtk.widget_measure(hue, .HORIZONTAL, -1, nil, nil, nil, nil)
+		gtk.widget_allocate(hue, 0, 0, -1, nil)
+	}
+}
+
+@(private = "file")
+hue_class :: proc "c" (class: ^gobj.TypeClass, _: glib.pointer) {
+	hue_parent = cast(^gtk.WidgetClass)gobj.type_class_peek_parent(class)
+	(cast(^gtk.WidgetClass)class).css_changed = hue_changed
+}
+
+@(private = "file")
+hue_changed :: proc "c" (hue: ^gtk.Widget, change: ^gtk.CssStyleChange) {
+	hue_parent.css_changed(hue, change)
+	if page := gtk.widget_get_parent(hue); page != nil {
+		style_changed(nil, nil, cast(^Page)page)
+	}
+}
+
+style_give :: proc(core: rawptr, page: ^Page) {
 	manager := adw.style_manager_get_default()
 	dark := bool(adw.style_manager_get_dark(manager))
-	accent := adw.style_manager_get_accent_color(manager)
-	ink, link, edge: gtk.RGBA
-	gtk.widget_get_color(widget, &ink)
-	adw.accent_color_to_standalone_rgba(accent, b32(dark), &link)
-	adw.accent_color_to_rgba(accent, &edge)
+	ink, paper, link, edge: gtk.RGBA
+	gtk.widget_get_color(page, &ink)
+	gtk.widget_get_color(page.hues[.Page], &paper)
+	gtk.widget_get_color(page.hues[.Link], &link)
+	gtk.widget_get_color(page.hues[.Accent], &edge)
 
 	theme, zoom := theme_now(), zoom_now()
 	size := BODY_SIZE * zoom
@@ -57,11 +121,10 @@ style_give :: proc(core: rawptr, widget: ^gtk.Widget) {
 	style.selection_edge = color(edge)
 	style.token = color(edge, 0.25)
 	style.token_hover = color(edge, 0.4)
-	style.code_background = hex(dark ? 0x2a2a2e : 0xf9f9f9)
-	style.code_border = hex(dark ? 0x36363a : 0xf0f0f0)
-	style.code_block = hex(dark ? 0x28282c : 0xf6f6f6)
+	style.code_background = tint(paper, ink, dark ? 0.06 : 0.03)
+	style.code_border = tint(paper, ink, dark ? 0.11 : 0.075)
+	style.code_block = tint(paper, ink, dark ? 0.05 : 0.045)
 	if theme.look != .DEFAULT {
-		style.link = hex(theme.accent)
 		style.code_background = hex(theme.code)
 		style.code_block = hex(theme.code)
 	}
@@ -110,6 +173,19 @@ font_family :: proc(name: cstring, other: string) -> string {
 color :: proc(c: gtk.RGBA, alpha: f32 = 1) -> base.Color {
 	byte :: proc(value: f32) -> u8 {return u8(math.round(clamp(value, 0, 1) * 255))}
 	return {byte(c.red), byte(c.green), byte(c.blue), byte(c.alpha * alpha)}
+}
+
+@(private = "file")
+tint :: proc(paper, ink: gtk.RGBA, amount: f32) -> base.Color {
+	part := amount * ink.alpha
+	alpha := part + paper.alpha * (1 - part)
+	share := alpha > 0 ? part / alpha : 0
+	return color({
+		red   = math.lerp(paper.red, ink.red, share),
+		green = math.lerp(paper.green, ink.green, share),
+		blue  = math.lerp(paper.blue, ink.blue, share),
+		alpha = alpha,
+	})
 }
 
 @(private = "file")

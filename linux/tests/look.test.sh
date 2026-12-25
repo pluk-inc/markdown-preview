@@ -9,3 +9,16 @@ if start "$SAMPLES/full.md"; then
     same look-light look-again "the page does not go back to the light look"
     stop
 fi
+DOCS=$(mktemp -d)
+echo "# [████████](https://example.com)" >"$DOCS/link.md"
+echo "mdpage > .md-link-color { color: #ff0000; } mdpage:hover > .md-link-color { color: #00ff00; }" >"$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
+if start "$DOCS/link.md"; then
+    xdotool mousemove 400 20
+    shot look-css 1.5
+    xdotool mousemove 400 600
+    shot look-css-later 1.5
+    [ "$(convert "$SHOTS/look-css.png" -format "%[hex:p{150,95}]" info:)" = FF0000 ] || fail "a link does not have the color of gtk.css: $(convert "$SHOTS/look-css.png" -format "%[hex:p{150,95}]" info:)"
+    [ "$(convert "$SHOTS/look-css-later.png" -format "%[hex:p{150,95}]" info:)" = 00FF00 ] || fail "a change of only the link color does not show: $(convert "$SHOTS/look-css-later.png" -format "%[hex:p{150,95}]" info:)"
+    stop
+fi
+rm "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
