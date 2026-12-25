@@ -12,6 +12,13 @@ These came from the maintainer. Do not undo one without asking.
   view of text that grows (a terminal, a log) keeps the end. Do not add a
   rule for the end to a resize.
 
+- **Punctuation beside a CJK character does not stop bold or italic text**
+  (2026-12-25). CommonMark leaves the marks of "**注意：**文字" as text,
+  because no blank comes after them, and Chinese and Japanese put none
+  there. The rule is in the parser (`pkg/md4c/cjk-emphasis.patch`), for
+  runs of "*" only. Text with no CJK character is read as in CommonMark.
+  The classic renderer and the web editor do not have the rule.
+
 ## Rules for the code
 
 - The document keeps its source (`Document.source`), and each block has
