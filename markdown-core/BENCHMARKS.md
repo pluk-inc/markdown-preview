@@ -5427,3 +5427,34 @@ on prose and pictures measured 1.7% more for that step on pictures.
 The initial increase for a caret step in prose did not repeat.
 These measurements cover the core only. The app and its file watchers
 were outside the benchmark.
+
+## Right-to-left layout in the native renderer (2026-12-24)
+
+Per-paragraph RTL detection, container/marker mirroring, per-cell table
+auto-RTL alignment, and multi-run mixed-bidi selection and decorations.
+Base `695f6600`.
+
+`core.py --base origin/main --documents all --case open --case layout --case type --case select --case source`
+(four runs; the caret walk stops on `bench/short.md` on `origin/main` as
+in the entries above): no regression on `short`, `cjk`, `table`, `real`,
+or `front`. `prose`, `paragraph`, `html`, `notes`, `pictures`, and
+`diagrams` ran with fewer instructions (-1.5 % to -16.6 %) because
+`decorate_line` avoids redundant offset queries on code-only spans. On
+`long`, first view was +1.3 % and later view +3.6 % instructions while
+full layout was -0.4 % and total CPU instructions stayed flat.
+
+Not measured: `app.py` (no Swift host changes).
+
+## The text measuring in shared code (2026-12-22)
+
+The widths with no shaping, the state of a line, and the box of a shape
+moved from the CoreText backend to files that each backend shares. Base
+`aa2d70b9`.
+
+`core.py`, short, table, cjk, and paragraph, the cases `open`, `layout`,
+and `type`: no difference that counts. The instructions of each number
+are within 0.7 % of the base, but for a step of the caret in `cjk`
+(-2.8 %, not marked).
+
+Not measured: `app.py`. The host did not change, and the instructions of
+the core are the same.

@@ -854,7 +854,8 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 			placed := false
 			lines := len(work.lines)
 			if m.plain {
-				bottom, placed = place_unshaped(l, cell, look, m, cx + pad_x, y + pad_y, widths[col], b.aligns[col])
+				rtl := text.reads_left(string(cell.bytes))
+				bottom, placed = place_unshaped(l, cell, look, m, cx + pad_x, y + pad_y, widths[col], cell_align(b.aligns[col], rtl), rtl)
 			}
 			if placed {
 				// Its shaped text, if the step has it: the lines of the
@@ -891,7 +892,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 					pictured.handle = nil
 					shape_para(l, l.open, pictured)
 				}
-				bottom = place_para(l, para, cx + pad_x, y + pad_y, widths[col], b.aligns[col])
+				bottom = place_para(l, para, cx + pad_x, y + pad_y, widths[col], cell_align(b.aligns[col], work.paras[para].rtl))
 			}
 			row_bottom = max(row_bottom, bottom + pad_y)
 			cx += widths[col] + 2 * pad_x
@@ -964,15 +965,23 @@ lines_as_shaped :: proc(shaped: ^text.Paragraph, lines: []Line, width: f32) -> b
 // Returns the y below the last line. False, with no records, for a text
 // whose lines are not known with no shaping.
 @(private)
-place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cell, x, y, width: f32, align: base.Align) -> (bottom: f32, ok: bool) {
-	line :: proc(l: ^Layout, look: Text_Look, m: Cell, start, end: int, line_width, x, top, width: f32, align: base.Align) {
+cell_align :: proc(col_align: base.Align, rtl: bool) -> base.Align {
+	if col_align == .Left && rtl {
+		return .Right
+	}
+	return col_align
+}
+
+@(private)
+place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cell, x, y, width: f32, align: base.Align, rtl := false) -> (bottom: f32, ok: bool) {
+	line :: proc(l: ^Layout, look: Text_Look, m: Cell, start, end: int, line_width, x, top, width: f32, align: base.Align, rtl: bool) {
 		append(
 			&l.work.lines,
 			Line {
 				para = i32(len(l.work.paras)),
 				height = look.line_height,
 				line = text.line_unshaped(start, end, line_width, m.ascent, m.descent),
-				x = x + aligned(align, width - line_width),
+				x = x + aligned(align, width - line_width, rtl),
 				top = top,
 			},
 		)
@@ -982,7 +991,7 @@ place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cel
 	room := max(width, ROOM_LEAST)
 	bottom = y
 	if m.width + TABLE_FIT <= room {
-		line(l, look, m, 0, len(cell.bytes), m.width, x, y, width, align)
+		line(l, look, m, 0, len(cell.bytes), m.width, x, y, width, align, rtl)
 		bottom += look.line_height
 	} else {
 		s := string(cell.bytes)
@@ -995,13 +1004,14 @@ place_unshaped :: proc(l: ^Layout, cell: ^document.Text, look: Text_Look, m: Cel
 				resize(&work.lines, first)
 				return 0, false
 			}
-			line(l, look, m, start, end, f32(line_width), x, bottom, width, align)
+			line(l, look, m, start, end, f32(line_width), x, bottom, width, align, rtl)
 			bottom += look.line_height
 			start = end
 		}
 	}
 	para := cell_para(cell, look)
 	para.align = align
+	para.rtl = rtl
 	append(&work.paras, para)
 	return bottom, true
 }
@@ -1241,7 +1251,7 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	if b.kind != .Table {
 		return false
 	}
-	left, right := nest_x(l, b)
+	left, right := nest_x(l, b, l.doc.starts[index] + slot)
 	x := l.column_x + left
 	width := l.column - left - right
 	kept_rows(l, index, slot, b, width, change)
@@ -1387,12 +1397,17 @@ columns_can_move :: proc(l: ^Layout, part: ^Part, box: Box, b: ^document.Block, 
 	if !frame_has_widths(frame, x, placed, pad_x) {
 		return false
 	}
-	if narrowed {
-		// A word that cannot break is wider than a narrow column.
-		first_para := box.para_first
-		for first_para < box.para_end && part.paras[first_para].src == nil {
-			first_para += 1
+	first_para := box.para_first
+	for first_para < box.para_end && part.paras[first_para].src == nil {
+		first_para += 1
+	}
+	for para, i in part.paras[first_para:box.para_end] {
+		col := i % columns
+		if now[col].width != was[col].width && b.aligns[col] == .Left && para.rtl {
+			return false
 		}
+	}
+	if narrowed {
 		for line in part.lines[part.rows[box.row_first].line:box.line_end] {
 			col := (int(line.para) - first_para) % columns
 			if now[col].narrowed && line.line.width > now[col].width {
@@ -1459,7 +1474,8 @@ columns_move :: proc(l: ^Layout, work: ^Work, box: ^Box, b: ^document.Block, x, 
 	first_para := first_cell_para(work, box^)
 	for &line in work.lines[first_row.line:box.line_end] {
 		c := (int(line.para) - first_para) % columns
-		line.x = starts[c] + aligned(b.aligns[c], widths[c] - line.line.width)
+		para := work.paras[line.para]
+		line.x = starts[c] + line_x_offset(line.line, para.align, widths[c], para.rtl)
 	}
 	box.code_x = to
 	l.kept.moves += 1

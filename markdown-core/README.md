@@ -84,11 +84,11 @@ the name. Everything else is the same on every platform.
 
 | Package | Shared | Apple systems |
 | --- | --- | --- |
-| `text` | `text.odin`, `atlas.odin` | `coretext_darwin.odin` (CoreText) |
+| `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) |
 | `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
 
-`text/shape_darwin.odin` is of the same kind: a font from the bytes of
-a font file, and the pixels of a shape from its outline, for formulas.
+`text/shape_darwin.odin` is of the same kind: it draws the path of a
+shape.
 
 A formula of math ("$…$", "$$…$$", a fenced block of the language
 `math`) is one object of the text of its block, as an image is. Its

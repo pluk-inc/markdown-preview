@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.0.79] – 2026-12-23 – New renderer for everyone
+
+Markdown Preview 0.0.79 brings the new renderer to every Mac, a Copy and Expand Table pill, and table and diagram windows that open like Quick Look.
+
+### Highlights
+
+- **The New Renderer for Everyone.** Every Mac now uses the new renderer, so documents open faster and Markdown Preview uses about half the memory. This update turns it on once, also when you turned it off before. To go back, turn on Settings → Advanced → Use the classic renderer, and that choice stays ([#904](https://github.com/pluk-inc/markdown-preview/pull/904)).
+
+### Added
+
+- **Copy and Expand Table in a Pill.** Move the pointer to a table to see Copy and Expand Table in a pill above its top right corner, so the two are easy to find and stay in view while a long table scrolls ([#897](https://github.com/pluk-inc/markdown-preview/pull/897), [#903](https://github.com/pluk-inc/markdown-preview/pull/903)).
+
+### Changed
+
+- **Table and Diagram Windows Open like Quick Look.** Expand Table and a diagram’s Open in Window grow from their place on the page and go back to it when you close them, with the clean glass look of a Quick Look preview ([#895](https://github.com/pluk-inc/markdown-preview/pull/895), [#898](https://github.com/pluk-inc/markdown-preview/pull/898), [#905](https://github.com/pluk-inc/markdown-preview/pull/905)).
+
+### Fixed
+
+- **Table and Diagram Windows Keep Their Size.** Resize a table or diagram window and the next one opens at that size, not at its large first size ([#906](https://github.com/pluk-inc/markdown-preview/pull/906)).
+
 ## [0.0.78] – 2026-12-18 – More for the new renderer
 
 Markdown Preview 0.0.78 brings much more to the new renderer: printing and export, refined tables, more HTML, Quick Look, VoiceOver, and a colored source view.

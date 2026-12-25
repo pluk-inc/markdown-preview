@@ -90,7 +90,7 @@ These came from the maintainer. Do not undo one without asking.
   of the view, so nothing is cut, and the scroll bar is below the
   table. Only a table of the page itself: Open work.
 - **A table shapes only the cells that it must** (2026-12-04,
-  `layout/tables.odin`, `text.Widths` in `text/coretext_darwin.odin`).
+  `layout/tables.odin`, `text.Widths` in `text/widths.odin`).
   The time of a table is the shaping of its cells by the text system,
   not code of the core, so the way to less time is fewer shaped cells.
   The rules; the comments of the two files have the measures behind
@@ -128,6 +128,12 @@ These came from the maintainer. Do not undo one without asking.
     them (`text.widths_breaks_known`). `shaped_line` shapes such a line
     the first time and puts it where the alignment of its text
     (`Para.align`) has a line of that width.
+    The rules of those breaks are shared by all text backends: a
+    backend must break the texts of `widths_breaks_known` as
+    `widths_break` does, or a row changes its lines when it is shaped.
+    One rule is a constant of the backend (`CUT_KEEPS_KERNING`): in
+    CoreText, a line that ends inside a word keeps the kerning of its
+    last letter with the letter after it.
   - The rows are laid out in steps (`place_table`), and the table is
     the block in progress of its part, as a long code block is
     (`Part.next` is its next row). The part keeps what the next step

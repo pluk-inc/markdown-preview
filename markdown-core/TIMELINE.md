@@ -2653,3 +2653,22 @@ not rewrite the history.
   resolver. New reads wait for cache eviction. Print and export own
   their reads and can reuse cached web pictures. No build or project
   tests run for this change.
+- **2026-12-24** — Right-to-left (RTL) layout support in the native
+  renderer (`text.reads_left`, `Para.rtl`). First-strong-character
+  detection moved from `source` into `text` (skipping neutrals,
+  isolates, Arabic-Indic digits, and `\uFFFC` objects) and drives
+  `BaseWritingDirection` in CoreText, right-alignment for RTL paragraphs
+  and headings (including the last line of justified text via
+  `CTLineGetPenOffsetForFlush`), right-side blockquote bars and list /
+  task / alert markers, LTR-locked code blocks and formula errors, and
+  per-cell auto-RTL alignment on default (`---`) table columns while
+  preserving explicit `:---` (`Force_Left`) and left-to-right column
+  order. Page selections and inline decorations now use per-run visual
+  ranges (`text.line_x_ranges` / `text.line_x_directed`) for mixed-bidi
+  lines. Checked visually on `samples/rtl-test.md` and an RTL math /
+  table / alert fixture, plus unit tests in `text/bidi_test.odin` and
+  `layout/rtl_test.odin` and `paper.m`.
+- **2026-12-22** — The widths with no shaping (`text/widths.odin`), the
+  state of a line (`text/line.odin`), the spaces of word spacing, and the
+  box of a shape are shared code, for a second text backend. No change of
+  what the app does.

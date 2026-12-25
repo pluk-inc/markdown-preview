@@ -45,9 +45,7 @@ shaped_line :: proc(l: ^Layout, part_index, index: int) -> ^Line {
 		unshaped, width := line.line.unshaped, line.line.width
 		text.line_restore(&line.line, para.handle)
 		if unshaped {
-			// The width of its shaped text now, which is the other one
-			// but for its last digits.
-			line.x += aligned(para.align, width - line.line.width)
+			line.x += aligned(para.align, width - line.line.width, para.rtl)
 		}
 		note_live(part, index, index + 1)
 	}
