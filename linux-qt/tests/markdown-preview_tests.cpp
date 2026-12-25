@@ -584,6 +584,44 @@ private slots:
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QVERIFY(page->hasSelection());
 
+        // Find: the keys are text in its field, and shortcuts outside of it.
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTRY_VERIFY(!page->moving());
+        auto *findBar = window->findChild<QQuickItem *>("findBar");
+        auto *field = window->findChild<QQuickItem *>("findField");
+        QVERIFY(findBar && field);
+        const auto type = [&](const char *text) {
+            for (; *text; ++text)
+                QTest::keyClick(window, *text);
+        };
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(200, 400));
+        QTest::keyClick(window, Qt::Key_Slash);
+        QVERIFY(findBar->isVisible());
+        QCOMPARE(field->property("text").toString(), QString());
+        type("open");
+        QCOMPARE(field->property("text").toString(), QString("open"));
+        QCOMPARE(page->findTotal(), 1);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        type("a line of");
+        QCOMPARE(page->findTotal(), 300);
+        QCOMPARE(page->findIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(page->findIndex(), 2);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
+        QCOMPARE(page->findIndex(), 300);
+        QVERIFY(page->contentY() > 4000);
+        page->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_N);
+        QCOMPARE(page->findIndex(), 1);
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        type("zzz");
+        QCOMPARE(page->findTotal(), 0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!findBar->isVisible());
+        QVERIFY(page->hasActiveFocus());
+        QVERIFY(page->goToHeading("last"));
+
         // A change of the file keeps the place.
         const qreal place = page->contentY();
         QVERIFY(write(dir.filePath("a.md"), markdown + "\nOne more.\n"));

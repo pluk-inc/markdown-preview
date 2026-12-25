@@ -20,6 +20,9 @@
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
+    // The match that the reader is at, from 1, and how many there are.
+    Q_PROPERTY(int findIndex READ findIndex NOTIFY findChanged)
+    Q_PROPERTY(int findTotal READ findTotal NOTIFY findChanged)
     Q_PROPERTY(Fonts *fonts READ fonts WRITE setFonts NOTIFY fontsChanged)
     Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(qreal contentY READ contentY WRITE jumpTo NOTIFY scrolled)
@@ -59,6 +62,14 @@ public:
     Q_INVOKABLE void copy();
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE bool goToHeading(const QString &fragment);
+    // A new text goes to its first match from the view on, the same one again
+    // to the next match.
+    Q_INVOKABLE void find(const QString &text, bool backwards = false);
+    Q_INVOKABLE void endFind() { find({}); }
+    // The selected text when it is in one line, else nothing.
+    Q_INVOKABLE QString selectedLine() const;
+    int findIndex() const { return m_findIndex; }
+    int findTotal() const { return m_findTotal; }
 
     static QStringList headingSlugs(const QStringList &titles);
 
@@ -70,6 +81,7 @@ signals:
     void areaChanged();
     void movingChanged();
     void selectionChanged();
+    void findChanged();
     void documentRequested(const QString &path, const QString &fragment);
     void menuRequested(qreal x, qreal y);
 
@@ -109,6 +121,8 @@ private:
     void press(QMouseEvent *event, int presses);
     void updateCursor();
     void updateSelection();
+    void updateFind();
+    void reveal(qreal top, qreal height);
     void followLink(const QByteArray &href);
     void answerImages();
     void drawFigures();
@@ -143,6 +157,8 @@ private:
     qreal m_carried = 0;
     ulong m_carriedAt = 0;
     bool m_moving = false;
+
+    int m_findIndex = 0, m_findTotal = 0;
 
     QPointF m_pointer, m_down;
     bool m_pressed = false, m_dragging = false, m_hasSelection = false;

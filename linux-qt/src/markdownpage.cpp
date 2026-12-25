@@ -23,7 +23,7 @@
 namespace {
 
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
-constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24;
+constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24, findRoom = 60;
 // The scroll of GTK 4 (gtkscrolledwindow.c), so the page feels as one there.
 constexpr qreal touchpadSpeed = 2.5;  // points for each point that the fingers move
 constexpr qreal friction = 4;         // how fast a flick of the touchpad slows down, per second
@@ -360,6 +360,7 @@ void MarkdownPage::ask() {
 void MarkdownPage::frameDone() {
     m_told = false;
     updateArea();
+    updateFind();
     if (mdcore_wants_images(core()))
         answerImages();
     drawFigures();
@@ -788,6 +789,46 @@ void MarkdownPage::selectAll() {
     mdcore_select_all(core());
     updateSelection();
     ask();
+}
+
+// Find.
+
+QString MarkdownPage::selectedLine() const {
+    long length = 0;
+    const char *text = core() ? mdcore_selection_text(core(), &length) : nullptr;
+    const QString selected = text ? QString::fromUtf8(text, length) : QString();
+    return selected.contains('\n') || selected.contains('\r') ? QString() : selected;
+}
+
+void MarkdownPage::find(const QString &text, bool backwards) {
+    if (!core() || !m_hasDocument)
+        return;
+    const QByteArray query = text.toUtf8();
+    long index = 0, total = 0;
+    double top = 0, height = 0;
+    if (mdcore_find(core(), query.constData(), query.size(), false, backwards, true, &index, &total, &top, &height))
+        reveal(top, height);
+    updateFind();
+    ask();
+    updateMoving();
+}
+
+void MarkdownPage::updateFind() {
+    long index = 0, total = 0;
+    if (core())
+        mdcore_find_count(core(), &index, &total);
+    if (index == m_findIndex && total == m_findTotal)
+        return;
+    m_findIndex = int(index);
+    m_findTotal = int(total);
+    emit findChanged();
+}
+
+void MarkdownPage::reveal(qreal top, qreal height) {
+    updateArea();
+    const qreal view = m_top + m_pageHeight - lowest();
+    if (top < m_y + findRoom || top + height > m_y + view - findRoom)
+        jumpTo(top - view / 3);
 }
 
 // The names that links use for headings, as GitHub makes them.

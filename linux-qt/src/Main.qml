@@ -23,21 +23,36 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool hasFile: backend.path !== ""
 
-    Shortcut { sequences: ["O", "Ctrl+O"]; onActivated: backend.pick() }
-    Shortcut { sequences: ["Q", "Ctrl+Q", "Ctrl+W"]; onActivated: Qt.quit() }
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "O"; enabled: !find.typing; onActivated: backend.pick() }
+    Shortcut { sequence: "Ctrl+O"; onActivated: backend.pick() }
+    Shortcut { sequence: "Q"; enabled: !find.typing; onActivated: Qt.quit() }
+    Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+F"; enabled: win.hasFile; onActivated: find.open() }
+    Shortcut { sequence: "/"; enabled: win.hasFile && !find.typing; onActivated: find.open() }
+    Shortcut { sequences: ["Ctrl+G", "F3"]; enabled: win.hasFile; onActivated: find.go(false) }
+    Shortcut { sequences: ["Ctrl+Shift+G", "Shift+F3"]; enabled: win.hasFile; onActivated: find.go(true) }
+    Shortcut { sequence: "N"; enabled: find.visible && !find.typing; onActivated: find.go(false) }
+    Shortcut { sequence: "Shift+N"; enabled: find.visible && !find.typing; onActivated: find.go(true) }
+    Shortcut { sequence: "Escape"; enabled: find.visible && !help.opened && !menu.opened; onActivated: find.close() }
+    Shortcut { sequence: "?"; enabled: !find.typing; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequences: ["Down", "J"]; onActivated: page.scrollLines(1) }
-    Shortcut { sequences: ["Up", "K"]; onActivated: page.scrollLines(-1) }
-    Shortcut { sequences: ["Space", "PgDown"]; onActivated: page.scrollPages(1) }
-    Shortcut { sequences: ["Shift+Space", "PgUp"]; onActivated: page.scrollPages(-1) }
-    Shortcut { sequences: ["Home", "Ctrl+Home"]; onActivated: page.scrollToTop() }
-    Shortcut { sequences: ["End", "Ctrl+End"]; onActivated: page.scrollToEnd() }
+    Shortcut { sequence: "Down"; onActivated: page.scrollLines(1) }
+    Shortcut { sequence: "J"; enabled: !find.typing; onActivated: page.scrollLines(1) }
+    Shortcut { sequence: "Up"; onActivated: page.scrollLines(-1) }
+    Shortcut { sequence: "K"; enabled: !find.typing; onActivated: page.scrollLines(-1) }
+    Shortcut { sequence: "PgDown"; onActivated: page.scrollPages(1) }
+    Shortcut { sequence: "Space"; enabled: !find.typing; onActivated: page.scrollPages(1) }
+    Shortcut { sequence: "PgUp"; onActivated: page.scrollPages(-1) }
+    Shortcut { sequence: "Shift+Space"; enabled: !find.typing; onActivated: page.scrollPages(-1) }
+    Shortcut { sequence: "Home"; enabled: !find.typing; onActivated: page.scrollToTop() }
+    Shortcut { sequence: "Ctrl+Home"; onActivated: page.scrollToTop() }
+    Shortcut { sequence: "End"; enabled: !find.typing; onActivated: page.scrollToEnd() }
+    Shortcut { sequence: "Ctrl+End"; onActivated: page.scrollToEnd() }
     Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: page.zoom *= 1.1 }
     Shortcut { sequence: "Ctrl+-"; onActivated: page.zoom /= 1.1 }
     Shortcut { sequence: "Ctrl+0"; onActivated: page.zoom = 1 }
-    Shortcut { sequence: "Ctrl+C"; onActivated: page.copy() }
-    Shortcut { sequence: "Ctrl+A"; onActivated: page.selectAll() }
+    Shortcut { sequence: "Ctrl+C"; enabled: !find.typing; onActivated: page.copy() }
+    Shortcut { sequence: "Ctrl+A"; enabled: !find.typing; onActivated: page.selectAll() }
 
     Connections {
         target: backend
@@ -153,6 +168,7 @@ ApplicationWindow {
         }
     }
     readonly property var pageTheme: theme
+    readonly property MarkdownPage thePage: page
     readonly property var pageFonts: fonts
 
     DropArea {
@@ -200,6 +216,15 @@ ApplicationWindow {
             }
         }
 
+        FindBar {
+            id: find
+            objectName: "findBar"
+            page: win.thePage
+            // Clear of the scroll bar.
+            anchors { top: parent.top; right: parent.right; topMargin: 12; rightMargin: 28 }
+            width: Math.min(implicitWidth, parent.width - 40)
+        }
+
         // What went wrong, until it is clicked away or another file opens.
         Rectangle {
             objectName: "error"
@@ -232,6 +257,7 @@ ApplicationWindow {
         MenuItem { text: qsTr("Copy"); enabled: page.hasSelection; onTriggered: page.copy() }
         MenuItem { text: qsTr("Select all"); onTriggered: page.selectAll() }
         MenuSeparator { }
+        MenuItem { text: qsTr("Find"); onTriggered: find.open() }
         MenuItem { text: qsTr("Open another file"); onTriggered: backend.pick() }
         MenuItem { text: qsTr("Shortcuts"); onTriggered: help.open() }
     }
@@ -262,6 +288,8 @@ ApplicationWindow {
                     { keys: "↑ ↓  K J", action: qsTr("Scroll") },
                     { keys: "Space", action: qsTr("Scroll one page") },
                     { keys: "Home End", action: qsTr("Go to the top or the end") },
+                    { keys: "/  Ctrl F", action: qsTr("Find") },
+                    { keys: "N  Shift N", action: qsTr("Next or previous match") },
                     { keys: "Ctrl + − 0", action: qsTr("Change the text size") },
                     { keys: "Ctrl C", action: qsTr("Copy") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
