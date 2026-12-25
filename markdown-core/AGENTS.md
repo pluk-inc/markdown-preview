@@ -188,7 +188,8 @@ its subject.
   model.
 - Outside the text backend, every text offset is a UTF-8 byte offset.
 - A package uses only the packages before it: `base`, `extension`,
-  `document`, `text`, `svg` (which uses no package of the core),
+  `document`, `text`, `svg` (which uses no package of the core, but on Linux `base` and `text`
+  for its text),
   `formula` (which uses only `base`), `layout`, `source` (which uses
   only `base` and `text`), `renderer`. `mdcore.odin` is the C API and uses all of them;
   `extensions.odin` beside it is the only file that names an extension

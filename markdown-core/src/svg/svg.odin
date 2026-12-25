@@ -16,7 +16,8 @@
 //
 // This file reads a drawing and finds its values at a time, with no
 // type of a platform. `style.odin` finds the look of each element (CSS),
-// and `draw_darwin.odin` draws it with CoreGraphics.
+// and `draw_darwin.odin` (CoreGraphics) or `draw_linux.odin` (Cairo)
+// draws it.
 package svg
 
 import "core:encoding/xml"
@@ -1510,3 +1511,87 @@ state :: proc(s: ^Svg, time: f64) -> u64 {
 	return hash
 }
 
+// The opacity of an element: of its style, or of its attribute at the
+// time of the draw.
+opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
+	if s.styles[id].has_opacity {
+		return s.styles[id].opacity
+	}
+	if text, has := live(s, id, "opacity"); has {
+		return clamp(number(text, 1), 0, 1)
+	}
+	return 1
+}
+
+viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, ok: bool) {
+	x, _ := live_number(s, id, "x")
+	y, _ := live_number(s, id, "y")
+	width, has_width := live_number(s, id, "width")
+	height, has_height := live_number(s, id, "height")
+	box: [dynamic]f64
+	box.allocator = context.temp_allocator
+	if text, has := attr(s, id, "viewBox"); has {
+		numbers(text, &box)
+	}
+	if !has_width {
+		width = len(box) == 4 ? box[2] : 0
+	}
+	if !has_height {
+		height = len(box) == 4 ? box[3] : 0
+	}
+	if width <= 0 || height <= 0 {
+		return
+	}
+	place = {x, y, width, height}
+	if len(box) != 4 {
+		return place, {1, 0, 0, 1, x, y}, true
+	}
+	align, slice := [2]f64{0.5, 0.5}, false
+	if text, has := attr(s, id, "preserveAspectRatio"); has {
+		align, slice, _ = aspect_of(text)
+	}
+	return place, viewport_matrix({box[0], box[1], box[2], box[3]}, place, align, slice), true
+}
+
+attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> f64 {
+	value, has := attr(s, id, key)
+	return has ? number(value, fallback) : fallback
+}
+
+live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, has: bool) {
+	written: string
+	written, has = live(s, id, key)
+	return number(written), has
+}
+
+referred :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (element: xml.Element_ID, known: bool) {
+	written := attr(s, id, key) or_return
+	name := url_of(written) or_return
+	return s.ids[name]
+}
+
+Shadow :: struct {
+	dx, dy, blur: f64,
+	color:        [4]f64,
+}
+
+shadow_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (shadow: Shadow, has: bool) {
+	filter := referred(s, id, "filter") or_return
+	for value in s.doc.elements[filter].value {
+		part, is_element := value.(xml.Element_ID)
+		if !is_element || s.doc.elements[part].ident != "feDropShadow" {
+			continue
+		}
+		flood, _ := attr(s, part, "flood-color")
+		rgba, _ := color_of(flood)
+		dx, dy := attr_number(s, part, "dx", 0), attr_number(s, part, "dy", 0)
+		shadow = {
+			dx    = dx * m.a + dy * m.c,
+			dy    = dx * m.b + dy * m.d,
+			blur  = attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(m.a * m.d - m.b * m.c)),
+			color = {rgba.r, rgba.g, rgba.b, rgba.a * attr_number(s, part, "flood-opacity", 1)},
+		}
+		has = true
+	}
+	return
+}
