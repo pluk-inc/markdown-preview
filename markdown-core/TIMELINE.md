@@ -2682,3 +2682,5 @@ not rewrite the history.
 - **2026-12-22** — The Linux window shows the pictures of files and of `data:`
   addresses, SVG and animated GIF too.
 - **2026-12-22** — The Linux window loads the pictures of the web.
+- **2026-12-23** — The Linux window shows a file again when it changes on the
+  disk, and keeps the reader's place. Files are read off the main thread.

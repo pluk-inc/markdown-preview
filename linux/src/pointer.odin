@@ -246,10 +246,10 @@ mouse :: proc(page: ^Page, at: [2]f64, phase: i32) {
 @(private = "file")
 dragged :: proc "c" (gesture: ^gtk.GestureDrag, dx, dy: f64, page: ^Page) {
 	context = runtime.default_context()
-	if !page.has_document {
+	p := &page.pointer
+	if !page.has_document || p.presses == 0 {
 		return
 	}
-	p := &page.pointer
 	start: [2]f64
 	gtk.gesture_drag_get_start_point(gesture, &start.x, &start.y)
 	p.at = start + {dx, dy}
@@ -307,6 +307,10 @@ drag_scroll :: proc "c" (widget: ^gtk.Widget, clock: ^gtk.FrameClock, _: rawptr)
 @(private = "file")
 press_cancelled :: proc "c" (_: ^gtk.Gesture, _: ^gtk.EventSequence, page: ^Page) {
 	context = runtime.default_context()
+	press_forget(page)
+}
+
+press_forget :: proc(page: ^Page) {
 	p := &page.pointer
 	drag_scroll_stop(page)
 	p.presses, p.dragging, p.note, p.fold = 0, false, nil, false

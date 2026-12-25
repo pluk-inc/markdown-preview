@@ -5,8 +5,7 @@ drawn by the core of the macOS app (`markdown-core/`; its Linux facts are in
 `markdown-core/guide/linux.md`). The core is imported as an Odin package
 (`mdcore`), so the calls of `include/mdcore.h` are called directly. State: a
 reader window. No buttons on code and diagrams, a check box of
-a task cannot be clicked, no tabs, no settings, no package, and only English; a file is read on the
-main thread.
+a task cannot be clicked, no tabs, no settings, no package, and only English.
 
 ## Rules
 
@@ -34,6 +33,12 @@ main thread.
   of the drag too: only `press_cancelled` keeps it from a click on a link.
 - A link to a Markdown file opens a window: there are no tabs, and no way
   back in a window.
+- `src/document.odin` has one file for its whole life, and reads it again when
+  `GFileMonitor` says that a change is done, never at each change: a file that
+  is half written would show. The monitor does not follow a link, so the
+  target of one has a monitor of its own. A link in the middle of the path has
+  none: `document_check` looks at it when the window becomes active. A file that goes away leaves its
+  page, because an editor that saves can remove the file first.
 - `src/figures.odin` draws diagrams off the main thread, in a `GTask` with no
   source object: a task that holds the page lets its `dispose` run on the
   thread of the task. `Figure_Drawer` lives as long as its last task.
