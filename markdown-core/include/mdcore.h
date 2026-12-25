@@ -55,7 +55,8 @@ typedef struct {
 } mdcore_color;
 
 // The reader style. The fonts are font objects of the platform's text system
-// (CTFont on Apple systems; on Linux only null for now) at any size; the core makes
+// (CTFont on Apple systems; on Linux those that `text.font_styled` makes,
+// for a host in Odin, and null for another one) at any size; the core makes
 // the sizes it needs and keeps its own reference. A null bold font falls back
 // on the body font, a null heading font on the bold font, and a null body or
 // code font on the system's.

@@ -1,5 +1,5 @@
 #+build linux
-package cairo
+package mdcore_cairo
 
 foreign import lib "system:cairo"
 

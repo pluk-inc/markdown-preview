@@ -4,6 +4,8 @@ A macOS app (AppKit, sandboxed, macOS 15 and later) that shows and edits
 Markdown files, with a Quick Look extension. Sparkle updates it; Amore
 distributes the releases.
 
+A Linux app on the same core is in `linux/`: read `linux/AGENTS.md` for it.
+
 ## Keep this guide small
 
 Every session reads this file in full, so each line costs context in every

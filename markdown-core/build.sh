@@ -77,9 +77,7 @@ if [ "$(uname)" = Linux ]; then
     cp -R "$SRC/pkg/cairo" "$SRC/pkg/gles" "$WORK/pkg/"
     odin build "$WORK/src" -build-mode:static -no-entry-point -o:speed -reloc-mode:pic \
         -target:"linux_$arch" -out:"$WORK/odin.a"
-    for file in md4c entity; do
-        cc -c -O2 -fPIC $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
-    done
+    "$SRC/pkg/md4c/build.sh" "$WORK"
     cp "$SRC/pkg/ratex/lib/linux_$arch/libmdcore_math.a" "$WORK/math.a"
     (cd "$WORK" && ar -M <<SCRIPT
 CREATE libmdcore.a

@@ -821,9 +821,11 @@ left_shown_part :: proc(ctx: ^Ctx) -> bool {
 // that a host can make with no renderer does it first.
 @(private)
 start_runtime :: proc() {
-	sync.once_do(&runtime_started, proc() {
-		runtime._startup_runtime()
-	})
+	when ODIN_BUILD_MODE != .Executable {
+		sync.once_do(&runtime_started, proc() {
+			runtime._startup_runtime()
+		})
+	}
 }
 
 @(export)

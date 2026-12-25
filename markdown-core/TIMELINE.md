@@ -2666,3 +2666,9 @@ not rewrite the history.
   `renderer/paper.odin`). CI draws the samples and compares them with
   pictures in the repository. The comparison with the Mac, with the same
   fonts, found that the box of inline code was too wide on Linux.
+- **2026-12-22** — The first window on Linux (`linux/`): a GTK 4 app in Odin
+  that imports the core as a package, with a render thread, scroll, resize,
+  light and dark. `snapshot` waits a few milliseconds for the frame of a
+  scroll, so the frame comes in the refresh of its event (no frame of 950
+  was late at 1080p, with an 800 KB document and no GPU; median wait 2 to
+  3 ms).

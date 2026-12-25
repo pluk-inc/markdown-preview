@@ -36,15 +36,7 @@ WORK="$(mktemp -d)"
 export WORK
 trap 'rm -rf "$WORK"' EXIT
 
-# The parser as a library that the test programs link.
-for file in md4c entity; do
-    cc -c -O2 \
-        -Dmd_parse=mdcore_md_parse -Dentity_lookup=mdcore_entity_lookup \
-        -Dmd_footnote_label_hash=mdcore_md_footnote_label_hash \
-        -Dmd_footnote_label_same=mdcore_md_footnote_label_same \
-        "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
-done
-ar rcs "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
+"$SRC/pkg/md4c/build.sh" "$WORK"
 
 PACKAGES="extensions/syntax pkg/diagram src/document src/layout src/text src/svg src/source src/formula src/extension src/history extensions/mermaid"
 echo "${*:-$PACKAGES}" | tr ' ' '\n' | xargs -n 1 -P 4 "$SRC/test.sh" --package
