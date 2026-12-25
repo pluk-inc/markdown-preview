@@ -14,11 +14,20 @@ import "gtk:gtk"
 Theme :: struct {
 	id, name:                 cstring,
 	look:                     adw.ColorScheme,
-	page, code, text, accent: u32,
-	serif, bold:              bool,
+	page, code, text:         u32,
+	accent, sidebar:          Maybe(u32),
+	serif, bold, controls:    bool,
+	roles:                    [len(CODE_NAMES)]Maybe(u32),
+}
+
+SYSTEM :: Theme {
+	id   = "system",
+	name = "System",
+	look = .DEFAULT,
 }
 
 THEMES := [?]Theme {
+	SYSTEM,
 	{id = "original", name = "Original", look = .DEFAULT},
 	{id = "quiet", name = "Quiet", look = .FORCE_DARK, page = 0x4a4a4d, code = 0x59595d, text = 0xebebf4, accent = 0x99b7c4},
 	{id = "paper", name = "Paper", look = .FORCE_LIGHT, page = 0xeeeded, code = 0xe3e1e1, text = 0x262626, accent = 0xde4a4f, serif = true},
@@ -59,6 +68,10 @@ APP_CSS :: `
 .md-sidebar > .bottom-bar { background: none; }
 `
 
+@(private = "file")
+CONTROLS_CSS :: ":root { --dialog-bg-color: var(--window-bg-color); --dialog-fg-color: var(--window-fg-color); " +
+	"--popover-bg-color: var(--window-bg-color); --popover-fg-color: var(--window-fg-color); }"
+
 settings_open :: proc() {
 	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD()
 	source := gio.settings_schema_source_get_default()
@@ -87,6 +100,7 @@ settings_open :: proc() {
 	gtk.css_provider_load_from_string(app_css, APP_CSS)
 	gtk.style_context_add_provider_for_display(gtk.gdk_display_get_default(), cast(^gtk.StyleProvider)app_css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 	gobj.object_unref(app_css)
+	colors_open()
 	theme_css = gtk.css_provider_new()
 	gtk.style_context_add_provider_for_display(gtk.gdk_display_get_default(), cast(^gtk.StyleProvider)theme_css, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 	gobj.signal_connect(settings, "changed::theme", look_changed, nil)
@@ -100,7 +114,6 @@ theme_now :: proc() -> Theme {
 	return THEMES[theme_index(id)]
 }
 
-@(private = "file")
 theme_index :: proc "contextless" (id: cstring) -> int {
 	for theme, i in THEMES {
 		if theme.id == id {
@@ -154,14 +167,25 @@ look_changed :: proc "c" (_: [^]gio.Settings, _: cstring, _: rawptr) {
 		look = APPEARANCES[appearance_index(appearance)].look
 		glib.free(rawptr(appearance))
 	} else {
+		side := theme.sidebar.? or_else theme.code
 		css = fmt.ctprintf(
 			":root {{ --window-bg-color: #%06x; --window-fg-color: #%06x; --view-bg-color: #%06x; --view-fg-color: #%06x; " +
 			"--headerbar-bg-color: #%06x; --headerbar-fg-color: #%06x; --headerbar-backdrop-color: #%06x; " +
-			"--sidebar-bg-color: #%06x; --sidebar-fg-color: #%06x; --sidebar-backdrop-color: #%06x; }} " +
-			".md-link-color {{ color: #%06x; }}",
-			theme.page, theme.text, theme.page, theme.text, theme.page, theme.text, theme.page, theme.code, theme.text, theme.code,
-			theme.accent,
+			"--sidebar-bg-color: #%06x; --sidebar-fg-color: #%06x; --sidebar-backdrop-color: #%06x; }}",
+			theme.page, theme.text, theme.page, theme.text, theme.page, theme.text, theme.page, side, theme.text, side,
 		)
+		accent, has_accent := theme.accent.?
+		if theme.controls {
+			css = fmt.ctprintf("%s %s", css, CONTROLS_CSS)
+			if has_accent {
+				css = fmt.ctprintf(
+					"%s :root {{ --accent-color: #%06x; --accent-bg-color: #%06x; --accent-fg-color: %s; }}",
+					css, accent, accent, luminance(accent) > 0.6 ? "black" : "white",
+				)
+			}
+		} else if has_accent {
+			css = fmt.ctprintf("%s .md-link-color {{ color: #%06x; }}", css, accent)
+		}
 	}
 	gtk.css_provider_load_from_string(theme_css, css)
 	adw.style_manager_set_color_scheme(adw.style_manager_get_default(), look)
@@ -178,10 +202,10 @@ preferences_present :: proc(parent: ^gtk.Widget) {
 	}
 	theme := choice_row("Theme", &themes[0])
 	appearance := choice_row("Appearance", &appearances[0])
-	gobj.signal_connect(theme, "notify::selected", theme_chosen, appearance)
+	gobj.signal_connect_object(settings, "changed::theme", cast(gobj.Callback)theme_chosen, appearance, {})
 	gio.settings_bind_with_mapping(settings, "theme", theme, "selected", CHOICE, theme_shown, theme_kept, nil, nil)
 	gio.settings_bind_with_mapping(settings, "appearance", appearance, "selected", CHOICE, appearance_shown, appearance_kept, nil, nil)
-	theme_chosen(cast(^adw.ComboRow)theme, nil, appearance)
+	theme_chosen(nil, nil, appearance)
 
 	group := cast(^adw.PreferencesGroup)adw.preferences_group_new()
 	adw.preferences_group_add(group, theme)
@@ -207,9 +231,9 @@ choice_row :: proc(title: cstring, names: [^]cstring) -> ^gtk.Widget {
 }
 
 @(private = "file")
-theme_chosen :: proc "c" (row: ^adw.ComboRow, _: ^gobj.ParamSpec, appearance: ^gtk.Widget) {
+theme_chosen :: proc "c" (_: [^]gio.Settings, _: cstring, appearance: ^gtk.Widget) {
 	context = runtime.default_context()
-	gtk.widget_set_sensitive(appearance, THEMES[adw.combo_row_get_selected(row)].look == .DEFAULT)
+	gtk.widget_set_sensitive(appearance, theme_now().look == .DEFAULT)
 }
 
 @(private = "file")

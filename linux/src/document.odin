@@ -1,6 +1,7 @@
 package main
 
 import "base:runtime"
+import "core:os"
 import "core:strings"
 import "core:sys/posix"
 
@@ -145,6 +146,33 @@ real_path :: proc(file: ^gio.File) -> cstring {
 	defer glib.free(rawptr(path))
 	return path == nil ? nil : posix.realpath(path)
 }
+
+link_chain :: proc(file: ^gio.File) -> []string {
+	name := gio.file_get_path(file)
+	defer glib.free(rawptr(name))
+	chain := make([dynamic]string, context.temp_allocator)
+	path := strings.clone(string(name), context.temp_allocator)
+	for _ in 0 ..< MAX_LINKS {
+		append(&chain, path)
+		next, err := os.read_link(path, context.temp_allocator)
+		if err != nil {
+			break
+		}
+		if !strings.has_prefix(next, "/") {
+			next = strings.concatenate({path[:strings.last_index_byte(path, '/') + 1], next}, context.temp_allocator)
+		}
+		path = next
+		at := strings.last_index_byte(path, '/')
+		if folder := posix.realpath(strings.clone_to_cstring(path[:at + 1], context.temp_allocator)); folder != nil {
+			path = strings.concatenate({string(folder), "/", path[at + 1:]}, context.temp_allocator)
+			posix.free(rawptr(folder))
+		}
+	}
+	return chain[:]
+}
+
+@(private = "file")
+MAX_LINKS :: 40
 
 @(private = "file")
 watch_target :: proc(d: ^Document) {

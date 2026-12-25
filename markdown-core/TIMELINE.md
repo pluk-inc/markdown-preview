@@ -2701,3 +2701,5 @@ not rewrite the history.
   desktop gives, that of the user included.
 - **2026-12-24** — The sidebar of the Linux app also shows the files of the
   folder, and a drag of its edge makes it wider.
+- **2026-12-24** — The theme that the Linux app starts with takes its colors
+  from a file, which a desktop can write, and follows its changes.

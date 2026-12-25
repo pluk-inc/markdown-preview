@@ -133,7 +133,7 @@ style_give :: proc(core: rawptr, page: ^Page) {
 	style.highlight = hex(0xffd84d)
 	style.highlight.a = dark ? 77 : 140
 	for &role, i in style.code {
-		role = hex(dark ? CODE_DARK[i] : CODE_LIGHT[i])
+		role = hex(theme.roles[i].? or_else (dark ? CODE_DARK[i] : CODE_LIGHT[i]))
 	}
 	for &kind, i in style.alert {
 		kind = hex(dark ? ALERT_DARK[i] : ALERT_LIGHT[i])
