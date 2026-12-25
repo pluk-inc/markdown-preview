@@ -92,7 +92,7 @@ struct CodeLanguagePopover: View {
             Text(title).font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 4).padding(.top, 3)
             ForEach(languages) { language in
-                row(id: "\(key)-\(language.id)", glyph: glyph(of: language), title: Text(language.name),
+                row(id: "\(key)-\(language.id)", glyph: glyph(of: language), title: Text(language.displayName),
                     isCurrent: language.id == currentID) {
                     select(language.id)
                 }

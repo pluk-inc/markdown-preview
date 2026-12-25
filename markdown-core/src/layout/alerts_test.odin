@@ -93,6 +93,16 @@ test_an_alert_is_one_card_with_an_icon_and_a_title :: proc(t: ^testing.T) {
 	})
 }
 
+@(test)
+test_an_alert_uses_its_localized_default_title :: proc(t: ^testing.T) {
+	alert_layout(t, "> [!WARNING]-\n> Content.\n\n> [!custom]\n> Other.\n", proc(t: ^testing.T, l: ^Layout) {
+		l.alert_titles["warning"] = "Avertissement"
+		defer delete(l.alert_titles)
+		testing.expect_value(t, marker_text(l, 0, 0), "Avertissement")
+		testing.expect_value(t, marker_text(l, 0, 2), "Custom")
+	})
+}
+
 // A title of its own is text of the block, after the icon; code in an
 // alert has its own card first in its box, and a slice of the alert's.
 @(test)

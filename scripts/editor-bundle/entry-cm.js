@@ -295,7 +295,7 @@ class ImageWidget extends WidgetType {
     const source = document.createElement("code")
     source.className = "cm-md-image-source"
     source.textContent = this.raw
-    source.title = "Click to edit image source"
+    source.title = window.__mdEditorText?.imageSource ?? "Click to edit image source"
 
     const revealSource = (event) => {
       event.preventDefault()
@@ -382,11 +382,11 @@ class MermaidWidget extends WidgetType {
     const figure = document.createElement("figure")
     figure.className = "cm-md-mermaid-preview"
     figure.setAttribute("role", "img")
-    figure.setAttribute("aria-label", "Mermaid diagram. Click to edit source.")
+    figure.setAttribute("aria-label", window.__mdEditorText?.mermaidEdit ?? "Mermaid diagram. Click to edit source.")
 
     const stage = document.createElement("div")
     stage.className = "cm-md-mermaid-stage"
-    stage.textContent = "Rendering diagram…"
+    stage.textContent = window.__mdEditorText?.renderingDiagram ?? "Rendering diagram…"
     figure.appendChild(stage)
 
     figure.addEventListener("mousedown", (event) => {
@@ -509,8 +509,8 @@ class CodeLanguageWidget extends WidgetType {
     input.spellcheck = false
     input.value = this.language
     input.readOnly = !!this.plain
-    input.placeholder = "language"
-    input.setAttribute("aria-label", "Code block language")
+    input.placeholder = window.__mdEditorText?.language ?? "language"
+    input.setAttribute("aria-label", window.__mdEditorText?.codeLanguage ?? "Code block language")
     input.dataset.fenceFrom = String(this.fenceFrom)
 
     const metadata = this.rawInfo.match(/^\S+([\s\S]*)$/)?.[1] || ""
@@ -573,12 +573,15 @@ class CodeLanguageWidget extends WidgetType {
       actions.appendChild(button)
       return button
     }
-    const toggle = action(this.wrapped ? 'Unwrap code' : 'Wrap code', this.wrapped ? 'unwrap' : 'wrap',
+    const labels = window.__mdEditorText
+    const wrapLabel = this.wrapped ? (labels?.unwrapCode ?? 'Unwrap code') : (labels?.wrapCode ?? 'Wrap code')
+    const copyLabel = labels?.copyCode ?? 'Copy code'
+    const toggle = action(wrapLabel, this.wrapped ? 'unwrap' : 'wrap',
       'cm-md-code-toggle-wrap', () => view.dispatch({
         effects: toggleCodeWrap.of(view.state.doc.lineAt(this.fenceFrom).from),
       }))
     toggle.setAttribute('aria-pressed', String(this.wrapped))
-    action('Copy code', 'copy', 'cm-md-code-copy', async button => {
+    action(copyLabel, 'copy', 'cm-md-code-copy', async button => {
       const line = view.state.doc.lineAt(this.fenceFrom)
       let node = syntaxTree(view.state).resolve(this.plain ? line.to : this.fenceFrom + 1, -1)
       while (node && node.name !== (this.plain ? 'CodeBlock' : 'FencedCode')) node = node.parent
@@ -591,12 +594,12 @@ class CodeLanguageWidget extends WidgetType {
         if (handler) handler(source)
         else await navigator.clipboard.writeText(source)
         button.innerHTML = codeActionIcon('check')
-        button.title = 'Code copied'
+        button.title = labels?.codeCopied ?? 'Code copied'
         button.setAttribute('aria-label', button.title)
         clearTimeout(button.copyTimer)
         button.copyTimer = setTimeout(() => {
           button.innerHTML = codeActionIcon('copy')
-          button.title = 'Copy code'
+          button.title = copyLabel
           button.setAttribute('aria-label', button.title)
         }, 1100)
       } catch (_) { /* Leave the copy action available when the clipboard is unavailable. */ }
@@ -610,6 +613,12 @@ class CodeLanguageWidget extends WidgetType {
 // ---------------------------------------------------------------------------
 // Visual table editor
 // ---------------------------------------------------------------------------
+
+function tableLabel(key, fallback, ...numbers) {
+  let index = 0
+  return (window.__mdEditorText?.[key] ?? fallback).replace(/%(?:(\d+)\$)?d/g,
+    (_, position) => String(numbers[position ? Number(position) - 1 : index++]))
+}
 
 function splitTableRow(source, includeRanges = false) {
   const cells = []
@@ -1086,12 +1095,14 @@ class TableEditorWidget extends WidgetType {
       if (kind === "range") {
         const rowCount = bounds.bottom - bounds.top + 1
         const columnCount = bounds.right - bounds.left + 1
-        root.setAttribute("aria-label", `Selected ${rowCount} rows by ${columnCount} columns.`)
+        root.setAttribute("aria-label", tableLabel("selectedRange", "Selected %1$d rows by %2$d columns.", rowCount, columnCount))
       } else {
         const number = kind === "row" ? anchor.row : anchor.column + 1
         root.setAttribute(
           "aria-label",
-          `Selected ${kind} ${number}. Press Delete to remove it.`
+          kind === "row"
+            ? tableLabel("selectedRow", "Selected row %d. Press Delete to remove it.", number)
+            : tableLabel("selectedColumn", "Selected column %d. Press Delete to remove it.", number)
         )
       }
       root.focus()
@@ -1159,7 +1170,7 @@ class TableEditorWidget extends WidgetType {
         editor.dataset.tableRow = String(row)
         editor.dataset.tableColumn = String(column)
         if (row === 0) {
-          const placeholder = `Column ${column + 1}`
+          const placeholder = tableLabel("column", "Column %d", column + 1)
           editor.dataset.placeholder = placeholder
           const updateAccessibilityLabel = () => {
             if ((editor.innerText || "").trim()) editor.removeAttribute("aria-label")
@@ -1469,7 +1480,9 @@ class TaskCheckboxWidget extends WidgetType {
     const checkbox = document.createElement('input')
     checkbox.type = 'checkbox'
     checkbox.checked = this.checked
-    checkbox.setAttribute('aria-label', this.checked ? 'Mark task incomplete' : 'Mark task complete')
+    checkbox.setAttribute('aria-label', this.checked
+      ? (window.__mdEditorText?.taskIncomplete ?? 'Mark task incomplete')
+      : (window.__mdEditorText?.taskComplete ?? 'Mark task complete'))
     checkbox.addEventListener('mousedown', event => {
       event.preventDefault()
       event.stopPropagation()
@@ -1488,7 +1501,9 @@ class TaskCheckboxWidget extends WidgetType {
     if (Number(wrapper.dataset.sourceFrom) !== this.from) return false
     const checkbox = wrapper.querySelector('input')
     checkbox.checked = this.checked
-    checkbox.setAttribute('aria-label', this.checked ? 'Mark task incomplete' : 'Mark task complete')
+    checkbox.setAttribute('aria-label', this.checked
+      ? (window.__mdEditorText?.taskIncomplete ?? 'Mark task incomplete')
+      : (window.__mdEditorText?.taskComplete ?? 'Mark task complete'))
     return true
   }
   ignoreEvent() { return true }
@@ -3442,7 +3457,9 @@ function applyBlockStyle(view, style, language = '') {
     const end = fence ? fence.to : state.doc.lineAt(selection.to).to
     const close = fence && fence.lastChild?.name !== 'CodeMark'
       ? '\n' + state.sliceDoc(fence.firstChild.from, fence.firstChild.to) : ''
-    const insert = close + '\n\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n'
+    const first = window.__mdEditorText?.firstColumn ?? 'Column 1'
+    const second = window.__mdEditorText?.secondColumn ?? 'Column 2'
+    const insert = close + '\n\n| ' + first + ' | ' + second + ' |\n| --- | --- |\n|  |  |\n'
     view.dispatch({ changes: { from: end, insert }, selection: { anchor: end + insert.length }, userEvent: 'input' })
     view.focus()
     return true

@@ -766,6 +766,17 @@ nonisolated enum MarkdownTableEdit: Equatable {
 /// preview supplies the table's exact source range, so similarly-shaped tables
 /// and duplicate cell values remain unambiguous.
 nonisolated enum MarkdownTableSource {
+    static func tableColumnFormat(bundle: Bundle) -> String {
+        NSLocalizedString("Column %d", bundle: bundle, comment: "Empty table header, followed by its column number")
+    }
+
+    static func newTableHeading(_ number: Int, bundle: Bundle = .main) -> String {
+        String(format: tableColumnFormat(bundle: bundle), number)
+            .components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "|", with: "\\|")
+    }
+
     private enum Alignment {
         case none, left, center, right
     }
@@ -996,6 +1007,36 @@ nonisolated enum MarkdownTableSource {
 // (swift-markdown 0.7.x), so characters like `<`, `>`, and `&` either render
 // invisibly or get reinterpreted as HTML — see issue #33.
 nonisolated struct EscapingHTMLFormatter: MarkupWalker {
+    static let calloutTitles: [String: String] = [
+        "note": NSLocalizedString("Note", comment: "Default Markdown callout title"),
+        "tip": NSLocalizedString("Tip", comment: "Default Markdown callout title"),
+        "important": NSLocalizedString("Important", comment: "Default Markdown callout title"),
+        "warning": NSLocalizedString("Warning", comment: "Default Markdown callout title"),
+        "caution": NSLocalizedString("Caution", comment: "Default Markdown callout title"),
+        "abstract": NSLocalizedString("Abstract", comment: "Default Markdown callout title"),
+        "info": NSLocalizedString("Info", comment: "Default Markdown callout title"),
+        "todo": NSLocalizedString("Todo", comment: "Default Markdown callout title"),
+        "success": NSLocalizedString("Success", comment: "Default Markdown callout title"),
+        "question": NSLocalizedString("Question", comment: "Default Markdown callout title"),
+        "failure": NSLocalizedString("Failure", comment: "Default Markdown callout title"),
+        "danger": NSLocalizedString("Danger", comment: "Default Markdown callout title"),
+        "bug": NSLocalizedString("Bug", comment: "Default Markdown callout title"),
+        "example": NSLocalizedString("Example", comment: "Default Markdown callout title"),
+        "quote": NSLocalizedString("Quote", comment: "Default Markdown callout title"),
+        "summary": NSLocalizedString("Summary", comment: "Default Markdown callout title"),
+        "tldr": NSLocalizedString("Tldr", comment: "Default Markdown callout title"),
+        "hint": NSLocalizedString("Hint", comment: "Default Markdown callout title"),
+        "check": NSLocalizedString("Check", comment: "Default Markdown callout title"),
+        "done": NSLocalizedString("Done", comment: "Default Markdown callout title"),
+        "help": NSLocalizedString("Help", comment: "Default Markdown callout title"),
+        "faq": NSLocalizedString("Faq", comment: "Default Markdown callout title"),
+        "attention": NSLocalizedString("Attention", comment: "Default Markdown callout title"),
+        "fail": NSLocalizedString("Fail", comment: "Default Markdown callout title"),
+        "missing": NSLocalizedString("Missing", comment: "Default Markdown callout title"),
+        "error": NSLocalizedString("Error", comment: "Default Markdown callout title"),
+        "cite": NSLocalizedString("Cite", comment: "Default Markdown callout title")
+    ]
+
     private(set) var result = ""
 
     let options: HTMLFormatterOptions
@@ -1270,10 +1311,8 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
             length = 2 + name.count + 1 + (fold == nil ? 0 : 1)
         }
 
-        /// The type with a capital first letter: `[!faq]` reads "Faq", as
-        /// in Obsidian, and `[!NOTE]` reads "Note", as on GitHub.
         var defaultTitle: String {
-            type.prefix(1).uppercased() + type.dropFirst()
+            EscapingHTMLFormatter.calloutTitles[type] ?? (type.prefix(1).uppercased() + type.dropFirst())
         }
     }
 

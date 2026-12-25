@@ -1567,12 +1567,7 @@ uncode_edit :: proc(doc: ^Document, block: int, from, to: int, allocator := cont
 	return edit, pieces_moved(pieces[:], from, false), pieces_moved(pieces[:], to, false), true
 }
 
-// The first row of a new table, with the text of its first cell from
-// `TABLE_CELL`.
-@(private = "file")
-TABLE_CELL :: "Column 1"
-@(private = "file")
-TABLE_HEAD :: "| " + TABLE_CELL + " | Column 2 |"
+DEFAULT_TABLE_HEADINGS :: [2]string{"Column 1", "Column 2"}
 
 // The edit that puts a new table after a block, and the range of the
 // text of its first cell after it: two columns with a text in the first
@@ -1582,7 +1577,7 @@ TABLE_HEAD :: "| " + TABLE_CELL + " | Column 2 |"
 // before it and after it. `ok` is false with no edit: a table that
 // would be in a quote or in a list, and a place where it changes a
 // block at its side (between two items of a list in a list).
-table_edit :: proc(doc: ^Document, block, at: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
+table_edit :: proc(doc: ^Document, block, at: int, headings := DEFAULT_TABLE_HEADINGS, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
 	source := doc.source
 	// A line with text after the place would be a row of the table.
 	stop, next := line_at(source, at)
@@ -1598,7 +1593,11 @@ table_edit :: proc(doc: ^Document, block, at: int, allocator := context.allocato
 		strings.write_string(&out, nl)
 	}
 	first := at + strings.builder_len(out) + len("| ")
-	strings.write_string(&out, TABLE_HEAD)
+	strings.write_string(&out, "| ")
+	strings.write_string(&out, headings[0])
+	strings.write_string(&out, " | ")
+	strings.write_string(&out, headings[1])
+	strings.write_string(&out, " |")
 	strings.write_string(&out, nl)
 	strings.write_string(&out, "| --- | --- |")
 	strings.write_string(&out, nl)
@@ -1614,5 +1613,5 @@ table_edit :: proc(doc: ^Document, block, at: int, allocator := context.allocato
 		strings.builder_destroy(&out)
 		return {}, 0, 0, false
 	}
-	return edit, first, first + len(TABLE_CELL), true
+	return edit, first, first + len(headings[0]), true
 }

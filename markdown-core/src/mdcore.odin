@@ -874,6 +874,8 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	sync.lock(&ctx.figure_lock)
 	sync.lock(&ctx.lock)
 	drop_kept_drawable(ctx)
+	clear_alert_titles(&ctx.page)
+	delete(ctx.page.alert_titles)
 	layout.destroy(&ctx.page)
 	plain_end(ctx)
 	delete(ctx.plain_pieces)
@@ -1707,29 +1709,48 @@ mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, 
 		format_apply(ctx, t, edit, from_after, to_after)
 		return true
 	case .Table:
-		// The block that an empty paragraph is after; the document can
-		// have none.
-		block, at := t.block, t.caret
-		if !t.in_empty {
-			if !t.blocks {
-				return false
-			}
-			block = t.last
-			at = document.content_end(&ctx.doc, block)
-		} else if ctx.plain_on {
-			// An empty line of the source can have spaces: the table
-			// goes after them.
-			at, _ = document.line_at(ctx.doc.source, at)
-		}
-		edit, from_after, to_after := document.table_edit(&ctx.doc, block, at) or_return
-		defer delete(edit.text)
-		// The text of the first cell is selected: text that is typed
-		// next takes its place.
-		// Undo selects the text of before again.
-		format_apply(ctx, t, edit, from_after, to_after)
-		return true
+		return insert_table(ctx, t, document.DEFAULT_TABLE_HEADINGS)
 	}
 	return false
+}
+
+@(private)
+insert_table :: proc(ctx: ^Ctx, t: Target, headings: [2]string) -> bool {
+	// The block that an empty paragraph is after; the document can
+	// have none.
+	block, at := t.block, t.caret
+	if !t.in_empty {
+		if !t.blocks {
+			return false
+		}
+		block = t.last
+		at = document.content_end(&ctx.doc, block)
+	} else if ctx.plain_on {
+		// An empty line of the source can have spaces: the table
+		// goes after them.
+		at, _ = document.line_at(ctx.doc.source, at)
+	}
+	edit, from_after, to_after := document.table_edit(&ctx.doc, block, at, headings) or_return
+	defer delete(edit.text)
+	// The text of the first cell is selected: text that is typed
+	// next takes its place.
+	// Undo selects the text of before again.
+	format_apply(ctx, t, edit, from_after, to_after)
+	return true
+}
+
+@(export)
+mdcore_insert_table :: proc "c" (handle: rawptr, first: [^]u8, first_length: c.long, second: [^]u8, second_length: c.long) -> bool {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if first_length <= 0 || second_length <= 0 || first == nil || second == nil {
+		return false
+	}
+	defer free_all(context.temp_allocator)
+	t := format_target(ctx) or_return
+	return insert_table(ctx, t, {string(first[:first_length]), string(second[:second_length])})
 }
 
 // The range of a link command, and the text that it shows: see
@@ -7043,6 +7064,32 @@ mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
 		details = piece(b, ends[:], 7),
 	}
 	// The messages that show have other words: a new layout.
+	take_place(ctx)
+	ctx.layout_valid = false
+}
+
+@(private)
+clear_alert_titles :: proc(page: ^layout.Layout) {
+	for tag, title in page.alert_titles {
+		delete(tag)
+		delete(title)
+	}
+	clear(&page.alert_titles)
+}
+
+@(export)
+mdcore_set_alert_titles :: proc "c" (handle: rawptr, pairs: [^]cstring, count: c.long) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	clear_alert_titles(&ctx.page)
+	for i in 0 ..< count {
+		tag, title := pairs[i * 2], pairs[i * 2 + 1]
+		if tag != nil && title != nil {
+			ctx.page.alert_titles[strings.clone(string(tag))] = strings.clone(string(title))
+		}
+	}
 	take_place(ctx)
 	ctx.layout_valid = false
 }
