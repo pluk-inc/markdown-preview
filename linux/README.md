@@ -60,10 +60,8 @@ is there only when a line is too long. While editing, the language opens a list
 
 ## Things that are easy to break
 
-- The core does not wait when it is asked for the code block at a point: while
-  it draws, the page asks again a little later.
-- The core answers no question while it draws, so the heading of the page is
-  looked up after a frame and not on a scroll.
+- The core answers no question while it draws, so the heading of the page and
+  the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its
   heading itself until the page moves.
 - The page has whole pixels of the screen, or text blurs at 125 and 150 %.

@@ -19,13 +19,8 @@ void MarkdownPage::leaveCode() {
 }
 
 void MarkdownPage::findWideBlocks() {
-    m_wide.resize(8);
-    long count = mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), m_wide.size());
-    if (count > long(m_wide.size())) {
-        m_wide.resize(count);
-        count = std::min(count, mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), count));
-    }
-    m_wide.resize(std::max(0L, count));
+    m_wide.resize(64);
+    m_wide.resize(std::clamp(mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), 64), 0L, 64L));
 }
 
 void MarkdownPage::updateCode() {
@@ -38,29 +33,19 @@ void MarkdownPage::updateCode() {
                         {"at", one.scroll_x}, {"most", one.most_x}};
         mdcore_code_block code{};
         const long found = mdcore_code_block_at(core(), at.x(), at.y(), &code);
-        if (found < 0) {
-            m_codeLater.start(30, this);
+        if (found < 0)
             return;
-        }
         if (found > 0) {
             const QString word = QString::fromUtf8(code.language, std::min(code.language_length, long(sizeof code.language)));
             block = {{"id", qlonglong(code.id)}, {"x", code.x}, {"y", code.y}, {"width", code.width}, {"height", code.height},
                      {"wrapped", code.wrapped}, {"fenced", code.fenced}, {"language", word}, {"name", CodeLanguages::name(word)}};
         }
     }
-    m_codeLater.stop();
     if (block != m_codeBlock || wide != m_wideBlock) {
         m_codeBlock = block;
         m_wideBlock = wide;
         emit codeChanged();
     }
-}
-
-void MarkdownPage::timerEvent(QTimerEvent *event) {
-    if (event->timerId() != m_codeLater.timerId())
-        return QQuickItem::timerEvent(event);
-    m_codeLater.stop();
-    updateCode();
 }
 
 void MarkdownPage::copyCode(qlonglong id) {
@@ -99,11 +84,6 @@ bool MarkdownPage::setCodeLanguage(qlonglong id, const QString &language) {
     const QByteArray word = language.toUtf8();
     if (!mdcore_code_set_language(core(), id, word.constData(), word.size()))
         return false;
-    updateArea();
-    updateHeadings();
-    updateFind();
-    selectionMoved();
-    emit textChanged();
-    ask();
+    edited(false);
     return true;
 }

@@ -8,6 +8,7 @@ Popup {
     property var block
     property string current
     property bool refused: false
+    readonly property var steps: ({ [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -8, [Qt.Key_PageDown]: 8 })
     readonly property var found: visible ? page.codeLanguages(filter.text, current) : []
 
     function show(id, language) {
@@ -58,25 +59,19 @@ Popup {
             input.color: box.refused ? theme.colors.red : theme.foreground
             onTextChanged: { box.refused = false; Qt.callLater(box.mark) }
             onAccepted: box.choose(list.currentIndex)
-            input.Keys.onShortcutOverride: event => event.accepted = [Qt.Key_Up, Qt.Key_Down, Qt.Key_PageUp, Qt.Key_PageDown].includes(event.key)
+            input.Keys.onShortcutOverride: event => event.accepted = event.key in box.steps
             input.Keys.onPressed: event => {
-                const step = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -8, [Qt.Key_PageDown]: 8 }[event.key]
-                if (step === undefined)
-                    return
-                event.accepted = true
-                list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + step))
-                list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+                event.accepted = event.key in box.steps
+                if (event.accepted)
+                    list.move(box.steps[event.key])
             }
         }
-        ListView {
+        SmoothList {
             id: list
             objectName: "languageList"
             anchors { top: filter.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            bottomMargin: 0
             model: box.found
-            ScrollBar.vertical: SlimScrollBar { id: bar }
-            onContentYChanged: bar.wake()
             delegate: Rectangle {
                 id: row
                 required property var modelData

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QBasicTimer>
 #include <QByteArray>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -140,7 +139,6 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent *event) override;
-    void timerEvent(QTimerEvent *event) override;
 
 private:
     enum class Key { None, Text, Move, Delete, Page, Break, Indent, Outdent, Undo, Redo, Cut, Copy, Paste, SelectAll };
@@ -156,7 +154,7 @@ private:
     void takeCaret(const QPointF &at, bool extend);
     void movePage(int pages, bool extend);
     void caretMoved();
-    void edited();
+    void edited(bool toCaret = true);
     void endPreedit();
     void insert(const QString &text, bool typed);
     void showCaret(bool restart);
@@ -241,7 +239,6 @@ private:
     QByteArray m_link;
 
     std::optional<QPointF> m_codePoint;
-    QBasicTimer m_codeLater;
     std::vector<mdcore_scrolling_code> m_wide;
     QVariantMap m_codeBlock, m_wideBlock;
 

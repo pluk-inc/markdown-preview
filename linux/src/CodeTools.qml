@@ -8,8 +8,11 @@ Item {
     property point pointer
     property bool over: false
     readonly property bool held: wideBar.pressed || languages.visible
-    readonly property var block: page.codeBlock
-    readonly property var wide: page.wideBlock
+    readonly property var none: ({ x: 0, y: 0, width: 0, height: 0, at: 0, most: 0 })
+    readonly property bool shows: page.codeBlock.id !== undefined
+    readonly property bool scrolls: page.wideBlock.id !== undefined
+    readonly property var block: shows ? page.codeBlock : none
+    readonly property var wide: scrolls ? page.wideBlock : none
 
     function follow() {
         if (held)
@@ -21,7 +24,7 @@ Item {
     }
     onPointerChanged: {
         follow()
-        if (wide.id !== undefined)
+        if (scrolls)
             wideBar.pointerAt(pointer.y - (wide.y - page.contentY), wide.height)
     }
     onOverChanged: { follow(); if (!over) wideBar.near = false }
@@ -31,12 +34,12 @@ Item {
         id: pill
         objectName: "codePill"
 
-        readonly property real cardTop: (tools.block.y ?? 0) - tools.page.contentY
-        readonly property bool wraps: tools.block.wrapped === true || tools.wide.id !== undefined && tools.wide.id === tools.block.id
+        readonly property real cardTop: tools.block.y - tools.page.contentY
+        readonly property bool wraps: tools.block.wrapped === true || tools.scrolls && tools.wide.id === tools.block.id
 
-        visible: tools.block.id !== undefined
-        x: Math.round((tools.block.x ?? 0) + (tools.block.width ?? 0) - width - 6)
-        y: Math.round(Math.min(Math.max(cardTop + 6, 6), cardTop + (tools.block.height ?? 0) - height - 6))
+        visible: tools.shows
+        x: Math.round(tools.block.x + tools.block.width - width - 6)
+        y: Math.round(Math.min(Math.max(cardTop + 6, 6), cardTop + tools.block.height - height - 6))
         width: row.width + 4
         height: row.height + 4
         radius: theme.radius > 0 ? Math.min(5, theme.radius) + 2 : 0
@@ -114,23 +117,23 @@ Item {
 
         orientation: Qt.Horizontal
         reach: 12
-        visible: tools.wide.id !== undefined
-        x: tools.wide.x ?? 0
-        y: (tools.wide.y ?? 0) - tools.page.contentY + (tools.wide.height ?? 0) - height
-        width: tools.wide.width ?? 0
-        size: tools.wide.id === undefined ? 1 : width / (width + tools.wide.most)
+        visible: tools.scrolls
+        x: tools.wide.x
+        y: tools.wide.y - tools.page.contentY + tools.wide.height - height
+        width: tools.wide.width
+        size: tools.scrolls ? width / (width + tools.wide.most) : 1
         onPositionChanged: if (pressed) tools.page.scrollCode(tools.wide.id, position * (width + tools.wide.most))
         HoverHandler { cursorShape: Qt.ArrowCursor }
 
         Binding {
             target: wideBar
             property: "position"
-            value: tools.wide.id === undefined ? 0 : tools.wide.at / (wideBar.width + tools.wide.most)
+            value: tools.scrolls ? tools.wide.at / (wideBar.width + tools.wide.most) : 0
             when: !wideBar.pressed
             restoreMode: Binding.RestoreNone
         }
     }
-    onWideChanged: if (wide.id !== undefined) wideBar.wake()
+    onWideChanged: if (scrolls) wideBar.wake()
 
     LanguageBox {
         id: languages

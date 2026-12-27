@@ -16,6 +16,7 @@ struct Words {
 struct Language {
     QString id, name;
     QStringList others;
+    bool is(const QString &word) const { return id == word || others.contains(word); }
 };
 
 const QString plain = QStringLiteral("text");
@@ -34,7 +35,7 @@ const QList<Language> &known() {
         {"html", "HTML", {"htm"}},
         {"ini", "INI", {}},
         {"java", "Java", {}},
-        {"javascript", "JavaScript", {"js", "jsx", "node"}},
+        {"javascript", "JavaScript", {"js", "jsx", "mjs", "cjs", "node"}},
         {"json", "JSON", {"jsonc"}},
         {"kotlin", "Kotlin", {"kt"}},
         {"less", "Less", {}},
@@ -58,7 +59,7 @@ const QList<Language> &known() {
         {"sql", "SQL", {}},
         {"swift", "Swift", {}},
         {"toml", "TOML", {}},
-        {"typescript", "TypeScript", {"ts", "tsx"}},
+        {"typescript", "TypeScript", {"ts", "tsx", "mts", "cts"}},
         {"vbnet", "Visual Basic", {"vb"}},
         {"wasm", "WebAssembly", {}},
         {"xml", "XML", {}},
@@ -73,8 +74,7 @@ const QList<Language> &all() {
         long length = 0;
         for (long i = 0; const char *bytes = mdcore_code_language_name(i, &length); ++i) {
             const QString id = QString::fromUtf8(bytes, length);
-            const bool has = std::any_of(list.cbegin(), list.cend(), [&](const Language &one) { return one.id == id || one.others.contains(id); });
-            if (!has)
+            if (std::none_of(list.cbegin(), list.cend(), [&](const Language &one) { return one.is(id); }))
                 list.append(Language{id, id, {}});
         }
         std::sort(list.begin(), list.end(), [](const Language &a, const Language &b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
@@ -86,10 +86,7 @@ const QList<Language> &all() {
 const Language *find(const QString &word) {
     const QString id = word.isEmpty() ? plain : word.toLower();
     for (const auto &language : all())
-        if (language.id == id)
-            return &language;
-    for (const auto &language : all())
-        if (language.others.contains(id))
+        if (language.is(id))
             return &language;
     return nullptr;
 }

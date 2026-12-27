@@ -12,8 +12,8 @@ T.ScrollBar {
     property real thickness: wide ? 8 : 3
     property real edge: wide ? 8 : 4
     function wake() { awake = true; rest.restart() }
-    function pointerAt(x, viewWidth) {
-        near = x >= viewWidth - (near ? Math.max(reach, Math.min(34, viewWidth / 3)) : reach)
+    function pointerAt(across, room) {
+        near = across >= room - (near ? Math.max(reach, Math.min(34, room / 3)) : reach)
         wake()
     }
 

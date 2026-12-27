@@ -138,10 +138,16 @@ void MarkdownPage::caretMoved() {
     updateInputMethod(Qt::ImCursorRectangle | Qt::ImEnabled);
 }
 
-void MarkdownPage::edited() {
+void MarkdownPage::edited(bool toCaret) {
     updateHeadings();
     updateFind();
-    caretMoved();
+    if (toCaret) {
+        caretMoved();
+    } else {
+        updateArea();
+        selectionMoved();
+        ask();
+    }
     emit textChanged();
 }
 

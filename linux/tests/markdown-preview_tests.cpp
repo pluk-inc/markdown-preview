@@ -950,8 +950,8 @@ private slots:
 
         QVERIFY(!part("codePill")->isVisible());
         QTRY_VERIFY(overBlock("JavaScript"));
-        QVERIFY(part("codePill")->isVisible() && part("codeWrap")->isVisible());
-        QVERIFY(part("wideBar")->isVisible());
+        QTRY_VERIFY(part("codePill")->isVisible() && part("codeWrap")->isVisible());
+        QTRY_VERIFY(part("wideBar")->isVisible());
         QVERIFY(!part("codeLanguage")->isEnabled());
         const qreal tall = page->codeBlock().value("height").toReal();
 

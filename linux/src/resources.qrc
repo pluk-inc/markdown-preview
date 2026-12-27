@@ -19,7 +19,7 @@
         <file alias="PageMenu.qml">PageMenu.qml</file>
         <file alias="PageButton.qml">PageButton.qml</file>
         <file alias="Sidebar.qml">Sidebar.qml</file>
-        <file alias="SidebarList.qml">SidebarList.qml</file>
+        <file alias="SmoothList.qml">SmoothList.qml</file>
         <file alias="SidebarRow.qml">SidebarRow.qml</file>
         <file alias="SlimScrollBar.qml">SlimScrollBar.qml</file>
         <file alias="WordButton.qml">WordButton.qml</file>
