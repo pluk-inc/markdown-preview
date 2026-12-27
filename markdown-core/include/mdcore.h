@@ -487,6 +487,9 @@ typedef enum {
 // side.
 bool mdcore_format_block(void *ctx, int style, const char *language, long length);
 
+bool mdcore_insert_table(void *ctx, const char *first, long first_length,
+                         const char *second, long second_length);
+
 // The range of the source that a link command is for, and its text:
 // the selection in one block, or the caret (an empty text). With
 // `expand`, a selection or a caret in a link gives all of the link, and
@@ -860,6 +863,8 @@ typedef struct {
 } mdcore_figure_messages;
 
 void mdcore_set_figure_messages(void *ctx, const mdcore_figure_messages *messages);
+
+void mdcore_set_alert_titles(void *ctx, const char *const *pairs, long count);
 
 // Zoom and move. The reader can make the drawing of a figure larger and
 // smaller in its frame, and move it, as in the web page: the frame stays,

@@ -1841,4 +1841,32 @@ document.querySelector('script[src="math-test.js"]').dispatchEvent(new dom.windo
 await retryLoad
 check('math loader caches successful loads', window.__mdLoadMath() === retryLoad)
 
+const localizedHost = document.body.appendChild(document.createElement("div"))
+window.__mdEditorText = {
+  language: "Langue",
+  codeLanguage: "Langage du bloc de code",
+  wrapCode: "Renvoyer le code à la ligne",
+  copyCode: "Copier le code",
+  column: "Colonne %d",
+  firstColumn: "Colonne 1",
+  secondColumn: "Colonne 2",
+}
+const localized = dom.window.MDEditor.create(localizedHost, "Example\n\n" + "\x60\x60\x60swift\nlet x = 1\n\x60\x60\x60\n", {})
+await new Promise(resolve => setTimeout(resolve, 100))
+const localizedInput = localizedHost.querySelector(".cm-md-code-language-input")
+check("code widget uses localized placeholder and accessible controls",
+  localizedInput?.getAttribute("placeholder") === "Langue"
+  && localizedInput?.getAttribute("aria-label") === "Langage du bloc de code"
+  && localizedHost.querySelector(".cm-md-code-toggle-wrap")?.title === "Renvoyer le code à la ligne"
+  && localizedHost.querySelector(".cm-md-code-copy")?.title === "Copier le code")
+localized.setBlockStyle("table")
+check("new tables insert the host-localized Markdown headers",
+  localized.getMarkdown().includes("| Colonne 1 | Colonne 2 |"))
+const emptyHeaderHost = document.body.appendChild(document.createElement("div"))
+dom.window.MDEditor.create(emptyHeaderHost, "|  |  |\n| --- | --- |\n| A | B |", {})
+await new Promise(resolve => setTimeout(resolve, 100))
+check("empty header placeholders and accessibility labels are localized",
+  emptyHeaderHost.querySelector('th [data-table-column="1"]')?.getAttribute("aria-label") === "Colonne 2")
+delete window.__mdEditorText
+
 process.exit(failures ? 1 : 0)

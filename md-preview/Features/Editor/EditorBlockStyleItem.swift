@@ -29,7 +29,7 @@ final class EditorBlockStyleItem: NSObject {
                                    keyEquivalent: "")
         let languages = NSMenu()
         for language in CodeLanguageCatalog.all {
-            languages.addItem(item(language.name, style: "fenced", language: language.id, apply))
+            languages.addItem(item(language.displayName, style: "fenced", language: language.id, apply))
         }
         codeBlock.submenu = languages
         return [

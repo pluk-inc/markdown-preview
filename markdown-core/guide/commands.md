@@ -153,8 +153,10 @@ The formatting bar (2026-12-04):
   nothing for a table (the web editor makes lines with tabs of it),
   and nothing for code right after the last line of a paragraph with
   no empty line between them (its lines would be lines of that
-  paragraph). The two cells of the first row of a new table say
-  "Column 1" and "Column 2" in each language.
+  paragraph). The native app passes localized first-row headings to
+  the core through `mdcore_insert_table`. Each heading is a nonempty
+  UTF-8 byte span, already escaped for a Markdown table cell. The web
+  editor receives the same headings through `EditorHTML`.
 - The popovers of the bar are checked on the hidden display by the
   accessibility actions of their buttons (`AXPress`), which need no
   pointer.

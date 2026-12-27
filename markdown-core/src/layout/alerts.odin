@@ -241,6 +241,12 @@ alert_default_title :: proc(l: ^Layout, block: int, b: ^document.Block) -> strin
 	if kind, _ := document.alert_of(b); kind == .Details {
 		return (l.words != nil ? l.words : &DEFAULT_WORDS).details
 	}
+	if len(l.alert_titles) > 0 {
+		tag := strings.to_lower(document.alert_type(l.doc, block), context.temp_allocator)
+		if title, ok := l.alert_titles[tag]; ok {
+			return title
+		}
+	}
 	return document.alert_title(l.doc, block)
 }
 

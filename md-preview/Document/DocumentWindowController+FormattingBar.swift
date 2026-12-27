@@ -715,7 +715,7 @@ private struct StylingFormatPopover: View {
     @State private var showsLanguages = false
     private let rows = [
         ("none", "None", "paragraphsign"),
-        ("quote", "Blockquote", "text.quote"),
+        ("quote", "Block Quote", "text.quote"),
         ("code", "Code", "curlybraces"),
         ("plain", "Plain Text Block", "text.alignleft"),
         ("fenced", "Code Block", "curlybraces.square"),
@@ -829,13 +829,13 @@ private struct LinkFormatPopover: View {
             Text("Link").font(.system(size: 11)).foregroundStyle(.secondary)
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
-                    Text("Text:").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                    Text("Text:").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
                     TextField("Display text (optional)", text: $text)
                         .focused($textFocused)
                         .accessibilityLabel("Display text")
                 }
                 GridRow {
-                    Text("URL:").foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                    Text("URL:").foregroundStyle(.secondary)
                     TextField("https://example.com", text: $url).accessibilityLabel("URL")
                 }
             }
