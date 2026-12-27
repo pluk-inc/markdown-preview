@@ -85,7 +85,9 @@ must map to the Odin file of the same name, line for line where it can.
   `String(n)`), never through `fmt`. `Math.cos`, `Math.sin`, `Math.acos`
   and `Math.atan2` are `js_cos`, `js_sin`, `js_acos` and `js_atan2`
   (`shared/js_math.odin`, a port of the engine's fdlibm), never
-  `core:math`, which gives other bits for some arguments.
+  `core:math`, which gives other bits for some arguments. A power of ten
+  is parsed from its text (`shared.power_of_ten`): `math.pow` is the one of the
+  system, and on Linux 10^210 has another last bit.
 - **Text is UTF-8**, and JavaScript text is UTF-16. The upstream never sees
   invalid UTF-8, as its host decodes the text first: the entry (`render`,
   `parse`, `detect_type`, `supports`) does the same with `well_formed`,
