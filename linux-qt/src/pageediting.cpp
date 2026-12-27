@@ -98,21 +98,23 @@ void MarkdownPage::takeCaret(const QPointF &at, bool extend) {
         mdcore_caret_set(core(), at.x(), at.y());
 }
 
+bool MarkdownPage::hasKeys() const { return hasActiveFocus() && window() && window()->isActive(); }
+
 void MarkdownPage::updateKeys() {
     if (!core())
         return;
-    const bool keys = hasActiveFocus() && window() && window()->isActive();
-    mdcore_set_focused(core(), !m_editing || keys);
+    mdcore_set_focused(core(), !m_editing || hasKeys());
     showCaret(true);
 }
 
 void MarkdownPage::showCaret(bool restart) {
     if (!core())
         return;
-    const bool keys = m_editing && hasActiveFocus() && window() && window()->isActive();
+    const bool keys = m_editing && hasKeys();
     const int flash = QGuiApplication::styleHints()->cursorFlashTime();
     if (restart) {
         m_caretOn = true;
+        m_caretStill.start();
         if (keys && flash > 0)
             m_blink.start(flash / 2);
         else
@@ -131,8 +133,7 @@ void MarkdownPage::caretMoved() {
         else if (y + high + caretRoom > m_y + height())
             jumpTo(y + high + caretRoom - height());
     }
-    updateSelection();
-    updateFormat();
+    selectionMoved();
     showCaret(true);
     updateInputMethod(Qt::ImCursorRectangle | Qt::ImEnabled);
 }
@@ -288,7 +289,7 @@ void MarkdownPage::movePage(int pages, bool extend) {
     double x = 0, from = 0, high = 0, y = 0;
     if (!mdcore_caret_rect(core(), &x, &from, &high))
         return;
-    const qreal far = std::max(height() - 60, high);
+    const qreal far = std::max(height() - pageOverlap, high);
     for (int i = 0; i < mostLinesOfPage; ++i) {
         if (!mdcore_caret_move(core(), pages < 0 ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, extend) || mdcore_caret_off_edge(core()))
             break;

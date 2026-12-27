@@ -6,7 +6,7 @@ Item {
 
     required property var page
     readonly property var now: page.format
-    signal linkRequested(Item button)
+    signal linkRequested()
 
     implicitHeight: 28
 
@@ -27,6 +27,10 @@ Item {
         { id: "insert", name: qsTr("Insert"), menu: true },
         { gap: true },
         { id: "source", name: qsTr("Markdown source"), key: "Ctrl Shift V" }
+    ]
+    readonly property var blocks: [
+        { id: "fence", name: qsTr("Code block") },
+        { id: "table", name: qsTr("Table") }
     ]
     readonly property real gapWidth: 11
     function widthOf(item) { return item.gap ? gapWidth : item.menu ? 36 : 24 }
@@ -60,13 +64,13 @@ Item {
                 return slots.itemAt(i)
         return rest
     }
-    function run(id, button) {
+    function run(id) {
         if (id === "link")
-            linkRequested(button)
+            linkRequested()
         else if (id === "source")
             page.source = !page.source
         else
-            page.apply(id)
+            page.apply(id === "fence" && now.fence ? "plain" : id)
     }
 
     Row {
@@ -104,7 +108,7 @@ Item {
                     name: slot.modelData.name ?? ""
                     key: slot.modelData.key ?? ""
                     checked: !slot.modelData.gap && (bar.on(slot.modelData.id) || slot.modelData.id === "heading" && headings.shown || slot.modelData.id === "insert" && inserts.shown)
-                    onClicked: slot.modelData.menu ? bar.showMenu(slot.modelData.id, press) : bar.run(slot.modelData.id, press)
+                    onClicked: slot.modelData.menu ? bar.showMenu(slot.modelData.id, press) : bar.run(slot.modelData.id)
 
                     LineIcon {
                         visible: !!slot.modelData.menu
@@ -133,7 +137,6 @@ Item {
     function showMenu(id, button) { (id === "heading" ? headings : inserts).drop(button) }
 
     PageMenu {
-        fromButton: true
         id: headings
         objectName: "headingMenu"
         MenuRow { text: qsTr("Body text"); marked: !bar.on("heading"); onTriggered: bar.page.apply("h0") }
@@ -150,26 +153,24 @@ Item {
             }
         }
     }
-    PageMenu {
-        fromButton: true
-        id: inserts
-        MenuRow { text: qsTr("Code block"); marked: !!bar.now.fence; onTriggered: bar.page.apply(bar.now.fence ? "plain" : "fence") }
-        MenuRow { text: qsTr("Table"); marked: !!bar.now.table; enabled: !bar.now.table; onTriggered: bar.page.apply("table") }
+    component Entries: Repeater {
+        id: entries
+        required property Item format
+        MenuRow {
+            required property var modelData
+            text: modelData.name
+            key: modelData.key ?? ""
+            marked: entries.format.on(modelData.id)
+            enabled: modelData.id !== "table" || !entries.format.now.table
+            onTriggered: entries.format.run(modelData.id)
+        }
     }
     PageMenu {
-        fromButton: true
+        id: inserts
+        Entries { format: bar; model: bar.blocks }
+    }
+    PageMenu {
         id: others
-        Repeater {
-            model: bar.items.slice(bar.fitting).filter(item => !item.gap && !item.menu)
-            MenuRow {
-                required property var modelData
-                text: modelData.name
-                key: modelData.key ?? ""
-                marked: bar.on(modelData.id)
-                onTriggered: bar.run(modelData.id, rest)
-            }
-        }
-        MenuRow { text: qsTr("Code block"); marked: !!bar.now.fence; onTriggered: bar.page.apply(bar.now.fence ? "plain" : "fence") }
-        MenuRow { text: qsTr("Table"); enabled: !bar.now.table; onTriggered: bar.page.apply("table") }
+        Entries { format: bar; model: bar.items.slice(bar.fitting).filter(item => !item.gap && !item.menu).concat(bar.blocks) }
     }
 }

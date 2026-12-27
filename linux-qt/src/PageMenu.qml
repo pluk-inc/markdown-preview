@@ -2,22 +2,19 @@ import QtQuick
 import QtQuick.Controls
 
 Menu {
-    property bool fromButton: false
+    id: menu
+
     readonly property bool shown: opened || enter && enter.running
-    closePolicy: fromButton ? Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    readonly property int rowRadius: Math.min(5, theme.radius)
 
     function drop(button) {
         if (opened) {
             close()
             return
         }
-        const mirrored = Qt.application.layoutDirection === Qt.RightToLeft
-        popup(button, mirrored ? button.width - width : 0, button.height + 3)
+        closePolicy = Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        popup(button, Qt.application.layoutDirection === Qt.RightToLeft ? button.width - width : 0, button.height + 3)
     }
-
-    id: menu
-
-    readonly property int rowRadius: Math.min(5, theme.radius)
 
     padding: 4
     verticalPadding: padding

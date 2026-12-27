@@ -593,6 +593,13 @@ private slots:
         QCOMPARE(changed.last()[0].toByteArray(), QByteArray("again\r\n"));
         QVERIFY(!backend.unsaved() && !backend.changedOnDisk());
 
+        // The line breaks that another program gave the file stay too.
+        QVERIFY(write(path, "one\ntwo\n"));
+        QTRY_COMPARE(changed.last()[0].toByteArray(), QByteArray("one\ntwo\n"));
+        backend.typed();
+        QVERIFY(backend.save("one\ntwo\nthree\n"));
+        QCOMPARE(text(), QByteArray("one\ntwo\nthree\n"));
+
         // Another file waits for the answer.
         QVERIFY(write(dir.filePath("b.md"), "b"));
         backend.typed();
@@ -842,38 +849,15 @@ private slots:
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
-        Translator translator(dir.path() + "/language");
-        QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
-        Backend backend;
-        Fonts fonts;
-        FolderTree files;
-        qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
-        qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
-        qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
-        qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
-
-        QQmlApplicationEngine engine;
-        QStringList warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
-            for (const auto &error : errors)
-                warnings << error.toString();
-        });
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("fonts", &fonts);
-        engine.rootContext()->setContextProperty("files", &files);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.load(QUrl("qrc:/Main.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(window));
-
-        auto *page = window->findChild<MarkdownPage *>("page");
-        QVERIFY(page);
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &translator = app.translator;
+        auto &theme = app.theme;
+        auto &backend = app.backend;
+        auto &files = app.files;
+        auto &warnings = app.warnings;
+        auto *window = app.window;
+        auto *page = app.page;
         QVERIFY(!page->isVisible());
 
         QByteArray markdown = "# First\n\n- [x] done\n- [ ] open\n\n[go](#last)\n\n";

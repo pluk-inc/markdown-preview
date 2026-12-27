@@ -176,6 +176,9 @@ private:
     void press(QMouseEvent *event, int presses);
     void updateCursor();
     void updateSelection();
+    void selectionMoved();
+    bool hasKeys() const;
+    static constexpr qreal pageOverlap = 60;
     void updateFind();
     void updateHeadings();
     void updateHeading();
@@ -213,6 +216,8 @@ private:
 
     bool m_editing = false, m_source = false, m_showsSource = false, m_caretWaits = false, m_caretOn = true;
     QTimer m_blink;
+    QElapsedTimer m_caretStill;
+    QByteArray m_outline;
     QMetaObject::Connection m_activeWatch;
     QVariantMap m_format;
     struct Preedit {

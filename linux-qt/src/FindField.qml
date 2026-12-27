@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 Rectangle {
@@ -46,36 +45,16 @@ Rectangle {
             name: "search"
             opacity: 0.6
         }
-        TextInput {
+        LineInput {
             id: field
             objectName: "findField"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            color: theme.foreground
-            selectionColor: Qt.alpha(theme.accent, 0.3)
-            selectedTextColor: theme.foreground
-            selectByMouse: true
-            verticalAlignment: TextInput.AlignVCenter
-            font.family: fonts.controls
-            font.pixelSize: 13
-            HoverHandler { cursorShape: Qt.IBeamCursor }
-            Accessible.name: qsTr("Search in Document")
+            hint: qsTr("Search in Document")
             onTextChanged: find.page.find(text, false, find.wordStart)
             onActiveFocusChanged: if (activeFocus || text === "") find.active = activeFocus
             Keys.onReturnPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
             Keys.onEnterPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
-
-            Label {
-                anchors.fill: parent
-                visible: field.text === "" && field.preeditText === ""
-                verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Text.AlignLeft
-                elide: Text.ElideRight
-                text: qsTr("Search in Document")
-                font: field.font
-                opacity: 0.5
-            }
         }
         AbstractButton {
             id: begins

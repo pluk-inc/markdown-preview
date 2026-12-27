@@ -14,6 +14,7 @@ MenuItem {
     implicitHeight: Math.max(24, textSize + 10)
     hoverEnabled: true
     onHoveredChanged: if (!hovered && highlighted && menu) menu.currentIndex = -1
+    height: visible ? implicitHeight : 0
     topPadding: 0
     bottomPadding: 0
     leftPadding: 8

@@ -54,6 +54,16 @@ ApplicationWindow {
     function save() { if (backend.unsaved || backend.changedOnDisk) backend.save(page.markdown()) }
     onClosing: close => { if (!backend.mayClose()) close.accepted = false }
 
+    readonly property bool sidebarOver: sidebar.visible && sidebarCovers
+    function stepBack() {
+        if (find.active && !sidebar.keyed)
+            find.close()
+        else if (sidebar.keyed || sidebarOver)
+            sidebar.close()
+        else
+            page.editing = false
+    }
+
     readonly property bool letters: !find.typing && !page.editing
 
     Shortcut { sequence: "Ctrl+E"; enabled: win.hasFile; onActivated: win.edit() }
@@ -75,8 +85,8 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+N"; enabled: win.find.active && win.letters; onActivated: win.find.go(true) }
     Shortcut {
         sequence: "Escape"
-        enabled: (win.find.active || sidebar.keyed || page.editing || sidebar.visible && win.sidebarCovers) && !help.opened && !menu.opened && !pageMenu.opened
-        onActivated: win.find.active && !sidebar.keyed ? win.find.close() : sidebar.keyed || sidebar.visible && win.sidebarCovers ? sidebar.close() : page.editing = false
+        enabled: (win.find.active || sidebar.keyed || page.editing || win.sidebarOver) && !help.opened && !menu.opened && !pageMenu.opened
+        onActivated: win.stepBack()
     }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.hasFile; onActivated: sidebar.toggle("outline") }
     Shortcut { sequence: "Ctrl+Shift+E"; enabled: win.hasFile; onActivated: sidebar.toggle("files") }
@@ -284,7 +294,7 @@ ApplicationWindow {
             sidebarShown: win.sidebarRoom > 0
             onSidebarRequested: sidebar.open = true
             onEditRequested: win.edit()
-            onLinkRequested: button => linkBox.show(button)
+            onLinkRequested: linkBox.show(toolbar.linkButton())
             menuShown: menu.shown
             onMenuRequested: button => menu.drop(button)
         }
@@ -292,7 +302,7 @@ ApplicationWindow {
         // Over a narrow page, a click beside the sidebar closes it.
         Rectangle {
             anchors.fill: parent
-            visible: sidebar.visible && win.sidebarCovers
+            visible: win.sidebarOver
             color: Qt.rgba(0, 0, 0, 0.25)
             MouseArea { anchors.fill: parent; onClicked: sidebar.close(); onWheel: wheel => wheel.accepted = true }
         }
@@ -363,7 +373,6 @@ ApplicationWindow {
     PageMenu {
         id: menu
         objectName: "menu"
-        fromButton: true
         MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: backend.pick() }
         MenuRow { text: page.editing ? qsTr("Stop editing") : qsTr("Edit"); key: "Ctrl E"; onTriggered: win.edit() }
         MenuRow { text: qsTr("Save"); key: "Ctrl S"; enabled: backend.unsaved; onTriggered: win.save() }
@@ -382,9 +391,9 @@ ApplicationWindow {
     PageMenu {
         id: pageMenu
         objectName: "pageMenu"
-        MenuRow { text: qsTr("Cut"); key: "Ctrl X"; visible: page.editing; height: visible ? implicitHeight : 0; enabled: page.hasSelection; onTriggered: page.cut() }
+        MenuRow { text: qsTr("Cut"); key: "Ctrl X"; visible: page.editing; enabled: page.hasSelection; onTriggered: page.cut() }
         MenuRow { text: qsTr("Copy"); key: "Ctrl C"; enabled: page.hasSelection; onTriggered: page.copy() }
-        MenuRow { text: qsTr("Paste"); key: "Ctrl V"; visible: page.editing; height: visible ? implicitHeight : 0; onTriggered: page.paste() }
+        MenuRow { text: qsTr("Paste"); key: "Ctrl V"; visible: page.editing; onTriggered: page.paste() }
         MenuRow { text: qsTr("Select all"); key: "Ctrl A"; onTriggered: page.selectAll() }
         MenuLine { }
         MenuRow { text: qsTr("Find"); key: "Ctrl F"; onTriggered: win.find.open() }
@@ -417,7 +426,7 @@ ApplicationWindow {
                     { keys: "Ctrl E", action: qsTr("Edit") },
                     { keys: "Ctrl S", action: qsTr("Save") },
                     { keys: "Ctrl Z  Ctrl Shift Z", action: qsTr("Undo or redo") },
-                    { keys: "↑ ↓", letter: "K J", action: qsTr("Scroll") },
+                    { keys: "↑ ↓", letter: "K J", reading: true, action: qsTr("Scroll") },
                     { keys: "Page Down", letter: "Space", action: qsTr("Scroll one page") },
                     { keys: page.editing ? "Ctrl Home  Ctrl End" : "Home End", action: qsTr("Go to the top or the end") },
                     { keys: "F9", action: qsTr("Sidebar") },
@@ -430,7 +439,7 @@ ApplicationWindow {
                     { keys: "F10", action: qsTr("Menu") },
                     { keys: "F1", letter: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Ctrl Q", letter: "Q", action: qsTr("Quit") }
-                ].reduce((cells, row) => cells.concat({ text: row.letter && !page.editing ? row.keys + "   " + row.letter : row.keys, isKey: true }, { text: row.action, isKey: false }), [])
+                ].filter(row => !row.reading || !page.editing).reduce((cells, row) => cells.concat({ text: row.letter && !page.editing ? row.keys + "   " + row.letter : row.keys, isKey: true }, { text: row.action, isKey: false }), [])
                 delegate: Label {
                     required property var modelData
                     text: modelData.text

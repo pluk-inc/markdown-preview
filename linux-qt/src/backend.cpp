@@ -12,12 +12,10 @@ namespace {
 constexpr qint64 mostBytes = 64 * 1024 * 1024;
 
 // The text as valid UTF-8, which the Markdown core needs.
-QByteArray readText(QFile &file, bool *exact = nullptr) {
+QByteArray readText(QFile &file, bool &exact) {
     const QByteArray bytes = file.readAll();
-    const bool valid = bytes.isValidUtf8();
-    if (exact)
-        *exact = valid;
-    return valid ? bytes : QString::fromUtf8(bytes).toUtf8();
+    exact = bytes.isValidUtf8();
+    return exact ? bytes : QString::fromUtf8(bytes).toUtf8();
 }
 
 } // namespace
@@ -62,9 +60,7 @@ bool Backend::show(const QString &path, const QString &fragment) {
         setError(tr("%1 is too large to show").arg(info.fileName()));
         return false;
     }
-    m_text = readText(file, &m_editable);
-    const qsizetype breaks = m_text.count('\n');
-    m_crlf = breaks > 0 && m_text.count("\r\n") == breaks;
+    m_text = readText(file, m_editable);
     m_path = info.absoluteFilePath();
     setError({});
     setState(false, false, false);
@@ -84,7 +80,8 @@ void Backend::setState(bool unsaved, bool changedOnDisk, bool leaving) {
 }
 
 QByteArray Backend::asSaved(const QByteArray &text) const {
-    if (!m_crlf || text.count("\r\n") == text.count('\n'))
+    const qsizetype breaks = m_text.count('\n');
+    if (breaks == 0 || m_text.count("\r\n") != breaks || text.count("\r\n") == text.count('\n'))
         return text;
     QByteArray lines = text;
     return lines.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -132,7 +129,7 @@ void Backend::takeFromDisk() {
         setError(tr("Could not open %1").arg(name()));
         return;
     }
-    m_text = readText(file, &m_editable);
+    m_text = readText(file, m_editable);
     setState(false, false, false);
     emit pathChanged();
     emit changed(m_text);
@@ -148,14 +145,12 @@ bool Backend::mayClose() {
 
 void Backend::saveAndLeave(const QByteArray &text, bool replace) {
     if (save(text, replace))
-        leave();
+        discardAndLeave();
 }
-
-void Backend::discardAndLeave() { leave(); }
 
 void Backend::stay() { setState(m_unsaved, m_changedOnDisk, false); }
 
-void Backend::leave() {
+void Backend::discardAndLeave() {
     if (m_nextPath.isEmpty()) {
         setState(false, false, false);
         emit closeRequested();
@@ -207,7 +202,7 @@ void Backend::check() {
     if (file.size() > mostBytes || !file.open(QIODevice::ReadOnly))
         return;
     bool exact = false;
-    const QByteArray text = readText(file, &exact);
+    const QByteArray text = readText(file, exact);
     if (text == m_text) {
         setState(m_unsaved, false, m_leaving);
         return;

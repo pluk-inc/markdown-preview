@@ -10,7 +10,7 @@ Item {
     property bool menuShown: false
     signal sidebarRequested()
     signal editRequested()
-    signal linkRequested(Item button)
+    signal linkRequested()
     function linkButton() { return format.linkButton() }
     signal menuRequested(Item button)
     function openMenu() { menuRequested(more) }
@@ -95,7 +95,7 @@ Item {
         page: toolbar.page
         anchors { top: strip.bottom; left: parent.left; right: parent.right }
         height: implicitHeight
-        onLinkRequested: button => toolbar.linkRequested(button)
+        onLinkRequested: toolbar.linkRequested()
     }
 
     Rectangle {

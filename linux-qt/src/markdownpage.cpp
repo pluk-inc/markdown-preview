@@ -24,7 +24,7 @@
 namespace {
 
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
-constexpr qreal lineStep = 64, pageOverlap = 60, headingRoom = 12, noteRoom = 24, findRoom = 60;
+constexpr qreal lineStep = 64, headingRoom = 12, noteRoom = 24, findRoom = 60;
 constexpr qreal glideTime = .2;       // seconds of a glide to the top or the end, as in GTK
 constexpr qreal dragScrollSpeed = 12; // points per second for each point outside the page
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
@@ -136,7 +136,10 @@ MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptHoverEvents(true);
     m_pool.setMaxThreadCount(2);
     connect(&m_blink, &QTimer::timeout, this, [this] {
-        m_caretOn = !m_caretOn;
+        const bool still = m_caretStill.hasExpired(10000);
+        m_caretOn = still || !m_caretOn;
+        if (still)
+            m_blink.stop();
         showCaret(false);
     });
 }
@@ -217,8 +220,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     updateArea();
     if (m_editing && !hasCaret())
         placeCaret();
-    updateFormat();
-    updateSelection();
+    selectionMoved();
     ask();
 }
 
@@ -253,8 +255,7 @@ void MarkdownPage::giveDocument() {
     m_fragment.clear();
     if (m_editing)
         placeCaret();
-    updateFormat();
-    updateSelection();
+    selectionMoved();
     ask();
 }
 
@@ -567,7 +568,7 @@ void MarkdownPage::advance(qreal seconds) {
         const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
         if (setY(m_y + past * dragScrollSpeed * seconds)) {
             mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
-            updateSelection();
+            selectionMoved();
         }
     }
     if (core() && mdcore_animates(core()))
@@ -637,8 +638,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
     if (event->button() == Qt::RightButton) {
         endPreedit();
         mdcore_select_word(core(), at.x(), at.y());
-        updateSelection();
-        updateFormat();
+        selectionMoved();
         ask();
         emit menuRequested(m_pointer.x(), m_pointer.y());
         return;
@@ -669,8 +669,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
         mdcore_mouse(core(), at.x(), at.y(), presses >= 2 ? std::min(presses, 3) : 0);
     if (m_editing && presses < 2)
         takeCaret(at, extend);
-    updateSelection();
-    updateFormat();
+    selectionMoved();
     showCaret(true);
     ask();
 }
@@ -693,8 +692,7 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
         return;
     m_dragging = true;
     mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
-    updateSelection();
-    updateFormat();
+    selectionMoved();
     updateMoving();
     ask();
 }
@@ -769,6 +767,11 @@ QString MarkdownPage::selectedText() const {
     return text ? QString::fromUtf8(text, length) : QString();
 }
 
+void MarkdownPage::selectionMoved() {
+    updateSelection();
+    updateFormat();
+}
+
 void MarkdownPage::updateSelection() {
     const bool has = core() && mdcore_has_selection(core());
     if (has != m_hasSelection) {
@@ -786,8 +789,7 @@ void MarkdownPage::selectAll() {
     if (!core() || !m_hasDocument)
         return;
     mdcore_select_all(core());
-    updateSelection();
-    updateFormat();
+    selectionMoved();
     ask();
 }
 
@@ -800,13 +802,17 @@ void MarkdownPage::updateHeadings() {
     int top = 6;
     for (long i = 0; i < count; ++i)
         top = std::min(top, int(found[i].level));
+    QByteArray outline;
+    for (long i = 0; i < count; ++i)
+        outline.append(char('0' + found[i].level)).append(reinterpret_cast<const char *>(bytes) + found[i].title_start, found[i].title_end - found[i].title_start).append('\n');
+    if (outline == m_outline)
+        return;
+    m_outline = outline;
     QVariantList headings;
     for (long i = 0; i < count; ++i)
         headings << QVariantMap{
             {"title", QString::fromUtf8(reinterpret_cast<const char *>(bytes) + found[i].title_start, found[i].title_end - found[i].title_start)},
             {"level", int(found[i].level) - top}};
-    if (headings == m_headings)
-        return;
     m_headings = headings;
     if (m_heading >= m_headings.size()) {
         m_heading = -1;

@@ -42,8 +42,9 @@ GTK app takes the monospace font of GNOME's settings instead.
 
 ## Editing
 
-Edit in the toolbar, or Ctrl+E, makes the page a text area: the core edits the Markdown,
-and `src/pageediting.cpp` gives it the keys, the pointer, and the input method.
+Edit in the toolbar, or Ctrl+E, makes the page a text area: the core edits the
+Markdown, and `src/pageediting.cpp` gives it the keys, the pointer, and the
+input method.
 The row under the toolbar has the formats and the switch to the source.
 
 Nothing is written before Ctrl+S. Edits that are not saved stay in the page
@@ -82,8 +83,6 @@ they are text, and the keys with Ctrl do the same.
 | F10 | Menu |
 | F1, or ? | Show or hide the shortcuts |
 | Ctrl+Q, or Q | Quit |
-
-While editing, letters are text: only the keys with Ctrl and the F keys work.
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
 so that their lines are 1.2 px (`licenses/lucide.txt`).

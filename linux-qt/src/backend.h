@@ -63,14 +63,13 @@ private:
     void setState(bool unsaved, bool changedOnDisk, bool leaving);
     bool show(const QString &path, const QString &fragment);
     QByteArray asSaved(const QByteArray &text) const;
-    void leave();
     void watch();
     void check();
 
     FilePicker *m_picker;
     QString m_path, m_error;
     QByteArray m_text;
-    bool m_editable = false, m_crlf = false;
+    bool m_editable = false;
     bool m_unsaved = false, m_changedOnDisk = false, m_leaving = false;
     QString m_nextPath, m_nextFragment;
     QFileSystemWatcher m_watcher;
