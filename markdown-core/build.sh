@@ -9,7 +9,8 @@
 # The "Build Markdown Core" phase of the app target runs this before the
 # link, with Xcode's ARCHS and MACOSX_DEPLOYMENT_TARGET in the environment.
 # It needs the Odin compiler (`brew install odin`) and Xcode's C and Metal
-# compilers.
+# compilers. On Linux it needs Odin, `cc`, and `ar`, and builds for the
+# machine that it runs on.
 set -eu
 
 OUT="${1:?usage: build.sh <output directory>}"
@@ -24,6 +25,12 @@ STAMP="$OUT/libmdcore.stamp"
 STATE="$ARCHS $MIN_OS $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
     -not -name '*_test.odin' -not -path '*/testdata/*' -not -path 'pkg/diagram/oracle/*' | sort | tr '\n' ' ')"
 
+# The public names of the parser are changed, so that a host app with its
+# own copy has no symbol conflict.
+MD4C_NAMES="-Dmd_parse=mdcore_md_parse -Dentity_lookup=mdcore_entity_lookup
+    -Dmd_footnote_label_hash=mdcore_md_footnote_label_hash
+    -Dmd_footnote_label_same=mdcore_md_footnote_label_same"
+
 # Skip the build when nothing changed: same sources, same architectures.
 # Only files are compared: a new test file changes the time of its folder,
 # and the file list above has each added or deleted source file.
@@ -36,7 +43,7 @@ fi
 # Xcode runs build phases without Homebrew on the PATH.
 PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 if ! command -v odin >/dev/null; then
-    echo "error: the Odin compiler is required to build the Markdown core. Install it with: brew install odin" >&2
+    echo "error: the Odin compiler is required to build the Markdown core. Install it with: brew install odin (Linux: https://odin-lang.org)" >&2
     exit 1
 fi
 
@@ -60,6 +67,36 @@ cp -R "$SRC/pkg/diagram" "$WORK/pkg/diagram"
 # them from pkg/ratex/fonts, two folders up from its package.
 mkdir -p "$WORK/pkg/ratex"
 cp -R "$SRC/pkg/ratex/fonts" "$WORK/pkg/ratex/fonts"
+
+if [ "$(uname)" = Linux ]; then
+    case "$(uname -m)" in
+        aarch64) arch=arm64 ;;
+        x86_64) arch=amd64 ;;
+        *) echo "error: the Markdown core has no build for $(uname -m)" >&2; exit 1 ;;
+    esac
+    cp -R "$SRC/pkg/cairo" "$SRC/pkg/gles" "$WORK/pkg/"
+    odin build "$WORK/src" -build-mode:static -no-entry-point -o:speed -reloc-mode:pic \
+        -target:"linux_$arch" -out:"$WORK/odin.a"
+    for file in md4c entity; do
+        cc -c -O2 -fPIC $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
+    done
+    cp "$SRC/pkg/ratex/lib/linux_$arch/libmdcore_math.a" "$WORK/math.a"
+    (cd "$WORK" && ar -M <<SCRIPT
+CREATE libmdcore.a
+ADDLIB odin.a
+ADDLIB math.a
+ADDMOD md4c.o
+ADDMOD entity.o
+SAVE
+END
+SCRIPT
+    )
+    mv "$WORK/libmdcore.a" "$LIB"
+    touch -r "$WORK/started" "$LIB"
+    echo "$STATE" > "$STAMP"
+    exit 0
+fi
+
 xcrun -sdk macosx metal -O2 -mmacosx-version-min="$MIN_OS" \
     "$SRC/src/renderer/shaders/quad.metal" -o "$WORK/src/renderer/quad.metallib"
 
@@ -72,14 +109,9 @@ for arch in $ARCHS; do
     esac
     odin build "$WORK/src" -build-mode:static -no-entry-point -o:speed \
         -target:"$target" -minimum-os-version:"$MIN_OS" -out:"$WORK/odin-$arch.a"
-    # The parser, with its public names changed so that a host app with
-    # its own copy has no symbol conflict.
     for file in md4c entity; do
         xcrun -sdk macosx clang -c -O2 -arch "$arch" -mmacosx-version-min="$MIN_OS" \
-            -Dmd_parse=mdcore_md_parse -Dentity_lookup=mdcore_entity_lookup \
-            -Dmd_footnote_label_hash=mdcore_md_footnote_label_hash \
-            -Dmd_footnote_label_same=mdcore_md_footnote_label_same \
-            "$SRC/pkg/md4c/$file.c" -o "$WORK/$file-$arch.o"
+            $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file-$arch.o"
     done
     # The layout of the formulas: a library that is in the repository
     # (pkg/ratex/README.md), so this build needs no Rust.

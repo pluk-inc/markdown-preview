@@ -1,31 +1,30 @@
 // The renderer draws quads on the GPU. This file says what a backend must
-// have; `metal_darwin.odin` is the backend for Apple systems.
+// have; `metal_darwin.odin` is the backend for Apple systems, and
+// `gl_linux.odin` the one for Linux. What needs no GPU is shared: the
+// pictures (`pictures.odin`), a frame and its bands (`frame.odin`), and
+// paper (`paper.odin`, which says what a backend of paper has).
 //
 // A backend defines the type `Renderer` and these procedures:
 //
 //   init(r, surface)          surface: what the host gives to draw into
-//                             (a CAMetalLayer for Metal); nil for none
+//                             (a CAMetalLayer for Metal, an
+//                             mdcore_surface on Linux); nil for none
 //                             (paper): then it makes no GPU object and
 //                             has no size, `resize` and `set_selection`
 //                             do nothing, and the caller makes no frame
 //                             (no `set_display`, `set_overlay`, or
 //                             `sync_atlases`)
 //   has_surface(r) -> bool    it has one
-//   destroy(r)
 //   resize(r, width, height, scale)        points, and the backing scale
-//   set_display(r, rects, glyphs, pictures)  replaces the display list
+//   buffer_make(quads)        a buffer of quads (the type `Buffer`), nil
+//                             with no memory
+//   texture_make(kind, w, h)  a texture (the type `Texture`), nil with no
+//                             memory
+//   texture_write(texture, y, rows, row_size, stride, pixels) -> bool
+//   object_retain(object), object_release(object)
 //   picture_make(pixels, w, h, stride)     the pixels of a picture
 //                                          (premultiplied BGRA) on the GPU
 //   picture_drop(picture)                  frees them
-//   set_selection(r, quads)                replaces the selection highlight
-//   set_overlay(r, quads)                  replaces what is drawn over the
-//                                          page for a short time (the bounce
-//                                          of a match of Find)
-//   sync_atlases(r, cache)                 uploads the glyph pixels that changed
-//   frame_begin(r, scroll_px) -> Frame     all that one frame draws, with its
-//                                          own references; scroll from the
-//                                          origin of the display list, in
-//                                          pixels
 //   has_size(r) -> bool                    the surface has a size
 //   drawable_wait(r) -> Drawable           waits for a free image of the
 //                                          surface to draw a frame into
@@ -38,6 +37,13 @@
 //                                          and sends it to the display
 //
 // The type `Drawable` is the backend's image of the surface.
+//
+// `frame.odin` has destroy, sync_atlases (uploads the glyph pixels that
+// changed), set_display (replaces the display list), set_selection
+// (the selection highlight), set_overlay (what is drawn over the page for a
+// short time, the bounce of a match of Find), and frame_begin (all that
+// one frame draws, with its own references; its scroll is from the origin
+// of the display list, in pixels).
 //
 // A frame draws the rectangles, then the selection, then the pictures,
 // then the glyphs, then the overlay. The
