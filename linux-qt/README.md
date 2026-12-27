@@ -33,8 +33,9 @@ scene graph has no EGL, as in the tests, frames come through memory.
 
 ## Fonts and text color
 
-`Fonts` follows the desktop live: the page has the document font
-(`document-font-name`, through the settings portal), and code has the
+`Fonts` follows the desktop live, through the settings portal: the window has
+the interface font (`font-name`), the page has the document font
+(`document-font-name`), and code has the
 monospace font of fontconfig, which is what `omarchy font set` writes. The
 GTK app takes the monospace font of GNOME's settings instead.
 `Theme::readable` makes soft text on a light page darker, as the GTK app does.
@@ -53,9 +54,10 @@ GTK app takes the monospace font of GNOME's settings instead.
 | ↑ ↓ ← →, Enter | Move and choose in the sidebar |
 | /, Ctrl+F | Find in the page |
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
-| Escape | Close Find or the sidebar |
+| Escape | End the search, or close the sidebar |
 | Ctrl + − 0, Ctrl+wheel | Change the text size |
 | Ctrl+C, Ctrl+A | Copy, select all |
+| F10 | Menu |
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 

@@ -20,6 +20,7 @@ const QString portalPath = QStringLiteral("/org/freedesktop/portal/desktop");
 const QString settings = QStringLiteral("org.freedesktop.portal.Settings");
 const QString interfaceGroup = QStringLiteral("org.gnome.desktop.interface");
 const QString documentKey = QStringLiteral("document-font-name");
+const QString controlsKey = QStringLiteral("font-name");
 
 // The installed family that "monospace" is in a configuration, or in the
 // current one for null.
@@ -43,7 +44,7 @@ QString monospaceIn(FcConfig *config) {
 } // namespace
 
 Fonts::Fonts(const QString &fontconfigFile, QObject *parent)
-    : QObject(parent), m_document(QGuiApplication::font().family()), m_file(fontconfigFile), m_ownFile(!fontconfigFile.isEmpty()) {
+    : QObject(parent), m_controls(QGuiApplication::font().family()), m_document(QGuiApplication::font().family()), m_file(fontconfigFile), m_ownFile(!fontconfigFile.isEmpty()) {
     if (!m_ownFile)
         m_file = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/fontconfig/fonts.conf";
     m_settle.setSingleShot(true);
@@ -62,28 +63,31 @@ Fonts::Fonts(const QString &fontconfigFile, QObject *parent)
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.connect(portal, portalPath, settings, QStringLiteral("SettingChanged"), this,
                 SLOT(settingChanged(QString,QString,QDBusVariant)));
-    QDBusMessage read = QDBusMessage::createMethodCall(portal, portalPath, settings, QStringLiteral("ReadOne"));
-    read << interfaceGroup << documentKey;
-    auto *reply = new QDBusPendingCallWatcher(bus.asyncCall(read), this);
-    // With no answer the page keeps the font of the app.
-    connect(reply, &QDBusPendingCallWatcher::finished, this, [this, reply] {
-        const QDBusPendingReply<QDBusVariant> answer = *reply;
-        if (answer.isValid())
-            setDocument(answer.value().variant().toString());
-        reply->deleteLater();
-    });
+    for (const QString &key : {controlsKey, documentKey}) {
+        QDBusMessage read = QDBusMessage::createMethodCall(portal, portalPath, settings, QStringLiteral("ReadOne"));
+        read << interfaceGroup << key;
+        auto *reply = new QDBusPendingCallWatcher(bus.asyncCall(read), this);
+        // With no answer the font of the app stays.
+        connect(reply, &QDBusPendingCallWatcher::finished, this, [this, reply, key] {
+            const QDBusPendingReply<QDBusVariant> answer = *reply;
+            if (answer.isValid())
+                setFont(key, answer.value().variant().toString());
+            reply->deleteLater();
+        });
+    }
 }
 
 void Fonts::settingChanged(const QString &group, const QString &key, const QDBusVariant &value) {
-    if (group == interfaceGroup && key == documentKey)
-        setDocument(value.variant().toString());
+    if (group == interfaceGroup && (key == documentKey || key == controlsKey))
+        setFont(key, value.variant().toString());
 }
 
-void Fonts::setDocument(const QString &name) {
+void Fonts::setFont(const QString &key, const QString &name) {
+    QString &font = key == controlsKey ? m_controls : m_document;
     const QString found = family(name);
-    if (found.isEmpty() || found == m_document)
+    if (found.isEmpty() || found == font)
         return;
-    m_document = found;
+    font = found;
     emit changed();
 }
 

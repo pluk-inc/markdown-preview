@@ -5,10 +5,11 @@
 #include <QObject>
 #include <QTimer>
 
-// The fonts of the page, as the desktop has them, live: its document font,
-// and for code the monospace font that `omarchy font set` picks.
+// The fonts as the desktop has them, live: its font for controls, its
+// document font for the page, and for code the monospace font that `omarchy font set` picks.
 class Fonts : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString controls READ controls NOTIFY changed)
     Q_PROPERTY(QString document READ document NOTIFY changed)
     Q_PROPERTY(QString code READ code NOTIFY changed)
 
@@ -16,6 +17,7 @@ public:
     // Tests pass a fontconfig file of their own, and then no desktop is asked.
     explicit Fonts(const QString &fontconfigFile = {}, QObject *parent = nullptr);
 
+    QString controls() const { return m_controls; }
     QString document() const { return m_document; }
     QString code() const { return m_code; }
 
@@ -29,11 +31,11 @@ private slots:
     void settingChanged(const QString &group, const QString &key, const QDBusVariant &value);
 
 private:
-    void setDocument(const QString &name);
+    void setFont(const QString &key, const QString &name);
     void readCode(bool again);
     void watch();
 
-    QString m_document, m_code;
+    QString m_controls, m_document, m_code;
     QString m_file;
     bool m_ownFile;
     QFileSystemWatcher m_watcher;

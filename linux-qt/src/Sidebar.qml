@@ -74,58 +74,43 @@ FocusScope {
         MouseArea { anchors.fill: parent }
     }
 
-    component PaneButton: AbstractButton {
-        id: button
-        required property string name
-        checked: sidebar.pane === name
-        focusPolicy: Qt.NoFocus
-        // The same width for both, whatever their words are.
+    component PaneButton: PageButton {
+        required property string pane
+        checked: sidebar.pane === pane
         Layout.fillWidth: true
         Layout.preferredWidth: 1
-        implicitHeight: 28
-        onClicked: sidebar.pane = name
-        background: Rectangle {
-            radius: Math.min(6, theme.radius)
-            color: Qt.alpha(theme.foreground, button.checked ? 0.12 : button.hovered ? 0.06 : 0)
-        }
-        contentItem: Label {
-            text: button.text
-            elide: Text.ElideRight
-            font.pixelSize: 13
-            opacity: button.checked ? 1 : 0.65
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
+        onClicked: sidebar.pane = pane
     }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 4
+        spacing: 0
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 8
-            Layout.bottomMargin: 0
-            spacing: 4
-            PaneButton { objectName: "outlineButton"; name: "outline"; text: qsTr("Outline") }
-            PaneButton { objectName: "filesButton"; name: "files"; text: qsTr("Files") }
-        }
+            Layout.preferredHeight: 46
+            Layout.leftMargin: 18
+            Layout.rightMargin: 8
+            spacing: 8
 
-        // The folder that the files are in.
-        Label {
-            objectName: "folderName"
-            visible: sidebar.pane === "files" && sidebar.files.root !== ""
-            Layout.fillWidth: true
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            Layout.preferredHeight: 28
-            text: sidebar.files.rootName
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font.pixelSize: 13
-            font.bold: true
-            horizontalAlignment: Text.AlignLeft
-            verticalAlignment: Text.AlignVCenter
+            Label {
+                objectName: "sidebarTitle"
+                Layout.fillWidth: true
+                text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignLeft
+            }
+            PageButton {
+                objectName: "sidebarHide"
+                glyph: "sidebar"
+                flipped: LayoutMirroring.enabled
+                name: qsTr("Sidebar")
+                key: "F9"
+                onClicked: sidebar.close()
+            }
         }
 
         SidebarList {
@@ -163,9 +148,24 @@ FocusScope {
                 list: fileList
                 title: model.name
                 level: model.depth
-                folder: model.folder
+                kind: model.folder ? "folder" : "file"
                 open: model.open
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Qt.alpha(theme.foreground, 0.12)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 44
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            spacing: 6
+            PaneButton { objectName: "outlineButton"; pane: "outline"; glyph: "outline"; flipped: LayoutMirroring.enabled; name: qsTr("Outline"); key: "T" }
+            PaneButton { objectName: "filesButton"; pane: "files"; glyph: "folder"; name: qsTr("Files"); key: "F" }
         }
     }
 

@@ -2,6 +2,13 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="FindBar.qml">FindBar.qml</file>
+        <file alias="FindField.qml">FindField.qml</file>
+        <file alias="Toolbar.qml">Toolbar.qml</file>
+        <file alias="LineIcon.qml">LineIcon.qml</file>
+        <file alias="MenuLine.qml">MenuLine.qml</file>
+        <file alias="MenuRow.qml">MenuRow.qml</file>
+        <file alias="PageMenu.qml">PageMenu.qml</file>
+        <file alias="PageButton.qml">PageButton.qml</file>
         <file alias="Sidebar.qml">Sidebar.qml</file>
         <file alias="SidebarList.qml">SidebarList.qml</file>
         <file alias="SidebarRow.qml">SidebarRow.qml</file>

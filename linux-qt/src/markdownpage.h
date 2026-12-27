@@ -72,7 +72,7 @@ public:
     int heading() const { return m_heading; }
     // A new text goes to its first match from the view on, the same one again
     // to the next match.
-    Q_INVOKABLE void find(const QString &text, bool backwards = false);
+    Q_INVOKABLE void find(const QString &text, bool backwards = false, bool wordStart = false);
     Q_INVOKABLE void endFind() { find({}); }
     // The selected text when it is in one line, else nothing.
     Q_INVOKABLE QString selectedLine() const;

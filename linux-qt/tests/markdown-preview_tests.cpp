@@ -634,7 +634,7 @@ private slots:
         // Find: the keys are text in its field, and shortcuts outside of it.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         QTRY_VERIFY(!page->moving());
-        auto *findBar = window->findChild<QQuickItem *>("findBar");
+        auto *findBar = window->findChild<QQuickItem *>("find");
         auto *field = window->findChild<QQuickItem *>("findField");
         QVERIFY(findBar && field);
         const auto type = [&](const char *text) {
@@ -643,7 +643,7 @@ private slots:
         };
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(200, 400));
         QTest::keyClick(window, Qt::Key_Slash);
-        QVERIFY(findBar->isVisible());
+        QVERIFY(findBar->property("active").toBool());
         QCOMPARE(field->property("text").toString(), QString());
         type("open");
         QCOMPARE(field->property("text").toString(), QString("open"));
@@ -661,11 +661,21 @@ private slots:
         page->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_N);
         QCOMPARE(page->findIndex(), 1);
+        auto *matches = window->findChild<QQuickItem *>("findBar");
+        QVERIFY(matches->isVisible());
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        type("ine of");
+        QCOMPARE(page->findTotal(), 300);
+        findBar->setProperty("wordStart", true);
+        QCOMPARE(page->findTotal(), 0);
+        findBar->setProperty("wordStart", false);
+        QCOMPARE(page->findTotal(), 300);
         QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         type("zzz");
         QCOMPARE(page->findTotal(), 0);
         QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(!findBar->isVisible());
+        QVERIFY(!findBar->property("active").toBool());
+        QVERIFY(!matches->isVisible());
         QVERIFY(page->hasActiveFocus());
         QVERIFY(page->goToHeading("last"));
 
@@ -734,6 +744,75 @@ private slots:
         QVERIFY(!sidebar->isVisible());
         QVERIFY(page->hasActiveFocus());
         QCOMPARE(page->width(), wide);
+
+        const auto click = [&](const char *name) {
+            auto *button = window->findChild<QQuickItem *>(name);
+            QVERIFY(button && button->isVisible());
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+        QCOMPARE(window->findChild<QQuickItem *>("fileName")->property("text").toString(), QString("b.md"));
+        QTest::qWait(250);
+        click("sidebarButton");
+        QVERIFY(sidebar->isVisible());
+        QVERIFY(page->hasActiveFocus());
+        QTest::qWait(50);
+        auto *edge = window->findChild<QQuickItem *>("sidebarEdge");
+        QVERIFY(edge);
+        const qreal narrow = sidebar->width();
+        const QPoint grip = edge->mapToScene(QPointF(edge->width() / 2 + 2, 200)).toPoint();
+        for (int step : {-3, 0, 2, -2})
+            QTest::mouseMove(window, grip + QPoint(step, 0));
+        QCOMPARE(sidebar->width(), narrow);
+        QTest::mousePress(window, Qt::LeftButton, {}, grip);
+        QCOMPARE(sidebar->width(), narrow);
+        QTest::mouseMove(window, grip + QPoint(20, 0));
+        QTest::mouseMove(window, grip + QPoint(40, 0));
+        QCOMPARE(sidebar->width(), narrow + 40);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, grip + QPoint(40, 0));
+        QTest::mouseMove(window, grip + QPoint(38, 0));
+        QCOMPARE(sidebar->width(), narrow + 40);
+        auto *title = window->findChild<QQuickItem *>("sidebarTitle");
+        click("outlineButton");
+        QCOMPARE(title->property("text").toString(), QString("Outline"));
+        click("filesButton");
+        QCOMPARE(title->property("text").toString(), files.rootName());
+        QVERIFY(!window->findChild<QQuickItem *>("sidebarButton")->isVisible());
+        click("sidebarHide");
+        QVERIFY(!sidebar->isVisible());
+        QTest::qWait(250);
+        click("find");
+        QVERIFY(findBar->property("active").toBool());
+        QVERIFY(field->hasActiveFocus());
+        QTest::qWait(250);
+        type("other");
+        QTest::qWait(50);
+        click("findBegins");
+        QVERIFY(findBar->property("wordStart").toBool());
+        QCOMPARE(page->findTotal(), 1);
+        click("findDone");
+        QCOMPARE(field->property("text").toString(), QString());
+        QVERIFY(!findBar->property("active").toBool());
+        QVERIFY(page->hasActiveFocus());
+        auto *menu = window->findChild<QObject *>("menu");
+        QTest::qWait(250);
+        click("menuButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const qreal zoom = page->property("zoom").toReal();
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(page->property("zoom").toReal() > zoom);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        page->setProperty("zoom", zoom);
+        auto *pageMenu = window->findChild<QObject *>("pageMenu");
+        QTest::mouseClick(window, Qt::RightButton, {}, page->mapToScene(QPointF(page->width() / 2, 200)).toPoint());
+        QTRY_VERIFY(pageMenu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!pageMenu->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_F10);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');

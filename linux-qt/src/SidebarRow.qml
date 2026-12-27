@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// A row of the sidebar: an arrow for a folder, and a title.
+// A row of the sidebar: a title, with an arrow and an icon in the files.
 Item {
     id: row
 
@@ -9,45 +9,66 @@ Item {
     required property SidebarList list
     property string title
     property int level: 0
-    property bool folder: false
+    property string kind
     property bool open: false
     readonly property bool marked: index === list.marked
+    readonly property real step: 14
 
     width: ListView.view ? ListView.view.width : 0
-    height: 30
+    height: 28
+
+    Repeater {
+        model: row.level
+        Rectangle {
+            required property int index
+            anchors { left: row.left; leftMargin: 8 + (row.kind === "" ? 10 : 13) + index * row.step }
+            width: 1
+            height: row.height
+            color: Qt.alpha(theme.foreground, 0.1)
+        }
+    }
 
     Rectangle {
-        anchors { fill: parent; leftMargin: 8; rightMargin: 8; topMargin: 1; bottomMargin: 1 }
+        id: shape
+        anchors { fill: parent; leftMargin: 8 + (row.kind === "" ? row.level * row.step : 0); rightMargin: 8; topMargin: 1; bottomMargin: 1 }
         radius: Math.min(6, theme.radius)
-        color: row.marked ? Qt.alpha(theme.foreground, 0.12) : Qt.alpha(theme.foreground, area.pressed ? 0.1 : area.containsMouse ? 0.06 : 0)
-        border.color: theme.accent
+        color: row.marked ? Qt.alpha(theme.accent, area.containsMouse ? 0.2 : 0.15) : Qt.alpha(theme.foreground, area.pressed ? 0.1 : area.containsMouse ? 0.06 : 0)
+        border.color: Qt.alpha(theme.accent, 0.8)
         border.width: row.list.keyed && row.index === row.list.currentIndex ? 1 : 0
+    }
 
-        Label {
-            id: arrow
-            anchors { left: parent.left; leftMargin: 6 + row.level * 14; verticalCenter: parent.verticalCenter }
-            width: row.folder ? 14 : 0
-            visible: row.folder
-            text: "›"
-            font.pixelSize: 16
-            opacity: 0.6
-            horizontalAlignment: Text.AlignHCenter
-            rotation: row.open ? 90 : arrow.LayoutMirroring.enabled ? 180 : 0
+    Row {
+        id: icons
+        visible: row.kind !== ""
+        anchors { left: parent.left; leftMargin: 13 + row.level * row.step; verticalCenter: parent.verticalCenter }
+        spacing: 3
+        LineIcon {
+            name: "right"
+            opacity: row.kind === "folder" ? 0.55 : 0
+            flipped: row.LayoutMirroring.enabled
+            rotation: row.open ? (flipped ? -90 : 90) : 0
+            Behavior on rotation { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         }
-        Label {
-            id: label
-            anchors {
-                left: arrow.right; right: parent.right; verticalCenter: parent.verticalCenter
-                leftMargin: 4; rightMargin: 8
-            }
-            text: row.title
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            // Said outright, or a Latin name keeps to the left in Arabic.
-            horizontalAlignment: Text.AlignLeft
-            font.pixelSize: 13
-            opacity: row.marked ? 1 : 0.8
+        LineIcon {
+            name: row.kind || "file"
+            color: row.marked || row.kind === "folder" ? theme.accent : theme.foreground
+            opacity: row.marked ? 1 : row.kind === "folder" ? 0.85 : 0.5
         }
+    }
+    Label {
+        id: label
+        anchors {
+            left: row.kind === "" ? shape.left : icons.right; right: shape.right; verticalCenter: parent.verticalCenter
+            leftMargin: row.kind === "" ? 10 : 7; rightMargin: 8
+        }
+        text: row.title
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        // Said outright, or a Latin name keeps to the left in Arabic.
+        horizontalAlignment: Text.AlignLeft
+        font.pixelSize: 13
+        font.weight: row.marked || (row.kind === "" && row.level === 0) ? Font.Medium : Font.Normal
+        opacity: row.marked || (row.kind === "" && row.level === 0) ? 1 : 0.75
     }
 
     MouseArea {

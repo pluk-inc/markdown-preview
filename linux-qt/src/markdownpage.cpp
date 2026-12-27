@@ -796,13 +796,13 @@ QString MarkdownPage::selectedLine() const {
     return selected.contains('\n') || selected.contains('\r') ? QString() : selected;
 }
 
-void MarkdownPage::find(const QString &text, bool backwards) {
+void MarkdownPage::find(const QString &text, bool backwards, bool wordStart) {
     if (!core() || !m_hasDocument)
         return;
     const QByteArray query = text.toUtf8();
     long index = 0, total = 0;
     double top = 0, height = 0;
-    if (mdcore_find(core(), query.constData(), query.size(), false, backwards, true, &index, &total, &top, &height))
+    if (mdcore_find(core(), query.constData(), query.size(), wordStart, backwards, true, &index, &total, &top, &height))
         reveal(top, height);
     updateFind();
     ask();
