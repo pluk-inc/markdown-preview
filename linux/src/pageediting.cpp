@@ -148,6 +148,9 @@ void MarkdownPage::edited() {
 void MarkdownPage::endPreedit() {
     if (m_preedit.start < 0)
         return;
+    QGuiApplication::inputMethod()->commit();
+    if (m_preedit.start < 0)
+        return;
     m_preedit = {};
     QGuiApplication::inputMethod()->reset();
 }

@@ -295,6 +295,33 @@ private slots:
         }
     }
 
+    void showsAPictureThatChanged() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        const auto paint = [&](int side, const QColor &color) {
+            QImage image(side, side, QImage::Format_RGB32);
+            image.fill(color);
+            return image.save(dir.filePath("a.png"));
+        };
+        const auto shows = [&](const QColor &color) {
+            const QImage image = app.window->grabWindow();
+            for (int y = 0; y < image.height(); y += 4)
+                for (int x = 0; x < image.width(); x += 4)
+                    if (image.pixelColor(x, y).rgb() == color.rgb())
+                        return true;
+            return false;
+        };
+        QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n"));
+        QVERIFY(paint(100, Qt::red));
+        app.backend.open(dir.filePath("a.md"));
+        QTRY_VERIFY(shows(Qt::red));
+        QVERIFY(paint(160, Qt::blue));
+        QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n\nMore\n"));
+        QTRY_VERIFY(shows(Qt::blue));
+        QVERIFY(!shows(Qt::red));
+    }
+
     void showsTheFilesOfTheRootFolder() {
         FolderTree tree;
         tree.setProperty("active", true);

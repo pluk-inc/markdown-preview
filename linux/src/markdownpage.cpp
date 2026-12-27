@@ -211,6 +211,12 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     m_pressed = m_dragging = false;
     m_preedit = {};
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
+    for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
+        if (picture(it.key()) != it.value()) {
+            ++m_document;
+            forgetImages();
+            break;
+        }
     updateHeadings();
     updateArea();
     if (m_editing && !hasCaret())
@@ -239,7 +245,7 @@ void MarkdownPage::giveDocument() {
     mdcore_forget_history(core());
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
-    mdcore_forget_images(core());
+    forgetImages();
     m_markdown.clear();
     m_jumped.reset();
     updateHeadings();
@@ -954,6 +960,16 @@ void MarkdownPage::giveMessages() {
     mdcore_set_figure_messages(core(), &messages);
 }
 
+MarkdownPage::Picture MarkdownPage::picture(const QString &path) {
+    const QFileInfo file(path);
+    return file.exists() ? Picture{file.size(), file.lastModified()} : Picture{};
+}
+
+void MarkdownPage::forgetImages() {
+    m_pictures.clear();
+    mdcore_forget_images(core());
+}
+
 void MarkdownPage::answerImages() {
     std::vector<QByteArray> addresses;
     std::vector<mdcore_image_size> sizes;
@@ -962,6 +978,8 @@ void MarkdownPage::answerImages() {
         const QByteArray address(wanted, length);
         const QString path = imagePath(address);
         if (wide == 0) {
+            if (!path.isEmpty())
+                m_pictures.insert(path, picture(path));
             QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
             QSize size = reader.canRead() ? reader.size() : QSize();
             if (reader.transformation() & QImageIOHandler::TransformationRotate90)
