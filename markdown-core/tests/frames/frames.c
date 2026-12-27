@@ -1,3 +1,9 @@
+#define EGL_EGLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
 #include <cairo.h>
 #include <cairo-pdf.h>
 #include <dirent.h>
@@ -233,6 +239,64 @@ static bool host_share(void *user, mdcore_shared_image *image, bool with_window)
     return true;
 }
 
+static uint8_t *import_pixels(const mdcore_shared_image *image) {
+    EGLDisplay display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+    if (!eglInitialize(display, NULL, NULL) || !eglBindAPI(EGL_OPENGL_ES_API)) return NULL;
+    EGLContext context = eglCreateContext(display, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, (EGLint[]){EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE});
+    if (!context || !eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, context)) return NULL;
+    static const EGLint names[4][5] = {
+        {EGL_DMA_BUF_PLANE0_FD_EXT, EGL_DMA_BUF_PLANE0_OFFSET_EXT, EGL_DMA_BUF_PLANE0_PITCH_EXT, EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT},
+        {EGL_DMA_BUF_PLANE1_FD_EXT, EGL_DMA_BUF_PLANE1_OFFSET_EXT, EGL_DMA_BUF_PLANE1_PITCH_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_HI_EXT},
+        {EGL_DMA_BUF_PLANE2_FD_EXT, EGL_DMA_BUF_PLANE2_OFFSET_EXT, EGL_DMA_BUF_PLANE2_PITCH_EXT, EGL_DMA_BUF_PLANE2_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE2_MODIFIER_HI_EXT},
+        {EGL_DMA_BUF_PLANE3_FD_EXT, EGL_DMA_BUF_PLANE3_OFFSET_EXT, EGL_DMA_BUF_PLANE3_PITCH_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_HI_EXT},
+    };
+    EGLint list[64] = {EGL_WIDTH, image->width, EGL_HEIGHT, image->height, EGL_LINUX_DRM_FOURCC_EXT, (EGLint)image->fourcc};
+    int n = 6;
+    bool modified = image->modifier != 0x00ffffffffffffffULL;
+    for (int i = 0; i < image->planes; i++) {
+        EGLint values[5] = {image->fds[i], image->offsets[i], image->strides[i], (EGLint)image->modifier, (EGLint)(image->modifier >> 32)};
+        for (int k = 0; k < (modified ? 5 : 3); k++) list[n++] = names[i][k], list[n++] = values[k];
+    }
+    list[n] = EGL_NONE;
+    PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+    PFNEGLDESTROYIMAGEKHRPROC destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC target = (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    EGLImageKHR imported = create(display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, list);
+    uint8_t *pixels = NULL;
+    if (imported) {
+        GLuint texture, frame;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        target(GL_TEXTURE_2D, imported);
+        glGenFramebuffers(1, &frame);
+        glBindFramebuffer(GL_FRAMEBUFFER, frame);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+            pixels = malloc((size_t)image->width * image->height * 4);
+            glReadPixels(0, 0, image->width, image->height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        }
+        glDeleteFramebuffers(1, &frame);
+        glDeleteTextures(1, &texture);
+        destroy(display, imported);
+    }
+    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroyContext(display, context);
+    return pixels;
+}
+
+static bool same_pixels(const uint8_t *pixels, const Memory *memory) {
+    if (!pixels) return false;
+    int differ = 0, inked = 0;
+    for (int y = 0; y < memory->height; y++) {
+        const uint8_t *a = pixels + (size_t)y * memory->width * 4, *b = memory->pixels + (size_t)y * (memory->width + 16) * 4;
+        for (int x = 0; x < memory->width * 4; x++) {
+            differ += abs(a[x] - b[x]) > 1;
+            inked += b[x] != 0;
+        }
+    }
+    return inked > 0 && differ == 0;
+}
+
 static void shared(void) {
     const char *name = "shared frames";
     Host host = {0};
@@ -245,6 +309,7 @@ static void shared(void) {
         if (host.memory.drawn != 1) fail(name, "no frame where the driver cannot share");
         printf("%s: the driver cannot share\n", name);
     } else {
+        uint8_t *pixels = import_pixels(host.held[0]);
         mdcore_draw(ctx, 0);
         if (host.count != 2 || host.memory.taken != 0) {
             fail(name, "a frame that the host took also went to memory");
@@ -267,6 +332,8 @@ static void shared(void) {
         mdcore_draw(ctx, 0);
         if (host.asked != asked + 1) fail(name, "a host that refused is asked again");
         if (host.memory.drawn != 2) fail(name, "a refused frame did not go to memory");
+        if (!same_pixels(pixels, &host.memory)) fail(name, "a shared frame has other pixels than one in memory");
+        free(pixels);
         printf("%s: checked\n", name);
     }
     mdcore_destroy(ctx);

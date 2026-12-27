@@ -137,7 +137,10 @@ shared_release :: proc "c" (image: ^Shared_Image) {
 	{
 		sync.guard(&shared.lock)
 		append(&shared.free, cast(^Shared)image)
-		if len(shared.free) > SHARED_FREE_MOST {
+		if sync.atomic_load(&shared.off) {
+			append(&shared.dead, ..shared.free[:])
+			clear(&shared.free)
+		} else if len(shared.free) > SHARED_FREE_MOST {
 			append(&shared.dead, shared.free[0])
 			ordered_remove(&shared.free, 0)
 		}

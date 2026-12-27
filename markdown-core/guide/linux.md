@@ -99,7 +99,9 @@ package. There is no app.
   host reads it with no fence. A free buffer waits behind the others, because
   the display can still read it.
 - The first time that the driver or the host cannot share, `shared.off` ends it
-  for the process: no later frame tries again.
+  for the process: no later frame tries again. That frame is drawn a second
+  time, to memory, because `take` can wait and must not hold `gpu.lock`. The
+  shared buffers end with the next frame.
 - `release` of a shared buffer can come on any thread, so the lists of `shared`
   have a lock of their own, and a buffer ends only under `gpu.lock` with the
   context current (`shared_bury`). The free ones of another size end when the

@@ -515,8 +515,15 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	if drawable == nil {
 		return
 	}
-	drawn := false
-	defer drawable_give(drawable, drawn, with_window)
+	drawn, needs_memory := frame_paint(f, with_window, drawable)
+	if needs_memory && drawable_take(drawable) {
+		drawn, _ = frame_paint(f, with_window, drawable)
+	}
+	drawable_give(drawable, drawn, with_window)
+}
+
+@(private)
+frame_paint :: proc(f: ^Frame, with_window: bool, drawable: Drawable) -> (drawn, needs_memory: bool) {
 	sync.guard(&gpu.lock)
 	before, entered := gpu_enter()
 	if !entered {
@@ -529,6 +536,9 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	image: ^Shared
 	if drawable.pixels == nil {
 		image = shared_take(w, h)
+		if image == nil {
+			return false, true
+		}
 	}
 	defer if image != nil {
 		shared_release(image)
@@ -587,11 +597,9 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 			return
 		}
 		sync.atomic_store(&shared.off, true)
-	}
-	if drawable.pixels == nil && !drawable_take(drawable) {
-		return
+		return false, true
 	}
 	gl.glPixelStorei(gl.PACK_ROW_LENGTH, drawable.stride / 4)
 	gl.glReadPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, drawable.pixels)
-	drawn = !gpu_fault()
+	return !gpu_fault(), false
 }
