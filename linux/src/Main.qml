@@ -208,12 +208,24 @@ ApplicationWindow {
                     return
                 last = point.position
                 bar.pointerAt(last.x, page.width)
+                codeTools.pointer = last
             }
-            onHoveredChanged: if (!hovered) bar.near = false
+            onHoveredChanged: {
+                if (!hovered)
+                    bar.near = false
+                codeTools.over = hovered
+            }
         }
         Connections {
             target: page
             function onScrolled() { bar.wake() }
+        }
+
+        CodeTools {
+            id: codeTools
+            objectName: "codeTools"
+            anchors.fill: parent
+            page: win.thePage
         }
 
         SlimScrollBar {

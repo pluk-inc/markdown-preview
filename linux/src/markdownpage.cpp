@@ -390,6 +390,8 @@ void MarkdownPage::frameDone() {
         answerImages();
     drawFigures();
     updateCursor();
+    findWideBlocks();
+    updateCode();
     updateMoving();
     if (m_shown < m_frames->done())
         update();
@@ -677,7 +679,10 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
         return;
-    m_dragging = true;
+    if (!m_dragging) {
+        m_dragging = true;
+        updateCode();
+    }
     mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
     selectionMoved();
     updateMoving();
@@ -690,6 +695,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
     updateMoving();
+    updateCode();
     if ((dragged || m_presses >= 2) && m_hasSelection)
         QGuiApplication::clipboard()->setText(selectedText(), QClipboard::Selection);
     if (dragged || m_presses != 1)

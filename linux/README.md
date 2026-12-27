@@ -51,8 +51,17 @@ file. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
 
+## Code blocks
+
+`CodeTools.qml` shows the language, Wrap, and Copy on the code block under the
+pointer, and a scroll bar on code or a table that is wider than the page. Wrap
+is there only when a line is too long. While editing, the language opens a list
+(`codelanguages.cpp`), and a name that is not in it can be typed.
+
 ## Things that are easy to break
 
+- The core does not wait when it is asked for the code block at a point: while
+  it draws, the page asks again a little later.
 - The core answers no question while it draws, so the heading of the page is
   looked up after a frame and not on a scroll.
 - The last headings of a page cannot come to its top, so a jump marks its

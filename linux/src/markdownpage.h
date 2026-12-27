@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QBasicTimer>
 #include <QByteArray>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -11,6 +12,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "frames.h"
 #include "fonts.h"
@@ -35,6 +37,8 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(bool source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QVariantMap format READ format NOTIFY formatChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
+    Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
 
 public:
     explicit MarkdownPage(QQuickItem *parent = nullptr);
@@ -89,6 +93,16 @@ public:
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
 
+    QVariantMap codeBlock() const { return m_codeBlock; }
+    QVariantMap wideBlock() const { return m_wideBlock; }
+    Q_INVOKABLE void pointAtCode(qreal x, qreal y);
+    Q_INVOKABLE void leaveCode();
+    Q_INVOKABLE void copyCode(qlonglong id);
+    Q_INVOKABLE void wrapCode(qlonglong id, bool wrapped);
+    Q_INVOKABLE void scrollCode(qlonglong id, qreal to);
+    Q_INVOKABLE QVariantList codeLanguages(const QString &query, const QString &current) const;
+    Q_INVOKABLE bool setCodeLanguage(qlonglong id, const QString &language);
+
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
@@ -107,6 +121,7 @@ signals:
     void findChanged();
     void headingsChanged();
     void headingChanged();
+    void codeChanged();
     void documentRequested(const QString &path, const QString &fragment);
     void menuRequested(qreal x, qreal y);
 
@@ -125,6 +140,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
     void hoverMoveEvent(QHoverEvent *event) override;
+    void timerEvent(QTimerEvent *event) override;
 
 private:
     enum class Key { None, Text, Move, Delete, Page, Break, Indent, Outdent, Undo, Redo, Cut, Copy, Paste, SelectAll };
@@ -179,6 +195,8 @@ private:
     void reveal(qreal top, qreal height);
     void followLink(const QByteArray &href);
     void answerImages();
+    void findWideBlocks();
+    void updateCode();
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
     QString selectedText() const;
@@ -221,6 +239,11 @@ private:
     int m_presses = 0;
     ulong m_pressTime = 0;
     QByteArray m_link;
+
+    std::optional<QPointF> m_codePoint;
+    QBasicTimer m_codeLater;
+    std::vector<mdcore_scrolling_code> m_wide;
+    QVariantMap m_codeBlock, m_wideBlock;
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;

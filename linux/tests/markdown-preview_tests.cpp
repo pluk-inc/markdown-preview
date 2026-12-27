@@ -918,6 +918,98 @@ private slots:
         QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
     }
 
+    void codeBlocksHaveTools() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray line = "let wide = \"" + QByteArray(400, 'w') + "\"";
+        const QByteArray source = "# Title\n\n```js\n" + line + "\n```\n\nText\n\n```\nshort\n```\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 100);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto move = [&](const QPointF &at) { QTest::mouseMove(window, page->mapToScene(at).toPoint()); };
+        const auto click = [&](QQuickItem *button) {
+            auto *pill = part("codePill");
+            QTRY_VERIFY(button->width() > 0 && pill->contains(button->mapToItem(pill, QPointF(button->width(), button->height()))));
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(window, at);
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        };
+        const auto overBlock = [&](const QString &name) {
+            for (int y = 4; y < page->height(); y += 6) {
+                move(QPointF(page->width() / 2, y));
+                if (page->codeBlock().value("name") == name)
+                    return true;
+            }
+            return false;
+        };
+
+        QVERIFY(!part("codePill")->isVisible());
+        QTRY_VERIFY(overBlock("JavaScript"));
+        QVERIFY(part("codePill")->isVisible() && part("codeWrap")->isVisible());
+        QVERIFY(part("wideBar")->isVisible());
+        QVERIFY(!part("codeLanguage")->isEnabled());
+        const qreal tall = page->codeBlock().value("height").toReal();
+
+        click(part("codeCopy"));
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed().toUtf8(), line);
+        QVERIFY(part("codePill")->isVisible());
+
+        auto *bar = part("wideBar");
+        const QPointF left = bar->mapToScene(QPointF(20, bar->height() / 2));
+        QTest::mouseMove(window, left.toPoint());
+        QTest::mousePress(window, Qt::LeftButton, {}, left.toPoint());
+        QTest::mouseMove(window, left.toPoint() + QPoint(60, 0));
+        QTest::mouseMove(window, left.toPoint() + QPoint(120, 40));
+        QTRY_VERIFY(page->wideBlock().value("at").toReal() > 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, left.toPoint() + QPoint(120, 40));
+
+        QTRY_VERIFY(overBlock("JavaScript"));
+        click(part("codeWrap"));
+        QTRY_VERIFY(page->codeBlock().value("height").toReal() > tall);
+        QTRY_VERIFY(!part("wideBar")->isVisible());
+        click(part("codeWrap"));
+        QTRY_COMPARE(page->codeBlock().value("height").toReal(), tall);
+        QTRY_VERIFY(overBlock("Plain Text"));
+        QVERIFY(!part("codeWrap")->isVisible());
+        move(QPointF(page->width() / 2, page->height() - 4));
+        QTRY_VERIFY(!part("codePill")->isVisible());
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(overBlock("JavaScript"));
+        auto *box = window->findChild<QObject *>("languageBox");
+        click(part("codeLanguage"));
+        QTRY_VERIFY(box->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!box->property("visible").toBool());
+        QVERIFY(page->editing());
+        const auto choose = [&](const QByteArray &typed) {
+            QVERIFY(overBlock("JavaScript") || overBlock("Rust"));
+            click(part("codeLanguage"));
+            QTRY_VERIFY(box->property("opened").toBool());
+            for (const char letter : typed)
+                QTest::keyClick(window, letter);
+            QTRY_COMPARE(window->findChild<QQuickItem *>("languageList")->property("currentIndex").toInt(), 0);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!box->property("visible").toBool());
+        };
+        choose("javascript");
+        QCOMPARE(page->markdown(), source);
+        choose("rus");
+        QCOMPARE(page->markdown(), QByteArray(source).replace("```js", "```rust"));
+        QVERIFY(app.backend.unsaved());
+        choose("mylang");
+        QCOMPARE(page->markdown(), QByteArray(source).replace("```js", "```mylang"));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(page->markdown(), source);
+        QCOMPARE(app.warnings, QStringList());
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         QTemporaryDir dir;
         App app(dir.path());
@@ -957,7 +1049,7 @@ private slots:
         QTRY_VERIFY(bar->opacity() > .9);
         QTRY_COMPARE(bar->opacity(), 0.);
 
-        auto *track = window->findChild<QQuickItem *>("scrollTrack");
+        auto *track = item(bar, "scrollTrack");
         QVERIFY(track);
         QCOMPARE(track->width(), 3.);
         QTest::mouseMove(window, QPoint(window->width() - 12, 200));
