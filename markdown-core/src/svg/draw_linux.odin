@@ -140,7 +140,7 @@ shape_add :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) -> bool {
 	return true
 }
 
-shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, opacity: f64) {
+shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, opacity: f64) -> bool {
 	m: Matrix
 	cairo.get_matrix(cr, &m)
 	cairo.save(cr)
@@ -151,7 +151,7 @@ shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, o
 	x0, y0 = math.floor(x0), math.floor(y0)
 	w, h := int(math.ceil(x1 - x0)), int(math.ceil(y1 - y0))
 	if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
-		return
+		return true
 	}
 	cover := cairo.image_surface_create(.A8, i32(w), i32(h))
 	defer cairo.surface_destroy(cover)
@@ -161,16 +161,18 @@ shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, o
 	cairo.set_matrix(drawn, &m)
 	cairo.set_source(drawn, group)
 	cairo.paint(drawn)
+	failed := cairo.status(drawn) != 0
 	cairo.destroy(drawn)
 	cairo.surface_flush(cover)
 	pixels := cairo.image_surface_get_data(cover)
-	if pixels == nil {
-		return
+	if failed || pixels == nil {
+		return false
 	}
 	blur(pixels, w, h, int(cairo.image_surface_get_stride(cover)), shadow.blur)
 	cairo.surface_mark_dirty(cover)
 	cairo.set_source_rgba(cr, shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a * opacity)
 	cairo.mask_surface(cr, cover, x0 + shadow.dx, y0 + shadow.dy)
+	return true
 }
 
 blur :: proc(pixels: [^]u8, w, h, stride: int, deviation: f64) {
@@ -275,8 +277,8 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	}
 	defer if layered {
 		group := cairo.pop_group(cr)
-		if shadowed {
-			shadow_draw(cr, group, shadow, opacity)
+		if shadowed && !shadow_draw(cr, group, shadow, opacity) {
+			s.failed = true
 		}
 		cairo.set_source(cr, group)
 		cairo.paint_with_alpha(cr, opacity)
@@ -366,6 +368,9 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	for &run, i in runs {
 		one := &shaped[i]
 		one.font = font_of(&s.styles[run.element])
+		for separator in ([?]string{"\u0085", "\u2028", "\u2029"}) {
+			run.text, _ = strings.replace_all(run.text, separator, " ", context.temp_allocator)
+		}
 		one.para = text.paragraph_create(run.text, {{start = 0, end = len(run.text), font = one.font}})
 		run.width = f64(text.paragraph_natural_width(one.para)) * font_grows(&s.styles[run.element])
 	}
@@ -475,12 +480,13 @@ draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
 	defer cairo.restore(cr)
 	set_time(s, 0)
 	s.width, s.height = int(math.ceil(w)), int(math.ceil(h))
+	s.failed = false
 	sx, sy := w / s.box[2], h / s.box[3]
 	if !concat(cr, {sx, 0, 0, sy, x - s.box[0] * sx, y - s.box[1] * sy}) {
 		return false
 	}
 	draw_element(s, cr, 0)
-	return cairo.status(cr) == 0
+	return cairo.status(cr) == 0 && !s.failed
 }
 
 platform_open :: proc(s: ^Svg) {}

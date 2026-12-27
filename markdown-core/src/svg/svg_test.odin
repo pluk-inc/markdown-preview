@@ -888,3 +888,24 @@ test_an_emoji_in_skewed_text_shows :: proc(t: ^testing.T) {
 	}
 	testing.expectf(t, inked > 100, "%d", inked)
 }
+
+@(test)
+test_a_line_separator_does_not_end_the_text :: proc(t: ^testing.T) {
+	when ODIN_OS != .Darwin {
+		drawn :: proc(t: ^testing.T, separator: string) -> (pixels: [100 * 40 * 4]u8) {
+			source := fmt.tprintf(`<svg viewBox="0 0 100 40"><text x="50" y="30" font-size="24" text-anchor="middle">A%sB</text></svg>`, separator)
+			s, ok := open(transmute([]u8)source)
+			testing.expect(t, ok)
+			if ok {
+				defer close(s)
+				testing.expect(t, draw(s, 0, 100, 40, &pixels[0], 400))
+			}
+			return
+		}
+		spaced := drawn(t, " ")
+		for separator in ([?]string{"&#x2028;", "\u2028", "\u2029", "\u0085"}) {
+			testing.expectf(t, drawn(t, separator) == spaced, "%q", separator)
+		}
+		free_all(context.temp_allocator)
+	}
+}
