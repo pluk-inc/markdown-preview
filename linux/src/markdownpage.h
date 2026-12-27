@@ -195,6 +195,8 @@ private:
     void answerImages();
     void findWideBlocks();
     void updateCode();
+    void showCode(const QVariantMap &block, const QVariantMap &wide);
+    void forgetCode();
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
     QString selectedText() const;

@@ -46,11 +46,20 @@ void MarkdownPage::updateCode() {
                      {"wrapped", code.wrapped}, {"fenced", code.fenced}, {"language", word}, {"name", CodeLanguages::name(word)}};
         }
     }
-    if (block != m_codeBlock || wide != m_wideBlock) {
-        m_codeBlock = block;
-        m_wideBlock = wide;
-        emit codeChanged();
-    }
+    showCode(block, wide);
+}
+
+void MarkdownPage::showCode(const QVariantMap &block, const QVariantMap &wide) {
+    if (block == m_codeBlock && wide == m_wideBlock)
+        return;
+    m_codeBlock = block;
+    m_wideBlock = wide;
+    emit codeChanged();
+}
+
+void MarkdownPage::forgetCode() {
+    m_wide.clear();
+    showCode({}, {});
 }
 
 bool MarkdownPage::copyCode(qlonglong id) {

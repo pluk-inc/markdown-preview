@@ -210,6 +210,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     stopMotion();
     m_pressed = m_dragging = false;
     m_preedit = {};
+    forgetCode();
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
         if (picture(it.key()) != it.value()) {
@@ -243,6 +244,7 @@ void MarkdownPage::giveDocument() {
     mdcore_caret_clear(core());
     mdcore_select_none(core());
     mdcore_forget_history(core());
+    forgetCode();
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
     forgetImages();

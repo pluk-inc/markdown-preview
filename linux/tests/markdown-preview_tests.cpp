@@ -1021,6 +1021,10 @@ private slots:
         QVERIFY(write(path, other));
         QTRY_COMPARE(page->markdown(), other);
         QVERIFY(!box->property("opened").toBool());
+        QTRY_VERIFY(overBlock("Python"));
+        page->reload(source);
+        QVERIFY(page->codeBlock().isEmpty() && page->wideBlock().isEmpty());
+        QTRY_VERIFY(overBlock("JavaScript"));
         QCOMPARE(app.warnings, QStringList());
     }
 

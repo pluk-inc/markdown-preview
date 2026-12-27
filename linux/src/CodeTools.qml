@@ -14,7 +14,7 @@ Item {
     readonly property var block: shows ? page.codeBlock : none
     readonly property var wide: scrolls ? page.wideBlock : none
 
-    function close() { languages.close() }
+    function close() { languages.close(); copy.copied = undefined }
     function follow() {
         if (held)
             return
