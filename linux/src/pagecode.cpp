@@ -19,8 +19,13 @@ void MarkdownPage::leaveCode() {
 }
 
 void MarkdownPage::findWideBlocks() {
-    m_wide.resize(64);
-    m_wide.resize(std::clamp(mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), 64), 0L, 64L));
+    m_wide.resize(8);
+    long count = mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), long(m_wide.size()));
+    if (count > long(m_wide.size())) {
+        m_wide.resize(count);
+        count = std::min(count, mdcore_scrolling_codes(core(), m_y, m_y + height(), m_wide.data(), count));
+    }
+    m_wide.resize(std::max(0L, count));
 }
 
 void MarkdownPage::updateCode() {
@@ -48,10 +53,12 @@ void MarkdownPage::updateCode() {
     }
 }
 
-void MarkdownPage::copyCode(qlonglong id) {
+bool MarkdownPage::copyCode(qlonglong id) {
     long length = 0;
-    if (const char *text = core() ? mdcore_code_text(core(), id, &length) : nullptr)
+    const char *text = core() ? mdcore_code_text(core(), id, &length) : nullptr;
+    if (text)
         QGuiApplication::clipboard()->setText(QString::fromUtf8(text, length));
+    return text;
 }
 
 void MarkdownPage::wrapCode(qlonglong id, bool wrapped) {

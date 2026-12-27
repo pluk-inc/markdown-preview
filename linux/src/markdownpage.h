@@ -96,7 +96,7 @@ public:
     QVariantMap wideBlock() const { return m_wideBlock; }
     Q_INVOKABLE void pointAtCode(qreal x, qreal y);
     Q_INVOKABLE void leaveCode();
-    Q_INVOKABLE void copyCode(qlonglong id);
+    Q_INVOKABLE bool copyCode(qlonglong id);
     Q_INVOKABLE void wrapCode(qlonglong id, bool wrapped);
     Q_INVOKABLE void scrollCode(qlonglong id, qreal to);
     Q_INVOKABLE QVariantList codeLanguages(const QString &query, const QString &current) const;

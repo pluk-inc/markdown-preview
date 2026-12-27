@@ -4,8 +4,8 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, pictures from the web, animated pictures,
-scroll bars on wide code, and dragging or zooming a diagram.
+Not here yet: tabs, settings, pictures from the web, animated pictures, and
+dragging or zooming a diagram.
 
 ## Build
 

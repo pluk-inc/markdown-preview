@@ -118,10 +118,12 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
+    function closeBoxes() { linkBox.close(); codeTools.close() }
+
     Connections {
         target: backend
-        function onOpened(markdown, folder, fragment) { linkBox.close(); page.open(markdown, folder, fragment) }
-        function onChanged(markdown) { linkBox.close(); page.reload(markdown) }
+        function onOpened(markdown, folder, fragment) { win.closeBoxes(); page.open(markdown, folder, fragment) }
+        function onChanged(markdown) { win.closeBoxes(); page.reload(markdown) }
         function onConflicted() { if (!backend.leaving) conflict.open() }
         function onPlaceRequested(fragment) { page.goToHeading(fragment) }
         function onCloseRequested() { win.close() }

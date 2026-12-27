@@ -14,6 +14,7 @@ Item {
     readonly property var block: shows ? page.codeBlock : none
     readonly property var wide: scrolls ? page.wideBlock : none
 
+    function close() { languages.close() }
     function follow() {
         if (held)
             return
@@ -105,7 +106,7 @@ Item {
                 property var copied
                 glyph: copied !== undefined && copied === tools.block.id ? "check" : "copy"
                 name: glyph === "check" ? qsTr("Copied") : qsTr("Copy")
-                onClicked: { tools.page.copyCode(tools.block.id); copied = tools.block.id; shown.restart() }
+                onClicked: if (tools.page.copyCode(tools.block.id)) { copied = tools.block.id; shown.restart() }
                 Timer { id: shown; interval: 1500; onTriggered: copy.copied = undefined }
             }
         }

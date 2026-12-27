@@ -1007,6 +1007,20 @@ private slots:
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(page->markdown(), source);
+
+        QVERIFY(!page->copyCode(-1));
+        const auto languages = page->codeLanguages("c++", "cxx");
+        QCOMPARE(languages.value(0).toMap().value("id"), "cpp");
+        QVERIFY(languages.value(0).toMap().value("current").toBool());
+
+        QTRY_VERIFY(!app.backend.unsaved());
+        QVERIFY(overBlock("JavaScript"));
+        click(part("codeLanguage"));
+        QTRY_VERIFY(box->property("opened").toBool());
+        const QByteArray other = "```python\nfirst\n```\n\n" + source;
+        QVERIFY(write(path, other));
+        QTRY_COMPARE(page->markdown(), other);
+        QVERIFY(!box->property("opened").toBool());
         QCOMPARE(app.warnings, QStringList());
     }
 
