@@ -22,8 +22,6 @@ const QString interfaceGroup = QStringLiteral("org.gnome.desktop.interface");
 const QString documentKey = QStringLiteral("document-font-name");
 const QString controlsKey = QStringLiteral("font-name");
 
-// The installed family that "monospace" is in a configuration, or in the
-// current one for null.
 QString monospaceIn(FcConfig *config) {
     FcPattern *pattern = FcPatternCreate();
     FcPatternAddString(pattern, FC_FAMILY, reinterpret_cast<const FcChar8 *>("monospace"));
@@ -41,7 +39,7 @@ QString monospaceIn(FcConfig *config) {
     return name;
 }
 
-} // namespace
+}
 
 Fonts::Fonts(const QString &fontconfigFile, QObject *parent)
     : QObject(parent), m_controls(QGuiApplication::font().family()), m_document(QGuiApplication::font().family()), m_file(fontconfigFile), m_ownFile(!fontconfigFile.isEmpty()) {
@@ -67,7 +65,6 @@ Fonts::Fonts(const QString &fontconfigFile, QObject *parent)
         QDBusMessage read = QDBusMessage::createMethodCall(portal, portalPath, settings, QStringLiteral("ReadOne"));
         read << interfaceGroup << key;
         auto *reply = new QDBusPendingCallWatcher(bus.asyncCall(read), this);
-        // With no answer the font of the app stays.
         connect(reply, &QDBusPendingCallWatcher::finished, this, [this, reply, key] {
             const QDBusPendingReply<QDBusVariant> answer = *reply;
             if (answer.isValid())
@@ -92,13 +89,14 @@ void Fonts::setFont(const QString &key, const QString &name) {
 }
 
 QString Fonts::family(const QString &name) {
-    // Pango's words for a style, which can stand between the family and the size.
     static const QSet<QString> styles{
         "thin", "ultra-light", "extra-light", "light", "semi-light", "demi-light", "book", "regular", "normal", "medium",
         "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy", "black", "ultra-heavy", "italic", "oblique",
         "roman", "condensed", "semi-condensed", "extra-condensed", "ultra-condensed", "expanded", "semi-expanded",
     };
-    QStringList words = name.section(',', 0, 0).simplified().split(' ', Qt::SkipEmptyParts);
+    if (name.contains(','))
+        return name.section(',', 0, 0).simplified();
+    QStringList words = name.simplified().split(' ', Qt::SkipEmptyParts);
     bool number = false;
     if (!words.isEmpty() && (words.last().toDouble(&number), number))
         words.removeLast();
@@ -108,8 +106,6 @@ QString Fonts::family(const QString &name) {
 }
 
 void Fonts::readCode(bool again) {
-    // The configuration that the app started with does not see a change, so a
-    // new one is read and asked.
     FcConfig *config = nullptr;
     if (m_ownFile) {
         config = FcConfigCreate();
@@ -127,17 +123,16 @@ void Fonts::readCode(bool again) {
     emit changed();
 }
 
-// The file can be written in place, replaced, or not be there yet, so its
-// nearest folder that exists is watched too.
 void Fonts::watch() {
     QString folder = QFileInfo(m_file).absolutePath();
     while (!QFileInfo::exists(folder) && folder != "/")
         folder = QFileInfo(folder).absolutePath();
-    const QStringList before = m_watcher.files() + m_watcher.directories();
-    for (const QString &path : before)
-        if (path != m_file && path != folder)
-            m_watcher.removePath(path);
-    for (const QString &path : {m_file, folder})
-        if (!before.contains(path) && QFileInfo::exists(path))
-            m_watcher.addPath(path);
+    if (const QStringList before = m_watcher.files() + m_watcher.directories(); !before.isEmpty())
+        m_watcher.removePaths(before);
+    QStringList wanted{folder};
+    if (QFileInfo::exists(m_file))
+        wanted << m_file;
+    if (QFileInfo(folder).isSymLink())
+        wanted << QFileInfo(folder).absolutePath();
+    m_watcher.addPaths(wanted);
 }

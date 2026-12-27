@@ -36,9 +36,6 @@ int lines(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
 }
 
-// The window's item with this objectName. What a Repeater, ListView or Loader
-// makes isn't a QObject child of the window, so findChild never finds it; walk
-// the items instead. Popups aren't items: find those with findChild.
 QQuickItem *item(QQuickItem *from, const QString &name) {
     for (auto *child : from->childItems()) {
         if (child->objectName() == name)
@@ -49,7 +46,6 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
-// The real window, with nothing of the desktop's.
 struct App {
     explicit App(const QString &dir) : translator(dir + "/language"), theme(dir) {
         QCoreApplication::installTranslator(&translator);
@@ -88,7 +84,6 @@ struct App {
     MarkdownPage *page = nullptr;
 };
 
-// A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
     write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8()
@@ -102,7 +97,6 @@ QJsonObject readCatalog(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
 }
 
-// The placeholders in a text, sorted: %1 to %99, and the count (%n, %Ln).
 QStringList placeholders(const QString &text) {
     static const QRegularExpression placeholder("%L?(?:[1-9][0-9]?|n)");
     QStringList found;
@@ -112,10 +106,6 @@ QStringList placeholders(const QString &text) {
     return found;
 }
 
-// Every text the sources hand to qsTr() or tr(), and whether a call passes it
-// a count. It walks the code a token at a time, so a string never hides a
-// comment or the other way round, C++'s adjacent literals join, and QML's
-// single quotes count. A text that isn't a literal can't be in a catalog.
 QMap<QString, bool> translatables(const QString &folder, QStringList *problems) {
     QMap<QString, bool> found;
     for (const QFileInfo &info : QDir(folder).entryInfoList({"*.qml", "*.js", "*.cpp", "*.h"}, QDir::Files)) {
@@ -181,7 +171,6 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
                     literal(&text);
                     skipSpace();
                 } while (i < code.size() && code[i] == '"');
-                // The arguments after the text, to the call's closing parenthesis.
                 int depth = 0, commas = 0;
                 while (i < code.size()) {
                     const QChar d = code[i];
@@ -207,14 +196,13 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
     return found;
 }
 
-} // namespace
+}
 
 class MarkdownPreviewTests : public QObject {
     Q_OBJECT
 
 private slots:
     void initTestCase() {
-        // The window keeps its sidebar in a file, which must not be the user's.
         QVERIFY(m_config.isValid());
         qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
         QQuickStyle::setStyle("Material");
@@ -233,25 +221,22 @@ private slots:
         };
         FolderTree tree;
         tree.setCurrent(dir.filePath("root/b.md"));
-        QCOMPARE(tree.rowCount(), 0); // not read before it shows
+        QCOMPARE(tree.rowCount(), 0);
         tree.setActive(true);
         QCOMPARE(names(tree), QStringList({"sub", "A2.markdown", "a10.md", "b.md"}));
         QCOMPARE(tree.currentRow(), 3);
 
-        // The root stays for a file below it, and its folders open.
         tree.setCurrent(dir.filePath("root/sub/deep/x.md"));
         QCOMPARE(tree.rootName(), QString("root"));
         QCOMPARE(names(tree), QStringList({"sub", "-deep", "--x.md", "-y.md", "A2.markdown", "a10.md", "b.md"}));
         QCOMPARE(tree.currentRow(), 2);
         QCOMPARE(tree.parentRow(2), 1);
 
-        // A folder that closes stays closed when the files change.
         tree.toggle(0);
         QCOMPARE(tree.currentRow(), -1);
         QVERIFY(write(dir.filePath("root/c.md"), "# c"));
         QTRY_COMPARE(names(tree), QStringList({"sub", "A2.markdown", "a10.md", "b.md", "c.md"}));
 
-        // A file somewhere else brings its own folder.
         QVERIFY(QDir(dir.path()).mkpath("other") && write(dir.filePath("other/z.md"), "# z"));
         tree.setCurrent(dir.filePath("other/z.md"));
         QCOMPARE(tree.rootName(), QString("other"));
@@ -277,7 +262,6 @@ private slots:
         backend.open(dir.filePath("a.md"));
         backend.open(dir.filePath("none.md"));
         QVERIFY(backend.error().contains("none.md"));
-        // The file before stays.
         QCOMPARE(backend.name(), QString("a.md"));
         backend.openUrl(QUrl("https://example.com/a.md"));
         QVERIFY(!backend.error().isEmpty());
@@ -311,6 +295,40 @@ private slots:
         }
     }
 
+    void showsTheFilesOfTheRootFolder() {
+        FolderTree tree;
+        tree.setProperty("active", true);
+        tree.setProperty("current", "/a.md");
+        QCOMPARE(tree.property("root").toString(), QString("/"));
+    }
+
+    void followsALinkToAnotherFolder() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("there") && QDir(dir.path()).mkpath("here"));
+        const QString path = dir.filePath("there/a.md"), link = dir.filePath("here/a.md");
+        QVERIFY(write(path, "one"));
+        QVERIFY(QFile::link(path, link));
+        Backend backend;
+        QSignalSpy changed(&backend, &Backend::changed);
+        backend.open(link);
+        QVERIFY(QFile::remove(path));
+        QTest::qWait(200);
+        QVERIFY(write(path, "two"));
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(changed[0][0].toByteArray(), QByteArray("two"));
+    }
+
+    void aFileThatBecomesTextCanBeEdited() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, "caf\xe9"));
+        Backend backend;
+        backend.open(path);
+        QVERIFY(!backend.editable());
+        QVERIFY(write(path, QString::fromUtf8("caf\xe9").toUtf8()));
+        QTRY_VERIFY(backend.editable());
+    }
+
     void makesHeadingSlugsAsGitHubDoes() {
         QCOMPARE(MarkdownPage::headingSlugs({"Hello, World!", "Hello World", "Größe_2 - a", "Hello World"}),
                  QStringList({"hello-world", "hello-world-1", "größe_2---a", "hello-world-2"}));
@@ -322,6 +340,7 @@ private slots:
         QTest::newRow("Noto Serif Semi-Bold Italic 10.5") << "Noto Serif";
         QTest::newRow("Source Sans 3 11") << "Source Sans 3";
         QTest::newRow("Cantarell, Sans 11") << "Cantarell";
+        QTest::newRow("Source Sans 3, Sans 11") << "Source Sans 3";
         QTest::newRow("Bold 11") << "Bold";
         QTest::newRow("") << "";
     }
@@ -332,7 +351,6 @@ private slots:
     }
 
     void codeFollowsTheMonospaceFont() {
-        // Two families that are installed and that fontconfig calls the same.
         QStringList families;
         for (const QString &name : QFontDatabase::families())
             if (!name.contains('[') && !QFontDatabase::isPrivateFamily(name) && families.size() < 2 && QFontDatabase::isFixedPitch(name))
@@ -391,15 +409,12 @@ private slots:
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
-        // The fake Hyprland lives outside the theme directory, whose changes
-        // the Theme also follows.
         QTemporaryDir dir, hypr;
         const QString command = fakeHyprctl(hypr.path());
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
         QLocalServer events;
         QVERIFY(events.listen(hypr.filePath("events.sock")));
 
-        // Once on start, and once more when the event socket connects.
         Theme theme(dir.path(), nullptr, command, events.fullServerName());
         QTRY_VERIFY(events.hasPendingConnections());
         QLocalSocket *hyprland = events.nextPendingConnection();
@@ -409,7 +424,6 @@ private slots:
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":10}"));
         QTest::qWait(300);
         QCOMPARE(lines(hypr.filePath("calls")), 2);
-        // Events arrive in pieces; only a whole configreloaded line counts.
         hyprland->write("activewindow>>kitty,~\nconfigrel");
         hyprland->flush();
         QTest::qWait(100);
@@ -454,7 +468,6 @@ private slots:
     }
 
     void translatorSeesAFirstPick() {
-        // Before the first pick there is no ~/.config/omarchy to watch.
         QTemporaryDir dir;
         QVERIFY(write(dir.path() + "/da.json", R"({"Save": "Gem"})"));
         Translator translator(dir.path() + "/omarchy/language", dir.path());
@@ -474,14 +487,10 @@ private slots:
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 21), QString("%n клип"));
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 22), QString("%n клипа"));
         QCOMPARE(translator.translate("Main", "%n clips", nullptr, 25), QString("%n клипов"));
-        // An untranslated counted string falls back to English, with English rules.
         QCOMPARE(translator.translate("Main", "%n files", nullptr, 21), QString("%n files"));
     }
 
     void englishCatalogListsEveryString() {
-        // en.json is what translators work from: every text the sources
-        // translate is in it, as itself or, when counted, as its English
-        // plural forms, and nothing else is.
         const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
         QStringList problems;
         const QMap<QString, bool> used = translatables(sources, &problems);
@@ -503,9 +512,6 @@ private slots:
     }
 
     void catalogsMatchTheEnglishOne() {
-        // A catalog may lack a string (it shows in English meanwhile), but what
-        // it has translates something in en.json, with the same placeholders,
-        // and a counted string has every form its language uses.
         const QString folder = QFileInfo(QFINDTESTDATA("../src/i18n/en.json")).absolutePath();
         const QJsonObject english = readCatalog(folder + "/en.json");
         QStringList problems;
@@ -514,7 +520,6 @@ private slots:
             const QJsonObject catalog = readCatalog(file.filePath());
             if (catalog.isEmpty())
                 problems << code + ": not a JSON object, or empty";
-            // Some languages reach a form only at a million ("many" in French).
             QSet<QString> categories{"other", Translator::pluralCategory(code, 1000000)};
             for (long long n = 0; n <= 1000; ++n)
                 categories << Translator::pluralCategory(code, n);
@@ -534,7 +539,6 @@ private slots:
                     for (const QString &category : categories)
                         if (forms.value(category).toString().isEmpty())
                             problems << where + "needs its " + category + " form";
-                    // A form other than "other" may say its number in words.
                     for (auto form = forms.begin(); form != forms.end(); ++form) {
                         const QStringList has = placeholders(form.value().toString());
                         QStringList needed = wanted;
@@ -567,7 +571,6 @@ private slots:
         backend.compare("one\r\ntwo\r\n");
         QVERIFY(!backend.unsaved());
 
-        // The line breaks of the file stay, also for pasted ones.
         backend.typed();
         QVERIFY(backend.save("one\r\nnew\ntwo\r\n"));
         QCOMPARE(text(), QByteArray("one\r\nnew\r\ntwo\r\n"));
@@ -575,7 +578,6 @@ private slots:
         QCOMPARE(QFileInfo(path).permissions(), permissions);
         QVERIFY(!backend.unsaved());
 
-        // Another program saved: nothing of either is lost with no answer.
         backend.typed();
         QVERIFY(write(path, "theirs\r\n"));
         QVERIFY(!backend.save("mine\r\n"));
@@ -593,14 +595,12 @@ private slots:
         QCOMPARE(changed.last()[0].toByteArray(), QByteArray("again\r\n"));
         QVERIFY(!backend.unsaved() && !backend.changedOnDisk());
 
-        // The line breaks that another program gave the file stay too.
         QVERIFY(write(path, "one\ntwo\n"));
         QTRY_COMPARE(changed.last()[0].toByteArray(), QByteArray("one\ntwo\n"));
         backend.typed();
         QVERIFY(backend.save("one\ntwo\nthree\n"));
         QCOMPARE(text(), QByteArray("one\ntwo\nthree\n"));
 
-        // Another file waits for the answer.
         QVERIFY(write(dir.filePath("b.md"), "b"));
         backend.typed();
         backend.open(dir.filePath("b.md"));
@@ -624,14 +624,12 @@ private slots:
         QCOMPARE(closing.size(), 1);
         QVERIFY(backend.mayClose());
 
-        // Bytes that are not text would not come back as they were.
         QVERIFY(write(path, "caf\xe9"));
         backend.open(path);
         QVERIFY(!backend.editable());
         QVERIFY(!backend.save("x", true));
         QCOMPARE(text(), QByteArray("caf\xe9"));
 
-        // A folder that takes no file: the save fails and the edits stay.
         QVERIFY(write(path, "ok"));
         backend.open(path);
         backend.typed();
@@ -662,7 +660,6 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
         };
 
-        // Reading: the keys are commands and never text.
         QTest::keyClick(window, Qt::Key_X);
         QCOMPARE(page->markdown(), read());
         QVERIFY(!item(window->contentItem(), "formatBar")->isVisible());
@@ -674,7 +671,6 @@ private slots:
         QVERIFY(page->editing() && page->hasActiveFocus());
         QVERIFY(item(window->contentItem(), "formatBar")->isVisible());
         QTest::qWait(50);
-        // These are shortcuts of the window while reading.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         type("joq /?tf ");
         QCOMPARE(page->markdown(), QByteArray("joq /?tf One\n\nTwo words\n\n- [ ] job\n"));
@@ -697,7 +693,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(page->markdown(), QByteArray("One\n\nTwo words\n\n- [ ] job\n"));
 
-        // The formatting row.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_End, Qt::ShiftModifier);
         QVERIFY(page->hasSelection());
@@ -715,7 +710,6 @@ private slots:
         page->apply("h0");
         QVERIFY(page->markdown().startsWith("One\n"));
 
-        // The button of a menu is on while the menu shows.
         auto *headings = window->findChild<QObject *>("headingMenu");
         auto *headingButton = item(window->contentItem(), "format-heading");
         QVERIFY(!headingButton->property("checked").toBool());
@@ -727,7 +721,6 @@ private slots:
         QVERIFY(!headingButton->property("checked").toBool());
         QVERIFY(page->editing() && page->hasActiveFocus());
 
-        // A link, from its key.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_End, Qt::ShiftModifier);
         QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
@@ -740,7 +733,6 @@ private slots:
         QVERIFY(page->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
 
-        // Cut and paste are Markdown.
         page->selectAll();
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
         QCOMPARE(QGuiApplication::clipboard()->text(), QString("One\n\nTwo words\n\n- [ ] job\n"));
@@ -751,7 +743,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
         QVERIFY(page->markdown().startsWith("One\n"));
 
-        // An input method: its text is there while it is made.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         const auto compose = [&](const QString &preedit, const QString &commit) {
             QInputMethodEvent event(preedit, {});
@@ -769,7 +760,30 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QVERIFY(page->markdown().startsWith("One"));
 
-        // The source has every byte, and the switch keeps the edits.
+        {
+            const QByteArray whole = page->markdown();
+            QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier);
+            QInputMethodEvent event;
+            event.setCommitString("Two", -3, 3);
+            QCoreApplication::sendEvent(page, &event);
+            QCOMPARE(page->markdown(), "Two" + whole.mid(3));
+            QInputMethodEvent back;
+            back.setCommitString({}, -3, 3);
+            QCoreApplication::sendEvent(page, &back);
+            QCOMPARE(page->markdown(), whole.mid(3));
+            type("One");
+            QCOMPARE(page->markdown(), whole);
+
+            const QPointF at = page->mapToScene(page->inputMethodQuery(Qt::ImCursorRectangle).toRectF().center());
+            QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+            const QPointF start = page->mapToScene(page->inputMethodQuery(Qt::ImCursorRectangle).toRectF().center());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, start.toPoint());
+            QVERIFY(page->hasSelection());
+            QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+            QCOMPARE(QGuiApplication::clipboard()->text(), QString("One"));
+        }
+
         QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
         QVERIFY(page->source());
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
@@ -778,7 +792,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(page->headings().size(), 1);
 
-        // While editing, letters alone are no commands, also from the sidebar.
         auto *sidebar = item(window->contentItem(), "sidebar");
         const auto both = Qt::ControlModifier | Qt::ShiftModifier;
         QTest::keyClick(window, Qt::Key_B, both);
@@ -799,7 +812,6 @@ private slots:
         QCOMPARE(read(), QByteArray("# One\n\nTwo words\n\n- [ ] job\n"));
         QVERIFY(!app.backend.unsaved());
 
-        // Leaving Edit Mode keeps what is not saved; closing asks.
         type("!");
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(!page->editing() && app.backend.unsaved());
@@ -813,7 +825,6 @@ private slots:
         QTRY_VERIFY(!leaving->property("visible").toBool());
         QVERIFY(app.backend.unsaved() && !app.backend.leaving());
 
-        // Another program saves too: the save asks first.
         QVERIFY(write(path, "theirs\n"));
         QTRY_VERIFY(app.backend.changedOnDisk());
         QCOMPARE(page->markdown(), mine);
@@ -834,9 +845,30 @@ private slots:
         QCOMPARE(read(), mine);
         QVERIFY(!app.backend.unsaved());
 
-        // With the answer, the window closes with the text saved.
         page->setEditing(true);
         page->forceActiveFocus();
+        QVERIFY(write(dir.filePath("b.md"), "Other\n"));
+        type("Y");
+        app.backend.open(dir.filePath("b.md"));
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(app.backend.name(), QString("b.md"));
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QTest::qWait(100);
+        QVERIFY(!leaving->property("visible").toBool());
+        QVERIFY(read().contains('Y'));
+
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(page->editing() && page->hasSelection());
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(linkBox->property("opened").toBool());
+        QVERIFY(write(dir.filePath("b.md"), "Changed\n"));
+        QTRY_VERIFY(!linkBox->property("visible").toBool());
+        QCOMPARE(page->markdown(), QByteArray("Changed\n"));
+        app.backend.open(path);
+        QTRY_COMPARE(app.backend.name(), QString("a.md"));
+
         type("Z");
         window->close();
         QTRY_VERIFY(leaving->property("opened").toBool());
@@ -847,7 +879,6 @@ private slots:
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
-        // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
         App app(dir.path());
         QVERIFY(app.window && app.page);
@@ -868,7 +899,6 @@ private slots:
         backend.open(dir.filePath("a.md"));
         QVERIFY(page->isVisible());
         QTRY_VERIFY(page->contentHeight() > 4000);
-        // The page is drawn: not only its background is there.
         auto drawn = [&] {
             const QImage image = window->grabWindow();
             for (int y = 0; y < image.height(); ++y)
@@ -882,13 +912,11 @@ private slots:
         const qreal top = page->contentY();
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(page->contentY() > top + 300);
-        // The scroll bar shows with a scroll, and goes some time later.
         auto *bar = window->findChild<QQuickItem *>("scrollBar");
         QVERIFY(bar);
         QTRY_VERIFY(bar->opacity() > .9);
         QTRY_COMPARE(bar->opacity(), 0.);
 
-        // It gets a track when the pointer is near.
         auto *track = window->findChild<QQuickItem *>("scrollTrack");
         QVERIFY(track);
         QCOMPARE(track->width(), 3.);
@@ -897,7 +925,6 @@ private slots:
         QTest::mouseMove(window, QPoint(window->width() / 2, 200));
         QTRY_COMPARE(track->width(), 3.);
 
-        // The touchpad goes 2.5 points for each one, as in GTK.
         ulong time = 1000;
         auto fingers = [&](Qt::ScrollPhase phase, int y, ulong later) {
             time += later;
@@ -911,10 +938,8 @@ private slots:
         for (int i = 0; i < 10; ++i)
             fingers(Qt::ScrollUpdate, -4, 10);
         QCOMPARE(page->contentY(), from + 100);
-        // Fingers that rest first do not flick the page.
         fingers(Qt::ScrollEnd, 0, 200);
         QVERIFY(!page->moving());
-        // A flick goes on for its speed divided by the friction.
         auto flick = [&] {
             fingers(Qt::ScrollBegin, 0, 0);
             for (int i = 0; i < 5; ++i)
@@ -927,7 +952,11 @@ private slots:
         QTRY_VERIFY(!page->moving());
         const qreal once = page->contentY() - from;
         QVERIFY2(qAbs(once - (50 + 1000 / 4.)) < 3, QByteArray::number(once));
-        // One during another adds its speed to it.
+        flick();
+        QVERIFY(page->moving());
+        fingers(Qt::ScrollBegin, 0, 10);
+        QVERIFY(!page->moving());
+        fingers(Qt::ScrollEnd, 0, 200);
         from = page->contentY();
         flick();
         flick();
@@ -947,7 +976,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QVERIFY(page->hasSelection());
 
-        // Find: the keys are text in its field, and shortcuts outside of it.
         QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
         QTRY_VERIFY(!page->moving());
         auto *findBar = window->findChild<QQuickItem *>("find");
@@ -995,13 +1023,11 @@ private slots:
         QVERIFY(page->hasActiveFocus());
         QVERIFY(page->goToHeading("last"));
 
-        // A change of the file keeps the place.
         const qreal place = page->contentY();
         QVERIFY(write(dir.filePath("a.md"), markdown + "\nOne more.\n"));
         QTest::qWait(300);
         QVERIFY(qAbs(page->contentY() - place) < 200);
 
-        // The sidebar: its key shows it with the keys in it, and closes it.
         auto *sidebar = window->findChild<QQuickItem *>("sidebar");
         QVERIFY(sidebar && !sidebar->isVisible());
         const qreal wide = page->width();
@@ -1014,12 +1040,12 @@ private slots:
         page->jumpTo(page->contentTop());
         QTRY_COMPARE(page->heading(), 0);
         QTest::keyClick(window, Qt::Key_Down);
-        QCOMPARE(page->contentY(), page->contentTop()); // the list moves, not the page
+        QCOMPARE(page->contentY(), page->contentTop());
         QTest::keyClick(window, Qt::Key_Return);
         QVERIFY(page->contentY() > 4000);
         QCOMPARE(page->heading(), 1);
         QTest::qWait(200);
-        QCOMPARE(page->heading(), 1); // though it cannot come to the top
+        QCOMPARE(page->heading(), 1);
 
         QVERIFY(write(dir.filePath("b.md"), "# Other"));
         for (int i = 0; i < 150; ++i)
@@ -1027,7 +1053,6 @@ private slots:
         QTest::keyClick(window, Qt::Key_F);
         QCOMPARE(files.currentRow(), 0);
 
-        // The list scrolls as the page does, and the page rests.
         QQuickItem *list = nullptr;
         for (auto *item : window->findChildren<QQuickItem *>("files"))
             list = item;
@@ -1104,6 +1129,10 @@ private slots:
         QTest::qWait(50);
         click("findBegins");
         QVERIFY(findBar->property("wordStart").toBool());
+        QTest::keyClick(window, Qt::Key_W, Qt::AltModifier);
+        QVERIFY(!findBar->property("wordStart").toBool());
+        QTest::keyClick(window, Qt::Key_W, Qt::AltModifier);
+        QVERIFY(findBar->property("wordStart").toBool());
         QCOMPARE(page->findTotal(), 1);
         click("findDone");
         QCOMPARE(field->property("text").toString(), QString());
@@ -1150,7 +1179,6 @@ private slots:
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The outline of the page and the files of its folder, one at a time.
 FocusScope {
     id: sidebar
 
@@ -11,7 +10,6 @@ FocusScope {
     property bool open: false
     property string pane: "outline"
     readonly property SidebarList list: pane === "files" ? fileList : outline
-    // While the keys are here, the arrows move in the list and not the page.
     readonly property bool keyed: visible && activeFocus
     signal fileChosen(string path)
     signal chosen()
@@ -23,7 +21,6 @@ FocusScope {
         open = true
         forceActiveFocus()
     }
-    // The key of a pane shows it, takes the keys to it, and closes it.
     function toggle(name) {
         if (open && pane === name && activeFocus)
             close()
@@ -52,7 +49,6 @@ FocusScope {
             chosen()
         }
     }
-    // Right opens a folder, left closes it or goes to the one around it.
     function sideways(opens) {
         if (pane !== "files")
             return
@@ -70,7 +66,6 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: theme.colors.dark_background || Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.04))
-        // A click between the rows is not one on the page.
         MouseArea { anchors.fill: parent }
     }
 

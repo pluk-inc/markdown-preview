@@ -2,8 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import MarkdownPreview
 
-// The rows of a pane of the sidebar. `marked` is the row of what the page
-// shows; the keys move `currentIndex`, which shows only while they are here.
 ListView {
     id: list
 
@@ -16,7 +14,6 @@ ListView {
     topMargin: 0
     bottomMargin: 6
     boundsBehavior: Flickable.StopAtBounds
-    // Only a finger on the screen drags the list, and not the mouse.
     acceptedButtons: Qt.NoButton
     keyNavigationEnabled: false
     highlightFollowsCurrentItem: false
@@ -49,7 +46,6 @@ ListView {
         onHoveredChanged: if (!hovered) bar.near = false
     }
 
-    // What is below belongs to the view and not to its rows, which move.
     SmoothScroll {
         id: motion
         parent: list

@@ -53,6 +53,30 @@ file. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
 
+## Things that are easy to break
+
+- The core answers no question while it draws, so the heading of the page is
+  looked up after a frame and not on a scroll.
+- The last headings of a page cannot come to its top, so a jump marks its
+  heading itself until the page moves.
+- The page has whole pixels of the screen, or text blurs at 125 and 150 %.
+- Qt rounds the movement of a touchpad to whole points. On Wayland the angle
+  is the same movement in twelfths of a point, so `ScrollMotion` takes the
+  rest from it. Its speeds and its friction are those of GTK 4.
+- Programs save in steps, or put a new file in the place of the old one, and
+  a theme or a font changes through a symlink. So the folders are watched
+  too, a watch is set again after each change, and a file that is gone keeps
+  its page.
+- A running fontconfig does not see a change of its files: `Fonts` reads a
+  new configuration.
+- `PortalFilePicker` listens for the answer before it asks, and gives up a
+  request that gets none, or the next dialog would wait for it.
+- `Translator` is also asked on worker threads, so its catalog has a lock.
+- A document opens only web and mail addresses and Markdown files, never a
+  program.
+
+The tests need two monospace families.
+
 ## Shortcuts
 
 The keys that are a letter or a sign alone work while reading. While editing
@@ -76,6 +100,7 @@ they are text, and the keys with Ctrl do the same.
 | ↑ ↓ ← →, Enter | Move and choose in the sidebar |
 | /, Ctrl+F | Find in the page |
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
+| Alt+W | Find only at the start of words |
 | Escape | End the search or editing, or close the sidebar |
 | Ctrl + − 0, Ctrl+wheel | Change the text size |
 | Ctrl+C, Ctrl+A | Copy, select all |

@@ -13,7 +13,6 @@ extern "C" {
 #include "mdcore.h"
 }
 
-// One drawn frame: a GPU buffer that the core shares, or pixels in memory.
 struct Frame {
     int width = 0, height = 0;
     quint64 number = 0;
@@ -27,16 +26,12 @@ struct Frame {
     Frame() = default;
     Frame(const Frame &) = delete;
     Frame &operator=(const Frame &) = delete;
-    // Gives the buffer back to the core, which then draws another frame there.
     ~Frame();
 };
 using FramePtr = std::shared_ptr<Frame>;
 
-// Owns the core of a page and the thread that draws its frames.
 class Frames {
 public:
-    // `eglDisplay` is that of the scene graph, or null when it has none: the
-    // frames then come through memory. `done` is called on the drawing thread.
     Frames(void *eglDisplay, std::function<void()> done);
     ~Frames();
     Frames(const Frames &) = delete;
@@ -44,12 +39,9 @@ public:
 
     void *core() const { return m_core; }
     void ask(double y, double target, double height);
-    // The newest frame. Waits a moment for the one that was asked for last,
-    // and longer when the one there is has another size.
     FramePtr newest(int width, int height, std::chrono::milliseconds wait, std::chrono::milliseconds waitForSize);
     quint64 done();
     quint64 asked();
-    // The scene graph could not show a shared buffer: use memory from now on.
     void refuseShared();
 
 private:
@@ -70,7 +62,6 @@ private:
     bool m_stops = false, m_refused = false;
     FramePtr m_newest;
 
-    // Only the drawing thread uses these.
     FramePtr m_drawn;
     QImage m_taken;
     std::thread m_thread;

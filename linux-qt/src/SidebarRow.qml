@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 
-// A row of the sidebar: a title, with an arrow and an icon in the files.
 Item {
     id: row
 
@@ -64,7 +63,6 @@ Item {
         text: row.title
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        // Said outright, or a Latin name keeps to the left in Arabic.
         horizontalAlignment: Text.AlignLeft
         font.pixelSize: 13
         font.weight: row.marked || (row.kind === "" && row.level === 0) ? Font.Medium : Font.Normal

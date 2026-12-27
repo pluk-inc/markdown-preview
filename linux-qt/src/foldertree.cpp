@@ -10,7 +10,7 @@ bool isBelow(const QString &path, const QString &folder) {
     return path.startsWith(folder.endsWith('/') ? folder : folder + '/');
 }
 
-} // namespace
+}
 
 FolderTree::FolderTree(QObject *parent) : QAbstractListModel(parent) {
     m_settle.setSingleShot(true);
@@ -101,16 +101,17 @@ void FolderTree::toggle(int row) {
     update();
 }
 
-// Opens the folders on the way to the current file. The user can close them
-// again: only another file, or showing the list again, opens them.
 void FolderTree::reveal() {
     if (!m_active)
         return;
     if (!m_current.isEmpty()) {
         if (m_root.isEmpty() || !isBelow(m_current, m_root))
             setRoot(QFileInfo(m_current).path());
-        for (QString folder = QFileInfo(m_current).path(); isBelow(folder, m_root); folder = QFileInfo(folder).path())
+        for (QString folder = QFileInfo(m_current).path(); isBelow(folder, m_root); folder = QFileInfo(folder).path()) {
             m_open.insert(folder);
+            if (folder == m_root)
+                break;
+        }
     }
     update();
 }
@@ -132,15 +133,12 @@ void FolderTree::list(const QString &folder, int depth, QList<Entry> &entries) c
     }
 }
 
-// Reads the open folders again and changes only the rows that differ, so the
-// list keeps its place.
 void FolderTree::update() {
     if (!m_active || m_root.isEmpty())
         return;
     QList<Entry> now;
     list(m_root, 0, now);
 
-    // A folder that opens or closes is the same row with another arrow.
     const auto same = [](const Entry &a, const Entry &b) { return a.path == b.path && a.folder == b.folder && a.depth == b.depth; };
     qsizetype first = 0, last = 0;
     const qsizetype most = std::min(now.size(), m_entries.size());

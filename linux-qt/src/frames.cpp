@@ -15,7 +15,7 @@ PFNEGLDESTROYIMAGEKHRPROC destroyImage() {
     return f;
 }
 
-} // namespace
+}
 
 Frame::~Frame() {
     if (eglImage)
@@ -25,7 +25,6 @@ Frame::~Frame() {
 }
 
 Frames::Frames(void *eglDisplay, std::function<void()> done) : m_display(eglDisplay), m_done(std::move(done)) {
-    // The core copies the surface.
     mdcore_surface surface{this, take, give, m_display && createImage() && destroyImage() ? share : nullptr};
     m_core = mdcore_create(&surface);
     m_thread = std::thread([this] { run(); });
@@ -90,7 +89,6 @@ void Frames::run() {
         const quint64 number = m_number;
         lock.unlock();
 
-        // Calls take, give, and share.
         mdcore_draw_toward(m_core, y, target);
         FramePtr old;
         if (m_drawn) {
@@ -155,7 +153,7 @@ bool Frames::share(void *user, mdcore_shared_image *image, bool) {
     static constexpr EGLint pitch[] = {EGL_DMA_BUF_PLANE0_PITCH_EXT, EGL_DMA_BUF_PLANE1_PITCH_EXT, EGL_DMA_BUF_PLANE2_PITCH_EXT, EGL_DMA_BUF_PLANE3_PITCH_EXT};
     static constexpr EGLint low[] = {EGL_DMA_BUF_PLANE0_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE2_MODIFIER_LO_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_LO_EXT};
     static constexpr EGLint high[] = {EGL_DMA_BUF_PLANE0_MODIFIER_HI_EXT, EGL_DMA_BUF_PLANE1_MODIFIER_HI_EXT, EGL_DMA_BUF_PLANE2_MODIFIER_HI_EXT, EGL_DMA_BUF_PLANE3_MODIFIER_HI_EXT};
-    constexpr quint64 noModifier = 0x00ffffffffffffffULL; // DRM_FORMAT_MOD_INVALID
+    constexpr quint64 noModifier = 0x00ffffffffffffffULL;
     std::vector<EGLint> attributes{EGL_WIDTH, image->width, EGL_HEIGHT, image->height,
                                    EGL_LINUX_DRM_FOURCC_EXT, EGLint(image->fourcc)};
     for (int i = 0; i < image->planes && i < 4; ++i) {

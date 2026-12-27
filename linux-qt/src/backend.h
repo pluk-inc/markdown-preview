@@ -8,8 +8,6 @@
 
 class FilePicker;
 
-// The file that the window shows. It writes to it only when the reader saves,
-// and never over a text of another program with no question.
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
@@ -51,10 +49,10 @@ signals:
     void pathChanged();
     void errorChanged();
     void opened(const QByteArray &markdown, const QString &folder, const QString &fragment);
-    // The file has another text now, saved by another program.
     void changed(const QByteArray &markdown);
     void stateChanged();
     void conflicted();
+    void leaveRequested();
     void placeRequested(const QString &fragment);
     void closeRequested();
 

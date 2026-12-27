@@ -17,7 +17,7 @@ const QHash<QString, int> styles{{"bold", MDCORE_FORMAT_BOLD}, {"italic", MDCORE
 const QHash<QString, int> lists{{"bullet", MDCORE_LIST_BULLET}, {"ordered", MDCORE_LIST_ORDERED}, {"task", MDCORE_LIST_TASK}};
 const QHash<QString, int> blocks{{"plain", MDCORE_BLOCK_NONE}, {"fence", MDCORE_BLOCK_PLAIN}, {"table", MDCORE_BLOCK_TABLE}};
 
-} // namespace
+}
 
 void MarkdownPage::setEditing(bool editing) {
     if (editing == m_editing)
@@ -428,7 +428,23 @@ void MarkdownPage::inputMethodEvent(QInputMethodEvent *event) {
         }
     };
     const bool had = m_preedit.start >= 0;
-    if (!event->commitString().isEmpty())
+    if (event->replacementStart() != 0 || event->replacementLength() > 0) {
+        if (had)
+            put({}, false);
+        const long caret = mdcore_caret_offset(core());
+        if (caret < 0)
+            return;
+        const QByteArray bytes = markdown();
+        const QString text = QString::fromUtf8(bytes), before = QString::fromUtf8(bytes.left(caret));
+        const qsizetype from = std::clamp(before.size() + event->replacementStart(), qsizetype(0), text.size());
+        const qsizetype to = std::min(from + event->replacementLength(), text.size());
+        const QByteArray typed = event->commitString().toUtf8();
+        mdcore_replace_text(core(), text.left(from).toUtf8().size(), text.left(to).toUtf8().size(), typed.constData(), typed.size());
+        if (event->preeditString().isEmpty()) {
+            edited();
+            return;
+        }
+    } else if (!event->commitString().isEmpty())
         put(event->commitString().toUtf8(), false);
     if (!event->preeditString().isEmpty() || m_preedit.start >= 0)
         put(event->preeditString().toUtf8(), true);

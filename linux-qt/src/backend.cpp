@@ -11,17 +11,15 @@ namespace {
 
 constexpr qint64 mostBytes = 64 * 1024 * 1024;
 
-// The text as valid UTF-8, which the Markdown core needs.
 QByteArray readText(QFile &file, bool &exact) {
     const QByteArray bytes = file.readAll();
     exact = bytes.isValidUtf8();
     return exact ? bytes : QString::fromUtf8(bytes).toUtf8();
 }
 
-} // namespace
+}
 
 Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
-    // An editor can write a file in steps, so read it once it has settled.
     m_settle.setSingleShot(true);
     m_settle.setInterval(60);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
@@ -47,6 +45,7 @@ void Backend::open(const QString &path, const QString &fragment) {
     m_nextPath = path;
     m_nextFragment = fragment;
     setState(true, m_changedOnDisk, true);
+    emit leaveRequested();
 }
 
 bool Backend::show(const QString &path, const QString &fragment) {
@@ -98,21 +97,22 @@ bool Backend::save(const QByteArray &text, bool replace) {
     if (m_path.isEmpty() || !m_editable)
         return false;
     const QByteArray bytes = asSaved(text);
-    if (QFile file(m_path); !replace && file.exists()) {
-        if (!file.open(QIODevice::ReadOnly)) {
-            setError(tr("Could not save %1: %2").arg(name(), file.errorString()));
+    QSaveFile file(m_path);
+    file.setDirectWriteFallback(false);
+    const bool written = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+    if (QFile now(m_path); !replace && now.exists()) {
+        if (!now.open(QIODevice::ReadOnly)) {
+            setError(tr("Could not save %1: %2").arg(name(), now.errorString()));
             return false;
         }
-        const QByteArray there = file.readAll();
+        const QByteArray there = now.readAll();
         if (there != m_text && there != bytes) {
             setState(m_unsaved, true, m_leaving);
             emit conflicted();
             return false;
         }
     }
-    QSaveFile file(m_path);
-    file.setDirectWriteFallback(false);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+    if (!written || !file.commit()) {
         setError(tr("Could not save %1: %2").arg(name(), file.errorString()));
         return false;
     }
@@ -140,6 +140,7 @@ bool Backend::mayClose() {
         return true;
     m_nextPath.clear();
     setState(true, m_changedOnDisk, true);
+    emit leaveRequested();
     return false;
 }
 
@@ -180,11 +181,14 @@ void Backend::setError(const QString &error) {
     emit errorChanged();
 }
 
-// An editor often saves by putting a new file in the place of the old one,
-// which ends the watch of the file, so the folder is watched too.
 void Backend::watch() {
     const QStringList before = m_watcher.files() + m_watcher.directories();
-    const QStringList wanted{m_path, QFileInfo(m_path).absolutePath()};
+    QStringList wanted{m_path, QFileInfo(m_path).absolutePath()};
+    QFileInfo link(m_path);
+    for (int i = 0; i < 8 && link.isSymLink(); ++i) {
+        link.setFile(link.symLinkTarget());
+        wanted << link.absolutePath();
+    }
     for (const QString &path : before)
         if (!wanted.contains(path))
             m_watcher.removePath(path);
@@ -198,13 +202,16 @@ void Backend::check() {
         return;
     watch();
     QFile file(m_path);
-    // A file that is gone keeps its page: it can be in the middle of a save.
     if (file.size() > mostBytes || !file.open(QIODevice::ReadOnly))
         return;
     bool exact = false;
     const QByteArray text = readText(file, exact);
     if (text == m_text) {
         setState(m_unsaved, false, m_leaving);
+        if (!m_unsaved && exact != m_editable) {
+            m_editable = exact;
+            emit pathChanged();
+        }
         return;
     }
     if (m_unsaved) {

@@ -1831,8 +1831,8 @@ bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, lon
 // mdcore_select_range set can read back other. A caret is an empty range
 // at it. No side effect. False for no caret.
 bool mdcore_selection_range(void *ctx, long *from, long *to);
-// Selects a range of the source, with the caret at `to`; an empty range
-// puts the caret there. The marks of the source at the caret show, as
+// Selects a range of the source, with the caret at `to`, which can be
+// before `from`; an empty range puts the caret there. The marks of the source at the caret show, as
 // after a move of the caret. False for no caret (Read mode) and for a
 // range that is not in the source: nothing changes then.
 bool mdcore_select_range(void *ctx, long from, long to);

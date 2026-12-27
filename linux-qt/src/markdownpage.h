@@ -16,17 +16,11 @@
 #include "scrollmotion.h"
 #include "theme.h"
 
-// The page of a document, drawn by the Markdown core, with its scroll, its
-// selection, and its links. It scrolls itself, because the top of the page
-// is not always 0 and moves while the core lays the document out.
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
-    // Each with its `title` and its `level`, from 0 for the largest one here.
     Q_PROPERTY(QVariantList headings READ headings NOTIFY headingsChanged)
-    // The one that the top of the view is below, or -1.
     Q_PROPERTY(int heading READ heading NOTIFY headingChanged)
-    // The match that the reader is at, from 1, and how many there are.
     Q_PROPERTY(int findIndex READ findIndex NOTIFY findChanged)
     Q_PROPERTY(int findTotal READ findTotal NOTIFY findChanged)
     Q_PROPERTY(Fonts *fonts READ fonts WRITE setFonts NOTIFY fontsChanged)
@@ -34,9 +28,9 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(qreal contentY READ contentY WRITE jumpTo NOTIFY scrolled)
     Q_PROPERTY(qreal contentTop READ contentTop NOTIFY areaChanged)
     Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY areaChanged)
-    // While true the window calls advance() for each frame of the screen.
     Q_PROPERTY(bool moving READ moving NOTIFY movingChanged)
     Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     Q_PROPERTY(bool source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QVariantMap format READ format NOTIFY formatChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
@@ -56,11 +50,9 @@ public:
     qreal contentHeight() const { return m_pageHeight; }
     bool moving() const { return m_moving; }
     bool hasSelection() const { return m_hasSelection; }
-    // Whether the frames reach the scene graph with no copy.
     bool sharesFrames() const { return m_shares; }
 
     Q_INVOKABLE void open(const QByteArray &markdown, const QString &folder, const QString &fragment = {});
-    // The same document after a change of its file: the reader keeps the place.
     Q_INVOKABLE void reload(const QByteArray &markdown);
     Q_INVOKABLE void advance(qreal seconds);
     Q_INVOKABLE void jumpTo(qreal y);
@@ -73,6 +65,8 @@ public:
     Q_INVOKABLE void paste();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    QString language() const { return m_language; }
+    void setLanguage(const QString &language);
     bool editing() const { return m_editing; }
     void setEditing(bool editing);
     bool source() const { return m_source; }
@@ -88,11 +82,8 @@ public:
     Q_INVOKABLE void goToHeadingAt(int index);
     QVariantList headings() const { return m_headings; }
     int heading() const { return m_heading; }
-    // A new text goes to its first match from the view on, the same one again
-    // to the next match.
     Q_INVOKABLE void find(const QString &text, bool backwards = false, bool wordStart = false);
     Q_INVOKABLE void endFind() { find({}); }
-    // The selected text when it is in one line, else nothing.
     Q_INVOKABLE QString selectedLine() const;
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
@@ -102,6 +93,7 @@ public:
 signals:
     void editingChanged();
     void sourceChanged();
+    void languageChanged();
     void formatChanged();
     void textChanged();
     void themeChanged();
@@ -164,6 +156,7 @@ private:
     void start(void *display);
     void giveDocument();
     void giveStyle();
+    void giveMessages();
     void layOut();
     void ask();
     void frameDone();
@@ -203,16 +196,14 @@ private:
     qreal m_zoom = 1, m_y = 0, m_top = 0, m_pageHeight = 0;
     std::optional<qreal> m_target;
     ScrollMotion m_motion;
-    // A glide: where it started, and for how many seconds it goes.
     qreal m_glideFrom = 0, m_glided = 0;
     bool m_moving = false;
 
     int m_findIndex = 0, m_findTotal = 0;
     QVariantList m_headings;
     int m_heading = -1;
-    // Where a jump to a heading ended: that one is marked until the page
-    // moves, as the last ones cannot come to the top.
     std::optional<qreal> m_jumped;
+    QString m_language;
 
     bool m_editing = false, m_source = false, m_showsSource = false, m_caretWaits = false, m_caretOn = true;
     QTimer m_blink;
@@ -230,7 +221,6 @@ private:
     ulong m_pressTime = 0;
     QByteArray m_link;
 
-    // Decodes pictures and draws diagrams. It ends before the core does.
     QThreadPool m_pool;
     bool m_drawsFigures = false;
     quint64 m_document = 0;

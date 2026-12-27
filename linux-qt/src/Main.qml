@@ -23,7 +23,6 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool hasFile: backend.path !== ""
-    // Beside the page, or over it when there is no room for both.
     readonly property bool sidebarCovers: width < 700
     readonly property int sidebarRoom: sidebar.visible && !sidebarCovers ? sidebar.width : 0
 
@@ -88,6 +87,7 @@ ApplicationWindow {
         enabled: (win.find.active || sidebar.keyed || page.editing || win.sidebarOver) && !help.opened && !menu.opened && !pageMenu.opened
         onActivated: win.stepBack()
     }
+    Shortcut { sequence: "Alt+W"; enabled: win.find.active; onActivated: win.find.wordStart = !win.find.wordStart }
     Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.hasFile; onActivated: sidebar.toggle("outline") }
     Shortcut { sequence: "Ctrl+Shift+E"; enabled: win.hasFile; onActivated: sidebar.toggle("files") }
     Shortcut { sequence: "T"; enabled: win.hasFile && win.letters; onActivated: sidebar.toggle("outline") }
@@ -120,12 +120,12 @@ ApplicationWindow {
 
     Connections {
         target: backend
-        function onOpened(markdown, folder, fragment) { page.open(markdown, folder, fragment) }
-        function onChanged(markdown) { page.reload(markdown) }
+        function onOpened(markdown, folder, fragment) { linkBox.close(); page.open(markdown, folder, fragment) }
+        function onChanged(markdown) { linkBox.close(); page.reload(markdown) }
         function onConflicted() { if (!backend.leaving) conflict.open() }
         function onPlaceRequested(fragment) { page.goToHeading(fragment) }
         function onCloseRequested() { win.close() }
-        function onStateChanged() { if (backend.leaving && !leaving.opened) leaving.open() }
+        function onLeaveRequested() { leaving.open() }
         function onPathChanged() { if (!backend.editable) page.editing = false }
     }
     Connections {
@@ -187,10 +187,10 @@ ApplicationWindow {
         focus: true
         theme: win.pageTheme
         fonts: win.pageFonts
+        language: translator.language
         onDocumentRequested: (path, fragment) => backend.open(path, fragment)
         onMenuRequested: (x, y) => pageMenu.popup(page, x, y)
 
-        // In step with the screen, and only while something moves.
         FrameAnimation {
             running: page.moving
             onTriggered: page.advance(frameTime)
@@ -204,7 +204,6 @@ ApplicationWindow {
         HoverHandler {
             property point last
             onPointChanged: {
-                // Qt tells of a pointer that rests too.
                 if (point.position === last)
                     return
                 last = point.position
@@ -299,7 +298,6 @@ ApplicationWindow {
             onMenuRequested: button => menu.drop(button)
         }
 
-        // Over a narrow page, a click beside the sidebar closes it.
         Rectangle {
             anchors.fill: parent
             visible: win.sidebarOver
@@ -317,11 +315,9 @@ ApplicationWindow {
             files: win.theFiles
             onFileChosen: path => backend.open(path)
             onChosen: if (win.sidebarCovers) close()
-            // One that covers the page is not a choice that stays.
             onOpenChanged: if (!win.sidebarCovers) kept.sidebar = open
             onPaneChanged: kept.pane = pane
 
-            // Its edge makes it wider.
             Rectangle {
                 anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
                 width: 2
@@ -350,7 +346,6 @@ ApplicationWindow {
             }
         }
 
-        // What went wrong, until it is clicked away or another file opens.
         Rectangle {
             objectName: "error"
             visible: backend.error !== ""
@@ -434,6 +429,7 @@ ApplicationWindow {
                     { keys: "Ctrl Shift E", letter: "F", action: qsTr("Files") },
                     { keys: "Ctrl F", letter: "/", action: qsTr("Find") },
                     { keys: "F3  Shift F3", letter: "N", action: qsTr("Next or previous match") },
+                    { keys: "Alt W", action: qsTr("Find only at the start of words") },
                     { keys: "Ctrl + − 0", action: qsTr("Change the text size") },
                     { keys: "Ctrl C", action: qsTr("Copy") },
                     { keys: "F10", action: qsTr("Menu") },

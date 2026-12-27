@@ -71,11 +71,11 @@ PortalFileFilter markdownFilter() {
     PortalFilterRules rules{{1, QStringLiteral("text/markdown")}};
     for (const char *suffix : {"md", "markdown", "mdown", "mkdn", "mkd", "mdx"})
         rules.append({0, QStringLiteral("*.") + QLatin1String(suffix)});
-    return {QCoreApplication::translate("PortalFilePicker", "Markdown files"), rules};
+    return {PortalFilePicker::tr("Markdown files"), rules};
 }
 
 PortalFileFilters markdownFilters() {
-    return {markdownFilter(), {QCoreApplication::translate("PortalFilePicker", "All files"), {{0, QStringLiteral("*")}}}};
+    return {markdownFilter(), {PortalFilePicker::tr("All files"), {{0, QStringLiteral("*")}}}};
 }
 
 QString portalToken() {
@@ -121,8 +121,6 @@ bool PortalFilePicker::connectToRequestPath(const QString &path) {
 void PortalFilePicker::closePendingRequest() {
     if (m_pendingPath.isEmpty())
         return;
-    // Send directly rather than through QDBusInterface, whose constructor
-    // blocks on synchronous Introspect and could stall shutdown if the portal hung.
     QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.portal.Desktop"), m_pendingPath,
         QStringLiteral("org.freedesktop.portal.Request"), QStringLiteral("Close")));
@@ -130,9 +128,6 @@ void PortalFilePicker::closePendingRequest() {
 
 void PortalFilePicker::requestFile(const QString &method, const QString &title,
                                    QVariantMap options) {
-    // A request whose Response never arrives (the portal crashed or was
-    // killed with the dialog up) must not wedge every later dialog behind
-    // it: close the stuck one best-effort and replace it.
     if (m_pending) {
         closePendingRequest();
         clearPending();
@@ -148,9 +143,6 @@ void PortalFilePicker::requestFile(const QString &method, const QString &title,
         return;
     }
 
-    // Subscribe to the Response signal at the request path the portal will
-    // derive from our handle_token *before* making the call, so a response
-    // can't slip past while our match rule is still being installed.
     const QString token = portalToken();
     options.insert(QStringLiteral("handle_token"), token);
     QString sender = bus.baseService().mid(1);
@@ -176,8 +168,6 @@ void PortalFilePicker::requestFile(const QString &method, const QString &title,
         if (m_pendingWatcher == watcher)
             m_pendingWatcher = nullptr;
 
-        // Superseded by a newer request, or a response may already have
-        // been handled while the reply was in flight.
         if (generation != m_pendingGeneration || !m_pending)
             return;
 
@@ -188,8 +178,6 @@ void PortalFilePicker::requestFile(const QString &method, const QString &title,
             return;
         }
 
-        // Old portal versions can hand back a different request path than the
-        // handle_token predicts; move our subscription over if so.
         const QString actualPath = reply.value().path();
         if (actualPath != m_pendingPath) {
             QDBusConnection::sessionBus().disconnect(
@@ -218,8 +206,6 @@ void PortalFilePicker::handleResponse(uint response, const QVariantMap &results)
 }
 
 void PortalFilePicker::clearPending() {
-    // A caller that never gets its reply must not outlive the request it
-    // belonged to (repeated stuck requests would otherwise pile them up).
     if (m_pendingWatcher) {
         m_pendingWatcher->deleteLater();
         m_pendingWatcher = nullptr;

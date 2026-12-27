@@ -68,7 +68,7 @@ Rectangle {
             onClicked: { find.wordStart = !find.wordStart; field.forceActiveFocus() }
             Accessible.name: text
             text: qsTr("Begins With")
-            Hint { text: begins.text + ": " + qsTr("Find only at the start of words"); visible: begins.hovered && !begins.pressed }
+            Hint { text: begins.text + ": " + qsTr("Find only at the start of words"); key: "Alt W"; visible: begins.hovered && !begins.pressed }
             background: Rectangle {
                 radius: Math.min(4, theme.radius)
                 color: begins.checked ? Qt.alpha(theme.accent, begins.hovered ? 0.24 : 0.16) : Qt.alpha(theme.foreground, begins.hovered ? 0.1 : 0)

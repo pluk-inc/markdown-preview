@@ -25,8 +25,8 @@ namespace {
 
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
 constexpr qreal lineStep = 64, headingRoom = 12, noteRoom = 24, findRoom = 60;
-constexpr qreal glideTime = .2;       // seconds of a glide to the top or the end, as in GTK
-constexpr qreal dragScrollSpeed = 12; // points per second for each point outside the page
+constexpr qreal glideTime = .2;
+constexpr qreal dragScrollSpeed = 12;
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
 mdcore_color color(const QColor &c, qreal alpha = 1) {
@@ -39,7 +39,6 @@ QColor mixed(const QColor &paper, const QColor &ink, qreal part) {
                             float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
 }
 
-// A check box as it looks on the page: the core leaves the place free.
 QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark, const QColor &edge) {
     QImage image(side, side, QImage::Format_RGBA8888_Premultiplied);
     image.fill(Qt::transparent);
@@ -57,7 +56,6 @@ QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark
     return image;
 }
 
-// Everything the scene graph has of a page. It lives on the render thread.
 class PageNode : public QSGNode {
 public:
     ~PageNode() override {
@@ -71,7 +69,6 @@ public:
             QOpenGLContext::currentContext()->functions()->glDeleteTextures(1, &name);
     }
 
-    // Puts a frame into the node. False when a shared buffer can't be shown.
     bool show(const FramePtr &next, QQuickWindow *window) {
         QSGTexture *made = nullptr;
         GLuint madeName = 0;
@@ -111,8 +108,6 @@ public:
             QOpenGLContext::currentContext()->functions()->glDeleteTextures(1, &name);
         texture = made;
         name = madeName;
-        // The GPU can still read the frame that was on the screen, so the
-        // core gets its buffer back one frame later.
         previous = std::move(frame);
         frame = next;
         return true;
@@ -128,7 +123,7 @@ public:
     std::vector<QSGSimpleTextureNode *> boxes;
 };
 
-} // namespace
+}
 
 MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
     setFlag(ItemHasContents);
@@ -224,14 +219,13 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     ask();
 }
 
-// The first frame of the scene graph says how the core can hand over its
-// frames, so the core starts only then.
 void MarkdownPage::start(void *display) {
     m_frames = std::make_unique<Frames>(display, [this] {
         if (!m_told.exchange(true))
             QMetaObject::invokeMethod(this, [this] { frameDone(); }, Qt::QueuedConnection);
     });
     m_staleStyle = true;
+    giveMessages();
     showSource();
     updateKeys();
     if (m_hasDocument)
@@ -247,6 +241,7 @@ void MarkdownPage::giveDocument() {
     mdcore_forget_code_views(core());
     mdcore_forget_images(core());
     m_markdown.clear();
+    m_jumped.reset();
     updateHeadings();
     layOut();
     setY(m_top);
@@ -259,7 +254,6 @@ void MarkdownPage::giveDocument() {
     ask();
 }
 
-// The frame has whole pixels of the screen, or the text blurs at 125 and 150 %.
 MarkdownPage::Place MarkdownPage::place() const {
     Place place;
     if (!window())
@@ -316,13 +310,10 @@ void MarkdownPage::giveStyle() {
     style.find_active = color(named("orange"), .6);
     style.highlight = color(named("yellow"), .35);
 
-    // Keyword, string, comment, doc keyword, number, type, builtin,
-    // declaration, function, variable, preprocessor, attribute, url.
     const QColor code[13] = {named("magenta"), named("green"), soft, soft, named("orange"), named("yellow"), named("red"),
                              named("blue"), named("blue"), written, named("cyan"), named("yellow"), named("cyan")};
     for (int i = 0; i < 13; ++i)
         style.code[i] = color(code[i]);
-    // Note, tip, important, warning, caution, abstract, question.
     const QColor alert[7] = {named("blue"), named("green"), named("magenta"), named("yellow"), named("red"), named("cyan"), named("orange")};
     for (int i = 0; i < 7; ++i)
         style.alert[i] = color(alert[i]);
@@ -436,7 +427,6 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
         node = new PageNode;
     if (frame != node->frame) {
         if (!node->show(frame, window())) {
-            // Draws again, through memory.
             m_frames->refuseShared();
             QMetaObject::invokeMethod(this, [this] { ask(); }, Qt::QueuedConnection);
             return node;
@@ -446,7 +436,6 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     m_shown = frame->number;
     node->picture->setRect(now.left, now.top, frame->width / now.scale, frame->height / now.scale);
 
-    // The boxes of the tasks go with the frame that they are of.
     const auto &tasks = frame->tasks;
     if (!tasks.empty() && m_theme) {
         const int side = std::max(1, int(std::round(tasks.front().size * now.scale)));
@@ -486,8 +475,6 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     return node;
 }
 
-// The scroll.
-
 qreal MarkdownPage::lowest() const {
     return std::max(m_top, m_top + m_pageHeight - (m_fitted.scale ? m_fitted.height / m_fitted.scale : height()));
 }
@@ -504,8 +491,6 @@ bool MarkdownPage::updateArea() {
     }
     if (m_target)
         m_target = std::clamp(*m_target, m_top, lowest());
-    // The end of the page moves when it gets its real height. That is no
-    // scroll of the reader, so the heading of a jump stays marked.
     const bool jumped = m_jumped == m_y;
     const bool moved = setY(m_y);
     if (jumped)
@@ -585,7 +570,6 @@ void MarkdownPage::scrollToTop() { glideTo(m_top); }
 void MarkdownPage::scrollToEnd() {
     if (!core())
         return;
-    // Gives the end its real height, so the glide ends at the last line.
     mdcore_layout_end(core());
     updateArea();
     glideTo(lowest());
@@ -600,7 +584,6 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
     const bool touchpad = event->phase() != Qt::NoScrollPhase;
     const QPointF delta = m_motion.delta(event, height());
 
-    // Code and tables wider than the page move sideways below the pointer.
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
         mdcore_scrolling_code codes[32];
@@ -625,8 +608,6 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
         setY(m_y - delta.y());
     updateMoving();
 }
-
-// The pointer.
 
 void MarkdownPage::press(QMouseEvent *event, int presses) {
     forceActiveFocus();
@@ -744,7 +725,7 @@ void MarkdownPage::updateCursor() {
     if (!core() || !m_hasDocument || m_dragging)
         return;
     switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
-    case MDCORE_POINTER_BUSY: // The next frame asks again.
+    case MDCORE_POINTER_BUSY:
         break;
     case MDCORE_POINTER_TEXT:
         setCursor(Qt::IBeamCursor);
@@ -758,8 +739,6 @@ void MarkdownPage::updateCursor() {
         setCursor(Qt::ArrowCursor);
     }
 }
-
-// The selection and the links.
 
 QString MarkdownPage::selectedText() const {
     long length = 0;
@@ -793,8 +772,6 @@ void MarkdownPage::selectAll() {
     ask();
 }
 
-// The outline.
-
 void MarkdownPage::updateHeadings() {
     long count = 0;
     const unsigned char *bytes = nullptr;
@@ -821,7 +798,6 @@ void MarkdownPage::updateHeadings() {
     emit headingsChanged();
 }
 
-// After each frame, not each scroll: the core has no answer while it draws.
 void MarkdownPage::updateHeading() {
     if (m_jumped == m_y)
         return;
@@ -845,8 +821,6 @@ void MarkdownPage::goToHeadingAt(int index) {
         emit headingChanged();
     }
 }
-
-// Find.
 
 QString MarkdownPage::selectedLine() const {
     long length = 0;
@@ -886,7 +860,6 @@ void MarkdownPage::reveal(qreal top, qreal height) {
         jumpTo(top - view / 3);
 }
 
-// The names that links use for headings, as GitHub makes them.
 QStringList MarkdownPage::headingSlugs(const QStringList &titles) {
     QStringList slugs;
     QHash<QString, int> seen;
@@ -937,7 +910,6 @@ void MarkdownPage::followLink(const QByteArray &href) {
         QDesktopServices::openUrl(url);
         return;
     }
-    // No other scheme opens: a document must not start programs.
     if (!scheme.isEmpty() || !url.host().isEmpty())
         return;
     const QString fragment = url.fragment(QUrl::FullyDecoded);
@@ -950,13 +922,36 @@ void MarkdownPage::followLink(const QByteArray &href) {
         emit documentRequested(path, fragment);
 }
 
-// Pictures and diagrams.
-
 QString MarkdownPage::imagePath(const QByteArray &address) const {
     const QUrl url(QString::fromUtf8(address));
+    QString path;
     if (url.isLocalFile())
-        return url.toLocalFile();
-    return url.scheme().isEmpty() && url.host().isEmpty() ? QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)) : QString();
+        path = url.toLocalFile();
+    else if (url.scheme().isEmpty() && url.host().isEmpty())
+        path = QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded));
+    return QFileInfo(path).isFile() ? path : QString();
+}
+
+void MarkdownPage::setLanguage(const QString &language) {
+    if (language == m_language)
+        return;
+    m_language = language;
+    if (core()) {
+        giveMessages();
+        layOut();
+    }
+    emit languageChanged();
+}
+
+void MarkdownPage::giveMessages() {
+    const QByteArray words[] = {
+        tr("The diagram could not be drawn.").toUtf8(), tr("This diagram type is not supported.").toUtf8(),
+        tr("The diagram has a syntax error.").toUtf8(), tr("The diagram is not valid.").toUtf8(),
+        tr("The diagram is too large to draw.").toUtf8(), tr("This diagram is empty.").toUtf8(),
+        tr("Line %d, column %d").toUtf8(), tr("Details").toUtf8(),
+    };
+    const mdcore_figure_messages messages{words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]};
+    mdcore_set_figure_messages(core(), &messages);
 }
 
 void MarkdownPage::answerImages() {
@@ -967,7 +962,6 @@ void MarkdownPage::answerImages() {
         const QByteArray address(wanted, length);
         const QString path = imagePath(address);
         if (wide == 0) {
-            // Only the head of the file is read for the size.
             QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
             QSize size = reader.canRead() ? reader.size() : QSize();
             if (reader.transformation() & QImageIOHandler::TransformationRotate90)
@@ -1008,7 +1002,6 @@ void MarkdownPage::drawFigures() {
         QMetaObject::invokeMethod(this, [this] {
             m_drawsFigures = false;
             ask();
-            // A figure that got no memory waits for a moment of its own.
             if (const double wait = mdcore_figures_retry_in(this->core()); wait >= 0)
                 QTimer::singleShot(int(std::ceil(wait * 1000)), this, [this] { ask(); });
         }, Qt::QueuedConnection);

@@ -32,15 +32,11 @@ bool Translator::isEmpty() const {
     return m_strings.isEmpty();
 }
 
-// Unregistered before the catalog and its lock go, since a worker thread can
-// still be translating through QCoreApplication while the app shuts down;
-// one outliving the application (a test's) has nothing to unregister from.
 Translator::~Translator() {
     if (QCoreApplication::instance())
         QCoreApplication::removeTranslator(this);
 }
 
-// One registry code on the first line; anything else, or no file, is English.
 QString Translator::readLanguage(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -50,8 +46,6 @@ QString Translator::readLanguage(const QString &path) {
     return valid.match(code).hasMatch() ? code : "en";
 }
 
-// CLDR cardinal plural categories for whole counts, for Omarchy's languages
-// (the same rules as Omarchy's shell/Commons/Plural.js).
 QString Translator::pluralCategory(const QString &language, long long count) {
     const long long n = count < 0 ? -count : count, n10 = n % 10, n100 = n % 100;
     const bool millions = n != 0 && n % 1000000 == 0;
@@ -84,9 +78,6 @@ QString Translator::pluralCategory(const QString &language, long long count) {
     return n == 1 ? "one" : "other";
 }
 
-// The locale Omarchy formats this language with, from its registry, so the
-// app's numbers and dates match the desktop's (Arabic there uses Western
-// digits); without Omarchy, Qt's own locale for the code.
 QLocale Translator::formatLocale(const QString &language) {
     QFile registry(qEnvironmentVariable("OMARCHY_PATH") + "/default/i18n/locales.json");
     if (registry.open(QIODevice::ReadOnly)) {
@@ -99,7 +90,6 @@ QLocale Translator::formatLocale(const QString &language) {
 }
 
 QString Translator::translate(const char *, const char *sourceText, const char *, int n) const {
-    // A null string tells Qt there is no translation, so it shows the English.
     QReadLocker locker(&m_lock);
     const Entry entry = m_strings.value(QString::fromUtf8(sourceText));
     const QJsonValue &value = entry.value;
@@ -118,9 +108,6 @@ void Translator::reload() {
     if (!paths.isEmpty())
         m_watcher.removePaths(paths);
 
-    // omarchy-language replaces the file, which drops it from the watch, and a
-    // first pick creates it, and maybe its directory; watch the nearest
-    // existing directory too and re-arm every time.
     QString directory = QFileInfo(m_languageFile).absolutePath();
     while (!QFileInfo::exists(directory) && directory != "/")
         directory = QFileInfo(directory).absolutePath();
@@ -128,14 +115,10 @@ void Translator::reload() {
     if (QFileInfo::exists(m_languageFile))
         m_watcher.addPath(m_languageFile);
 
-    // Catalogs are compiled in, so only a different language needs a reload.
     const QString language = readLanguage(m_languageFile);
     if (language == this->language())
         return;
 
-    // English first (it carries the plural forms of counted strings), then
-    // the base language and the regional file over it (pt, then pt-BR), so a
-    // missing string falls back toward English one step at a time.
     QHash<QString, Entry> strings;
     QStringList codes{"en", language.section('-', 0, 0), language};
     codes.removeDuplicates();
@@ -154,8 +137,6 @@ void Translator::reload() {
         m_language = language;
         m_strings = strings;
     }
-    // Dates, numbers, and Qt's own day and month names follow the language
-    // too, and right-to-left languages mirror the window.
     const QLocale locale = formatLocale(language);
     QLocale::setDefault(locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());

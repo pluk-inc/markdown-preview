@@ -5,8 +5,6 @@
 #include <QObject>
 #include <QTimer>
 
-// The fonts as the desktop has them, live: its font for controls, its
-// document font for the page, and for code the monospace font that `omarchy font set` picks.
 class Fonts : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString controls READ controls NOTIFY changed)
@@ -14,14 +12,12 @@ class Fonts : public QObject {
     Q_PROPERTY(QString code READ code NOTIFY changed)
 
 public:
-    // Tests pass a fontconfig file of their own, and then no desktop is asked.
     explicit Fonts(const QString &fontconfigFile = {}, QObject *parent = nullptr);
 
     QString controls() const { return m_controls; }
     QString document() const { return m_document; }
     QString code() const { return m_code; }
 
-    // The family in a font name of the desktop: "Adwaita Sans Bold 12".
     static QString family(const QString &name);
 
 signals:

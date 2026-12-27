@@ -2673,3 +2673,6 @@ not rewrite the history.
   fonts, found that the box of inline code was too wide on Linux.
 - **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
   with no copy.
+- **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
+  style (`mdcore_font_create`), for a Qt app in `linux-qt/`. A range for
+  `mdcore_select_range` can go backwards, for a Shift-click before the caret.

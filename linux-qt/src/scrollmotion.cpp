@@ -8,22 +8,18 @@
 
 namespace {
 
-constexpr qreal touchpadSpeed = 2.5; // points for each point that the fingers move
-constexpr qreal friction = 4;        // how fast a flick of the touchpad slows down, per second
-constexpr ulong flickTime = 150;     // milliseconds at the end of a gesture that make its speed
-constexpr qreal addsFrom = .33, addsMost = 6; // how a flick adds to the one before it
+constexpr qreal touchpadSpeed = 2.5;
+constexpr qreal friction = 4;
+constexpr ulong flickTime = 150;
+constexpr qreal addsFrom = .33, addsMost = 6;
 
-} // namespace
+}
 
 QPointF ScrollMotion::delta(QWheelEvent *event, qreal viewHeight) {
     QPointF delta;
     if (event->phase() == Qt::NoScrollPhase) {
-        // One notch of a wheel goes further in a taller view.
         delta = QPointF(event->angleDelta()) / 120 * std::pow(viewHeight, 2.0 / 3);
     } else {
-        // Qt rounds the points to whole ones, which shows in a slow scroll. On
-        // Wayland the angle is the same movement, in twelfths of a point, but
-        // its rounding adds up: the whole points say where it must be.
         static const bool wayland = QGuiApplication::platformName().startsWith("wayland");
         const QPointF points = event->pixelDelta();
         if (event->phase() == Qt::ScrollBegin)
@@ -43,21 +39,24 @@ QPointF ScrollMotion::delta(QWheelEvent *event, qreal viewHeight) {
 void ScrollMotion::fingers(QWheelEvent *event, qreal distance) {
     const ulong now = event->timestamp();
     const bool ends = event->phase() == Qt::ScrollEnd;
-    if (event->phase() == Qt::ScrollBegin)
+    const bool begins = event->phase() == Qt::ScrollBegin;
+    if (begins)
         m_moves.clear();
-    // The speed that the view has now counts for the next flick.
-    if (distance != 0 && m_velocity != 0) {
+    if ((begins || distance != 0) && m_velocity != 0) {
         m_carried = m_velocity;
         m_carriedAt = now;
         m_velocity = 0;
     }
-    // The end counts as a move too, so fingers that rest first slow a flick.
     while (!m_moves.isEmpty() && m_moves.first().time + flickTime < now)
         m_moves.removeFirst();
     if (distance != 0)
         m_moves.append({now, distance});
-    if (!ends || m_moves.isEmpty())
+    if (!ends)
         return;
+    if (m_moves.isEmpty()) {
+        m_carried = 0;
+        return;
+    }
 
     const ulong first = m_moves.first().time;
     qreal sum = 0;
@@ -65,7 +64,6 @@ void ScrollMotion::fingers(QWheelEvent *event, qreal distance) {
         sum += move.distance;
     m_moves.clear();
     qreal velocity = now > first ? sum * 1000 / (now - first) : 0;
-    // Flicks one after the other get faster, as long as they go the same way.
     const qreal before = m_carried * std::exp(-friction * (now - m_carriedAt) / 1000.0);
     if (before != 0 && velocity / before >= addsFrom)
         velocity += before * std::min((velocity / before - addsFrom) / (1 - addsFrom), addsMost);

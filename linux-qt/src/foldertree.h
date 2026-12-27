@@ -5,16 +5,11 @@
 #include <QSet>
 #include <QTimer>
 
-// The folders and the Markdown files below a folder, as the rows of a list. It
-// reads a folder when that opens, and follows its changes. Nothing is read
-// before the list shows (`active`).
 class FolderTree : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString root READ root NOTIFY rootChanged)
     Q_PROPERTY(QString rootName READ rootName NOTIFY rootChanged)
-    // The file that the window shows. The root stays when the file is below it.
     Q_PROPERTY(QString current READ current WRITE setCurrent NOTIFY currentChanged)
-    // Its row, or -1.
     Q_PROPERTY(int currentRow READ currentRow NOTIFY currentRowChanged)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
 
@@ -35,7 +30,6 @@ public:
     void setActive(bool active);
 
     Q_INVOKABLE void toggle(int row);
-    // The row of the folder that a row is in, or -1.
     Q_INVOKABLE int parentRow(int row) const;
     Q_INVOKABLE QVariantMap at(int row) const;
 

@@ -9,8 +9,6 @@
 #include <QTimer>
 #include <QVariantMap>
 
-// Follows the Omarchy theme live: its whole palette, whether it is light or
-// dark, and Hyprland's window rounding as radius.
 class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
@@ -22,7 +20,6 @@ class Theme : public QObject {
     Q_PROPERTY(int radius READ radius NOTIFY changed)
 
 public:
-    // Tests pass a temp directory, a fake hyprctl, and their own event socket.
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
                    const QString &hyprlandEvents = {});
     ~Theme() override;
@@ -30,8 +27,6 @@ public:
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const;
     QColor background() const { return color("background"); }
-    // Dark enough to read on a light background; colors["foreground"] is the
-    // one of the palette.
     QColor foreground() const { return readable(color("foreground"), color("background")); }
     QVariantMap colors() const;
     bool light() const { return m_light; }

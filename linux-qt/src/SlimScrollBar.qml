@@ -1,9 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
 
-// The scroll bar of GNOME (libadwaita's _scrolling.scss and GTK's indicators):
-// a thin line that shows with a scroll or the pointer, and gets a track and
-// more width when the pointer comes near.
 T.ScrollBar {
     id: bar
 
@@ -13,7 +10,6 @@ T.ScrollBar {
     property real thickness: wide ? 8 : 3
     property real edge: wide ? 8 : 4
     function wake() { awake = true; rest.restart() }
-    // Where the pointer is in the view that this scrolls.
     function pointerAt(x, viewWidth) {
         near = x >= viewWidth - (near ? 34 : 16)
         wake()
@@ -50,7 +46,6 @@ T.ScrollBar {
         Behavior on color { ColorAnimation { duration: 200 } }
         HoverHandler { id: overThumb }
 
-        // Keeps the bar visible on a picture of its own color.
         Rectangle {
             anchors { fill: parent; margins: -1 }
             radius: width / 2
