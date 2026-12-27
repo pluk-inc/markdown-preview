@@ -1,8 +1,8 @@
 # Linux
 
-The core on Linux. State: the text backend works, and `test.sh` runs the
-packages that need no other backend. SVG, formulas, the layout, the
-renderer, and the library itself do not build there yet. There is no app.
+The core on Linux. State: text and SVG work, and `test.sh` runs the
+packages that need no other backend. Formulas, the layout, the renderer,
+and the library itself do not build there yet. There is no app.
 
 ## Decisions
 
@@ -51,6 +51,20 @@ renderer, and the library itself do not build there yet. There is no app.
 - A tab goes to the next multiple of 28 points, the stops of CoreText. The
   stops are of the paragraph and not of the line, so a tab after a soft
   line break is not on a stop of its line.
+
+## How SVG is drawn
+
+- `svg/draw_linux.odin` is the Cairo twin of `draw_darwin.odin`; what is
+  no drawing is shared. All fixtures of the diagrams draw, and compared
+  with the Mac only the fonts differ.
+- **An error of Cairo stays in its context: nothing after it is drawn.**
+  So a transform that cannot be inverted is not set (`concat`), and
+  `text.line_show` leaves out text below half a pixel, and fills the
+  outlines from HarfBuzz for text that is very large, or both turned and
+  stretched. A tiny emoji is such an error too.
+- Cairo has no blur: a shadow is three box blurs of the cover of the
+  element, the approximation that the SVG specification gives. An element
+  outside the picture casts no shadow into it (no diagram has one).
 
 ## Tests
 

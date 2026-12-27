@@ -112,18 +112,14 @@ paint :: proc(s: ^Svg, ctx: Ref, value: Paint, opacity: f64) {
 	}
 	gradient := CGGradientCreateWithColorComponents(Ref(s.platform), raw_data(components), raw_data(locations), c.size_t(len(locations)))
 	defer CGGradientRelease(gradient)
-	get :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> f64 {
-		text, has := attr(s, id, key)
-		return has ? number(text, fallback) : fallback
-	}
 	CGContextSaveGState(ctx)
 	CGContextClip(ctx)
 	switch s.doc.elements[id].ident {
 	case "linearGradient":
-		CGContextDrawLinearGradient(ctx, gradient, {get(s, id, "x1", 0), get(s, id, "y1", 0)}, {get(s, id, "x2", 1), get(s, id, "y2", 0)}, GRADIENT_PAD)
+		CGContextDrawLinearGradient(ctx, gradient, {attr_number(s, id, "x1", 0), attr_number(s, id, "y1", 0)}, {attr_number(s, id, "x2", 1), attr_number(s, id, "y2", 0)}, GRADIENT_PAD)
 	case "radialGradient":
-		cx, cy, r := get(s, id, "cx", 0), get(s, id, "cy", 0), get(s, id, "r", 1)
-		CGContextDrawRadialGradient(ctx, gradient, {get(s, id, "fx", cx), get(s, id, "fy", cy)}, 0, {cx, cy}, r, GRADIENT_PAD)
+		cx, cy, r := attr_number(s, id, "cx", 0), attr_number(s, id, "cy", 0), attr_number(s, id, "r", 1)
+		CGContextDrawRadialGradient(ctx, gradient, {attr_number(s, id, "fx", cx), attr_number(s, id, "fy", cy)}, 0, {cx, cy}, r, GRADIENT_PAD)
 	}
 	CGContextRestoreGState(ctx)
 }
@@ -219,7 +215,8 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	case "defs", "linearGradient", "radialGradient", "mask", "clipPath", "filter", "animate", "animateTransform", "title", "desc", "metadata", "image":
 		return
 	}
-	if hidden_now(s, id) {
+	opacity := opacity_at(s, id)
+	if opacity <= 0 || hidden_now(s, id) {
 		return
 	}
 	CGContextSaveGState(ctx)
@@ -228,98 +225,56 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 		CGContextConcatCTM(ctx, transform_of(text))
 	}
 	// A clip path and a mask of the element, in its own space.
-	if text, has := attr(s, id, "clip-path"); has {
-		if name, is_url := url_of(text); is_url {
-			if clip, known := s.ids[name]; known {
-				CGContextBeginPath(ctx)
-				any := false
-				for value in s.doc.elements[clip].value {
-					if child, is_element := value.(xml.Element_ID); is_element {
-						// The path of each shape of the clip path, one
-						// after the other in the same path.
-						if shape_add(s, ctx, child) {
-							any = true
-						}
-					}
-				}
-				if any {
-					CGContextClip(ctx)
-				}
+	if clip, known := referred(s, id, "clip-path"); known {
+		CGContextBeginPath(ctx)
+		any := false
+		for value in s.doc.elements[clip].value {
+			// The path of each shape of the clip path, one after the
+			// other in the same path.
+			if child, is_element := value.(xml.Element_ID); is_element && shape_add(s, ctx, child) {
+				any = true
 			}
+		}
+		if any {
+			CGContextClip(ctx)
 		}
 	}
 	mask_data: Ref
-	if text, has := attr(s, id, "mask"); has {
-		if name, is_url := url_of(text); is_url {
-			if mask, known := s.ids[name]; known && s.masks < MASKS_MOST {
-				s.masks += 1
-				defer s.masks -= 1
-				// What the mask has, drawn with the transform of this
-				// element into a picture of how much each pixel is
-				// covered; this element then shows only there.
-				cover := alpha_context(s)
-				CGContextConcatCTM(cover, CGContextGetCTM(ctx))
-				for value in s.doc.elements[mask].value {
-					if child, is_element := value.(xml.Element_ID); is_element {
-						draw_element(s, cover, child)
-					}
-				}
-				provider := CGDataProviderCreateWithData(nil, CGBitmapContextGetData(cover), c.size_t(s.width * s.height), nil)
-				gray := CGColorSpaceCreateDeviceGray()
-				image := CGImageCreate(c.size_t(s.width), c.size_t(s.height), 8, 8, c.size_t(s.width), gray, ALPHA_NONE, provider, nil, false, 0)
-				now := CGContextGetCTM(ctx)
-				CGContextConcatCTM(ctx, CGAffineTransformInvert(now))
-				CGContextClipToMask(ctx, {{0, 0}, {f64(s.width), f64(s.height)}}, image)
-				CGContextConcatCTM(ctx, now)
-				CGImageRelease(image)
-				CGDataProviderRelease(provider)
-				CGColorSpaceRelease(gray)
-				mask_data = cover
+	if mask, known := referred(s, id, "mask"); known && s.masks < MASKS_MOST {
+		s.masks += 1
+		defer s.masks -= 1
+		// What the mask has, drawn with the transform of this
+		// element into a picture of how much each pixel is
+		// covered; this element then shows only there.
+		cover := alpha_context(s)
+		CGContextConcatCTM(cover, CGContextGetCTM(ctx))
+		for value in s.doc.elements[mask].value {
+			if child, is_element := value.(xml.Element_ID); is_element {
+				draw_element(s, cover, child)
 			}
 		}
+		provider := CGDataProviderCreateWithData(nil, CGBitmapContextGetData(cover), c.size_t(s.width * s.height), nil)
+		gray := CGColorSpaceCreateDeviceGray()
+		image := CGImageCreate(c.size_t(s.width), c.size_t(s.height), 8, 8, c.size_t(s.width), gray, ALPHA_NONE, provider, nil, false, 0)
+		now := CGContextGetCTM(ctx)
+		CGContextConcatCTM(ctx, CGAffineTransformInvert(now))
+		CGContextClipToMask(ctx, {{0, 0}, {f64(s.width), f64(s.height)}}, image)
+		CGContextConcatCTM(ctx, now)
+		CGImageRelease(image)
+		CGDataProviderRelease(provider)
+		CGColorSpaceRelease(gray)
+		mask_data = cover
 	}
 	defer if mask_data != nil {
 		CGContextRelease(mask_data)
 	}
 	// The element as one thing: for its opacity and its shadow.
 	layered := false
-	opacity := opacity_at(s, id)
-	if text, has := attr(s, id, "filter"); has {
-		if name, is_url := url_of(text); is_url {
-			if filter, known := s.ids[name]; known {
-				for value in s.doc.elements[filter].value {
-					part, is_element := value.(xml.Element_ID)
-					if !is_element {
-						continue
-					}
-					switch s.doc.elements[part].ident {
-					case "feDropShadow":
-						get :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> f64 {
-							text, has := attr(s, id, key)
-							return has ? number(text, fallback) : fallback
-						}
-						flood, _ := attr(s, part, "flood-color")
-						rgba, _ := color_of(flood)
-						components := [4]CGFloat{rgba.r, rgba.g, rgba.b, rgba.a * get(s, part, "flood-opacity", 1)}
-						color := CGColorCreate(Ref(s.platform), raw_data(components[:]))
-						// The offset and the blur of a shadow are in the
-						// pixels of the picture, not in the units of
-						// the drawing.
-						m := CGContextGetCTM(ctx)
-						scale := math.sqrt(abs(m.a * m.d - m.b * m.c))
-						dx, dy := get(s, part, "dx", 0), get(s, part, "dy", 0)
-						CGContextSetShadowWithColor(ctx, {dx * m.a + dy * m.c, dx * m.b + dy * m.d}, 2 * get(s, part, "stdDeviation", 0) * scale, color)
-						CGColorRelease(color)
-						layered = true
-					case "feColorMatrix":
-						// In this kind of file: all colors white with the
-						// same cover, for a mask of cover. Nothing to do
-						// where only the cover is drawn.
-					case:
-					}
-				}
-			}
-		}
+	if shadow, has := shadow_of(s, CGContextGetCTM(ctx), id); has {
+		color := CGColorCreate(Ref(s.platform), raw_data(shadow.color[:]))
+		CGContextSetShadowWithColor(ctx, {shadow.dx, shadow.dy}, 2 * shadow.blur, color)
+		CGColorRelease(color)
+		layered = true
 	}
 	if opacity < 1 {
 		CGContextSetAlpha(ctx, opacity)
@@ -335,40 +290,12 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	switch el.ident {
 	case "svg", "g", "a":
 		if el.ident == "svg" && id != 0 {
-			// An SVG in the drawing: its view box in its place, which
-			// clips it.
-			get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (f64, bool) {
-				text, has := live(s, id, key)
-				return number(text), has
-			}
-			x, _ := get(s, id, "x")
-			y, _ := get(s, id, "y")
-			width, has_width := get(s, id, "width")
-			height, has_height := get(s, id, "height")
-			box: [dynamic]f64
-			box.allocator = context.temp_allocator
-			if text, has := attr(s, id, "viewBox"); has {
-				numbers(text, &box)
-			}
-			if !has_width {
-				width = len(box) == 4 ? box[2] : 0
-			}
-			if !has_height {
-				height = len(box) == 4 ? box[3] : 0
-			}
-			if width <= 0 || height <= 0 {
+			place, inner, shows := viewport_of(s, id)
+			if !shows {
 				return
 			}
-			CGContextClipToRect(ctx, {{x, y}, {width, height}})
-			if len(box) == 4 {
-				align, slice := [2]f64{0.5, 0.5}, false
-				if text, has := attr(s, id, "preserveAspectRatio"); has {
-					align, slice, _ = aspect_of(text)
-				}
-				CGContextConcatCTM(ctx, viewport_matrix({box[0], box[1], box[2], box[3]}, {x, y, width, height}, align, slice))
-			} else {
-				CGContextConcatCTM(ctx, {1, 0, 0, 1, x, y})
-			}
+			CGContextClipToRect(ctx, {{place[0], place[1]}, {place[2], place[3]}})
+			CGContextConcatCTM(ctx, inner)
 		}
 		for value in el.value {
 			if child, is_element := value.(xml.Element_ID); is_element {
@@ -386,18 +313,6 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 		}
 	case:
 	}
-}
-
-// The opacity of an element: of its style, or of its attribute at the
-// time of the draw.
-opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
-	if s.styles[id].has_opacity {
-		return s.styles[id].opacity
-	}
-	if text, has := live(s, id, "opacity"); has {
-		return clamp(number(text, 1), 0, 1)
-	}
-	return 1
 }
 
 // A font for the look of a text: the first of its families that the

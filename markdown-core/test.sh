@@ -42,9 +42,9 @@ for file in md4c entity; do
 done
 ar rcs "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-PACKAGES="extensions/syntax pkg/diagram src/document src/text src/source src/extension src/history"
+PACKAGES="extensions/syntax pkg/diagram src/document src/text src/source src/extension src/history src/svg"
 if [ "$(uname)" = Darwin ]; then
-    PACKAGES="$PACKAGES src/layout src/svg src/formula extensions/mermaid"
+    PACKAGES="$PACKAGES src/layout src/formula extensions/mermaid"
 fi
 echo "${*:-$PACKAGES}" | tr ' ' '\n' | xargs -n 1 -P 4 "$SRC/test.sh" --package
 

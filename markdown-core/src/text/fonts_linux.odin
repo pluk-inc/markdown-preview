@@ -147,10 +147,12 @@ face_open :: proc(face: ^Face, blob: rawptr) {
 	append(&faces, face)
 }
 
+FONT_SIZE_MOST :: 16384
+
 @(private)
 face_scaled :: proc(face: ^Face, size: f32) -> rawptr {
 	font := hb_font_create(face.hb)
-	scale := i32(f64(size) * 65536)
+	scale := i32(clamp(f64(size), 0, FONT_SIZE_MOST) * 65536)
 	hb_font_set_scale(font, scale, scale)
 	if instance := u32(face.index) >> 16; instance > 0 && instance < 0x8000 {
 		hb_font_set_var_named_instance(font, instance - 1)
@@ -232,7 +234,18 @@ font_has_color :: proc(font: base.Font) -> bool {
 }
 
 font_named :: proc(name: cstring, size: f32) -> base.Font {
-	return base.Font(font_make(face_request(string(name), 400, false), size))
+	return font_styled(string(name), size, 400, false)
+}
+
+font_styled :: proc(family: string, size: f32, weight: i32, italic: bool) -> base.Font {
+	return base.Font(font_make(face_request(family, weight, italic), size))
+}
+
+font_underline :: proc(font: base.Font) -> (top, thickness: f32) {
+	above, thick: i32
+	hb_ot_metrics_get_position_with_fallback(font_of(font).hb, tag("undo"), &above)
+	hb_ot_metrics_get_position_with_fallback(font_of(font).hb, tag("unds"), &thick)
+	return f32(f64(above) * UNIT), f32(f64(thick) * UNIT)
 }
 
 font_system :: proc(kind: Font_Kind, size: f32) -> base.Font {
