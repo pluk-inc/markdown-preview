@@ -105,7 +105,7 @@ shared_make :: proc(w, h: i32) -> ^Shared {
 	s.fourcc, s.modifier = u32(fourcc), modifiers[0]
 	for i in 1 ..< s.planes {
 		if s.fds[i] < 0 {
-			s.fds[i] = i32(posix.dup(posix.FD(s.fds[i - 1])))
+			s.fds[i] = i32(posix.fcntl(posix.FD(s.fds[i - 1]), .DUPFD_CLOEXEC, i32(0)))
 			if s.fds[i] < 0 {
 				shared_free(s)
 				return nil

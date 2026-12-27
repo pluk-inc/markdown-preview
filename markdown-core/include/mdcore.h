@@ -55,7 +55,9 @@ typedef struct {
     // NULL, or takes a new frame with no copy, on the thread that draws; `take`
     // and `give` are then not called for it. False when the host cannot show
     // such images: this frame and all later ones of the process go to memory.
-    // So they do, with no call, where the driver cannot share.
+    // So they do, with no call, where the driver cannot share. The GPU of the
+    // core is held then: `share` keeps the image and returns, and makes no GL
+    // call and waits for no other renderer.
     bool (*share)(void *user, mdcore_shared_image *image, bool with_window);
 } mdcore_surface;
 
