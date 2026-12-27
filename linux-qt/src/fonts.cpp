@@ -132,7 +132,14 @@ void Fonts::watch() {
     QStringList wanted{folder};
     if (QFileInfo::exists(m_file))
         wanted << m_file;
+    if (const QFileInfo link(m_file); link.isSymLink()) {
+        QString there = QFileInfo(link.symLinkTarget()).absolutePath();
+        while (!QFileInfo::exists(there) && there != "/")
+            there = QFileInfo(there).absolutePath();
+        wanted << there;
+    }
     if (QFileInfo(folder).isSymLink())
         wanted << QFileInfo(folder).absolutePath();
+    wanted.removeDuplicates();
     m_watcher.addPaths(wanted);
 }

@@ -372,6 +372,15 @@ private slots:
         QVERIFY(write(path, config(families[1])));
         QTRY_COMPARE(fonts.code(), families[1]);
         QCOMPARE(changed.size(), 1);
+
+        QVERIFY(QDir(dir.path()).mkpath("link"));
+        QVERIFY(QFile::link(path, dir.filePath("link/fonts.conf")));
+        Fonts linked(dir.filePath("link/fonts.conf"));
+        QCOMPARE(linked.code(), families[1]);
+        QVERIFY(QFile::remove(path));
+        QTest::qWait(300);
+        QVERIFY(write(path, config(families[0])));
+        QTRY_COMPARE(linked.code(), families[0]);
     }
 
     void onlySoftTextOnALightPageGetsDarker() {
