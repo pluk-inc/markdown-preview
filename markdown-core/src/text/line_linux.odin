@@ -526,6 +526,16 @@ line_x_ranges :: proc(line: Line, from, to: int, out: ^[dynamic][2]f32) {
 		if start > int(v.start) || end < int(v.end) {
 			first, _ = caret_edge(line, start, start)
 			last, _ = caret_edge(line, end - 1, end)
+		} else if v.level & 1 == 1 {
+			first, last = last, first
+		}
+		if start == from {
+			if before, found := caret_edge(line, start - 1, start); found && abs(before - first) < 0.01 {
+				first += caret_in_room(line, start)
+			}
+		}
+		if end == to && end < line.end {
+			last += caret_in_room(line, end)
 		}
 		span_append(out, f32(min(first, last)), f32(max(first, last)))
 	}

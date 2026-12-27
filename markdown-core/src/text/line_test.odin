@@ -259,6 +259,31 @@ test_the_caret_is_in_the_middle_of_the_room_after_a_run :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(of(p, 9) - of(plain, 9) - 8) < 0.1, "at the end: %v", of(p, 9) - of(plain, 9))
 }
 
+when ODIN_OS != .Darwin {
+	@(test)
+	test_a_selection_ends_at_the_caret_in_the_room_after_a_run :: proc(t: ^testing.T) {
+		font := font_system(.Regular, 15)
+		defer font_release(font)
+		other := font_system(.Mono, 15)
+		defer font_release(other)
+		for second in ([]base.Font{font, other}) do for s in ([]string{"code text", "קוד טקסט"}) {
+			end := strings.index_byte(s, ' ')
+			p := paragraph_create(s, {{start = 0, end = end, font = font, after = 8}, {start = end, end = len(s), font = second}})
+			defer paragraph_destroy(p)
+			line, _ := paragraph_next_line(p, 0, 5000)
+			defer line_destroy(line)
+			out: [dynamic][2]f32
+			defer delete(out)
+			at := line_x_for_index(line, end)
+			rtl := s[0] >= 0x80
+			line_x_ranges(line, 0, end, &out)
+			testing.expectf(t, len(out) == 1 && abs(out[0][rtl ? 0 : 1] - at) < 0.1, "%s before: %v and %v", s, out[:], at)
+			line_x_ranges(line, end, len(s), &out)
+			testing.expectf(t, len(out) == 1 && abs(out[0][rtl ? 1 : 0] - at) < 0.1, "%s after: %v and %v", s, out[:], at)
+		}
+	}
+}
+
 @(test)
 test_the_room_after_a_run_is_not_in_the_text_beside_it :: proc(t: ^testing.T) {
 	font := font_system(.Regular, 15)
