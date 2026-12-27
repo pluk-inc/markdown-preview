@@ -78,7 +78,8 @@ typedef struct {
 } mdcore_color;
 
 // The reader style. The fonts are font objects of the platform's text system
-// (CTFont on Apple systems; on Linux only null for now) at any size; the core makes
+// (CTFont on Apple systems; on Linux those of mdcore_font_create) at any
+// size; the core makes
 // the sizes it needs and keeps its own reference. A null bold font falls back
 // on the body font, a null heading font on the bold font, and a null body or
 // code font on the system's.
@@ -162,6 +163,15 @@ typedef struct {
     // as for the left edge of the column.
     double page_top;
 } mdcore_style;
+
+#ifdef __linux__
+// A font for mdcore_style, of a family of the system ("sans-serif" and
+// "monospace" too) with a CSS weight (400, 700). A family that is not
+// installed gives the nearest one. The host releases it, also right after
+// mdcore_set_style.
+void *mdcore_font_create(const char *family, double size, int weight, bool italic);
+void mdcore_font_release(void *font);
+#endif
 
 // Sets the reader style. Call mdcore_resize after it to lay the document
 // out with it. A renderer without a style uses the system fonts and the
@@ -1821,8 +1831,8 @@ bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, lon
 // mdcore_select_range set can read back other. A caret is an empty range
 // at it. No side effect. False for no caret.
 bool mdcore_selection_range(void *ctx, long *from, long *to);
-// Selects a range of the source, with the caret at `to`; an empty range
-// puts the caret there. The marks of the source at the caret show, as
+// Selects a range of the source, with the caret at `to`, which can be
+// before `from`; an empty range puts the caret there. The marks of the source at the caret show, as
 // after a move of the caret. False for no caret (Read mode) and for a
 // range that is not in the source: nothing changes then.
 bool mdcore_select_range(void *ctx, long from, long to);
