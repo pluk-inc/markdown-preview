@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QFont>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 
@@ -92,9 +93,10 @@ QString Fonts::family(const QString &name) {
     static const QSet<QString> styles{
         "thin", "ultra-light", "extra-light", "light", "semi-light", "demi-light", "book", "regular", "normal", "medium",
         "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy", "black", "ultra-heavy", "italic", "oblique",
-        "roman", "condensed", "semi-condensed", "extra-condensed", "ultra-condensed", "expanded", "semi-expanded",
+        "roman", "condensed", "semi-condensed", "extra-condensed", "ultra-condensed", "expanded", "semi-expanded", "extra-expanded", "ultra-expanded",
     };
-    const QString font = name.section(" @", 0, 0).section(" #", 0, 0);
+    static const QRegularExpression options("(\\s+[@#]\\S*=\\S*)+\\s*$");
+    const QString font = QString(name).remove(options);
     if (font.contains(','))
         return font.section(',', 0, 0).simplified();
     QStringList words = font.simplified().split(' ', Qt::SkipEmptyParts);
