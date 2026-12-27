@@ -98,7 +98,9 @@ QString Fonts::family(const QString &name) {
         return name.section(',', 0, 0).simplified();
     QStringList words = name.simplified().split(' ', Qt::SkipEmptyParts);
     bool number = false;
-    if (!words.isEmpty() && (words.last().toDouble(&number), number))
+    const QString size = words.isEmpty() ? QString() : words.last();
+    (size.endsWith("px") ? size.chopped(2) : size).toDouble(&number);
+    if (number)
         words.removeLast();
     while (words.size() > 1 && styles.contains(words.last().toLower()))
         words.removeLast();
