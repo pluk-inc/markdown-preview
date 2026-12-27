@@ -12,7 +12,10 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QClipboard>
+#include <QInputMethodEvent>
 #include <QtTest>
+#include <unistd.h>
 
 #include "backend.h"
 #include "foldertree.h"
@@ -45,6 +48,45 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     }
     return nullptr;
 }
+
+// The real window, with nothing of the desktop's.
+struct App {
+    explicit App(const QString &dir) : translator(dir + "/language"), theme(dir) {
+        QCoreApplication::installTranslator(&translator);
+        qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
+        qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
+        qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
+        qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
+        QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fonts", &fonts);
+        engine.rootContext()->setContextProperty("files", &files);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        if (engine.rootObjects().isEmpty())
+            return;
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        if (!window || !QTest::qWaitForWindowExposed(window))
+            return;
+        window->requestActivate();
+        if (QTest::qWaitForWindowActive(window))
+            page = window->findChild<MarkdownPage *>("page");
+    }
+
+    Translator translator;
+    Theme theme;
+    Backend backend;
+    Fonts fonts;
+    FolderTree files;
+    QStringList warnings;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    MarkdownPage *page = nullptr;
+};
 
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
@@ -507,6 +549,296 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void savesWithCare() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("a.md"), link = dir.filePath("link.md");
+        const auto text = [&] { QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        QVERIFY(write(path, "one\r\ntwo\r\n"));
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const auto permissions = QFileInfo(path).permissions();
+        QVERIFY(QFile::link(path, link));
+        Backend backend;
+        QSignalSpy conflicted(&backend, &Backend::conflicted), changed(&backend, &Backend::changed), closing(&backend, &Backend::closeRequested);
+        backend.open(link);
+        QVERIFY(backend.editable() && !backend.unsaved());
+
+        backend.typed();
+        QVERIFY(backend.unsaved());
+        backend.compare("one\r\ntwo\r\n");
+        QVERIFY(!backend.unsaved());
+
+        // The line breaks of the file stay, also for pasted ones.
+        backend.typed();
+        QVERIFY(backend.save("one\r\nnew\ntwo\r\n"));
+        QCOMPARE(text(), QByteArray("one\r\nnew\r\ntwo\r\n"));
+        QVERIFY(QFileInfo(link).isSymLink());
+        QCOMPARE(QFileInfo(path).permissions(), permissions);
+        QVERIFY(!backend.unsaved());
+
+        // Another program saved: nothing of either is lost with no answer.
+        backend.typed();
+        QVERIFY(write(path, "theirs\r\n"));
+        QVERIFY(!backend.save("mine\r\n"));
+        QCOMPARE(conflicted.size(), 1);
+        QCOMPARE(text(), QByteArray("theirs\r\n"));
+        QVERIFY(backend.unsaved() && backend.changedOnDisk());
+        QTest::qWait(200);
+        QCOMPARE(changed.size(), 0);
+        QVERIFY(backend.save("mine\r\n", true));
+        QCOMPARE(text(), QByteArray("mine\r\n"));
+        backend.typed();
+        QVERIFY(write(path, "again\r\n"));
+        QTRY_VERIFY(backend.changedOnDisk());
+        backend.takeFromDisk();
+        QCOMPARE(changed.last()[0].toByteArray(), QByteArray("again\r\n"));
+        QVERIFY(!backend.unsaved() && !backend.changedOnDisk());
+
+        // Another file waits for the answer.
+        QVERIFY(write(dir.filePath("b.md"), "b"));
+        backend.typed();
+        backend.open(dir.filePath("b.md"));
+        QVERIFY(backend.leaving());
+        QCOMPARE(backend.name(), QString("link.md"));
+        backend.stay();
+        QVERIFY(!backend.leaving() && backend.unsaved());
+        backend.open(dir.filePath("nowhere.md"));
+        backend.discardAndLeave();
+        QVERIFY(backend.unsaved() && !backend.leaving());
+        backend.open(dir.filePath("b.md"));
+        backend.saveAndLeave("kept\r\n");
+        QCOMPARE(text(), QByteArray("kept\r\n"));
+        QCOMPARE(backend.name(), QString("b.md"));
+        QVERIFY(!backend.unsaved() && !backend.leaving());
+
+        QVERIFY(backend.mayClose());
+        backend.typed();
+        QVERIFY(!backend.mayClose());
+        backend.discardAndLeave();
+        QCOMPARE(closing.size(), 1);
+        QVERIFY(backend.mayClose());
+
+        // Bytes that are not text would not come back as they were.
+        QVERIFY(write(path, "caf\xe9"));
+        backend.open(path);
+        QVERIFY(!backend.editable());
+        QVERIFY(!backend.save("x", true));
+        QCOMPARE(text(), QByteArray("caf\xe9"));
+
+        // A folder that takes no file: the save fails and the edits stay.
+        QVERIFY(write(path, "ok"));
+        backend.open(path);
+        backend.typed();
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner);
+        const bool saved = backend.save("other");
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        if (geteuid() != 0) {
+            QVERIFY(!saved && backend.unsaved() && !backend.error().isEmpty());
+            QCOMPARE(text(), QByteArray("ok"));
+        }
+    }
+
+    void editsAndSaves() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, "One\n\nTwo words\n\n- [ ] job\n"));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 60);
+        const auto type = [&](const char *text) { for (; *text; ++text) QTest::keyClick(window, *text); };
+        const auto read = [&] { QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        const auto click = [&](const QString &name) {
+            auto *button = item(window->contentItem(), name);
+            QVERIFY2(button && button->isVisible(), qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+
+        // Reading: the keys are commands and never text.
+        QTest::keyClick(window, Qt::Key_X);
+        QCOMPARE(page->markdown(), read());
+        QVERIFY(!item(window->contentItem(), "formatBar")->isVisible());
+
+        QCOMPARE(item(window->contentItem(), "editButton")->property("text").toString(), "Edit");
+        click("editButton");
+        QCOMPARE(item(window->contentItem(), "editButton")->property("text").toString(), "Done");
+        QCOMPARE(page->mapToScene(QPointF(0, page->height())).y(), qreal(window->height()));
+        QVERIFY(page->editing() && page->hasActiveFocus());
+        QVERIFY(item(window->contentItem(), "formatBar")->isVisible());
+        QTest::qWait(50);
+        // These are shortcuts of the window while reading.
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        type("joq /?tf ");
+        QCOMPARE(page->markdown(), QByteArray("joq /?tf One\n\nTwo words\n\n- [ ] job\n"));
+        QVERIFY(app.backend.unsaved());
+        QVERIFY(item(window->contentItem(), "fileName")->isVisible());
+        QVERIFY(item(window->contentItem(), "savedState")->isVisible());
+        QCOMPARE(read(), QByteArray("One\n\nTwo words\n\n- [ ] job\n"));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(!app.backend.unsaved());
+        QVERIFY(!item(window->contentItem(), "savedState")->isVisible());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(page->markdown().startsWith("joq"));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_Return);
+        type("New");
+        QCOMPARE(page->markdown(), QByteArray("One\nNew\n\nTwo words\n\n- [ ] job\n"));
+        QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(page->markdown(), QByteArray("One\n\nTwo words\n\n- [ ] job\n"));
+
+        // The formatting row.
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_End, Qt::ShiftModifier);
+        QVERIFY(page->hasSelection());
+        click("format-bold");
+        QVERIFY(page->markdown().startsWith("**One**\n"));
+        QVERIFY(page->format()["bold"].toBool());
+        QTest::keyClick(window, Qt::Key_B, Qt::ControlModifier);
+        QVERIFY(page->markdown().startsWith("One\n"));
+        click("format-bullet");
+        QVERIFY(page->markdown().startsWith("- One\n"));
+        click("format-bullet");
+        page->apply("h2");
+        QVERIFY(page->markdown().startsWith("## One\n"));
+        QTRY_COMPARE(page->headings().size(), 1);
+        page->apply("h0");
+        QVERIFY(page->markdown().startsWith("One\n"));
+
+        // The button of a menu is on while the menu shows.
+        auto *headings = window->findChild<QObject *>("headingMenu");
+        auto *headingButton = item(window->contentItem(), "format-heading");
+        QVERIFY(!headingButton->property("checked").toBool());
+        click("format-heading");
+        QTRY_VERIFY(headings->property("opened").toBool());
+        QVERIFY(headingButton->property("checked").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!headings->property("visible").toBool());
+        QVERIFY(!headingButton->property("checked").toBool());
+        QVERIFY(page->editing() && page->hasActiveFocus());
+
+        // A link, from its key.
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_End, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
+        auto *linkBox = window->findChild<QObject *>("linkBox");
+        QTRY_VERIFY(linkBox->property("opened").toBool());
+        type("https://a.b");
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY2(page->markdown().startsWith("[One](https://a.b)\n"), page->markdown().constData());
+        QTRY_VERIFY(!linkBox->property("visible").toBool());
+        QVERIFY(page->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+
+        // Cut and paste are Markdown.
+        page->selectAll();
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("One\n\nTwo words\n\n- [ ] job\n"));
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier | Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_X, Qt::ControlModifier);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("One"));
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+        QVERIFY(page->markdown().startsWith("One\n"));
+
+        // An input method: its text is there while it is made.
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        const auto compose = [&](const QString &preedit, const QString &commit) {
+            QInputMethodEvent event(preedit, {});
+            event.setCommitString(commit);
+            QCoreApplication::sendEvent(page, &event);
+        };
+        compose("n", {});
+        compose("ni", {});
+        QVERIFY(page->markdown().startsWith("niOne"));
+        compose({}, QString::fromUtf8("你"));
+        QVERIFY(page->markdown().startsWith(QByteArray("你One")));
+        compose("x", {});
+        compose({}, {});
+        QVERIFY(page->markdown().startsWith(QByteArray("你One")));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QVERIFY(page->markdown().startsWith("One"));
+
+        // The source has every byte, and the switch keeps the edits.
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(page->source());
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        type("# ");
+        QVERIFY(page->markdown().startsWith("# One\n"));
+        QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(page->headings().size(), 1);
+
+        // While editing, letters alone are no commands, also from the sidebar.
+        auto *sidebar = item(window->contentItem(), "sidebar");
+        const auto both = Qt::ControlModifier | Qt::ShiftModifier;
+        QTest::keyClick(window, Qt::Key_B, both);
+        QTRY_VERIFY(sidebar->property("keyed").toBool());
+        QCOMPARE(sidebar->property("pane").toString(), "outline");
+        const QByteArray before = page->markdown();
+        type("qtfo?");
+        QVERIFY(window->isVisible() && !app.backend.leaving());
+        QCOMPARE(sidebar->property("pane").toString(), "outline");
+        QCOMPARE(page->markdown(), before);
+        QTest::keyClick(window, Qt::Key_E, both);
+        QCOMPARE(sidebar->property("pane").toString(), "files");
+        QTest::keyClick(window, Qt::Key_E, both);
+        QTRY_VERIFY(!sidebar->property("keyed").toBool());
+        QVERIFY(page->editing() && page->hasActiveFocus());
+
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        QCOMPARE(read(), QByteArray("# One\n\nTwo words\n\n- [ ] job\n"));
+        QVERIFY(!app.backend.unsaved());
+
+        // Leaving Edit Mode keeps what is not saved; closing asks.
+        type("!");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!page->editing() && app.backend.unsaved());
+        QVERIFY(page->markdown() != read());
+        const QByteArray mine = page->markdown();
+        window->close();
+        QVERIFY(window->isVisible());
+        auto *leaving = window->findChild<QObject *>("leaving");
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QVERIFY(app.backend.unsaved() && !app.backend.leaving());
+
+        // Another program saves too: the save asks first.
+        QVERIFY(write(path, "theirs\n"));
+        QTRY_VERIFY(app.backend.changedOnDisk());
+        QCOMPARE(page->markdown(), mine);
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        auto *conflict = window->findChild<QObject *>("conflict");
+        QTRY_VERIFY(conflict->property("opened").toBool());
+        QCOMPARE(read(), QByteArray("theirs\n"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!conflict->property("visible").toBool());
+        QCOMPARE(read(), QByteArray("theirs\n"));
+        QCOMPARE(page->markdown(), mine);
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY(conflict->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!conflict->property("visible").toBool());
+        QCOMPARE(read(), mine);
+        QVERIFY(!app.backend.unsaved());
+
+        // With the answer, the window closes with the text saved.
+        page->setEditing(true);
+        page->forceActiveFocus();
+        type("Z");
+        window->close();
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!window->isVisible());
+        QVERIFY(read().contains('Z'));
+        QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -780,7 +1112,7 @@ private slots:
         click("sidebarHide");
         QVERIFY(!sidebar->isVisible());
         QTest::qWait(250);
-        click("find");
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
         QVERIFY(findBar->property("active").toBool());
         QVERIFY(field->hasActiveFocus());
         QTest::qWait(250);
@@ -795,10 +1127,27 @@ private slots:
         QVERIFY(page->hasActiveFocus());
         auto *menu = window->findChild<QObject *>("menu");
         QTest::qWait(250);
+        auto *menuButton = item(window->contentItem(), "menuButton");
         click("menuButton");
         QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(menuButton->property("checked").toBool());
+        QTest::qWait(250);
+        click("menuButton");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(!menuButton->property("checked").toBool());
+        QTest::qWait(250);
+        click("menuButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *firstRow = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, firstRow), Q_ARG(int, 0)));
+        const QPoint overRow = firstRow->mapToScene(QPointF(30, 12)).toPoint();
+        QTest::mouseMove(window, overRow);
+        QTest::mouseMove(window, overRow + QPoint(2, 0));
+        QTRY_VERIFY(firstRow->property("highlighted").toBool());
+        QTest::mouseMove(window, QPoint(window->width() - 60, window->height() - 60));
+        QTRY_VERIFY(!firstRow->property("highlighted").toBool());
         const qreal zoom = page->property("zoom").toReal();
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 6; ++i)
             QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
         QVERIFY(page->property("zoom").toReal() > zoom);

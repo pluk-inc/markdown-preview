@@ -18,7 +18,6 @@
 #include <QSGSimpleTextureNode>
 #include <QSGTexture>
 #include <QStyleHints>
-#include <QTimer>
 #include <QUrl>
 #include <cmath>
 
@@ -136,6 +135,10 @@ MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
     setAcceptHoverEvents(true);
     m_pool.setMaxThreadCount(2);
+    connect(&m_blink, &QTimer::timeout, this, [this] {
+        m_caretOn = !m_caretOn;
+        showCaret(false);
+    });
 }
 
 MarkdownPage::~MarkdownPage() {
@@ -208,9 +211,13 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     }
     stopMotion();
     m_pressed = m_dragging = false;
+    m_preedit = {};
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     updateHeadings();
     updateArea();
+    if (m_editing && !hasCaret())
+        placeCaret();
+    updateFormat();
     updateSelection();
     ask();
 }
@@ -223,12 +230,17 @@ void MarkdownPage::start(void *display) {
             QMetaObject::invokeMethod(this, [this] { frameDone(); }, Qt::QueuedConnection);
     });
     m_staleStyle = true;
+    showSource();
+    updateKeys();
     if (m_hasDocument)
         giveDocument();
 }
 
 void MarkdownPage::giveDocument() {
+    m_preedit = {};
+    mdcore_caret_clear(core());
     mdcore_select_none(core());
+    mdcore_forget_history(core());
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
     mdcore_forget_images(core());
@@ -239,6 +251,9 @@ void MarkdownPage::giveDocument() {
     if (!m_fragment.isEmpty())
         goToHeading(m_fragment);
     m_fragment.clear();
+    if (m_editing)
+        placeCaret();
+    updateFormat();
     updateSelection();
     ask();
 }
@@ -328,6 +343,8 @@ void MarkdownPage::layOut() {
     m_fitted = now;
     mdcore_resize(core(), now.width / now.scale, now.height / now.scale, now.scale);
     updateArea();
+    if (m_caretWaits)
+        placeCaret();
     ask();
 }
 
@@ -347,6 +364,16 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
     QQuickItem::itemChange(change, data);
     if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
         polish();
+    if (change == ItemSceneChange) {
+        disconnect(m_activeWatch);
+        if (data.window)
+            m_activeWatch = connect(data.window, &QWindow::activeChanged, this, &MarkdownPage::updateKeys);
+    }
+    if (change == ItemActiveFocusHasChanged) {
+        if (!data.boolValue)
+            m_preedit = {};
+        updateKeys();
+    }
 }
 
 void MarkdownPage::ask() {
@@ -608,10 +635,19 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
     m_pointer = event->position();
     const QPointF at(m_pointer.x(), m_pointer.y() + m_y);
     if (event->button() == Qt::RightButton) {
+        endPreedit();
         mdcore_select_word(core(), at.x(), at.y());
         updateSelection();
+        updateFormat();
         ask();
         emit menuRequested(m_pointer.x(), m_pointer.y());
+        return;
+    }
+    if (m_editing)
+        endPreedit();
+    if (event->button() == Qt::MiddleButton && m_editing) {
+        takeCaret(at, false);
+        insert(QGuiApplication::clipboard()->text(QClipboard::Selection), false);
         return;
     }
     if (event->button() != Qt::LeftButton)
@@ -621,11 +657,21 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
     m_pressTime = event->timestamp();
     m_pressed = true;
     m_dragging = false;
+    if (m_editing && toggleTask(at)) {
+        m_pressed = false;
+        return;
+    }
     long length = 0;
     const char *link = mdcore_link_at(core(), at.x(), at.y(), &length);
     m_link = link ? QByteArray(link, length) : QByteArray();
-    mdcore_mouse(core(), at.x(), at.y(), presses >= 2 ? std::min(presses, 3) : 0);
+    const bool extend = m_editing && presses < 2 && event->modifiers() & Qt::ShiftModifier;
+    if (!extend)
+        mdcore_mouse(core(), at.x(), at.y(), presses >= 2 ? std::min(presses, 3) : 0);
+    if (m_editing && presses < 2)
+        takeCaret(at, extend);
     updateSelection();
+    updateFormat();
+    showCaret(true);
     ask();
 }
 
@@ -648,6 +694,7 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
     m_dragging = true;
     mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
     updateSelection();
+    updateFormat();
     updateMoving();
     ask();
 }
@@ -662,6 +709,11 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
         QGuiApplication::clipboard()->setText(selectedText(), QClipboard::Selection);
     if (dragged || m_presses != 1)
         return;
+    if (m_editing) {
+        if (event->modifiers() & Qt::ControlModifier && !m_link.isEmpty())
+            followLink(m_link);
+        return;
+    }
     const QPointF at(m_down.x(), m_down.y() + m_y);
     long note = 0;
     bool definition = false;
@@ -702,7 +754,7 @@ void MarkdownPage::updateCursor() {
     case MDCORE_POINTER_LINK:
     case MDCORE_POINTER_NOTE:
     case MDCORE_POINTER_PICTURE:
-        setCursor(Qt::PointingHandCursor);
+        setCursor(m_editing && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier) ? Qt::IBeamCursor : Qt::PointingHandCursor);
         break;
     default:
         setCursor(Qt::ArrowCursor);
@@ -713,7 +765,7 @@ void MarkdownPage::updateCursor() {
 
 QString MarkdownPage::selectedText() const {
     long length = 0;
-    const char *text = core() ? mdcore_selection_reader_copy(core(), &length) : nullptr;
+    const char *text = !core() ? nullptr : m_editing ? mdcore_selection_source(core(), &length) : mdcore_selection_reader_copy(core(), &length);
     return text ? QString::fromUtf8(text, length) : QString();
 }
 
@@ -735,6 +787,7 @@ void MarkdownPage::selectAll() {
         return;
     mdcore_select_all(core());
     updateSelection();
+    updateFormat();
     ask();
 }
 

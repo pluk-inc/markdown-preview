@@ -205,6 +205,15 @@ QColor Theme::accentForeground() const {
     return luminance(accent()) > .179 ? QColor("black") : QColor("white");
 }
 
+QColor Theme::panel() const {
+    const QColor dark = m_colors.value("dark_background");
+    if (dark.isValid())
+        return dark;
+    const QColor back = background(), front = foreground();
+    const auto mix = [](float from, float to) { return from + (to - from) * .04f; };
+    return QColor::fromRgbF(mix(back.redF(), front.redF()), mix(back.greenF(), front.greenF()), mix(back.blueF(), front.blueF()));
+}
+
 void Theme::reload() {
     const auto paths = m_watcher.files() + m_watcher.directories();
     if (!paths.isEmpty())

@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QThreadPool>
+#include <QTimer>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -35,6 +36,9 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY areaChanged)
     // While true the window calls advance() for each frame of the screen.
     Q_PROPERTY(bool moving READ moving NOTIFY movingChanged)
+    Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
+    Q_PROPERTY(bool source READ source WRITE setSource NOTIFY sourceChanged)
+    Q_PROPERTY(QVariantMap format READ format NOTIFY formatChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
 
 public:
@@ -65,6 +69,20 @@ public:
     Q_INVOKABLE void scrollToTop();
     Q_INVOKABLE void scrollToEnd();
     Q_INVOKABLE void copy();
+    Q_INVOKABLE void cut();
+    Q_INVOKABLE void paste();
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    bool editing() const { return m_editing; }
+    void setEditing(bool editing);
+    bool source() const { return m_source; }
+    void setSource(bool source);
+    QVariantMap format() const { return m_format; }
+    Q_INVOKABLE QByteArray markdown() const;
+    Q_INVOKABLE void apply(const QString &command);
+    Q_INVOKABLE QVariantMap linkRange();
+    Q_INVOKABLE void insertLink(const QString &text, const QString &address, int from, int to);
+    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE bool goToHeading(const QString &fragment);
     Q_INVOKABLE void goToHeadingAt(int index);
@@ -82,6 +100,10 @@ public:
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
+    void editingChanged();
+    void sourceChanged();
+    void formatChanged();
+    void textChanged();
     void themeChanged();
     void fontsChanged();
     void zoomChanged();
@@ -96,6 +118,9 @@ signals:
     void menuRequested(qreal x, qreal y);
 
 protected:
+    bool event(QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void inputMethodEvent(QInputMethodEvent *event) override;
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
     void updatePolish() override;
     void geometryChange(const QRectF &now, const QRectF &before) override;
@@ -109,6 +134,27 @@ protected:
     void hoverMoveEvent(QHoverEvent *event) override;
 
 private:
+    enum class Key { None, Text, Move, Delete, Page, Break, Indent, Outdent, Undo, Redo, Cut, Copy, Paste, SelectAll };
+    struct Command {
+        Key key = Key::None;
+        int value = 0;
+        bool extend = false;
+    };
+    static Command command(const QKeyEvent *event);
+    bool canEdit() const { return m_editing && core() && m_hasDocument; }
+    bool hasCaret() const;
+    void placeCaret();
+    void takeCaret(const QPointF &at, bool extend);
+    void movePage(int pages, bool extend);
+    void caretMoved();
+    void edited();
+    void endPreedit();
+    void insert(const QString &text, bool typed);
+    void showCaret(bool restart);
+    void updateKeys();
+    void updateFormat();
+    void showSource();
+    bool toggleTask(const QPointF &at);
     struct Place {
         int width = 0, height = 0;
         qreal left = 0, top = 0, scale = 0;
@@ -164,6 +210,14 @@ private:
     // Where a jump to a heading ended: that one is marked until the page
     // moves, as the last ones cannot come to the top.
     std::optional<qreal> m_jumped;
+
+    bool m_editing = false, m_source = false, m_showsSource = false, m_caretWaits = false, m_caretOn = true;
+    QTimer m_blink;
+    QMetaObject::Connection m_activeWatch;
+    QVariantMap m_format;
+    struct Preedit {
+        long start = -1, length = 0, lead = 0;
+    } m_preedit;
 
     QPointF m_pointer, m_down;
     bool m_pressed = false, m_dragging = false, m_hasSelection = false;

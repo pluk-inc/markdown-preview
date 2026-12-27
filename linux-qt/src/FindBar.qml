@@ -6,64 +6,44 @@ Item {
     id: bar
 
     required property var page
-    required property FindField field
+    readonly property alias field: field
 
-    visible: field.searching
-    implicitHeight: 32
-
-    component Choice: AbstractButton {
-        id: choice
-        implicitHeight: 22
-        implicitWidth: caption.implicitWidth + 14
-        focusPolicy: Qt.NoFocus
-        background: Rectangle {
-            radius: Math.min(5, theme.radius)
-            color: Qt.alpha(theme.foreground, choice.pressed ? 0.18 : choice.checked ? 0.11 : choice.hovered ? 0.06 : 0)
-        }
-        contentItem: Label {
-            id: caption
-            text: choice.text
-            font.pixelSize: 11
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
+    visible: field.active
+    implicitHeight: 30
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 14; rightMargin: 8; bottomMargin: 6 }
-        spacing: 4
+        anchors { fill: parent; leftMargin: 6; rightMargin: 6; bottomMargin: 6 }
+        spacing: 0
 
-        Label {
-            visible: bar.width >= 520
-            Layout.rightMargin: 4
-            text: qsTr("Match:")
-            font.pixelSize: 11
-            opacity: 0.6
+        FindField {
+            id: field
+            objectName: "find"
+            Layout.fillWidth: true
+            Layout.maximumWidth: 360
+            page: bar.page
         }
-        Choice { objectName: "findContains"; text: qsTr("Contains"); checked: !bar.field.wordStart; onClicked: bar.field.wordStart = false }
-        Choice { objectName: "findBegins"; text: qsTr("Begins With"); checked: bar.field.wordStart; onClicked: bar.field.wordStart = true }
+        Rectangle {
+            Layout.leftMargin: 6
+            Layout.rightMargin: 5
+            implicitWidth: 1
+            implicitHeight: 14
+            color: Qt.alpha(theme.foreground, 0.1)
+        }
+        PageButton { objectName: "findPrevious"; small: true; glyph: "right"; flipped: !LayoutMirroring.enabled; name: qsTr("Previous match"); key: "Shift F3"; enabled: bar.page.findTotal > 0; onClicked: field.go(true) }
+        PageButton { objectName: "findNext"; small: true; glyph: "right"; flipped: LayoutMirroring.enabled; name: qsTr("Next match"); key: "F3"; enabled: bar.page.findTotal > 0; onClicked: field.go(false) }
         Label {
             objectName: "findCount"
-            Layout.fillWidth: true
-            Layout.rightMargin: 6
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-            opacity: 0.6
-            font.pixelSize: 11
-            text: bar.page.findTotal > 0
-                  ? qsTr("%1 of %2").arg(bar.page.findIndex.toLocaleString(Qt.locale(), 'f', 0)).arg(bar.page.findTotal.toLocaleString(Qt.locale(), 'f', 0))
+            Layout.leftMargin: 6
+            Layout.minimumWidth: 52
+            horizontalAlignment: Text.AlignLeft
+            opacity: 0.8
+            font.pixelSize: 12
+            text: !field.searching ? ""
+                  : bar.page.findTotal > 0
+                  ? bar.page.findIndex.toLocaleString(Qt.locale(), 'f', 0) + "/" + bar.page.findTotal.toLocaleString(Qt.locale(), 'f', 0)
                   : qsTr("Not found")
         }
-        PageButton { objectName: "findPrevious"; small: true; implicitWidth: 22; glyph: "right"; flipped: !LayoutMirroring.enabled; name: qsTr("Previous match"); key: "Shift N"; enabled: bar.page.findTotal > 0; onClicked: bar.field.go(true) }
-        PageButton { objectName: "findNext"; small: true; implicitWidth: 22; glyph: "right"; flipped: LayoutMirroring.enabled; name: qsTr("Next match"); key: "N"; enabled: bar.page.findTotal > 0; onClicked: bar.field.go(false) }
-        Choice {
-            id: done
-            objectName: "findDone"
-            visible: bar.width >= 400
-            Layout.leftMargin: 4
-            text: qsTr("Done")
-            checked: true
-            onClicked: bar.field.close()
-        }
+        Item { Layout.fillWidth: true; Layout.maximumWidth: bar.width > 520 ? 100000 : 0 }
+        PageButton { objectName: "findDone"; small: true; glyph: "close"; name: qsTr("Close"); key: "Esc"; onClicked: field.close() }
     }
 }

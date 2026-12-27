@@ -6,23 +6,27 @@ Item {
 
     required property var page
     required property bool sidebarShown
-    property alias find: find
+    readonly property FindField find: bar.field
+    property bool menuShown: false
     signal sidebarRequested()
+    signal editRequested()
+    signal linkRequested(Item button)
+    function linkButton() { return format.linkButton() }
     signal menuRequested(Item button)
     function openMenu() { menuRequested(more) }
 
-    implicitHeight: 46 + (bar.visible ? bar.implicitHeight : 0)
+    implicitHeight: 34 + (format.visible ? format.implicitHeight : 0) + (bar.visible ? bar.implicitHeight : 0) + (between.visible ? 7 : 0)
 
     Item {
         id: strip
         anchors { top: parent.top; left: parent.left; right: parent.right }
-        height: 46
+        height: 34
 
         PageButton {
             id: start
             objectName: "sidebarButton"
             visible: !toolbar.sidebarShown
-            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
             glyph: "sidebar"
             flipped: LayoutMirroring.enabled
             name: qsTr("Sidebar")
@@ -30,14 +34,27 @@ Item {
             onClicked: toolbar.sidebarRequested()
         }
 
+        PageButton {
+            id: more
+            objectName: "menuButton"
+            checked: toolbar.menuShown
+            anchors { left: start.visible ? start.right : parent.left; leftMargin: start.visible ? 2 : 6; verticalCenter: parent.verticalCenter }
+            glyph: "menu"
+            name: qsTr("Menu")
+            onClicked: toolbar.menuRequested(more)
+        }
+
         Label {
             objectName: "fileName"
-            visible: width >= 40
+            visible: textRoom >= 40
             anchors {
-                left: start.visible ? start.right : parent.left; leftMargin: start.visible ? 8 : 18
-                right: end.left; rightMargin: 12
+                left: more.right; leftMargin: 8
                 verticalCenter: parent.verticalCenter
             }
+            readonly property real room: strip.width - (start.visible ? start.width + 2 : 0) - more.width - editWord.width - 32
+            readonly property real textRoom: room - (state.text !== "" ? state.implicitWidth + 8 : 0)
+            id: title
+            width: Math.max(0, Math.min(Math.ceil(implicitWidth), textRoom))
             text: backend.name
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
@@ -46,47 +63,63 @@ Item {
             font.weight: Font.DemiBold
 
             HoverHandler { id: overName }
-            ToolTip.text: backend.path
-            ToolTip.visible: overName.hovered
-            ToolTip.delay: 600
+            Hint { text: backend.path; visible: overName.hovered }
         }
 
-        Row {
-            id: end
-            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            spacing: 6
-
-            FindField {
-                id: find
-                objectName: "find"
-                page: toolbar.page
-                roomy: toolbar.width >= 600
-                width: roomy ? Math.min(320, Math.round(toolbar.width * 0.34)) : active ? toolbar.width - more.width - (start.visible ? start.width + 8 : 0) - 22 : 32
-            }
-            PageButton {
-                id: more
-                objectName: "menuButton"
-                glyph: "menu"
-                name: qsTr("Menu")
-                onClicked: toolbar.menuRequested(more)
-            }
+        Label {
+            id: state
+            objectName: "savedState"
+            anchors { left: title.right; leftMargin: 8; baseline: title.baseline }
+            visible: title.visible && text !== ""
+            text: backend.changedOnDisk ? qsTr("Changed on disk") : backend.unsaved ? qsTr("Edited") : ""
+            font.pixelSize: 12
+            opacity: 0.55
         }
+
+        WordButton {
+            id: editWord
+            objectName: "editButton"
+            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            checked: toolbar.page.editing
+            text: toolbar.page.editing ? qsTr("Done") : qsTr("Edit")
+            name: toolbar.page.editing ? qsTr("Stop editing") : qsTr("Edit")
+            key: "Ctrl E"
+            onClicked: toolbar.editRequested()
+        }
+    }
+
+    FormatBar {
+        id: format
+        objectName: "formatBar"
+        visible: toolbar.page.editing
+        page: toolbar.page
+        anchors { top: strip.bottom; left: parent.left; right: parent.right }
+        height: implicitHeight
+        onLinkRequested: button => toolbar.linkRequested(button)
+    }
+
+    Rectangle {
+        id: between
+        objectName: "rowLine"
+        visible: format.visible && bar.visible
+        anchors { left: parent.left; right: parent.right; top: format.bottom }
+        height: 1
+        color: Qt.alpha(theme.foreground, 0.08)
     }
 
     FindBar {
         id: bar
         objectName: "findBar"
-        field: find
         page: toolbar.page
-        anchors { top: strip.bottom; left: parent.left; right: parent.right }
+        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
         height: implicitHeight
     }
 
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 1
-        color: Qt.alpha(theme.foreground, 0.12)
-        opacity: bar.visible || toolbar.page.contentY > toolbar.page.contentTop + 1 ? 1 : 0
+        color: Qt.alpha(theme.foreground, 0.08)
+        opacity: format.visible || bar.visible || toolbar.page.contentY > toolbar.page.contentTop + 1 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
     }
 }

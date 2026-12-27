@@ -21,7 +21,7 @@ Item {
         model: row.level
         Rectangle {
             required property int index
-            anchors { left: row.left; leftMargin: 8 + (row.kind === "" ? 10 : 13) + index * row.step }
+            anchors { left: row.left; leftMargin: 6 + (row.kind === "" ? 10 : 13) + index * row.step }
             width: 1
             height: row.height
             color: Qt.alpha(theme.foreground, 0.1)
@@ -30,7 +30,7 @@ Item {
 
     Rectangle {
         id: shape
-        anchors { fill: parent; leftMargin: 8 + (row.kind === "" ? row.level * row.step : 0); rightMargin: 8; topMargin: 1; bottomMargin: 1 }
+        anchors { fill: parent; leftMargin: 6 + (row.kind === "" ? row.level * row.step : 0); rightMargin: 6; topMargin: 1; bottomMargin: 1 }
         radius: Math.min(6, theme.radius)
         color: row.marked ? Qt.alpha(theme.accent, area.containsMouse ? 0.2 : 0.15) : Qt.alpha(theme.foreground, area.pressed ? 0.1 : area.containsMouse ? 0.06 : 0)
         border.color: Qt.alpha(theme.accent, 0.8)
@@ -40,7 +40,7 @@ Item {
     Row {
         id: icons
         visible: row.kind !== ""
-        anchors { left: parent.left; leftMargin: 13 + row.level * row.step; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: 11 + row.level * row.step; verticalCenter: parent.verticalCenter }
         spacing: 3
         LineIcon {
             name: "right"
@@ -76,8 +76,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         onClicked: row.list.chosen(row.index)
-        ToolTip.text: row.title
-        ToolTip.visible: containsMouse && label.truncated
-        ToolTip.delay: 600
+        Hint { text: row.title; visible: area.containsMouse && label.truncated }
     }
 }

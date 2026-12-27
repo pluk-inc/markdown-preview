@@ -2,14 +2,27 @@ import QtQuick
 import QtQuick.Controls
 
 Menu {
+    property bool fromButton: false
+    readonly property bool shown: opened || enter && enter.running
+    closePolicy: fromButton ? Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    function drop(button) {
+        if (opened) {
+            close()
+            return
+        }
+        const mirrored = Qt.application.layoutDirection === Qt.RightToLeft
+        popup(button, mirrored ? button.width - width : 0, button.height + 3)
+    }
+
     id: menu
 
-    readonly property int rowRadius: Math.min(6, theme.radius)
+    readonly property int rowRadius: Math.min(5, theme.radius)
 
-    padding: 5
+    padding: 4
     verticalPadding: padding
     implicitWidth: {
-        let widest = 180
+        let widest = 160
         for (let i = 0; i < count; ++i)
             widest = Math.max(widest, itemAt(i).implicitWidth)
         return widest + leftPadding + rightPadding

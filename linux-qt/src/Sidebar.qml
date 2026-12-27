@@ -69,7 +69,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: theme.colors.dark_background || Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.04))
+        color: theme.panel
         // A click between the rows is not one on the page.
         MouseArea { anchors.fill: parent }
     }
@@ -88,13 +88,14 @@ FocusScope {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 46
-            Layout.leftMargin: 18
-            Layout.rightMargin: 8
+            Layout.preferredHeight: 34
+            Layout.leftMargin: 16
+            Layout.rightMargin: 6
             spacing: 8
 
             Label {
                 objectName: "sidebarTitle"
+                Layout.bottomMargin: 1
                 Layout.fillWidth: true
                 text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
                 textFormat: Text.PlainText
@@ -105,6 +106,7 @@ FocusScope {
             }
             PageButton {
                 objectName: "sidebarHide"
+                full: true
                 glyph: "sidebar"
                 flipped: LayoutMirroring.enabled
                 name: qsTr("Sidebar")
@@ -121,7 +123,13 @@ FocusScope {
             Layout.fillHeight: true
             keyed: sidebar.keyed
             emptyText: qsTr("No headings")
-            model: sidebar.page.headings
+            readonly property var rows: sidebar.page.headings
+            onRowsChanged: {
+                const place = contentY - originY
+                model = rows
+                forceLayout()
+                contentY = originY + Math.max(-topMargin, Math.min(place, contentHeight + bottomMargin - height))
+            }
             marked: sidebar.page.heading
             onChosen: row => sidebar.choose(row)
             delegate: SidebarRow {
@@ -156,22 +164,22 @@ FocusScope {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: Qt.alpha(theme.foreground, 0.12)
+            color: Qt.alpha(theme.foreground, 0.06)
         }
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            Layout.leftMargin: 8
-            Layout.rightMargin: 8
+            Layout.preferredHeight: 33
+            Layout.leftMargin: 6
+            Layout.rightMargin: 6
             spacing: 6
-            PaneButton { objectName: "outlineButton"; pane: "outline"; glyph: "outline"; flipped: LayoutMirroring.enabled; name: qsTr("Outline"); key: "T" }
-            PaneButton { objectName: "filesButton"; pane: "files"; glyph: "folder"; name: qsTr("Files"); key: "F" }
+            PaneButton { objectName: "outlineButton"; pane: "outline"; glyph: "outline"; flipped: LayoutMirroring.enabled; name: qsTr("Outline"); key: "Ctrl Shift B" }
+            PaneButton { objectName: "filesButton"; pane: "files"; glyph: "folder"; name: qsTr("Files"); key: "Ctrl Shift E" }
         }
     }
 
     Rectangle {
         anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
         width: 1
-        color: Qt.alpha(theme.foreground, 0.12)
+        color: Qt.alpha(theme.foreground, 0.06)
     }
 }

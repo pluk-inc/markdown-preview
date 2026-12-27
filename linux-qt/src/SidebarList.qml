@@ -13,8 +13,8 @@ ListView {
     signal chosen(int row)
 
     clip: true
-    topMargin: 4
-    bottomMargin: 8
+    topMargin: 0
+    bottomMargin: 6
     boundsBehavior: Flickable.StopAtBounds
     // Only a finger on the screen drags the list, and not the mouse.
     acceptedButtons: Qt.NoButton

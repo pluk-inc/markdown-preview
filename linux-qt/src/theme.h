@@ -16,6 +16,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor accentForeground READ accentForeground NOTIFY changed)
     Q_PROPERTY(QColor background READ background NOTIFY changed)
+    Q_PROPERTY(QColor panel READ panel NOTIFY changed)
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
@@ -29,6 +30,7 @@ public:
 
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const;
+    QColor panel() const;
     QColor background() const { return color("background"); }
     // Dark enough to read on a light background; colors["foreground"] is the
     // one of the palette.
