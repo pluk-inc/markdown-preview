@@ -147,10 +147,12 @@ face_open :: proc(face: ^Face, blob: rawptr) {
 	append(&faces, face)
 }
 
+FONT_SIZE_MOST :: 16384
+
 @(private)
 face_scaled :: proc(face: ^Face, size: f32) -> rawptr {
 	font := hb_font_create(face.hb)
-	scale := i32(f64(size) * 65536)
+	scale := i32(clamp(f64(size), 0, FONT_SIZE_MOST) * 65536)
 	hb_font_set_scale(font, scale, scale)
 	if instance := u32(face.index) >> 16; instance > 0 && instance < 0x8000 {
 		hb_font_set_var_named_instance(font, instance - 1)

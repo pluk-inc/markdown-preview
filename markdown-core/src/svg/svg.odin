@@ -45,6 +45,7 @@ Svg :: struct {
 	platform: rawptr,
 	// How many masks the draw is in, one in the other.
 	masks:    int,
+	failed:   bool,
 	// Of the draw that goes on: its time, and the pixels of the picture.
 	time:     f64,
 	width:    int,

@@ -245,7 +245,10 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		defer s.masks -= 1
 		cover = cairo.image_surface_create(.A8, i32(s.width), i32(s.height))
 		inner := cairo.create(cover)
-		defer cairo.destroy(inner)
+		defer {
+			s.failed |= cairo.status(inner) != 0
+			cairo.destroy(inner)
+		}
 		m: Matrix
 		cairo.get_matrix(cr, &m)
 		cairo.set_matrix(inner, &m)
@@ -313,8 +316,14 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	}
 }
 
+FONT_SIZE_MOST :: 2048
+
+font_grows :: proc(style: ^Style) -> f64 {
+	return max(style.font_size / FONT_SIZE_MOST, 1)
+}
+
 font_of :: proc(style: ^Style) -> base.Font {
-	size := f32(style.font_size)
+	size := f32(style.font_size / font_grows(style))
 	families := style.family
 	for part in strings.split_iterator(&families, ",") {
 		name := strings.trim(strings.trim_space(part), "\"'")
@@ -357,7 +366,7 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		one := &shaped[i]
 		one.font = font_of(&s.styles[run.element])
 		one.para = text.paragraph_create(run.text, {{start = 0, end = len(run.text), font = one.font}})
-		run.width = f64(text.paragraph_natural_width(one.para))
+		run.width = f64(text.paragraph_natural_width(one.para)) * font_grows(&s.styles[run.element])
 	}
 	place_runs(s, runs[:])
 	for run, i in runs {
@@ -365,7 +374,7 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		shift := style.shift
 		if style.shift_height != 0 {
 			ascent, descent, _ := text.font_metrics(shaped[i].font)
-			shift += style.shift_height * f64(ascent + descent) / max(style.font_size, 1e-6)
+			shift += style.shift_height * f64(ascent + descent) * font_grows(style) / max(style.font_size, 1e-6)
 		}
 		opacity := 1.0
 		for e := run.element; e != id && e != 0; e = s.doc.elements[e].parent {
@@ -391,21 +400,29 @@ draw_run :: proc(s: ^Svg, cr: ^cairo.Context, style: ^Style, font: base.Font, pa
 		return
 	}
 	defer text.line_destroy(line)
+	before: Matrix
+	cairo.get_matrix(cr, &before)
+	grows := font_grows(style)
+	larger := Matrix{grows, 0, 0, grows, x, y}
 	if style.fill.kind == .Color {
 		rgba := style.fill.rgba
 		cairo.set_source_rgba(cr, rgba.r, rgba.g, rgba.b, rgba.a * style.fill_opacity)
-		text.line_show(line, cr, x, y)
+		cairo.transform(cr, &larger)
+		text.line_show(line, cr, 0, 0)
+		cairo.set_matrix(cr, &before)
 	}
 	if style.stroke.kind == .Color && style.stroke_width > 0 {
 		cairo.new_path(cr)
-		text.line_path(line, cr, x, y)
+		cairo.transform(cr, &larger)
+		text.line_path(line, cr, 0, 0)
+		cairo.set_matrix(cr, &before)
 		stroke_setup(cr, style)
 		paint(s, cr, style.stroke, style.stroke_opacity, .Stroke)
 	}
 	if style.underline && style.fill.kind == .Color {
 		top, thickness := text.font_underline(font)
 		cairo.new_path(cr)
-		cairo.rectangle(cr, x, y - f64(top), width, f64(max(thickness, 1)))
+		cairo.rectangle(cr, x, y - f64(top) * grows, width, max(f64(thickness) * grows, 1))
 		paint(s, cr, style.fill, style.fill_opacity)
 	}
 }
@@ -429,6 +446,7 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 		return false
 	}
 	s.width, s.height = width, height
+	s.failed = false
 	set_time(s, time)
 	box := [4]f64{s.box[0] + view[0] * s.box[2], s.box[1] + view[1] * s.box[3], view[2] * s.box[2], view[3] * s.box[3]}
 	sx, sy := f64(width) / box[2], f64(height) / box[3]
@@ -437,7 +455,7 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 	}
 	draw_element(s, cr, 0)
 	cairo.surface_flush(surface)
-	return cairo.status(cr) == 0
+	return cairo.status(cr) == 0 && !s.failed
 }
 
 draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
@@ -461,7 +479,7 @@ draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
 		return false
 	}
 	draw_element(s, cr, 0)
-	return true
+	return cairo.status(cr) == 0
 }
 
 platform_open :: proc(s: ^Svg) {}

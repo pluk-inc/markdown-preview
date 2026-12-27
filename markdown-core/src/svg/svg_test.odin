@@ -837,3 +837,26 @@ test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, current, 0, 5, 5), BLUE)
 	free_all(context.temp_allocator)
 }
+
+@(test)
+test_very_large_text_is_the_small_one_with_a_larger_box :: proc(t: ^testing.T) {
+	SIDE :: 60
+	drawn :: proc(t: ^testing.T, source: string) -> (pixels: [SIDE * SIDE * 4]u8) {
+		s, ok := open(transmute([]u8)source)
+		testing.expect(t, ok)
+		if ok {
+			defer close(s)
+			testing.expect(t, draw(s, 0, SIDE, SIDE, &pixels[0], SIDE * 4))
+		}
+		return
+	}
+	small := drawn(t, `<svg viewBox="0 0 60 60"><text x="5" y="45" font-size="40" stroke="#ff0000" stroke-width="1" text-decoration="underline">Ag</text></svg>`)
+	large := drawn(t, `<svg viewBox="0 0 60000 60000"><text x="5000" y="45000" font-size="40000" stroke="#ff0000" stroke-width="1000" text-decoration="underline">Ag</text></svg>`)
+	inked, differ := 0, 0
+	for value, i in small {
+		inked += int(value > 0)
+		differ += int(abs(int(value) - int(large[i])) > 40)
+	}
+	testing.expectf(t, inked > 500 && differ < inked / 20, "%d of %d differ", differ, inked)
+	free_all(context.temp_allocator)
+}
