@@ -127,7 +127,7 @@ Line_Way :: enum {
 }
 
 @(private)
-line_way :: proc(cr: ^cairo.Context, size: f32) -> Line_Way {
+line_way :: proc(cr: ^cairo.Context, size: f32, color: bool) -> Line_Way {
 	PIXELS_LEAST :: 0.5
 	PIXELS_MOST :: 512
 	m: [6]f64
@@ -138,7 +138,7 @@ line_way :: proc(cr: ^cairo.Context, size: f32) -> Line_Way {
 	}
 	upright := m[1] == 0 && m[2] == 0
 	square := abs(m[0] * m[2] + m[1] * m[3]) * f64(size) * f64(size) < 0.01 * across * down && abs(across - down) < 0.01 * across
-	return max(across, down) <= PIXELS_MOST && (upright || square) ? .Glyphs : .Outlines
+	return max(across, down) <= PIXELS_MOST && (upright || square || color) ? .Glyphs : .Outlines
 }
 
 line_show :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
@@ -152,7 +152,7 @@ line_show :: proc(line: Line, cr: ^cairo.Context, x, y: f64) {
 		if item.kind != .Text || len(v.glyphs) == 0 {
 			continue
 		}
-		switch line_way(cr, item.font.size) {
+		switch line_way(cr, item.font.size, item.font.face.color) {
 		case .Nothing:
 			continue
 		case .Outlines:

@@ -860,3 +860,31 @@ test_very_large_text_is_the_small_one_with_a_larger_box :: proc(t: ^testing.T) {
 	testing.expectf(t, inked > 500 && differ < inked / 20, "%d of %d differ", differ, inked)
 	free_all(context.temp_allocator)
 }
+
+@(test)
+test_a_gradient_stop_is_not_before_the_one_that_it_follows :: proc(t: ^testing.T) {
+	early := `<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#ff0000"/><stop offset="0.8" stop-color="#00ff00"/><stop offset="0.2" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`
+	level := `<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#ff0000"/><stop offset="0.8" stop-color="#00ff00"/><stop offset="0.8" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`
+	when ODIN_OS != .Darwin {
+		testing.expect_value(t, pixel(t, early, 0, 50, 50), pixel(t, level, 0, 50, 50))
+	}
+}
+
+@(test)
+test_an_emoji_in_skewed_text_shows :: proc(t: ^testing.T) {
+	SIDE :: 40
+	pixels: [SIDE * SIDE * 4]u8
+	source := `<svg viewBox="0 0 40 40"><g transform="skewX(20)"><text x="0" y="30" font-size="24">😀</text></g></svg>`
+	s, ok := open(transmute([]u8)source)
+	testing.expect(t, ok)
+	if !ok {
+		return
+	}
+	defer close(s)
+	testing.expect(t, draw(s, 0, SIDE, SIDE, &pixels[0], SIDE * 4))
+	inked := 0
+	for value in pixels {
+		inked += int(value > 0)
+	}
+	testing.expectf(t, inked > 100, "%d", inked)
+}

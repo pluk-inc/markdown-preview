@@ -50,14 +50,15 @@ gradient_of :: proc(s: ^Svg, id: xml.Element_ID, opacity: f64) -> ^cairo.Pattern
 		return nil
 	}
 	cairo.pattern_set_extend(pattern, .Pad)
-	stops := 0
+	stops, last := 0, 0.0
 	for value in s.doc.elements[id].value {
 		stop, is_element := value.(xml.Element_ID)
 		if !is_element || s.doc.elements[stop].ident != "stop" {
 			continue
 		}
 		rgba := s.styles[stop].stop_color
-		cairo.pattern_add_color_stop_rgba(pattern, attr_number(s, stop, "offset", 0), rgba.r, rgba.g, rgba.b, rgba.a * attr_number(s, stop, "stop-opacity", 1) * opacity)
+		last = max(last, clamp(attr_number(s, stop, "offset", 0), 0, 1))
+		cairo.pattern_add_color_stop_rgba(pattern, last, rgba.r, rgba.g, rgba.b, rgba.a * attr_number(s, stop, "stop-opacity", 1) * opacity)
 		stops += 1
 	}
 	if stops == 0 {
