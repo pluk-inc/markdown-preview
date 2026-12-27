@@ -12,6 +12,7 @@ Surface :: struct {
 	user: rawptr,
 	take: proc "c" (user: rawptr, width, height: i32, stride: ^i32) -> [^]u8,
 	give: proc "c" (user: rawptr, pixels: [^]u8, drawn, with_window: bool),
+	share: proc "c" (user: rawptr, image: ^Shared_Image, with_window: bool) -> bool,
 }
 
 @(private)
@@ -235,19 +236,27 @@ drawable_wait :: proc(r: ^Renderer) -> Drawable {
 	if !has_size(r) {
 		return nil
 	}
-	surface := r.surface.?
 	w, h := pixel_size(r)
-	stride: i32
-	pixels := surface.take(surface.user, w, h, &stride)
-	if pixels == nil {
+	drawable := new(Image, runtime.default_allocator())
+	drawable^ = {surface = r.surface.?, w = w, h = h}
+	if (drawable.surface.share == nil || sync.atomic_load(&shared.off)) && !drawable_take(drawable) {
+		free(drawable, runtime.default_allocator())
 		return nil
 	}
-	drawable := new(Image, runtime.default_allocator())
-	drawable^ = {surface, pixels, w, h, stride}
 	return drawable
 }
 
-release_drawables :: proc(r: ^Renderer) {}
+@(private)
+drawable_take :: proc(d: Drawable) -> bool {
+	d.pixels = d.surface.take(d.surface.user, d.w, d.h, &d.stride)
+	return d.pixels != nil
+}
+
+release_drawables :: proc(r: ^Renderer) {
+	if surface, has := r.surface.?; has && surface.share != nil {
+		shared_empty()
+	}
+}
 
 drawable_drop :: proc(drawable: Drawable) {
 	drawable_give(drawable, false, false)
@@ -256,7 +265,9 @@ drawable_drop :: proc(drawable: Drawable) {
 @(private)
 drawable_give :: proc(d: Drawable, drawn, with_window: bool) {
 	if d != nil {
-		d.surface.give(d.surface.user, d.pixels, drawn, with_window)
+		if d.pixels != nil {
+			d.surface.give(d.surface.user, d.pixels, drawn, with_window)
+		}
 		free(d, runtime.default_allocator())
 	}
 }
@@ -414,6 +425,7 @@ gpu_bury :: proc() {
 	}
 	clear(&gpu.dead_buffers)
 	clear(&gpu.dead_textures)
+	shared_bury()
 }
 
 @(private)
@@ -503,8 +515,15 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	if drawable == nil {
 		return
 	}
-	drawn := false
-	defer drawable_give(drawable, drawn, with_window)
+	drawn, needs_memory := frame_paint(f, with_window, drawable)
+	if needs_memory && drawable_take(drawable) {
+		drawn, _ = frame_paint(f, with_window, drawable)
+	}
+	drawable_give(drawable, drawn, with_window)
+}
+
+@(private)
+frame_paint :: proc(f: ^Frame, with_window: bool, drawable: Drawable) -> (drawn, needs_memory: bool) {
 	sync.guard(&gpu.lock)
 	before, entered := gpu_enter()
 	if !entered {
@@ -514,10 +533,20 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 	gpu_fault()
 	gpu_bury()
 	w, h := drawable.w, drawable.h
-	if !gpu_size(w, h) {
+	image: ^Shared
+	if drawable.pixels == nil {
+		image = shared_take(w, h)
+		if image == nil {
+			return false, true
+		}
+	}
+	defer if image != nil {
+		shared_release(image)
+	}
+	if image == nil && !gpu_size(w, h) {
 		return
 	}
-	gl.glBindFramebuffer(gl.FRAMEBUFFER, gpu.frame)
+	gl.glBindFramebuffer(gl.FRAMEBUFFER, image != nil ? image.frame : gpu.frame)
 	gl.glViewport(0, 0, w, h)
 	gl.glScissor(0, 0, w, h)
 	gl.glClearColor(0, 0, 0, 0)
@@ -558,7 +587,19 @@ frame_draw :: proc(f: ^Frame, with_window: bool, drawable: Drawable) {
 			draw_quads(f.overlay)
 		}
 	}
+	if image != nil {
+		gl.glFinish()
+		if gpu_fault() {
+			return
+		}
+		if drawable.surface.share(drawable.surface.user, image, with_window) {
+			image = nil
+			return
+		}
+		sync.atomic_store(&shared.off, true)
+		return false, true
+	}
 	gl.glPixelStorei(gl.PACK_ROW_LENGTH, drawable.stride / 4)
 	gl.glReadPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, drawable.pixels)
-	drawn = !gpu_fault()
+	return !gpu_fault(), false
 }

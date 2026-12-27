@@ -1,6 +1,8 @@
 #+build linux
 package gles
 
+import "core:strings"
+
 foreign import egl "system:EGL"
 foreign import lib "system:GLESv2"
 
@@ -10,6 +12,21 @@ EGL_CONTEXT_MAJOR_VERSION :: 0x3098
 EGL_NONE :: 0x3038
 EGL_DRAW :: 0x3059
 EGL_READ :: 0x305A
+EGL_EXTENSIONS :: 0x3055
+EGL_GL_TEXTURE_2D :: 0x30B1
+
+Export_Query :: #type proc "c" (display, image: rawptr, fourcc, planes: ^i32, modifiers: [^]u64) -> u32
+Export :: #type proc "c" (display, image: rawptr, fds, strides, offsets: [^]i32) -> u32
+
+egl_has :: proc(display: rawptr, extension: string) -> bool {
+	names := string(eglQueryString(display, EGL_EXTENSIONS))
+	for name in strings.split_iterator(&names, " ") {
+		if name == extension {
+			return true
+		}
+	}
+	return false
+}
 
 @(default_calling_convention = "c")
 foreign egl {
@@ -22,6 +39,10 @@ foreign egl {
 	eglGetCurrentDisplay :: proc() -> rawptr ---
 	eglGetCurrentContext :: proc() -> rawptr ---
 	eglGetCurrentSurface :: proc(which: i32) -> rawptr ---
+	eglQueryString :: proc(display: rawptr, name: i32) -> cstring ---
+	eglGetProcAddress :: proc(name: cstring) -> rawptr ---
+	eglCreateImage :: proc(display, ctx: rawptr, target: u32, buffer: uintptr, attributes: [^]int) -> rawptr ---
+	eglDestroyImage :: proc(display, image: rawptr) -> u32 ---
 }
 
 ARRAY_BUFFER :: 0x8892
@@ -65,6 +86,7 @@ TRIANGLE_STRIP :: 5
 @(default_calling_convention = "c")
 foreign lib {
 	glGetError :: proc() -> u32 ---
+	glFinish :: proc() ---
 	glCreateShader :: proc(kind: u32) -> u32 ---
 	glShaderSource :: proc(shader: u32, count: i32, sources: ^cstring, lengths: ^i32) ---
 	glCompileShader :: proc(shader: u32) ---
@@ -103,6 +125,8 @@ foreign lib {
 	glRenderbufferStorage :: proc(target, format: u32, w, h: i32) ---
 	glGenFramebuffers :: proc(count: i32, out: ^u32) ---
 	glBindFramebuffer :: proc(target, buffer: u32) ---
+	glDeleteFramebuffers :: proc(count: i32, names: ^u32) ---
+	glFramebufferTexture2D :: proc(target, attachment, kind, texture: u32, level: i32) ---
 	glFramebufferRenderbuffer :: proc(target, attachment, kind, buffer: u32) ---
 	glCheckFramebufferStatus :: proc(target: u32) -> u32 ---
 	glViewport :: proc(x, y, w, h: i32) ---

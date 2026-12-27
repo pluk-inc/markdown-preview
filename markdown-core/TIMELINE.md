@@ -2671,3 +2671,5 @@ not rewrite the history.
   `renderer/paper.odin`). CI draws the samples and compares them with
   pictures in the repository. The comparison with the Mac, with the same
   fonts, found that the box of inline code was too wide on Linux.
+- **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
+  with no copy.
