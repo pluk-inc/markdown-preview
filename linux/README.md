@@ -1,9 +1,8 @@
-# Markdown Preview for Omarchy (prototype)
+# Markdown Preview for Linux
 
 A Qt Quick window around the Markdown core of this repository
-(`markdown-core/`). It is a trial beside the GTK app in `linux/`: it opens a
-file, scrolls it, edits it, follows a change of the file, and takes its colors
-from the Omarchy theme.
+(`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
+follows a change of the file, and takes its colors from the Omarchy theme.
 
 Not here yet: tabs, settings, pictures from the web, animated pictures,
 scroll bars on wide code, and dragging or zooming a diagram.
@@ -36,9 +35,8 @@ scene graph has no EGL, as in the tests, frames come through memory.
 `Fonts` follows the desktop live, through the settings portal: the window has
 the interface font (`font-name`), the page has the document font
 (`document-font-name`), and code has the
-monospace font of fontconfig, which is what `omarchy font set` writes. The
-GTK app takes the monospace font of GNOME's settings instead.
-`Theme::readable` makes soft text on a light page darker, as the GTK app does.
+monospace font of fontconfig, which is what `omarchy font set` writes.
+`Theme::readable` makes soft text on a light page darker.
 
 ## Editing
 

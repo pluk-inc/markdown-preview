@@ -2,7 +2,7 @@
 
 The core on Linux. State: `build.sh` builds the library, which lays out,
 draws frames, and draws paper; `test.sh` runs the unit tests of every
-package. There is no app.
+package. The app is in `linux/` (`linux/README.md`).
 
 ## Decisions
 
@@ -126,10 +126,9 @@ package. There is no app.
 A host links the library with `cairo`, `cairo-ft`, `egl`, `glesv2`,
 `harfbuzz`, `fontconfig`, `freetype2`, `fribidi`, `libthai`, and
 `unibreak` (`tests/frames/run.sh` has the full command). The fonts
-of a style come from `text.font_styled`, or for a host in another language
-from `mdcore_font_create`; the host gives those back with
+of a style come from `mdcore_font_create`; the host gives them back with
 `mdcore_font_release`, also right after `mdcore_set_style`, as the core
-keeps its own reference. Null is the font of the system. A host in Odin imports `src` as a package.
+keeps its own reference. Null is the font of the system.
 
 ## Tests
 
