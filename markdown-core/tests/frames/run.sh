@@ -1,11 +1,4 @@
 #!/bin/sh
-# Draws the first screen of each sample, and of the page in this folder
-# with pictures, on Linux and compares it with the
-# reference pictures in this folder. It also makes a PDF of each sample.
-#
-#   markdown-core/tests/frames/run.sh <output directory> [--update]
-#
-# --update makes the frames the new reference pictures.
 set -eu
 
 OUT="${1:?usage: run.sh <output directory> [--update]}"

@@ -25,7 +25,9 @@
 // thread that draws, and can wait until the host has free memory. `give` is
 // called there too, or in mdcore_resize, mdcore_release_drawables, and
 // mdcore_destroy for memory that waited for a frame. The state of the
-// renderer is not held then: `give` can ask for the page area.
+// renderer is not held then: `give` can ask for the page area. Its drawing
+// is: neither may call mdcore_draw, mdcore_resize, mdcore_release_drawables,
+// or mdcore_destroy, or wait for a thread that does.
 typedef struct {
     void *user;
     // Memory for a frame of `width` by `height` pixels, or NULL for none:

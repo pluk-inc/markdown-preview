@@ -142,6 +142,7 @@ static void paper(const char *name, const char *text, long length, const char *o
         cairo_recording_surface_ink_extents(content, &x, &y, &width, &height);
         if (width < 10 || height < 10) fail(name, "a page of paper is empty");
         if (x < -20 || y < -20 || x + width > PAPER_WIDTH + 20 || y + height > PAPER_HEIGHT + 20) fail(name, "a page of paper has something outside it");
+        if (cairo_status(drawing) != CAIRO_STATUS_SUCCESS) fail(name, "a page of paper was not drawn whole");
         cairo_destroy(drawing);
         cairo_set_source_surface(cr, content, 0, 0);
         cairo_paint(cr);
