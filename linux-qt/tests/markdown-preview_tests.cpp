@@ -342,6 +342,7 @@ private slots:
         QTest::newRow("Cantarell, Sans 11") << "Cantarell";
         QTest::newRow("Source Sans 3, Sans 11") << "Source Sans 3";
         QTest::newRow("Cantarell 11px") << "Cantarell";
+        QTest::newRow("Cantarell Bold 11px @wght=400,wdth=90 #tnum=1") << "Cantarell";
         QTest::newRow("Bold 11") << "Bold";
         QTest::newRow("") << "";
     }

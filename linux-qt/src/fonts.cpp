@@ -94,9 +94,10 @@ QString Fonts::family(const QString &name) {
         "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy", "black", "ultra-heavy", "italic", "oblique",
         "roman", "condensed", "semi-condensed", "extra-condensed", "ultra-condensed", "expanded", "semi-expanded",
     };
-    if (name.contains(','))
-        return name.section(',', 0, 0).simplified();
-    QStringList words = name.simplified().split(' ', Qt::SkipEmptyParts);
+    const QString font = name.section(" @", 0, 0).section(" #", 0, 0);
+    if (font.contains(','))
+        return font.section(',', 0, 0).simplified();
+    QStringList words = font.simplified().split(' ', Qt::SkipEmptyParts);
     bool number = false;
     const QString size = words.isEmpty() ? QString() : words.last();
     (size.endsWith("px") ? size.chopped(2) : size).toDouble(&number);
