@@ -47,7 +47,9 @@ the library itself do not build there yet. There is no app.
   text, at a negative x, as in CoreText. The text itself starts at 0.
 - Many fonts of Linux join "fi" in one glyph (the font of the Mac does
   not). A word with it has no sum of widths, so it is shaped one time,
-  and a table cell with it is shaped when it wraps.
+  and a table cell is shaped when a line has to break inside such a word. A
+  break at a space needs no shaping, but where a word fills the column to
+  within 0.001 points, the cell is shaped to be sure.
 - At a change of direction, the first caret place is the start of the
   character after the caret, and the second one the end of the character
   before it. CoreText gives the two in another order there.
