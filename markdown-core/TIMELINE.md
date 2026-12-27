@@ -2631,6 +2631,11 @@ not rewrite the history.
   what it must do for them, also from which threads the two come. The reason:
   a second backend (the web, later OpenGL) had to copy all of it. No
   change of what the app does.
+- **2026-12-12** — #828 localizes generated table headings and built-in
+  callout titles through the app’s string catalog. The two editors share
+  the same table headings, and the core selects the first header after
+  insertion. Authored callout titles and custom tag names keep their
+  prior rendering.
 - **2026-12-20** — One FSEvents stream watches local images per document.
   The native page keeps the store and replaces only the changed pictures,
   including when their dimensions stay the same. Not built or run yet.

@@ -372,6 +372,7 @@ Layout :: struct {
 	// The steps of the icons of alerts, made the first time that each
 	// shows (`alert_icon`).
 	icons:          [ICONS][]base.Step,
+	alert_titles:   map[string]string,
 	// What the reader did to the alerts that fold, by the number of the
 	// title block: open or not (folds.odin). A new layout of the same
 	// document keeps it.

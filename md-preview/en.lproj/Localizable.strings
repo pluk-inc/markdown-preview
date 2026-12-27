@@ -63,7 +63,6 @@
 "Light" = "Light";
 "Dark" = "Dark";
 "Content Width" = "Content Width";
-"Normal" = "Normal";
 "Full Width" = "Full Width";
 "Toggle Sidebar" = "Toggle Sidebar";
 "Hide Sidebar" = "Hide Sidebar";
@@ -115,7 +114,6 @@
 "Italic" = "Italic";
 "Strikethrough" = "Strikethrough";
 "Inline Code" = "Inline Code";
-"Link" = "Link";
 "Bulleted List" = "Bulleted List";
 "Numbered List" = "Numbered List";
 "Checklist" = "Checklist";
@@ -165,6 +163,69 @@
 "Task List" = "Task List";
 "Normal Text" = "Normal Text";
 "Heading %d" = "Heading %d";
+
+/* Styling and list formatting popover titles */
+"Styling" = "Styling";
+"List" = "List";
+
+/* Code language picker */
+"Common" = "Common";
+"All Languages" = "All Languages";
+"No matching languages" = "No matching languages";
+
+/* Code language picker option for unhighlighted text */
+"Plain Text" = "Plain Text";
+
+/* Accessibility label for the code language filter */
+"Filter code languages" = "Filter code languages";
+
+/* Link formatting popover */
+"Text:" = "Text:";
+"Display text (optional)" = "Display text (optional)";
+"URL:" = "URL:";
+
+/* Accessibility labels for the link fields */
+"Display text" = "Display text";
+"URL" = "URL";
+
+/* Embedded Markdown editor */
+"Click to edit image source" = "Click to edit image source";
+"Column %d" = "Column %d";
+"Selected %1$d rows by %2$d columns." = "Selected %1$d rows by %2$d columns.";
+"Selected row %d. Press Delete to remove it." = "Selected row %d. Press Delete to remove it.";
+"Selected column %d. Press Delete to remove it." = "Selected column %d. Press Delete to remove it.";
+"Mermaid diagram. Click to edit source." = "Mermaid diagram. Click to edit source.";
+"Rendering diagram…" = "Rendering diagram…";
+"Mark task incomplete" = "Mark task incomplete";
+"Mark task complete" = "Mark task complete";
+
+/* Default titles for built-in Markdown callouts */
+"Note" = "Note";
+"Tip" = "Tip";
+"Important" = "Important";
+"Warning" = "Warning";
+"Caution" = "Caution";
+"Abstract" = "Abstract";
+"Info" = "Info";
+"Todo" = "Todo";
+"Success" = "Success";
+"Question" = "Question";
+"Failure" = "Failure";
+"Danger" = "Danger";
+"Bug" = "Bug";
+"Example" = "Example";
+"Quote" = "Quote";
+"Summary" = "Summary";
+"Tldr" = "Tldr";
+"Hint" = "Hint";
+"Check" = "Check";
+"Help" = "Help";
+"Faq" = "Faq";
+"Attention" = "Attention";
+"Fail" = "Fail";
+"Missing" = "Missing";
+"Error" = "Error";
+"Cite" = "Cite";
 
 /* Find bar */
 "Match:" = "Match:";

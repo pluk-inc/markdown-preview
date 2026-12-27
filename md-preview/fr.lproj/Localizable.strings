@@ -63,7 +63,6 @@
 "Light" = "Clair";
 "Dark" = "Sombre";
 "Content Width" = "Largeur du contenu";
-"Normal" = "Standard";
 "Full Width" = "Pleine largeur";
 "Toggle Sidebar" = "Afficher ou masquer la barre latérale";
 "Hide Sidebar" = "Masquer la barre latérale";
@@ -115,7 +114,6 @@
 "Italic" = "Italique";
 "Strikethrough" = "Barré";
 "Inline Code" = "Code en ligne";
-"Link" = "Lien";
 "Bulleted List" = "Liste à puces";
 "Numbered List" = "Liste numérotée";
 "Checklist" = "Liste de tâches";
@@ -165,6 +163,69 @@
 "Task List" = "Liste de tâches";
 "Normal Text" = "Texte normal";
 "Heading %d" = "Titre %d";
+
+/* Styling and list formatting popover titles */
+"Styling" = "Mise en forme";
+"List" = "Liste";
+
+/* Code language picker */
+"Common" = "Langages courants";
+"All Languages" = "Tous les langages";
+"No matching languages" = "Aucun langage correspondant";
+
+/* Code language picker option for unhighlighted text */
+"Plain Text" = "Texte brut";
+
+/* Accessibility label for the code language filter */
+"Filter code languages" = "Filtrer les langages de code";
+
+/* Link formatting popover */
+"Text:" = "Texte :";
+"Display text (optional)" = "Texte à afficher (facultatif)";
+"URL:" = "URL :";
+
+/* Accessibility labels for the link fields */
+"Display text" = "Texte à afficher";
+"URL" = "URL";
+
+/* Embedded Markdown editor */
+"Click to edit image source" = "Cliquez pour modifier la source de l’image";
+"Column %d" = "Colonne %d";
+"Selected %1$d rows by %2$d columns." = "Sélection dans le tableau (lignes × colonnes : %1$d × %2$d).";
+"Selected row %d. Press Delete to remove it." = "Ligne %d sélectionnée. Appuyez sur Supprimer pour l’effacer.";
+"Selected column %d. Press Delete to remove it." = "Colonne %d sélectionnée. Appuyez sur Supprimer pour l’effacer.";
+"Mermaid diagram. Click to edit source." = "Diagramme Mermaid. Cliquez pour modifier la source.";
+"Rendering diagram…" = "Rendu du diagramme…";
+"Mark task incomplete" = "Marquer la tâche comme inachevée";
+"Mark task complete" = "Marquer la tâche comme terminée";
+
+/* Default titles for built-in Markdown callouts */
+"Note" = "Note";
+"Tip" = "Conseil";
+"Important" = "Important";
+"Warning" = "Avertissement";
+"Caution" = "Attention";
+"Abstract" = "Résumé";
+"Info" = "Info";
+"Todo" = "À faire";
+"Success" = "Réussite";
+"Question" = "Question";
+"Failure" = "Échec";
+"Danger" = "Danger";
+"Bug" = "Bogue";
+"Example" = "Exemple";
+"Quote" = "Citation";
+"Summary" = "Résumé";
+"Tldr" = "En bref";
+"Hint" = "Astuce";
+"Check" = "Vérification";
+"Help" = "Aide";
+"Faq" = "FAQ";
+"Attention" = "Attention";
+"Fail" = "Échec";
+"Missing" = "Manquant";
+"Error" = "Erreur";
+"Cite" = "Citation";
 
 /* Find bar */
 "Match:" = "Mode :";
