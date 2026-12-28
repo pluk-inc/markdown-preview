@@ -49,6 +49,17 @@ bool isStyle(const QByteArray &name) {
     return names.contains(name);
 }
 
+QString unmoved(const QDomElement &target, const QString &name, const QByteArray &kind) {
+    if (!kind.isEmpty())
+        return kind == "scale" ? "1" : "0";
+    if (!isStyle(name.toUtf8()))
+        return target.attribute(name, "0");
+    for (const QString &each : target.attribute("style").split(';'))
+        if (each.section(':', 0, 0).trimmed() == name)
+            return each.section(':', 1).trimmed();
+    return target.attribute(name, name.endsWith("opacity") || name == "stroke-width" ? "1" : "");
+}
+
 bool isMotion(const QDomElement &element) { return element.tagName().startsWith("animate") || element.tagName() == "set"; }
 
 QByteArray attribute(const QByteArray &name, QByteArray value) {
@@ -217,13 +228,12 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
         motion.repeats = repeats.toDouble();
 
     QStringList values;
-    const bool toOnly = !element.hasAttribute("values") && !element.hasAttribute("from");
     if (element.tagName() == "set")
         values = {given("to")};
     else if (element.hasAttribute("values"))
         values = list(given("values"));
     else if (element.hasAttribute("to"))
-        values = {toOnly ? target.attribute(name, "0") : given("from"), given("to")};
+        values = {element.hasAttribute("from") ? given("from") : unmoved(target, name, motion.kind), given("to")};
     for (const QString &text : std::as_const(values))
         motion.values.append(value(text));
     if (motion.values.isEmpty())
@@ -232,8 +242,6 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
     motion.jumps = motion.values.size() == 1 || mode == "discrete";
     for (qsizetype i = 1; i < motion.values.size() && !motion.jumps; ++i)
         motion.jumps = !blends(motion.values[i - 1], motion.values[i]);
-    if (toOnly && motion.jumps)
-        motion.values = {motion.values.last()};
     const qsizetype count = motion.values.size();
     for (const QString &time : list(given("keyTimes")))
         motion.times.append(time.toDouble());

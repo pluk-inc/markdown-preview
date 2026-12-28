@@ -585,8 +585,14 @@ private slots:
         QVERIFY(found->seconds(30) >= .4);
         found = motion("<animate attributeName='x1' to='50' dur='1s'/>");
         QVERIFY(found->drawing(.5).contains(" x1=\"25.000\""));
-        found = motion("<animate attributeName='fill' to='red' calcMode='discrete' dur='1s'/>");
-        QVERIFY(found->drawing(.1).contains("fill:red"));
+        found = motion("<animate attributeName='fill' to='blue' calcMode='discrete' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("fill:#ff0000") && found->drawing(.6).contains("fill:blue"));
+        found = motion("<animate attributeName='opacity' to='0' dur='1s'/>");
+        QVERIFY(found->drawing(.25).contains("opacity:0.750"));
+        found = motion("<animate attributeName='opacity' to='1' dur='1s'/>", " style='fill:red; opacity: .5'");
+        QVERIFY(found->drawing(.5).contains("opacity:0.750"));
+        found = motion("<animateTransform attributeName='transform' type='scale' to='3' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains("scale(2.000)"));
         found = motion("<animate attributeName='x' values='1e300;1e300' dur='1s'/>");
         QVERIFY(found->drawing(.5).size() < 1000);
         QVERIFY(!motion(QByteArray("<animate attributeName='x' to='5' dur='1s'/>").repeated(1001)));
