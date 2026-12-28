@@ -583,6 +583,13 @@ private slots:
 
         found = motion("<animate attributeName='x' values='1;2' dur='0.001s' repeatCount='indefinite'/><animate attributeName='y' to='5' dur='1s'/>");
         QVERIFY(found->seconds(30) >= .4);
+        found = motion("<animate attributeName='x1' to='50' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains(" x1=\"25.000\""));
+        found = motion("<animate attributeName='fill' to='red' calcMode='discrete' dur='1s'/>");
+        QVERIFY(found->drawing(.1).contains("fill:red"));
+        found = motion("<animate attributeName='x' values='1e300;1e300' dur='1s'/>");
+        QVERIFY(found->drawing(.5).size() < 1000);
+        QVERIFY(!motion(QByteArray("<animate attributeName='x' to='5' dur='1s'/>").repeated(1001)));
 
         for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
                                 "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'",

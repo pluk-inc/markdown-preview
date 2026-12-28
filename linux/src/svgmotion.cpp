@@ -11,7 +11,8 @@
 
 namespace {
 
-constexpr double always = std::numeric_limits<double>::infinity(), latest = 1e6, wantedStep = 1. / SvgMotion::framesPerSecond;
+constexpr double always = std::numeric_limits<double>::infinity(), latest = 1e6, largest = 1e9, wantedStep = 1. / SvgMotion::framesPerSecond;
+constexpr int mostElements = 50000, mostMotions = 1000;
 
 QStringList list(const QString &text) {
     QStringList parts = text.split(';');
@@ -97,7 +98,7 @@ QByteArray SvgMotion::blend(const Value &one, const Value &other, double share) 
                                 mix(one.color->blueF(), other.color->blueF())).name().toUtf8();
     QByteArray mixed;
     for (qsizetype i = 0; i < one.numbers.size(); ++i)
-        mixed += one.between[i] + QByteArray::number(mix(one.numbers[i], other.numbers[i]), 'f', 3);
+        mixed += one.between[i] + QByteArray::number(std::clamp(mix(one.numbers[i], other.numbers[i]), -largest, largest), 'f', 3);
     return mixed + one.between.last();
 }
 
@@ -107,11 +108,14 @@ std::optional<SvgMotion> SvgMotion::read(const QByteArray &svg) {
         return {};
     QHash<QString, QDomElement> named;
     QList<QDomElement> found;
+    int elements = 0;
     for (QDomElement element = document.documentElement(); !element.isNull(); element = after(element)) {
         if (element.hasAttribute("id"))
             named.insert(element.attribute("id"), element);
         if (isMotion(element))
             found.append(element);
+        if (++elements > mostElements || found.size() > mostMotions)
+            return {};
     }
     if (found.isEmpty())
         return {};
@@ -189,7 +193,7 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
     Motion motion;
     const QString name = given("attributeName");
     motion.name = name.toUtf8();
-    static const QRegularExpression plain("^[A-Za-z][A-Za-z:_-]*$");
+    static const QRegularExpression plain("^[A-Za-z][A-Za-z0-9:_-]*$");
     if (!plain.match(name).hasMatch() || name.endsWith("href") || name == "style" || element.tagName() == "animateMotion")
         return {};
     if (element.tagName() == "animateTransform")
@@ -213,21 +217,24 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
         motion.repeats = repeats.toDouble();
 
     QStringList values;
+    const bool toOnly = !element.hasAttribute("values") && !element.hasAttribute("from");
     if (element.tagName() == "set")
         values = {given("to")};
     else if (element.hasAttribute("values"))
         values = list(given("values"));
     else if (element.hasAttribute("to"))
-        values = {element.hasAttribute("from") ? given("from") : target.attribute(name), given("to")};
+        values = {toOnly ? target.attribute(name, "0") : given("from"), given("to")};
     for (const QString &text : std::as_const(values))
         motion.values.append(value(text));
     if (motion.values.isEmpty())
         return {};
-    const qsizetype count = motion.values.size();
     const QString mode = given("calcMode");
-    motion.jumps = count == 1 || mode == "discrete";
-    for (qsizetype i = 1; i < count && !motion.jumps; ++i)
+    motion.jumps = motion.values.size() == 1 || mode == "discrete";
+    for (qsizetype i = 1; i < motion.values.size() && !motion.jumps; ++i)
         motion.jumps = !blends(motion.values[i - 1], motion.values[i]);
+    if (toOnly && motion.jumps)
+        motion.values = {motion.values.last()};
+    const qsizetype count = motion.values.size();
     for (const QString &time : list(given("keyTimes")))
         motion.times.append(time.toDouble());
     if (motion.times.size() != count || motion.times.first() != 0 || !std::is_sorted(motion.times.begin(), motion.times.end())) {
