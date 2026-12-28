@@ -8,7 +8,7 @@ Rectangle {
     width: row.width + 8
     height: 32
     radius: 16
-    color: Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.09))
+    color: theme.codeBlock
     border.color: Qt.alpha(theme.foreground, 0.12)
 
     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.ArrowCursor }

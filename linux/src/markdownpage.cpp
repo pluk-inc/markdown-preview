@@ -33,12 +33,6 @@ mdcore_color color(const QColor &c, qreal alpha = 1) {
     return {uint8_t(c.red()), uint8_t(c.green()), uint8_t(c.blue()), uint8_t(std::lround(c.alpha() * alpha))};
 }
 
-QColor mixed(const QColor &paper, const QColor &ink, qreal part) {
-    return QColor::fromRgbF(float(paper.redF() + (ink.redF() - paper.redF()) * part),
-                            float(paper.greenF() + (ink.greenF() - paper.greenF()) * part),
-                            float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
-}
-
 QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark, const QColor &edge) {
     QImage image(side, side, QImage::Format_RGBA8888_Premultiplied);
     image.fill(Qt::transparent);
@@ -285,7 +279,7 @@ void MarkdownPage::giveStyle() {
     const QColor ink = m_theme->foreground(), paper = m_theme->background(), accent = m_theme->accent();
     const QColor written = named("foreground");
     const bool dark = !m_theme->light();
-    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : mixed(paper, ink, .55);
+    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : Theme::mixed(paper, ink, .55);
 
     mdcore_style style{};
     const QByteArray family = (m_fonts ? m_fonts->document() : QGuiApplication::font().family()).toUtf8();
@@ -311,9 +305,9 @@ void MarkdownPage::giveStyle() {
     style.selection_edge = color(accent);
     style.token = color(accent, .25);
     style.token_hover = color(accent, .4);
-    style.code_background = color(mixed(paper, written, dark ? .08 : .05));
-    style.code_block = color(mixed(paper, written, .05));
-    style.code_border = color(mixed(paper, ink, dark ? .11 : .075));
+    style.code_background = color(Theme::mixed(paper, written, dark ? .08 : .05));
+    style.code_block = color(m_theme->codeBlock());
+    style.code_border = color(Theme::mixed(paper, ink, dark ? .11 : .075));
     style.find = color(named("yellow"), .35);
     style.find_active = color(named("orange"), .6);
     style.highlight = color(named("yellow"), .35);
@@ -451,7 +445,7 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     const auto &tasks = frame->tasks;
     if (!tasks.empty() && m_theme) {
         const int side = std::max(1, int(std::round(tasks.front().size * now.scale)));
-        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
+        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), Theme::mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
         if (side != node->checkSide || !std::equal(colors, colors + 3, node->checkColors)) {
             for (auto *box : node->boxes) {
                 node->removeChildNode(box);

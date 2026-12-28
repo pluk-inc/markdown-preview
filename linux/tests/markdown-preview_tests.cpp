@@ -959,6 +959,7 @@ private slots:
         QTRY_VERIFY(overBlock("JavaScript"));
         QTRY_VERIFY(part("codePill")->isVisible());
         QCOMPARE(part("codePill")->height(), 32.0);
+        QCOMPARE(part("codePill")->property("color").value<QColor>(), app.theme.codeBlock());
         QCOMPARE(part("codeCopy")->size(), QSizeF(24, 24));
         QTRY_VERIFY(part("wideBar")->isVisible());
         QVERIFY(!part("codeLanguage")->isEnabled());
