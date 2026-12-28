@@ -1823,6 +1823,17 @@ private slots:
         QCOMPARE(tabs.count(), 2);
         tabs.activate(0);
         QTRY_COMPARE(tabs.current()->page()->contentY(), place);
+        tabs.activate(1);
+        tabs.open(dir.filePath("d.md"));
+        tabs.open(dir.filePath("b.md"), {}, true);
+        tabs.keep(dir.filePath("d.md"));
+        QCOMPARE(names(), QString("a.md d.md b.md"));
+        tabs.open(dir.filePath("none.md"));
+        tabs.keep(dir.filePath("none.md"));
+        QCOMPARE(tabs.count(), 3);
+        tabs.close(1);
+        QCOMPARE(names(), QString("a.md b.md"));
+        tabs.activate(0);
 
         click("c.md", Qt::RightButton);
         auto *menu = window->findChild<QObject *>("fileMenu");

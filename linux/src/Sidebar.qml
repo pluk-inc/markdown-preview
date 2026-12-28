@@ -67,7 +67,7 @@ FocusScope {
         id: fileMenu
         objectName: "fileMenu"
         property var entry: ({})
-        MenuRow { text: qsTr("Open in new tab"); onTriggered: sidebar.fileAdded(fileMenu.entry.path) }
+        MenuRow { text: qsTr("Open in new tab"); onTriggered: { sidebar.fileAdded(fileMenu.entry.path); sidebar.chosen() } }
     }
 
     Binding { target: sidebar.files; property: "active"; value: sidebar.visible && sidebar.pane === "files" }

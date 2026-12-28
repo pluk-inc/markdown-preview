@@ -167,12 +167,14 @@ void Tabs::openInFront(const QString &path) {
 void Tabs::replace(const QString &path, const QString &fragment) {
     const Replaced before{m_current, m_current->backend()->path(), QFileInfo(path).absoluteFilePath(), m_current->page()->spot()};
     m_current->backend()->open(path, fragment);
-    m_replaced = before;
+    m_replaced.reset();
+    if (m_current->backend()->path() == before.by)
+        m_replaced = before;
 }
 
 void Tabs::keep(const QString &path) {
     const auto last = std::exchange(m_replaced, {});
-    if (!last || last->tab != m_current || last->by != path || last->path.isEmpty() || last->path == path || asks())
+    if (!last || last->tab != m_current || last->by != path || last->path.isEmpty() || last->path == path || find(last->path) || asks())
         return;
     if (Tab *tab = openNew(last->path, {}, currentIndex(), false))
         tab->page()->startAt(last->spot);
