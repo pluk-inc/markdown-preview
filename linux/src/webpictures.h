@@ -40,5 +40,6 @@ private:
 
     QHash<QByteArray, Load> m_loads;
     QQueue<QByteArray> m_waiting;
+    bool m_waitsToSend = false;
     QCache<QByteArray, QByteArray> m_kept;
 };

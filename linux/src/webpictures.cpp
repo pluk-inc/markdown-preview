@@ -6,7 +6,11 @@
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
+#include <QFuture>
+#include <QPromise>
+#include <QSslConfiguration>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 
 namespace {
@@ -27,6 +31,19 @@ QNetworkAccessManager &network() {
         return manager;
     }();
     return *shared;
+}
+
+QFuture<void> certificates() {
+    static const QFuture<void> read = [] {
+        const auto promise = std::make_shared<QPromise<void>>();
+        promise->start();
+        QThreadPool::globalInstance()->start([promise] {
+            QSslConfiguration::defaultConfiguration();
+            promise->finish();
+        });
+        return promise->future();
+    }();
+    return read;
 }
 
 }
@@ -79,6 +96,14 @@ void WebPictures::drop(QNetworkReply *reply) {
 }
 
 void WebPictures::sendNext() {
+    if (QFuture<void> read = certificates(); !read.isFinished()) {
+        if (!std::exchange(m_waitsToSend, true))
+            read.then(this, [this] {
+                m_waitsToSend = false;
+                sendNext();
+            });
+        return;
+    }
     while (!m_waiting.isEmpty() && m_loads.size() - m_waiting.size() < most)
         send(m_waiting.dequeue());
 }
