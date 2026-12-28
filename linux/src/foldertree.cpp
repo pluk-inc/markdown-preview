@@ -119,7 +119,8 @@ void FolderTree::reveal() {
 void FolderTree::list(const QString &folder, int depth, QList<Entry> &entries) const {
     QFileInfoList found = QDir(folder).entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
     found.removeIf([](const QFileInfo &info) { return !info.isDir() && !isMarkdown(info.fileName()); });
-    QCollator order;
+    const QLocale locale = QLocale().collation();
+    QCollator order(locale.language() == QLocale::C ? QLocale(QLocale::English) : locale);
     order.setNumericMode(true);
     order.setCaseSensitivity(Qt::CaseInsensitive);
     std::sort(found.begin(), found.end(), [&](const QFileInfo &a, const QFileInfo &b) {
