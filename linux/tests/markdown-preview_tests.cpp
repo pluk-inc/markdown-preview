@@ -511,7 +511,6 @@ private slots:
         QFETCH(QString, before);
         QFETCH(bool, agrees);
         QTemporaryDir dir;
-        QFile::remove(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/markdown-preview/window.conf");
         const QString state = dir.filePath("state"), tool = dir.filePath("tool");
         QVERIFY(write(state, before.toUtf8() + "\n") && write(dir.filePath("a.md"), "A\n"));
         QVERIFY(write(tool, "#!/bin/sh\nif [ \"$1\" = query ]; then cat '" + state.toUtf8() + "'; else echo \"$2\" > '" + state.toUtf8() + "'; fi\n"));
