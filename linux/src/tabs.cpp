@@ -31,7 +31,7 @@ Tabs::Tabs(FilePicker *picker, QObject *parent) : QAbstractListModel(parent), m_
         connect(m_picker, &FilePicker::openSelected, this, [this](const QUrl &url) {
             if (m_picksFor && !asks())
                 select(m_picksFor);
-            openUrl(url, false);
+            openUrl(url, Where::InFront);
         });
         connect(m_picker, &FilePicker::failed, this, [this](const QString &message) { m_current->backend()->setError(message); });
     }
@@ -135,46 +135,46 @@ Tab *Tabs::recent(const Tab *besides) const {
     return found;
 }
 
-void Tabs::open(const QString &path, const QString &fragment, bool newTab) {
+void Tabs::open(const QString &path, const QString &fragment, bool newTab) { go(path, fragment, newTab ? Where::Behind : Where::Here); }
+
+void Tabs::openInFront(const QString &path) { go(path, {}, Where::InFront); }
+
+void Tabs::go(const QString &path, const QString &fragment, Where where) {
     if (asks())
         return;
-    if (Tab *there = find(path); there && (newTab || there != m_current)) {
+    if (where != Where::Behind)
+        m_replaced.reset();
+    const bool empty = m_current->backend()->path().isEmpty();
+    if (Tab *there = find(path)) {
         if (!fragment.isEmpty())
             there->page()->goToHeading(fragment);
-        if (newTab)
+        if (where == Where::Behind || there == m_current)
             return;
         Tab *before = m_current;
         select(there);
-        if (before->backend()->path().isEmpty())
+        if (empty)
             drop(before);
         return;
     }
-    if (newTab)
+    if (where == Where::Behind)
         openNew(path, fragment, currentIndex() + 1, false);
-    else if (m_current->backend()->unsaved() && find(path) != m_current)
-        openNew(path, fragment, currentIndex() + 1, true);
-    else
+    else if (empty || (where == Where::Here && !m_current->backend()->unsaved()))
         replace(path, fragment);
-}
-
-void Tabs::openInFront(const QString &path) {
-    if (m_current->backend()->path().isEmpty() || find(path))
-        open(path);
-    else if (!asks())
-        openNew(path, {}, currentIndex() + 1, true);
+    else
+        openNew(path, fragment, currentIndex() + 1, true);
 }
 
 void Tabs::replace(const QString &path, const QString &fragment) {
-    const Replaced before{m_current, m_current->backend()->path(), QFileInfo(path).absoluteFilePath(), m_current->page()->spot()};
+    const Replaced before{m_current, m_current->backend()->path(), m_current->page()->spot()};
+    const QString wanted = QFileInfo(path).absoluteFilePath();
     m_current->backend()->open(path, fragment);
-    m_replaced.reset();
-    if (m_current->backend()->path() == before.by)
+    if (!before.path.isEmpty() && before.path != wanted && m_current->backend()->path() == wanted)
         m_replaced = before;
 }
 
 void Tabs::keep(const QString &path) {
     const auto last = std::exchange(m_replaced, {});
-    if (!last || last->tab != m_current || last->by != path || last->path.isEmpty() || last->path == path || find(last->path) || asks())
+    if (!last || last->tab != m_current || m_current->backend()->path() != path || find(last->path) || asks())
         return;
     if (Tab *tab = openNew(last->path, {}, currentIndex(), false))
         tab->page()->startAt(last->spot);
@@ -193,20 +193,18 @@ Tab *Tabs::openNew(const QString &path, const QString &fragment, int index, bool
     return tab;
 }
 
-void Tabs::openUrl(const QUrl &url, bool behind) {
+void Tabs::openUrl(const QUrl &url, Where where) {
     if (!url.isLocalFile())
         m_current->backend()->setError(tr("Only files on this computer can be opened"));
-    else if (behind)
-        open(url.toLocalFile(), {}, true);
     else
-        openInFront(url.toLocalFile());
+        go(url.toLocalFile(), {}, where);
 }
 
 void Tabs::openUrls(const QList<QUrl> &urls) {
     QString failed;
     m_current->backend()->setError({});
     for (qsizetype i = urls.size() - 1; i >= 0; --i) {
-        openUrl(urls[i], i > 0);
+        openUrl(urls[i], i > 0 ? Where::Behind : Where::InFront);
         if (const QString error = m_current->backend()->error(); !error.isEmpty())
             failed = error;
     }

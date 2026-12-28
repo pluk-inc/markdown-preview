@@ -1834,6 +1834,10 @@ private slots:
         tabs.close(1);
         QCOMPARE(names(), QString("a.md b.md"));
         tabs.activate(0);
+        QSignalSpy reads(tabs.current()->backend(), &Backend::opened);
+        tabs.openInFront(dir.filePath("a.md"));
+        tabs.open(dir.filePath("a.md"));
+        QCOMPARE(reads.count(), 0);
 
         click("c.md", Qt::RightButton);
         auto *menu = window->findChild<QObject *>("fileMenu");

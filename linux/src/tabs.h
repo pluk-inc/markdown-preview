@@ -73,14 +73,16 @@ private:
         int index;
     };
     Tab *make(int index);
+    enum class Where { Here, Behind, InFront };
     struct Replaced {
         Tab *tab;
-        QString path, by;
+        QString path;
         MarkdownPage::Spot spot;
     };
     Tab *openNew(const QString &path, const QString &fragment, int index, bool inFront);
+    void go(const QString &path, const QString &fragment, Where where);
     void replace(const QString &path, const QString &fragment);
-    void openUrl(const QUrl &url, bool behind);
+    void openUrl(const QUrl &url, Where where);
     void select(Tab *tab);
     void drop(Tab *tab);
     void leave(Tab *tab);
