@@ -1164,7 +1164,7 @@ private slots:
         QTest::mouseMove(window, at + QPoint(30, 10));
         QVERIFY(!part("diagramZoom")->isVisible());
         page->setEditing(true);
-        QVERIFY(page->cursor().shape() != Qt::ClosedHandCursor);
+        QTRY_VERIFY(page->cursor().shape() != Qt::ClosedHandCursor);
         QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(30, 10));
         page->setEditing(false);
         QTRY_VERIFY(overFigure());
