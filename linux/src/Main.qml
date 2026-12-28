@@ -213,6 +213,8 @@ ApplicationWindow {
             if (String(kept.value("defaultOffered")) === "true" || leaving.opened || conflict.opened)
                 return
             kept.defaultOffered = true
+            kept.setValue("defaultOffered", true)
+            kept.sync()
             if (defaultApp.available)
                 offer.open()
         }

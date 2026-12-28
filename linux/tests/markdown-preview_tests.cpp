@@ -531,6 +531,9 @@ private slots:
                 return;
             }
             QTRY_VERIFY(offer->property("opened").toBool());
+            older.tabs.open(dir.filePath("a.md"));
+            QTest::qWait(200);
+            QVERIFY(!older.window->findChild<QObject *>("offer")->property("visible").toBool());
             if (agrees)
                 QTest::keyClick(app.window, Qt::Key_Tab, Qt::ShiftModifier);
             QTest::keyClick(app.window, Qt::Key_Return);
@@ -541,9 +544,6 @@ private slots:
             }
             QCOMPARE(app.warnings, QStringList());
         }
-        older.tabs.open(dir.filePath("a.md"));
-        QTest::qWait(300);
-        QVERIFY(!older.window->findChild<QObject *>("offer")->property("visible").toBool());
         App app(dir.path(), tool, "/entry");
         QVERIFY(app.window && app.page);
         app.tabs.open(dir.filePath("a.md"));
