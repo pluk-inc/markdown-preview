@@ -150,7 +150,7 @@ private:
     static Command command(const QKeyEvent *event);
     bool canEdit() const { return m_editing && core() && m_hasDocument; }
     bool hasCaret() const;
-    void placeCaret();
+    void placeCaret(bool now = false);
     void takeCaret(const QPointF &at, bool extend);
     void movePage(int pages, bool extend);
     void caretMoved();
