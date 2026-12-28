@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QClipboard>
 #include <QInputMethodEvent>
+#include <QStyleHints>
 #include <QtTest>
 #include <unistd.h>
 
@@ -1034,6 +1035,193 @@ private slots:
         page->reload(source);
         QVERIFY(page->codeBlock().isEmpty() && page->wideBlock().isEmpty());
         QTRY_VERIFY(overBlock("JavaScript"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void diagramsZoomAndMove() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        QByteArray source = "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]\n```\n\n";
+        for (int i = 0; i < 60; ++i)
+            source += "A line of text.\n\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto number = [&](const char *key) { return page->figure().value(key).toReal(); };
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto click = [&](const QString &name) {
+            auto *button = part(name);
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(window, at);
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        };
+        const auto scene = [&](qreal x, qreal y) { return page->mapToScene(QPointF(x, y)).toPoint(); };
+        const auto overFigure = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, scene(page->width() / 2, y));
+                if (!page->figure().isEmpty())
+                    return true;
+            }
+            return false;
+        };
+        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) {
+            QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        const auto gesture = [&](Qt::NativeGestureType type, const QPoint &at, qreal value = 0) {
+            QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), 2, at, at, window->mapToGlobal(at), value, {});
+            QCoreApplication::sendEvent(window, &event);
+        };
+
+        QTRY_VERIFY(overFigure());
+        QVERIFY(page->codeBlock().isEmpty());
+        const QRect frame(scene(number("x"), number("y") - page->contentY()), QSize(int(number("width")), int(number("height"))));
+        const QPoint at = frame.center(), off(at.x(), scene(0, page->height() - 40).y());
+        const qlonglong id = page->figure().value("id").toLongLong();
+        QTest::mouseMove(window, at);
+        QCOMPARE(number("percent"), 100.);
+        QTRY_COMPARE(page->cursor().shape(), Qt::OpenHandCursor);
+        QTRY_VERIFY(part("diagramZoom")->isVisible() && part("diagramActions")->isVisible());
+        QCOMPARE(part("diagramZoom")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(part("diagramActions")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(part("diagramActions")->x() - part("diagramZoom")->x() - part("diagramZoom")->width(), 6.);
+
+        click("diagramIn");
+        QTRY_COMPARE(number("percent"), 125.);
+        QTRY_COMPARE(part("diagramLevel")->property("text").toString(), QString("125%"));
+        click("diagramOut");
+        QTRY_COMPARE(number("percent"), 100.);
+        for (int i = 0; i < 20; ++i)
+            page->zoomFigure(id, 1.25);
+        QTRY_COMPARE(number("percent"), 800.);
+        for (int i = 0; i < 40; ++i)
+            page->zoomFigure(id, .8);
+        QTRY_COMPARE(number("percent"), 25.);
+        click("diagramLevel");
+        QTRY_COMPARE(number("percent"), 100.);
+        click("diagramCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("flowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]"));
+        QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copied"));
+        QVERIFY(!page->copyFigure(id + 1));
+        app.backend.open(path);
+        page->reload(source + "More\n");
+        QVERIFY(page->figure().isEmpty());
+        QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copy"));
+        QTRY_VERIFY(overFigure());
+
+        QTest::mouseMove(window, at);
+        wheel(at, 120, Qt::ControlModifier);
+        QTRY_COMPARE(number("percent"), 149.);
+        QCOMPARE(page->zoom(), 1.);
+        wheel(at, -120, Qt::ControlModifier);
+        QTRY_COMPARE(number("percent"), 100.);
+        page->setEditing(true);
+        page->setSource(true);
+        QTest::qWait(200);
+        wheel(at, 120, Qt::ControlModifier);
+        QTRY_VERIFY(page->zoom() > 1);
+        page->setZoom(1);
+        page->setSource(false);
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        QTest::mouseMove(window, at);
+        const auto touchpad = [&](Qt::ScrollPhase phase, const QPoint &moved) {
+            QWheelEvent event(at, window->mapToGlobal(at), moved, moved, Qt::NoButton, Qt::ControlModifier | Qt::ShiftModifier, phase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        touchpad(Qt::ScrollBegin, {});
+        touchpad(Qt::ScrollUpdate, {0, 40});
+        touchpad(Qt::ScrollEnd, {});
+        QTRY_VERIFY(number("percent") > 100);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        const qreal top = page->contentY();
+        wheel(at, -12, {});
+        QVERIFY(page->contentY() > top);
+        page->jumpTo(top);
+
+        gesture(Qt::BeginNativeGesture, at);
+        gesture(Qt::ZoomNativeGesture, at, .2);
+        gesture(Qt::ZoomNativeGesture, off, .2);
+        gesture(Qt::EndNativeGesture, off);
+        QTRY_COMPARE(number("percent"), 149.);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        gesture(Qt::BeginNativeGesture, off);
+        gesture(Qt::ZoomNativeGesture, at, .2);
+        gesture(Qt::EndNativeGesture, at);
+        page->zoomFigure(id, 1.25);
+        QTRY_COMPARE(number("percent"), 125.);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        QCOMPARE(page->zoom(), 1.);
+
+        QTRY_COMPARE(part("diagramCopy")->property("glyph").toString(), QString("copy"));
+        const auto drawing = [&] {
+            const QImage image = window->grabWindow();
+            const qreal scale = qreal(image.width()) / window->width();
+            const QRect below = frame.adjusted(0, 48, 0, 0);
+            return image.copy(QRect(below.topLeft() * scale, below.size() * scale));
+        };
+        QImage before;
+        QTRY_VERIFY((before = drawing()) == drawing());
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QCOMPARE(page->cursor().shape(), Qt::ClosedHandCursor);
+        QTest::mouseMove(window, at + QPoint(30, 10));
+        QVERIFY(!part("diagramZoom")->isVisible());
+        page->setEditing(true);
+        QTRY_VERIFY(page->cursor().shape() != Qt::ClosedHandCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(30, 10));
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        page->resetFigure(id);
+        QTRY_VERIFY(drawing() == before);
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QTest::mouseMove(window, at + QPoint(30, 10));
+        QTest::mouseMove(window, at + QPoint(60, 10));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(60, 10));
+        QVERIFY(!page->hasSelection());
+        QTRY_VERIFY(part("diagramZoom")->isVisible());
+        QTRY_VERIFY(drawing() != before);
+        page->resetFigure(id);
+        QTRY_COMPARE(drawing(), before);
+
+        const int apart = QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20;
+        for (const qreal percent : {200., 100.}) {
+            QTest::qWait(apart);
+            QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+            QTRY_COMPARE(number("percent"), percent);
+        }
+        QVERIFY(!page->hasSelection());
+
+        QTest::mouseMove(window, off);
+        QTRY_VERIFY(!part("diagramZoom")->isVisible());
+        wheel(off, 120, Qt::ControlModifier);
+        QCOMPARE(page->zoom(), 1.1);
+        page->setZoom(1);
+
+        const QSize wide = window->size();
+        window->resize(360, wide.height());
+        page->setZoom(3);
+        QTRY_COMPARE(page->width(), 360.);
+        QTRY_VERIFY(overFigure() && number("width") < 150);
+        QTRY_VERIFY(part("diagramZoom")->isVisible());
+        QVERIFY(part("diagramZoom")->x() >= number("x"));
+        const auto bottom = [&](const char *name) { return part(name)->mapToScene(QPointF(0, part(name)->height())).y(); };
+        QVERIFY(part("diagramZoom")->mapToScene(QPointF()).y() >= bottom("diagramActions"));
+        page->setZoom(1);
+        window->resize(wide);
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QVERIFY(page->editing());
+        QTRY_VERIFY(overFigure());
+        QTRY_COMPARE(page->cursor().shape(), Qt::ArrowCursor);
+        page->reload("Changed\n");
+        QVERIFY(page->figure().isEmpty());
         QCOMPARE(app.warnings, QStringList());
     }
 

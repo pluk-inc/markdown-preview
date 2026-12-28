@@ -66,6 +66,7 @@
   "Quote": "Citat",
   "Replace": "Erstat",
   "Replace with mine": "Erstat med min",
+  "Reset zoom": "Nulstil zoom",
   "Save": "Gem",
   "Save your changes to %1?": "Gem dine ændringer i %1?",
   "Scroll": "Rul",
@@ -94,5 +95,7 @@
   "Use the other version": "Brug den anden version",
   "Use “%1”": "Brug “%1”",
   "Wrap lines": "Ombryd linjer",
-  "Your changes are lost if you don’t save them.": "Dine ændringer går tabt, hvis du ikke gemmer dem."
+  "Your changes are lost if you don’t save them.": "Dine ændringer går tabt, hvis du ikke gemmer dem.",
+  "Zoom in": "Zoom ind",
+  "Zoom out": "Zoom ud"
 }

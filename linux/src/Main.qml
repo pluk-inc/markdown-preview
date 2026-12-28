@@ -118,7 +118,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close() }
+    function closeBoxes() { linkBox.close(); codeTools.close(); if (diagramTools.item) diagramTools.item.close() }
 
     Connections {
         target: backend
@@ -198,11 +198,6 @@ ApplicationWindow {
             onTriggered: page.advance(frameTime)
         }
 
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => page.zoom *= Math.pow(1.1, event.angleDelta.y / 120)
-        }
-
         HoverHandler {
             property point last
             onPointChanged: {
@@ -228,6 +223,12 @@ ApplicationWindow {
             objectName: "codeTools"
             anchors.fill: parent
             page: win.thePage
+        }
+        Loader {
+            id: diagramTools
+            anchors.fill: parent
+            active: page.figure.id !== undefined || item
+            sourceComponent: DiagramTools { page: win.thePage }
         }
 
         SlimScrollBar {

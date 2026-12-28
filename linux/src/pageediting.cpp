@@ -24,6 +24,7 @@ void MarkdownPage::setEditing(bool editing) {
         return;
     endPreedit();
     m_editing = editing;
+    dropFigure();
     setFlag(ItemAcceptsInputMethod, editing);
     if (core()) {
         showSource();
@@ -142,6 +143,7 @@ void MarkdownPage::caretMoved() {
 }
 
 void MarkdownPage::edited(bool toCaret) {
+    releaseFigure();
     updateHeadings();
     updateFind();
     if (toCaret) {
@@ -233,6 +235,10 @@ bool MarkdownPage::event(QEvent *event) {
         event->accept();
         return true;
     }
+    if (event->type() == QEvent::NativeGesture) {
+        event->setAccepted(pinchFigure(static_cast<QNativeGestureEvent *>(event)));
+        return true;
+    }
     return QQuickItem::event(event);
 }
 
@@ -317,7 +323,7 @@ void MarkdownPage::cut() {
         return;
     long length = 0;
     if (const char *text = mdcore_deleted_text(core(), &length); text && length > 0)
-        QGuiApplication::clipboard()->setText(QString::fromUtf8(text, length));
+        copyText(text, length);
     edited();
 }
 

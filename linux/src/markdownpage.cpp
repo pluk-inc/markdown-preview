@@ -382,6 +382,7 @@ void MarkdownPage::frameDone() {
     updateArea();
     if (m_caretWaits)
         placeCaret();
+    zoomWaiting();
     updateFind();
     updateHeading();
     if (mdcore_wants_images(core()))
@@ -582,11 +583,15 @@ void MarkdownPage::scrollToEnd() {
 }
 
 void MarkdownPage::wheelEvent(QWheelEvent *event) {
-    if (!core() || !m_hasDocument || event->modifiers() & Qt::ControlModifier) {
+    if (!core() || !m_hasDocument) {
         event->ignore();
         return;
     }
     event->accept();
+    if (event->modifiers() & Qt::ControlModifier) {
+        wheelZooms(event);
+        return;
+    }
     const bool touchpad = event->phase() != Qt::NoScrollPhase;
     const QPointF delta = m_motion.delta(event, height());
 
@@ -634,7 +639,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
         insert(QGuiApplication::clipboard()->text(QClipboard::Selection), false);
         return;
     }
-    if (event->button() != Qt::LeftButton)
+    if (event->button() != Qt::LeftButton || pressFigure(presses == 2))
         return;
     m_down = m_pointer;
     m_presses = presses;
@@ -669,7 +674,7 @@ void MarkdownPage::mousePressEvent(QMouseEvent *event) {
 void MarkdownPage::mouseDoubleClickEvent(QMouseEvent *event) { press(event, 2); }
 
 void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
-    if (!m_pressed || !core())
+    if (dragFigure(event->position()) || !m_pressed || !core())
         return;
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
@@ -685,7 +690,7 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton || !m_pressed || !core())
+    if (event->button() != Qt::LeftButton || dropFigure() || !m_pressed || !core())
         return;
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
@@ -720,6 +725,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
 
 void MarkdownPage::mouseUngrabEvent() {
     m_pressed = m_dragging = false;
+    dropFigure();
     updateMoving();
 }
 
@@ -731,6 +737,10 @@ void MarkdownPage::hoverMoveEvent(QHoverEvent *event) {
 void MarkdownPage::updateCursor() {
     if (!core() || !m_hasDocument || m_dragging)
         return;
+    if (m_figureDrag) {
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
     switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
     case MDCORE_POINTER_BUSY:
         break;
@@ -741,6 +751,9 @@ void MarkdownPage::updateCursor() {
     case MDCORE_POINTER_NOTE:
     case MDCORE_POINTER_PICTURE:
         setCursor(m_editing && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier) ? Qt::IBeamCursor : Qt::PointingHandCursor);
+        break;
+    case MDCORE_POINTER_FIGURE:
+        setCursor(m_editing ? Qt::ArrowCursor : Qt::OpenHandCursor);
         break;
     default:
         setCursor(Qt::ArrowCursor);

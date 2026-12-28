@@ -18,6 +18,8 @@
 #include "scrollmotion.h"
 #include "theme.h"
 
+class QNativeGestureEvent;
+
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Theme *theme READ theme WRITE setTheme NOTIFY themeChanged)
@@ -38,6 +40,7 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
+    Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
 
 public:
     explicit MarkdownPage(QQuickItem *parent = nullptr);
@@ -102,6 +105,11 @@ public:
     Q_INVOKABLE QVariantList codeLanguages(const QString &query, const QString &current) const;
     Q_INVOKABLE bool setCodeLanguage(qlonglong id, const QString &language);
 
+    QVariantMap figure() const;
+    Q_INVOKABLE void zoomFigure(qlonglong id, qreal factor);
+    Q_INVOKABLE void resetFigure(qlonglong id);
+    Q_INVOKABLE bool copyFigure(qlonglong id);
+
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
@@ -121,6 +129,7 @@ signals:
     void headingsChanged();
     void headingChanged();
     void codeChanged();
+    void figureChanged();
     void documentRequested(const QString &path, const QString &fragment);
     void menuRequested(qreal x, qreal y);
 
@@ -197,6 +206,18 @@ private:
     void updateCode();
     void showCode(const QVariantMap &block, const QVariantMap &wide);
     void forgetCode();
+    long figureAt(const QPointF &at, mdcore_figure *figure) const;
+    void updateFigure();
+    void showFigure(const std::optional<mdcore_figure> &figure);
+    static bool copyText(const char *text, long length);
+    void releaseFigure();
+    void zoomFigureAt(long id, qreal factor, const QPointF &at);
+    bool pressFigure(bool twice);
+    bool dragFigure(const QPointF &to);
+    bool dropFigure();
+    void wheelZooms(QWheelEvent *event);
+    void zoomWaiting();
+    bool pinchFigure(QNativeGestureEvent *event);
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
     QString selectedText() const;
@@ -243,6 +264,25 @@ private:
     std::optional<QPointF> m_codePoint;
     std::vector<mdcore_scrolling_code> m_wide;
     QVariantMap m_codeBlock, m_wideBlock;
+
+    struct Drag {
+        long block;
+        QPointF last;
+    };
+    struct Pinch {
+        QPointF start;
+        std::optional<long> block;
+        QRectF frame;
+        qreal up = 0;
+    };
+    std::optional<mdcore_figure> m_figure;
+    std::optional<Drag> m_figureDrag;
+    std::optional<Pinch> m_pinch;
+    struct Wheel {
+        QPointF at;
+        qreal steps, up;
+    };
+    std::optional<Wheel> m_wheelWaits;
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;
