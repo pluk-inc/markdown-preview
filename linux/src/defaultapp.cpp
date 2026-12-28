@@ -1,16 +1,24 @@
 #include "defaultapp.h"
 
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 namespace {
 
 const QString desktopFile = QStringLiteral("markdown-preview.desktop"), markdown = QStringLiteral("text/markdown");
 
+QString ownEntry() {
+    const QFileInfo installed(QStandardPaths::findExecutable(QStringLiteral("markdown-preview")));
+    const bool own = installed.canonicalFilePath() == QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+    return own ? QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopFile) : QString();
+}
+
 }
 
 DefaultApp::DefaultApp(const QString &tool, const QString &entry, QObject *parent)
     : QObject(parent), m_tool(tool.isEmpty() ? QStringLiteral("xdg-mime") : tool),
-      m_entry(tool.isEmpty() ? QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopFile) : entry) {
+      m_entry(tool.isEmpty() ? ownEntry() : entry) {
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) { answered(code == 0 && status == QProcess::NormalExit); });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
