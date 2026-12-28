@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <future>
 
+#include "defaultapp.h"
 #include "folderplaces.h"
 #include "foldertree.h"
 #include "fonts.h"
@@ -37,6 +38,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Fonts fonts;
+    DefaultApp defaultApp;
     FolderPlaces places;
     PortalFilePicker picker;
     FolderTree files(places, &picker);
@@ -51,6 +53,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("fonts", &fonts);
+    engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
     engine.rootContext()->setContextProperty("files", &files);
     engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));

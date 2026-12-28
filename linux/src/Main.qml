@@ -36,7 +36,9 @@ ApplicationWindow {
         property string pane: "outline"
         property int sidebarWidth: 260
         property bool source: false
+        function offered() { sync(); return String(value("defaultOffered")) === "true" }
     }
+    onHasFileChanged: if (hasFile && !kept.offered()) defaultApp.look()
     Component.onCompleted: {
         sidebar.pane = kept.pane === "files" ? "files" : "outline"
         sidebar.open = kept.sidebar && !sidebarCovers
@@ -202,6 +204,29 @@ ApplicationWindow {
         other: qsTr("Use the other version")
         onAgreed: backend.save(page.markdown(), true)
         onOtherChosen: backend.takeFromDisk()
+        onClosed: page.forceActiveFocus()
+    }
+    Connections {
+        target: defaultApp
+        function onLooked() {
+            if (kept.offered() || leaving.opened || conflict.opened)
+                return
+            kept.setValue("defaultOffered", true)
+            kept.sync()
+            if (defaultApp.available)
+                offer.open()
+        }
+        function onFailed() { backend.setError(qsTr("Could not change the app that opens Markdown files")) }
+    }
+    AskBox {
+        id: offer
+        objectName: "offer"
+        careful: true
+        title: qsTr("Open Markdown files with Markdown Preview?")
+        message: qsTr("They will open here when you choose them in the file manager. You can also do this later from the menu.")
+        yes: qsTr("Make default")
+        no: qsTr("Not now")
+        onAgreed: defaultApp.take()
         onClosed: page.forceActiveFocus()
     }
     LinkBox {
@@ -415,6 +440,7 @@ ApplicationWindow {
     PageMenu {
         id: menu
         objectName: "menu"
+        onAboutToShow: defaultApp.look()
         MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: tabs.pick() }
         MenuRow { text: qsTr("New tab"); key: "Ctrl T"; onTriggered: tabs.add() }
         MenuRow { text: page.editing ? qsTr("Stop editing") : qsTr("Edit"); key: "Ctrl E"; onTriggered: win.edit() }
@@ -428,6 +454,7 @@ ApplicationWindow {
         MenuRow { text: qsTr("Smaller text"); key: "Ctrl −"; onTriggered: page.zoom /= 1.1 }
         MenuRow { text: qsTr("Normal size"); key: "Ctrl 0"; enabled: page.zoom !== 1; onTriggered: page.zoom = 1 }
         MenuLine { }
+        MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: { backend.dismissError(); defaultApp.take() } }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
         MenuRow { text: qsTr("Quit"); key: "Ctrl Q"; onTriggered: win.close() }
     }

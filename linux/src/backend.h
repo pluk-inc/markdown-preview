@@ -39,7 +39,7 @@ public:
 
     Q_INVOKABLE void open(const QString &path, const QString &fragment = {});
     Q_INVOKABLE void dismissError() { setError({}); }
-    void setError(const QString &error);
+    Q_INVOKABLE void setError(const QString &error);
 
 signals:
     void pathChanged();
