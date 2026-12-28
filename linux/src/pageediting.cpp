@@ -84,7 +84,9 @@ void MarkdownPage::placeCaret() {
     if (m_caretWaits || !m_editing)
         return;
     const qreal top = m_y + (m_y > m_top ? caretRoom : 0);
-    if (mdcore_caret_set_in(core(), top, std::max(top, m_y + height() - caretRoom)))
+    const auto place = [&] { return mdcore_caret_set_in(core(), top, std::max(top, m_y + height() - caretRoom)); };
+    m_caretWaits = !place() && !(mdcore_block_lay_out(core(), 0) && place());
+    if (!m_caretWaits)
         caretMoved();
 }
 

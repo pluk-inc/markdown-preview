@@ -386,6 +386,8 @@ void MarkdownPage::ask() {
 void MarkdownPage::frameDone() {
     m_told = false;
     updateArea();
+    if (m_caretWaits)
+        placeCaret();
     updateFind();
     updateHeading();
     if (mdcore_wants_images(core()))

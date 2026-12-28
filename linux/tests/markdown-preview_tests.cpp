@@ -909,6 +909,13 @@ private slots:
         app.backend.open(path);
         QTRY_COMPARE(app.backend.name(), QString("a.md"));
 
+        for (int i = 0; i < 8; ++i) {
+            app.backend.open(dir.filePath("b.md"));
+            app.backend.open(path);
+            type("X");
+            QCOMPARE(page->markdown().count('X'), i + 1);
+            QVERIFY(app.backend.save(page->markdown()));
+        }
         type("Z");
         window->close();
         QTRY_VERIFY(leaving->property("opened").toBool());
