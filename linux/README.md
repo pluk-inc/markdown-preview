@@ -137,7 +137,8 @@ another), and not only its own folder. With a favorite, the app starts without
 a file name where the reader left: the favorite shown last, and the last file
 read in it. A folder can also be given on the command line.
 
-`FolderPlaces` keeps them in `~/.config/markdown-preview/folders.conf` and reads
+`FolderPlaces` keeps them in `markdown-preview/folders.conf` in the config folder
+(`~/.config`, or `XDG_CONFIG_HOME`) and reads
 the file at each use, because each window is a program of its own.
 
 ## Things that are easy to break

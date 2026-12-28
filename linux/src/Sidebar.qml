@@ -86,7 +86,7 @@ FocusScope {
         onAboutToShow: favorite = sidebar.files.isFavorite(folder)
         MenuRow {
             text: rowMenu.favorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
-            onTriggered: sidebar.files.toggleFavorite(rowMenu.folder)
+            onTriggered: sidebar.files.setFavorite(rowMenu.folder, !rowMenu.favorite)
         }
     }
 

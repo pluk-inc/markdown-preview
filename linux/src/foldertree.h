@@ -42,7 +42,7 @@ public:
     Q_INVOKABLE void pick();
     Q_INVOKABLE QVariantList places() const;
     Q_INVOKABLE bool isFavorite(const QString &folder) const;
-    Q_INVOKABLE void toggleFavorite(const QString &folder);
+    Q_INVOKABLE void setFavorite(const QString &folder, bool favorite);
 
     static bool isMarkdown(const QString &path);
 

@@ -12,7 +12,7 @@ public:
     QStringList favorites() const;
     QStringList recent() const;
     bool isFavorite(const QString &folder) const;
-    void toggleFavorite(const QString &folder);
+    void setFavorite(const QString &folder, bool favorite);
     QString favoriteAbove(const QString &path) const;
     void visited(const QString &folder, const QString &file = {});
     QString lastFavorite() const;

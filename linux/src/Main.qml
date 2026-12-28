@@ -122,8 +122,8 @@ ApplicationWindow {
     Shortcut { sequence: "T"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("outline") }
     Shortcut { sequence: "F"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("files") }
     Shortcut { sequence: "F9"; enabled: win.hasFolder; onActivated: sidebar.open ? sidebar.close() : sidebar.show(sidebar.pane) }
-    Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.hasFolder; onActivated: sidebar.openFolderMenu() }
-    Shortcut { sequence: "Ctrl+D"; enabled: sidebar.visible && sidebar.pane === "files"; onActivated: files.toggleFavorite(files.root) }
+    Shortcut { sequence: "Ctrl+Shift+O"; onActivated: win.hasFolder ? sidebar.openFolderMenu() : files.pick() }
+    Shortcut { sequence: "Ctrl+D"; enabled: sidebar.visible && sidebar.pane === "files"; onActivated: files.setFavorite(files.root, !files.favorite) }
     Shortcut { sequence: "Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
     Shortcut { sequence: "Enter"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
     Shortcut { sequence: "Ctrl+Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex, true) }

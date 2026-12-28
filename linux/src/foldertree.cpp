@@ -3,6 +3,7 @@
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 
 #include "filepicker.h"
 #include "folderplaces.h"
@@ -30,6 +31,7 @@ FolderTree::FolderTree(FolderPlaces &places, FilePicker *picker, QObject *parent
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
     connect(&m_settle, &QTimer::timeout, this, &FolderTree::update);
     connect(this, &FolderTree::rootChanged, this, &FolderTree::favoriteChanged);
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &FolderTree::favoriteChanged);
     if (m_picker)
         connect(m_picker, &FilePicker::folderSelected, this, [this](const QUrl &url) { showFolder(url.toLocalFile()); });
     connect(&m_places, &FolderPlaces::favoritesChanged, this, [this] {
@@ -137,7 +139,7 @@ void FolderTree::pick() {
 
 bool FolderTree::isFavorite(const QString &folder) const { return m_places.isFavorite(folder); }
 
-void FolderTree::toggleFavorite(const QString &folder) { m_places.toggleFavorite(folder); }
+void FolderTree::setFavorite(const QString &folder, bool favorite) { m_places.setFavorite(folder, favorite); }
 
 QVariantList FolderTree::places() const {
     constexpr int mostRecent = 5;

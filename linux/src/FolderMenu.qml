@@ -35,7 +35,7 @@ PageMenu {
         objectName: "favoriteRow"
         text: (folderMenu.favorite ? qsTr("Remove “%1” from Favorites") : qsTr("Add “%1” to Favorites")).arg(folderMenu.root)
         key: "Ctrl D"
-        onTriggered: folderMenu.files.toggleFavorite(folderMenu.files.root)
+        onTriggered: folderMenu.files.setFavorite(folderMenu.files.root, !folderMenu.favorite)
     }
     MenuRow { text: qsTr("Open a folder"); onTriggered: folderMenu.files.pick() }
 }

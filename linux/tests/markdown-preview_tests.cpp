@@ -58,12 +58,16 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
 
 struct Picker : FilePicker {
     void open(const QString &where) override { folder = where; }
-    void openFolder(const QString &where) override { folder = where; }
+    void openFolder(const QString &where) override {
+        folder = where;
+        ++folders;
+    }
     QString folder;
+    int folders = 0;
 };
 
 struct App {
-    explicit App(const QString &dir) : translator(dir + "/language"), theme(dir), places(dir + "/folders.conf"), files(places) {
+    explicit App(const QString &dir) : translator(dir + "/language"), theme(dir), places(dir + "/folders.conf") {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
@@ -105,7 +109,7 @@ struct App {
     Backend &backend = *tabs.current()->backend();
     Fonts fonts;
     FolderPlaces places;
-    FolderTree files{places};
+    FolderTree files{places, &picker};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -337,27 +341,27 @@ private slots:
         tree.setCurrent(dir.filePath("notes/work/deep/c.md"));
         QCOMPARE(tree.rootName(), QString("deep"));
 
-        places.toggleFavorite(work);
+        places.setFavorite(work, !places.isFavorite(work));
         QCOMPARE(tree.root(), work);
         QVERIFY(tree.favorite() && tree.currentRow() >= 0);
-        places.toggleFavorite(notes);
+        places.setFavorite(notes, !places.isFavorite(notes));
         QCOMPARE(tree.root(), notes);
         tree.setCurrent(dir.filePath("other/z.md"));
         QCOMPARE(tree.root(), other);
         QVERIFY(!tree.favorite());
         tree.setCurrent(dir.filePath("notes/work/b.md"));
         QCOMPARE(tree.root(), notes);
-        places.toggleFavorite(notes);
+        places.setFavorite(notes, !places.isFavorite(notes));
         QCOMPARE(tree.root(), notes);
-        places.toggleFavorite(notes);
+        places.setFavorite(notes, !places.isFavorite(notes));
 
         tree.showFolder(dir.path());
         tree.setCurrent(dir.filePath("notes/a.md"));
         QCOMPARE(tree.root(), dir.path());
         tree.showFolder(other);
-        places.toggleFavorite(work);
+        places.setFavorite(work, !places.isFavorite(work));
         QCOMPARE(tree.root(), other);
-        places.toggleFavorite(work);
+        places.setFavorite(work, !places.isFavorite(work));
         tree.showFolder(dir.filePath("gone"));
         QCOMPARE(tree.root(), other);
 
@@ -377,6 +381,27 @@ private slots:
         QVERIFY(QDir(notes).removeRecursively());
         QVERIFY(later.favorites().isEmpty() && later.lastFavorite().isEmpty());
         QVERIFY(later.isFavorite(notes));
+    }
+
+    void aFavoriteKeepsItsPlaceInALongHistory() {
+        QTemporaryDir dir;
+        const auto folder = [&](const QString &name) { return QDir(dir.path()).mkpath(name) ? dir.filePath(name) : QString(); };
+        const QString first = folder("first"), second = folder("second"), file = second + "/last.md";
+        QVERIFY(write(file, "x"));
+        FolderPlaces places(dir.filePath("folders.conf"));
+        places.setFavorite(first, true);
+        places.setFavorite(second, true);
+        places.setFavorite(second, true);
+        QCOMPARE(places.favorites(), QStringList({first, second}));
+        places.visited(second, file);
+        for (int i = 0; i < 30; ++i) {
+            const QString other = folder("other" + QString::number(i));
+            places.visited(other, other + "/a.md");
+        }
+        QCOMPARE(places.lastFavorite(), second);
+        QCOMPARE(places.lastFile(second), file);
+        QCOMPARE(places.recent().size(), 8);
+        QVERIFY(!places.recent().contains(second));
     }
 
     void opensAFolderThatThePickerGives() {
@@ -406,10 +431,18 @@ private slots:
         auto *star = item(window->contentItem(), "favoriteStar");
         QVERIFY(sidebar && menu && star);
 
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(app.picker.folders, 1);
         app.files.showFolder(dir.filePath("other"));
         QVERIFY(sidebar->isVisible() && app.backend.path().isEmpty());
+        QTRY_VERIFY(item(window->contentItem(), "sidebarTitle")->width() >= item(window->contentItem(), "sidebarTitle")->implicitWidth());
         app.backend.open(dir.filePath("notes/a.md"));
         QTRY_COMPARE(app.files.rootName(), QString("notes"));
+        QVERIFY(!star->isVisible());
+        QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+        QVERIFY(star->isVisible() && app.files.favorite());
+        FolderPlaces(dir.filePath("folders.conf")).setFavorite(dir.filePath("notes"), false);
+        emit qGuiApp->focusWindowChanged(window);
         QVERIFY(!star->isVisible());
         QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
         QVERIFY(star->isVisible() && app.files.favorite());

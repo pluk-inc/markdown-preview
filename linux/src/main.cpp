@@ -61,14 +61,12 @@ int main(int argc, char *argv[]) {
         else
             urls << QUrl::fromLocalFile(path);
     }
-    if (app.arguments().size() < 2) {
-        const QString folder = places.lastFavorite();
-        if (const QString file = places.lastFile(folder); !folder.isEmpty() && !file.isEmpty())
-            urls << QUrl::fromLocalFile(file);
-        else
-            files.showFolder(folder);
-    }
+    const QString favorite = app.arguments().size() < 2 ? places.lastFavorite() : QString();
+    if (const QString file = places.lastFile(favorite); !favorite.isEmpty() && !file.isEmpty())
+        urls << QUrl::fromLocalFile(file);
     tabs.openUrls(urls);
+    if (!favorite.isEmpty() && tabs.current()->backend()->path().isEmpty())
+        files.showFolder(favorite);
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');

@@ -14,12 +14,19 @@ QStringList existing(QStringList folders) {
 }
 
 void putFirst(QSettings &settings, const char *key, const QString &path, int most) {
+    QStringList without = settings.value("favorites").toStringList();
     QStringList paths = settings.value(key).toStringList();
     if (!paths.isEmpty() && paths.constFirst() == path)
         return;
     paths.removeAll(path);
     paths.prepend(path);
-    settings.setValue(key, paths.mid(0, most));
+    QStringList kept;
+    for (const QString &each : std::as_const(paths)) {
+        const bool latest = without.removeIf([&](const QString &folder) { return each == folder || FolderPlaces::isBelow(each, folder); }) > 0;
+        if (kept.size() < most || latest)
+            kept << each;
+    }
+    settings.setValue(key, kept);
 }
 
 }
@@ -32,17 +39,18 @@ QStringList FolderPlaces::stored(const char *key) const { return QSettings(m_fil
 
 QStringList FolderPlaces::favorites() const { return existing(stored("favorites")); }
 
-QStringList FolderPlaces::recent() const { return existing(stored("recent")); }
+QStringList FolderPlaces::recent() const { return existing(stored("recent")).mid(0, mostFolders); }
 
 bool FolderPlaces::isFavorite(const QString &folder) const { return stored("favorites").contains(folder); }
 
-void FolderPlaces::toggleFavorite(const QString &folder) {
-    if (folder.isEmpty())
+void FolderPlaces::setFavorite(const QString &folder, bool favorite) {
+    if (folder.isEmpty() || favorite == isFavorite(folder))
         return;
     {
         QSettings settings(m_file, QSettings::IniFormat);
         QStringList favorites = settings.value("favorites").toStringList();
-        if (favorites.removeAll(folder) == 0)
+        favorites.removeAll(folder);
+        if (favorite)
             favorites << folder;
         settings.setValue("favorites", favorites);
     }
@@ -68,7 +76,7 @@ QString FolderPlaces::lastFavorite() const {
     const QStringList all = favorites();
     if (all.isEmpty())
         return {};
-    for (const QString &folder : recent())
+    for (const QString &folder : stored("recent"))
         if (all.contains(folder))
             return favoriteAbove(folder);
     return favoriteAbove(all.constFirst());
