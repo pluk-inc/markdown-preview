@@ -1,6 +1,8 @@
 #include "folderplaces.h"
 
+#include <QDir>
 #include <QFileInfo>
+#include <QLockFile>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -47,6 +49,7 @@ void FolderPlaces::setFavorite(const QString &folder, bool favorite) {
     if (folder.isEmpty() || favorite == isFavorite(folder))
         return;
     {
+        const auto lock = change();
         QSettings settings(m_file, QSettings::IniFormat);
         QStringList favorites = settings.value("favorites").toStringList();
         favorites.removeAll(folder);
@@ -65,7 +68,15 @@ QString FolderPlaces::favoriteAbove(const QString &path) const {
     return outermost;
 }
 
+std::unique_ptr<QLockFile> FolderPlaces::change() const {
+    QDir().mkpath(QFileInfo(m_file).path());
+    auto lock = std::make_unique<QLockFile>(m_file + ".change");
+    lock->tryLock(500);
+    return lock;
+}
+
 void FolderPlaces::visited(const QString &folder, const QString &file) {
+    const auto lock = change();
     QSettings settings(m_file, QSettings::IniFormat);
     putFirst(settings, "recent", folder, mostFolders);
     if (!file.isEmpty())

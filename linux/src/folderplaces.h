@@ -2,6 +2,9 @@
 
 #include <QObject>
 #include <QStringList>
+#include <memory>
+
+class QLockFile;
 
 class FolderPlaces : public QObject {
     Q_OBJECT
@@ -25,6 +28,7 @@ signals:
 
 private:
     QStringList stored(const char *key) const;
+    std::unique_ptr<QLockFile> change() const;
 
     QString m_file;
 };

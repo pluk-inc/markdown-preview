@@ -6,11 +6,13 @@ PageMenu {
 
     required property var files
     property string root
+    property string rootPath
     property bool favorite: false
 
     mostWidth: 320
     onAboutToShow: {
         root = files.rootName
+        rootPath = files.root
         favorite = files.favorite
         places.model = files.places()
     }
@@ -35,7 +37,7 @@ PageMenu {
         objectName: "favoriteRow"
         text: (folderMenu.favorite ? qsTr("Remove “%1” from Favorites") : qsTr("Add “%1” to Favorites")).arg(folderMenu.root)
         key: "Ctrl D"
-        onTriggered: folderMenu.files.setFavorite(folderMenu.files.root, !folderMenu.favorite)
+        onTriggered: folderMenu.files.setFavorite(folderMenu.rootPath, !folderMenu.favorite)
     }
     MenuRow { text: qsTr("Open a folder"); onTriggered: folderMenu.files.pick() }
 }
