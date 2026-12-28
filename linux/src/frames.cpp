@@ -42,6 +42,22 @@ Frames::~Frames() {
     mdcore_destroy(m_core);
 }
 
+void Frames::warmUp() {
+    QImage pixels(16, 16, QImage::Format_RGBA8888_Premultiplied);
+    mdcore_surface surface{&pixels,
+                           [](void *user, int, int, int *stride) {
+                               auto *image = static_cast<QImage *>(user);
+                               *stride = int(image->bytesPerLine());
+                               return image->bits();
+                           },
+                           [](void *, uint8_t *, bool, bool) {}, nullptr};
+    void *core = mdcore_create(&surface);
+    mdcore_set_markdown(core, "a", 1);
+    mdcore_resize(core, pixels.width(), pixels.height(), 1);
+    mdcore_draw(core, 0);
+    mdcore_destroy(core);
+}
+
 void Frames::ask(double y, double target, double height) {
     {
         std::lock_guard guard(m_lock);

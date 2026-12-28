@@ -6,7 +6,10 @@
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
+#include <QFuture>
+#include <QSslConfiguration>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 
 namespace {
@@ -29,9 +32,17 @@ QNetworkAccessManager &network() {
     return *shared;
 }
 
+QFuture<void> certificates() {
+    static const QFuture<void> read =
+        QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); });
+    return read;
 }
 
-WebPictures::WebPictures(QObject *parent) : QObject(parent), m_kept(keptBytes) {}
+}
+
+WebPictures::WebPictures(QObject *parent) : QObject(parent), m_kept(keptBytes) {
+    connect(&m_ready, &QFutureWatcher<void>::finished, this, &WebPictures::sendNext);
+}
 
 QUrl WebPictures::url(const QByteArray &address) {
     const QByteArray trimmed = address.trimmed();
@@ -79,6 +90,10 @@ void WebPictures::drop(QNetworkReply *reply) {
 }
 
 void WebPictures::sendNext() {
+    if (const QFuture<void> read = certificates(); !read.isFinished()) {
+        m_ready.setFuture(read);
+        return;
+    }
     while (!m_waiting.isEmpty() && m_loads.size() - m_waiting.size() < most)
         send(m_waiting.dequeue());
 }

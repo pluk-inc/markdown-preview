@@ -30,6 +30,9 @@ a GPU buffer (DMABUF), `Frames::share` makes an EGL image of it, and
 The core gets a buffer back one frame after it left the screen. Where the
 scene graph has no EGL, as in the tests, frames come through memory.
 
+`Frames::warmUp` draws a small page on a thread while the window loads, because
+the first frame of a process waits for the driver, the shaders, and a font.
+
 ## Fonts and text color
 
 `Fonts` follows the desktop live, through the settings portal: the window has
@@ -111,6 +114,7 @@ and `PictureReader` decodes on a thread of the page's pool.
   the web that names other files does not show.
 - At most 6 loads at a time, 64 MB and 5 minutes for a picture, 5 redirects,
   and 30 seconds of silence. A picture has at most 8192 pixels on a side.
+- The first load waits until a thread has read the certificates of the system.
 - For a picture out of the view, a load stops when the size is known (64 KB).
 - The last pictures stay in memory while the document is open, and in the cache
   folder (256 MB) for as long as their server allows, so an edit or a change of

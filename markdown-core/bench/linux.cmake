@@ -1,0 +1,8 @@
+if(NOT TARGET markdown-preview_core)
+  set(bench_list ${CMAKE_CURRENT_LIST_FILE})
+  cmake_language(DEFER CALL include ${bench_list})
+  return()
+endif()
+add_executable(markdown-preview_bench ${CMAKE_CURRENT_LIST_DIR}/linux.cpp src/resources.qrc)
+target_link_libraries(markdown-preview_bench PRIVATE markdown-preview_core)
+target_compile_options(markdown-preview_bench PRIVATE -fno-access-control)

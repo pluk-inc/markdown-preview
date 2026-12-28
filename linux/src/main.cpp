@@ -9,10 +9,12 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
+#include <future>
 
 #include "folderplaces.h"
 #include "foldertree.h"
 #include "fonts.h"
+#include "frames.h"
 #include "markdownpage.h"
 #include "portalfilepicker.h"
 #include "tabs.h"
@@ -21,11 +23,12 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
+    const std::future<void> warm = std::async(std::launch::async, Frames::warmUp);
     app.setApplicationName("markdown-preview");
     app.setApplicationVersion("0.1.0");
 
     app.setDesktopFileName("markdown-preview");
-    app.setWindowIcon(QIcon::fromTheme("markdown-preview", QIcon(":/markdown-preview.svg")));
+    app.setWindowIcon(QIcon(":/markdown-preview.svg"));
 
     QQuickStyle::setStyle("Material");
 

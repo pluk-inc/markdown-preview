@@ -12,7 +12,7 @@ Item {
     signal sidebarRequested()
     signal editRequested()
     signal linkRequested()
-    function linkButton() { return format.linkButton() }
+    function linkButton() { return format.item.linkButton() }
     signal menuRequested(Item button)
     function openMenu() { menuRequested(more) }
 
@@ -89,14 +89,17 @@ Item {
         }
     }
 
-    FormatBar {
+    Loader {
         id: format
         objectName: "formatBar"
+        active: visible || item
         visible: toolbar.page.editing
-        page: toolbar.page
         anchors { top: strip.bottom; left: parent.left; right: parent.right }
         height: implicitHeight
-        onLinkRequested: toolbar.linkRequested()
+        sourceComponent: FormatBar {
+            page: toolbar.page
+            onLinkRequested: toolbar.linkRequested()
+        }
     }
 
     Rectangle {
