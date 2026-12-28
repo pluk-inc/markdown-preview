@@ -36,10 +36,10 @@ target_include_directories(markdown-preview_core PUBLIC src)
 target_link_libraries(markdown-preview_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Svg Qt6::Xml mdcore)
 target_compile_options(markdown-preview_core PUBLIC -Wall -Wextra)
+target_compile_definitions(markdown-preview_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
 
 add_executable(markdown-preview src/main.cpp src/resources.qrc)
 target_link_libraries(markdown-preview PRIVATE markdown-preview_core)
-set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "APP_VERSION=\"${PROJECT_VERSION}\"")
 
 enable_testing()
 add_executable(markdown-preview_tests tests/markdown-preview_tests.cpp src/resources.qrc)
