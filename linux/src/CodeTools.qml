@@ -35,11 +35,8 @@ Item {
         objectName: "codePill"
         border.color: theme.codePillBorder
 
-        readonly property real cardTop: tools.block.y - tools.page.contentY
-
         visible: tools.shows
-        x: Math.round(tools.block.x + tools.block.width - width - 6.5)
-        y: Math.round(Math.min(Math.max(cardTop, 0) + 6.5, cardTop + tools.block.height - height - 6.5))
+        frame: Qt.rect(tools.block.x, tools.block.y - tools.page.contentY, tools.block.width, tools.block.height)
 
         PillButton {
             objectName: "codeLanguage"
@@ -57,14 +54,11 @@ Item {
             name: tools.block.wrapped === true ? qsTr("Don’t wrap lines") : qsTr("Wrap lines")
             onClicked: tools.page.wrapCode(tools.block.id, !tools.block.wrapped)
         }
-        PillButton {
+        CopyButton {
             id: copy
             objectName: "codeCopy"
-            property var copied
-            glyph: copied !== undefined && copied === tools.block.id ? "copied" : "copy"
-            name: glyph === "copied" ? qsTr("Copied") : qsTr("Copy")
-            onClicked: if (tools.page.copyCode(tools.block.id)) { copied = tools.block.id; shown.restart() }
-            Timer { id: shown; interval: 1100; onTriggered: copy.copied = undefined }
+            block: tools.block.id
+            onClicked: if (tools.page.copyCode(block)) showCopied()
         }
     }
 

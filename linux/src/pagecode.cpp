@@ -29,6 +29,7 @@ void MarkdownPage::findWideBlocks() {
 }
 
 void MarkdownPage::updateCode() {
+    updateFigure();
     QVariantMap block, wide;
     if (m_codePoint && core() && m_hasDocument && !m_pressed && !(m_source && m_editing)) {
         const QPointF at(m_codePoint->x(), m_codePoint->y() + m_y);
@@ -60,11 +61,17 @@ void MarkdownPage::showCode(const QVariantMap &block, const QVariantMap &wide) {
 void MarkdownPage::forgetCode() {
     m_wide.clear();
     showCode({}, {});
+    releaseFigure();
+    showFigure({});
 }
 
 bool MarkdownPage::copyCode(qlonglong id) {
     long length = 0;
     const char *text = core() ? mdcore_code_text(core(), id, &length) : nullptr;
+    return copyText(text, length);
+}
+
+bool MarkdownPage::copyText(const char *text, long length) {
     if (text)
         QGuiApplication::clipboard()->setText(QString::fromUtf8(text, length));
     return text;

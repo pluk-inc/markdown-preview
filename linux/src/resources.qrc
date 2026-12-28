@@ -3,6 +3,8 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="AskBox.qml">AskBox.qml</file>
         <file alias="CodeTools.qml">CodeTools.qml</file>
+        <file alias="CopyButton.qml">CopyButton.qml</file>
+        <file alias="DiagramTools.qml">DiagramTools.qml</file>
         <file alias="LanguageBox.qml">LanguageBox.qml</file>
         <file alias="FormatBar.qml">FormatBar.qml</file>
         <file alias="Hint.qml">Hint.qml</file>

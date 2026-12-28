@@ -66,6 +66,7 @@
   "Quote": "Quote",
   "Replace": "Replace",
   "Replace with mine": "Replace with mine",
+  "Reset zoom": "Reset zoom",
   "Save": "Save",
   "Save your changes to %1?": "Save your changes to %1?",
   "Scroll": "Scroll",
@@ -94,5 +95,7 @@
   "Use the other version": "Use the other version",
   "Use “%1”": "Use “%1”",
   "Wrap lines": "Wrap lines",
-  "Your changes are lost if you don’t save them.": "Your changes are lost if you don’t save them."
+  "Your changes are lost if you don’t save them.": "Your changes are lost if you don’t save them.",
+  "Zoom in": "Zoom in",
+  "Zoom out": "Zoom out"
 }

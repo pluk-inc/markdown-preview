@@ -198,11 +198,6 @@ ApplicationWindow {
             onTriggered: page.advance(frameTime)
         }
 
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => page.zoom *= Math.pow(1.1, event.angleDelta.y / 120)
-        }
-
         HoverHandler {
             property point last
             onPointChanged: {
@@ -228,6 +223,11 @@ ApplicationWindow {
             objectName: "codeTools"
             anchors.fill: parent
             page: win.thePage
+        }
+        Loader {
+            anchors.fill: parent
+            active: page.figure.id !== undefined || item
+            sourceComponent: DiagramTools { page: win.thePage }
         }
 
         SlimScrollBar {

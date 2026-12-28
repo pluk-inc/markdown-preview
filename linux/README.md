@@ -5,7 +5,7 @@ A Qt Quick window around the Markdown core of this repository
 follows a change of the file, and takes its colors from the Omarchy theme.
 
 Not here yet: tabs, settings, pictures from the web, animated pictures, and
-dragging or zooming a diagram.
+a diagram in a window of its own.
 
 ## Build
 
@@ -62,6 +62,16 @@ border as far from that fill as the border of the block is from the page
 (`Theme::codeBlock`, `Theme::codePillBorder`). While editing, the language opens a list
 (`codelanguages.cpp`), and a name that is not in it can be typed.
 
+## Diagrams
+
+`DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
+`src/pagefigures.cpp` moves it as the Mac app does. Ctrl+wheel and a touchpad
+pinch zoom at the pointer, from 25 to 800 %, and leave the text size alone. A
+pinch that starts beside a diagram does nothing. While reading, a drag moves the
+drawing, and a double click makes it twice as large, or 100 % again. The wheel
+alone scrolls the page. Copy takes the source of the diagram.
+The pills have the color of the page, as the frame of a diagram has.
+
 ## Things that are easy to break
 
 - The core answers no question while it draws, so the heading of the page and
@@ -113,7 +123,7 @@ they are text, and the keys with Ctrl do the same.
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
 | Alt+W | Find only at the start of words |
 | Escape | End the search or editing, or close the sidebar |
-| Ctrl + − 0, Ctrl+wheel | Change the text size |
+| Ctrl + − 0, Ctrl+wheel | Change the text size, or with the wheel over a diagram its zoom |
 | Ctrl+C, Ctrl+A | Copy, select all |
 | Ctrl+X, Ctrl+V | Cut, paste, while editing |
 | F10 | Menu |
@@ -121,8 +131,8 @@ they are text, and the keys with Ctrl do the same.
 | Ctrl+Q, or Q | Quit |
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
-so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the code
-block pill are the web page's own.
+so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the
+pills are the web page's own.
 
 `src/portalfilepicker.cpp` and `src/theme.cpp` are adapted from
 [Omacut](https://github.com/omacom/omacut) (MIT, David Heinemeier Hansson).
