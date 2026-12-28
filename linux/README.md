@@ -4,8 +4,8 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, pictures from the web, animated pictures,
-scroll bars on wide code, and dragging or zooming a diagram.
+Not here yet: tabs, settings, pictures from the web, animated pictures, and
+dragging or zooming a diagram.
 
 ## Build
 
@@ -51,10 +51,21 @@ file. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
 
+## Code blocks
+
+`CodeTools.qml` shows the language, Wrap, and Copy on the code block under the
+pointer, and a scroll bar on code or a table that is wider than the page. The
+pill (`Pill.qml`, `PillButton.qml`) has the sizes and icons of the web page's
+(`controlPillCSS` in `MarkdownHTML+Stylesheet.swift`), so it is round also where
+the theme has sharp corners. It has the fill of the code block it is on, and a
+border as far from that fill as the border of the block is from the page
+(`Theme::codeBlock`, `Theme::codePillBorder`). While editing, the language opens a list
+(`codelanguages.cpp`), and a name that is not in it can be typed.
+
 ## Things that are easy to break
 
-- The core answers no question while it draws, so the heading of the page is
-  looked up after a frame and not on a scroll.
+- The core answers no question while it draws, so the heading of the page and
+  the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its
   heading itself until the page moves.
 - The page has whole pixels of the screen, or text blurs at 125 and 150 %.
@@ -110,7 +121,8 @@ they are text, and the keys with Ctrl do the same.
 | Ctrl+Q, or Q | Quit |
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
-so that their lines are 1.2 px (`licenses/lucide.txt`).
+so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the code
+block pill are the web page's own.
 
 `src/portalfilepicker.cpp` and `src/theme.cpp` are adapted from
 [Omacut](https://github.com/omacom/omacut) (MIT, David Heinemeier Hansson).

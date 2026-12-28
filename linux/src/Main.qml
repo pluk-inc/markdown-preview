@@ -118,10 +118,12 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
+    function closeBoxes() { linkBox.close(); codeTools.close() }
+
     Connections {
         target: backend
-        function onOpened(markdown, folder, fragment) { linkBox.close(); page.open(markdown, folder, fragment) }
-        function onChanged(markdown) { linkBox.close(); page.reload(markdown) }
+        function onOpened(markdown, folder, fragment) { win.closeBoxes(); page.open(markdown, folder, fragment) }
+        function onChanged(markdown) { win.closeBoxes(); page.reload(markdown) }
         function onConflicted() { if (!backend.leaving) conflict.open() }
         function onPlaceRequested(fragment) { page.goToHeading(fragment) }
         function onCloseRequested() { win.close() }
@@ -208,12 +210,24 @@ ApplicationWindow {
                     return
                 last = point.position
                 bar.pointerAt(last.x, page.width)
+                codeTools.pointer = last
             }
-            onHoveredChanged: if (!hovered) bar.near = false
+            onHoveredChanged: {
+                if (!hovered)
+                    bar.near = false
+                codeTools.over = hovered
+            }
         }
         Connections {
             target: page
             function onScrolled() { bar.wake() }
+        }
+
+        CodeTools {
+            id: codeTools
+            objectName: "codeTools"
+            anchors.fill: parent
+            page: win.thePage
         }
 
         SlimScrollBar {

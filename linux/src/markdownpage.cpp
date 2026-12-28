@@ -33,12 +33,6 @@ mdcore_color color(const QColor &c, qreal alpha = 1) {
     return {uint8_t(c.red()), uint8_t(c.green()), uint8_t(c.blue()), uint8_t(std::lround(c.alpha() * alpha))};
 }
 
-QColor mixed(const QColor &paper, const QColor &ink, qreal part) {
-    return QColor::fromRgbF(float(paper.redF() + (ink.redF() - paper.redF()) * part),
-                            float(paper.greenF() + (ink.greenF() - paper.greenF()) * part),
-                            float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
-}
-
 QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark, const QColor &edge) {
     QImage image(side, side, QImage::Format_RGBA8888_Premultiplied);
     image.fill(Qt::transparent);
@@ -210,6 +204,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     stopMotion();
     m_pressed = m_dragging = false;
     m_preedit = {};
+    forgetCode();
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
         if (picture(it.key()) != it.value()) {
@@ -243,6 +238,7 @@ void MarkdownPage::giveDocument() {
     mdcore_caret_clear(core());
     mdcore_select_none(core());
     mdcore_forget_history(core());
+    forgetCode();
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
     forgetImages();
@@ -283,7 +279,7 @@ void MarkdownPage::giveStyle() {
     const QColor ink = m_theme->foreground(), paper = m_theme->background(), accent = m_theme->accent();
     const QColor written = named("foreground");
     const bool dark = !m_theme->light();
-    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : mixed(paper, ink, .55);
+    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : Theme::mixed(paper, ink, .55);
 
     mdcore_style style{};
     const QByteArray family = (m_fonts ? m_fonts->document() : QGuiApplication::font().family()).toUtf8();
@@ -309,9 +305,9 @@ void MarkdownPage::giveStyle() {
     style.selection_edge = color(accent);
     style.token = color(accent, .25);
     style.token_hover = color(accent, .4);
-    style.code_background = color(mixed(paper, written, dark ? .08 : .05));
-    style.code_block = color(mixed(paper, written, .05));
-    style.code_border = color(mixed(paper, ink, dark ? .11 : .075));
+    style.code_background = color(Theme::mixed(paper, written, dark ? .08 : .05));
+    style.code_block = color(m_theme->codeBlock());
+    style.code_border = color(m_theme->codeBorder());
     style.find = color(named("yellow"), .35);
     style.find_active = color(named("orange"), .6);
     style.highlight = color(named("yellow"), .35);
@@ -384,12 +380,16 @@ void MarkdownPage::ask() {
 void MarkdownPage::frameDone() {
     m_told = false;
     updateArea();
+    if (m_caretWaits)
+        placeCaret();
     updateFind();
     updateHeading();
     if (mdcore_wants_images(core()))
         answerImages();
     drawFigures();
     updateCursor();
+    findWideBlocks();
+    updateCode();
     updateMoving();
     if (m_shown < m_frames->done())
         update();
@@ -445,7 +445,7 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     const auto &tasks = frame->tasks;
     if (!tasks.empty() && m_theme) {
         const int side = std::max(1, int(std::round(tasks.front().size * now.scale)));
-        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
+        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), Theme::mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
         if (side != node->checkSide || !std::equal(colors, colors + 3, node->checkColors)) {
             for (auto *box : node->boxes) {
                 node->removeChildNode(box);
@@ -592,14 +592,11 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
 
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
-        mdcore_scrolling_code codes[32];
-        const long count = std::min(32L, mdcore_scrolling_codes(core(), m_y, m_y + height(), codes, 32));
-        for (long i = 0; i < count; ++i) {
-            const auto &code = codes[i];
+        findWideBlocks();
+        for (const auto &code : m_wide)
             if (QRectF(code.x, code.y, code.width, code.height).contains(at)
                 && mdcore_code_scroll_to(core(), code.id, std::clamp(code.scroll_x - delta.x(), 0.0, code.most_x)))
                 ask();
-        }
         return;
     }
     if (!touchpad) {
@@ -677,7 +674,10 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
         return;
-    m_dragging = true;
+    if (!m_dragging) {
+        m_dragging = true;
+        updateCode();
+    }
     mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
     selectionMoved();
     updateMoving();
@@ -690,6 +690,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
     updateMoving();
+    updateCode();
     if ((dragged || m_presses >= 2) && m_hasSelection)
         QGuiApplication::clipboard()->setText(selectedText(), QClipboard::Selection);
     if (dragged || m_presses != 1)

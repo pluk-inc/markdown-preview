@@ -5,7 +5,7 @@ Item {
     id: row
 
     required property int index
-    required property SidebarList list
+    required property SmoothList list
     property string title
     property int level: 0
     property string kind

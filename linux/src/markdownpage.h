@@ -11,6 +11,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "frames.h"
 #include "fonts.h"
@@ -35,6 +36,8 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(bool source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QVariantMap format READ format NOTIFY formatChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
+    Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
 
 public:
     explicit MarkdownPage(QQuickItem *parent = nullptr);
@@ -89,6 +92,16 @@ public:
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
 
+    QVariantMap codeBlock() const { return m_codeBlock; }
+    QVariantMap wideBlock() const { return m_wideBlock; }
+    Q_INVOKABLE void pointAtCode(qreal x, qreal y);
+    Q_INVOKABLE void leaveCode();
+    Q_INVOKABLE bool copyCode(qlonglong id);
+    Q_INVOKABLE void wrapCode(qlonglong id, bool wrapped);
+    Q_INVOKABLE void scrollCode(qlonglong id, qreal to);
+    Q_INVOKABLE QVariantList codeLanguages(const QString &query, const QString &current) const;
+    Q_INVOKABLE bool setCodeLanguage(qlonglong id, const QString &language);
+
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
@@ -107,6 +120,7 @@ signals:
     void findChanged();
     void headingsChanged();
     void headingChanged();
+    void codeChanged();
     void documentRequested(const QString &path, const QString &fragment);
     void menuRequested(qreal x, qreal y);
 
@@ -136,11 +150,11 @@ private:
     static Command command(const QKeyEvent *event);
     bool canEdit() const { return m_editing && core() && m_hasDocument; }
     bool hasCaret() const;
-    void placeCaret();
+    void placeCaret(bool now = false);
     void takeCaret(const QPointF &at, bool extend);
     void movePage(int pages, bool extend);
     void caretMoved();
-    void edited();
+    void edited(bool toCaret = true);
     void endPreedit();
     void insert(const QString &text, bool typed);
     void showCaret(bool restart);
@@ -179,6 +193,10 @@ private:
     void reveal(qreal top, qreal height);
     void followLink(const QByteArray &href);
     void answerImages();
+    void findWideBlocks();
+    void updateCode();
+    void showCode(const QVariantMap &block, const QVariantMap &wide);
+    void forgetCode();
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
     QString selectedText() const;
@@ -221,6 +239,10 @@ private:
     int m_presses = 0;
     ulong m_pressTime = 0;
     QByteArray m_link;
+
+    std::optional<QPointF> m_codePoint;
+    std::vector<mdcore_scrolling_code> m_wide;
+    QVariantMap m_codeBlock, m_wideBlock;
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;

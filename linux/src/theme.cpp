@@ -171,6 +171,16 @@ QColor Theme::readable(const QColor &text, const QColor &page) {
     return result;
 }
 
+QColor Theme::mixed(const QColor &paper, const QColor &ink, qreal part) {
+    return QColor::fromRgbF(float(paper.redF() + (ink.redF() - paper.redF()) * part),
+                            float(paper.greenF() + (ink.greenF() - paper.greenF()) * part),
+                            float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
+}
+
+QColor Theme::codeBlock() const { return mixed(background(), color("foreground"), .05); }
+QColor Theme::codeBorder() const { return mixed(background(), foreground(), light() ? .075 : .11); }
+QColor Theme::codePillBorder() const { return mixed(codeBlock(), foreground(), light() ? .075 : .11); }
+
 QVariantMap Theme::colors() const {
     QVariantMap colors;
     for (auto it = fallbackColors().begin(); it != fallbackColors().end(); ++it)

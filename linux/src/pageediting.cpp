@@ -79,12 +79,14 @@ QByteArray MarkdownPage::markdown() const {
 
 bool MarkdownPage::hasCaret() const { return core() && mdcore_caret_offset(core()) >= 0; }
 
-void MarkdownPage::placeCaret() {
+void MarkdownPage::placeCaret(bool now) {
     m_caretWaits = m_fitted.scale == 0 || !m_hasDocument;
     if (m_caretWaits || !m_editing)
         return;
     const qreal top = m_y + (m_y > m_top ? caretRoom : 0);
-    if (mdcore_caret_set_in(core(), top, std::max(top, m_y + height() - caretRoom)))
+    const auto place = [&] { return mdcore_caret_set_in(core(), top, std::max(top, m_y + height() - caretRoom)); };
+    m_caretWaits = !place() && !(now && mdcore_block_lay_out(core(), 0) && place());
+    if (!m_caretWaits)
         caretMoved();
 }
 
@@ -96,6 +98,7 @@ void MarkdownPage::takeCaret(const QPointF &at, bool extend) {
         mdcore_select_range(core(), caret == from ? to : from, there);
     else
         mdcore_caret_set(core(), at.x(), at.y());
+    m_caretWaits = m_caretWaits && !hasCaret();
 }
 
 bool MarkdownPage::hasKeys() const { return hasActiveFocus() && window() && window()->isActive(); }
@@ -138,10 +141,16 @@ void MarkdownPage::caretMoved() {
     updateInputMethod(Qt::ImCursorRectangle | Qt::ImEnabled);
 }
 
-void MarkdownPage::edited() {
+void MarkdownPage::edited(bool toCaret) {
     updateHeadings();
     updateFind();
-    caretMoved();
+    if (toCaret) {
+        caretMoved();
+    } else {
+        updateArea();
+        selectionMoved();
+        ask();
+    }
     emit textChanged();
 }
 
@@ -235,7 +244,7 @@ void MarkdownPage::keyPressEvent(QKeyEvent *event) {
     }
     event->accept();
     if (!hasCaret())
-        placeCaret();
+        placeCaret(true);
     m_preedit = {};
     switch (key.key) {
     case Key::Text:
@@ -409,7 +418,7 @@ void MarkdownPage::inputMethodEvent(QInputMethodEvent *event) {
     }
     event->accept();
     if (!hasCaret())
-        placeCaret();
+        placeCaret(true);
     const auto put = [this](const QByteArray &text, bool composing) {
         const Preedit before = m_preedit;
         m_preedit = {};

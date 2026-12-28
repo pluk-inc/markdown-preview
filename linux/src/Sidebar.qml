@@ -9,7 +9,7 @@ FocusScope {
     required property var files
     property bool open: false
     property string pane: "outline"
-    readonly property SidebarList list: pane === "files" ? fileList : outline
+    readonly property SmoothList list: pane === "files" ? fileList : outline
     readonly property bool keyed: visible && activeFocus
     signal fileChosen(string path)
     signal chosen()
@@ -110,7 +110,7 @@ FocusScope {
             }
         }
 
-        SidebarList {
+        SmoothList {
             id: outline
             objectName: "outline"
             visible: sidebar.pane === "outline"
@@ -135,7 +135,7 @@ FocusScope {
             }
         }
 
-        SidebarList {
+        SmoothList {
             id: fileList
             objectName: "files"
             visible: sidebar.pane === "files"
