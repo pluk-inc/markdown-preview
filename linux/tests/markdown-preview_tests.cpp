@@ -520,24 +520,27 @@ private slots:
                                    + more + ">" + inside + "</rect></svg>");
         };
         const auto left = [](SvgMotion &motion, qint64 at) {
-            const QImage image = motion.draw({100, 10}, at);
+            const QImage image = SvgMotion::draw(motion.drawing(at / 1000.), {100, 10});
             for (int x = 0; x < image.width(); ++x)
                 if (qAlpha(image.pixel(x, 5)) > 128)
                     return x;
             return -1;
         };
-        const auto fill = [](SvgMotion &motion, qint64 at) { return motion.draw({100, 10}, at).pixelColor(5, 5); };
+        const auto fill = [](SvgMotion &motion, qint64 at) { return SvgMotion::draw(motion.drawing(at / 1000.), {100, 10}).pixelColor(5, 5); };
 
         QVERIFY(!motion(""));
         auto found = motion("<animate attributeName='x' values='0;40;80' dur='2s' repeatCount='indefinite'/>");
-        QVERIFY(found && !found->end());
+        QVERIFY(found && !found->last());
+        QCOMPARE(found->seconds(30), .5);
+        QCOMPARE(found->seconds(30 + 120 * 1000), .5);
         QCOMPARE(left(*found, 0), 0);
         QCOMPARE(left(*found, 500), 20);
         QCOMPARE(left(*found, 1500), 60);
         QCOMPARE(left(*found, 2500), 20);
 
         found = motion("<animate attributeName='x' from='0' to='50' begin='1s' dur='1000ms' fill='freeze'/>", " x='7'");
-        QCOMPARE(found->end(), 2000);
+        QCOMPARE(found->last(), 120);
+        QCOMPARE(found->seconds(500), 2.);
         QCOMPARE(left(*found, 500), 7);
         QCOMPARE(left(*found, 1500), 25);
         QCOMPARE(left(*found, 9000), 50);
@@ -561,12 +564,12 @@ private slots:
 
         found = motion("<animate attributeName='x' values='30;40' begin='a.click' dur='1s'/><set attributeName='href' to='/a.png'/>");
         QVERIFY(found);
-        QCOMPARE(found->end(), 0);
+        QCOMPARE(found->last(), 0);
         QCOMPARE(left(*found, 500), 0);
         for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
                                 "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'"})
             if (auto one = motion(QByteArray("<animate attributeName='x' ") + odd + "/>"))
-                one->draw({100, 10}, 700);
+                SvgMotion::draw(one->drawing(.7), {100, 10});
     }
 
     void playsPictures() {

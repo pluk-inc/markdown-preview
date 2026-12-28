@@ -1,14 +1,18 @@
 #include "picturereader.h"
 
+#include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QThreadPool>
 #include <QXmlStreamReader>
 #include <algorithm>
+#include <limits>
 
 namespace {
 
 constexpr int largestSide = 8192;
 constexpr qint64 largestMoving = 4096 * 4096;
-constexpr int motionStep = 33, motionShare = 3;
+constexpr int framesAhead = 4, mostFrames = 10000;
+constexpr qint64 mostDrawn = 32 << 20;
 
 QByteArray dataBytes(const QByteArray &address) {
     const qsizetype comma = address.indexOf(',');
@@ -91,7 +95,8 @@ PictureReader::Frame PictureReader::read(QSize size, int index) {
             m_bytes = m_file.readAll();
             m_file.seek(0);
         }
-        m_motion = SvgMotion::read(m_bytes);
+        if (auto motion = SvgMotion::read(m_bytes))
+            m_motion = std::make_shared<const SvgMotion>(std::move(*motion));
         m_count = 1;
     }
     if (m_motion)
@@ -121,24 +126,63 @@ PictureReader::Frame PictureReader::read(QSize size, int index) {
     return frame;
 }
 
-PictureReader::Frame PictureReader::drawMotion(QSize size, int at) {
-    const std::optional<qint64> end = m_motion->end();
-    const bool over = end && at > *end;
+QFuture<QByteArray> PictureReader::drawn(int index) {
+    QFuture<QByteArray> &frame = m_frames[m_motion->inLoop(index)];
+    if (frame.isValid())
+        return frame;
+    const QByteArray drawing = m_motion->drawing(m_motion->seconds(index));
+    const QByteArray name = QCryptographicHash::hash(drawing, QCryptographicHash::Sha1);
+    QFuture<QByteArray> &found = m_drawn[name];
+    if (!found.isValid())
+        found = QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [drawing, size = m_drawnSize] {
+            const QImage image = SvgMotion::draw(drawing, size);
+            QByteArray packed = image.isNull() ? QByteArray() : qCompress(image.constBits(), image.sizeInBytes(), 1);
+            packed.squeeze();
+            return packed;
+        });
+    return frame = found;
+}
+
+PictureReader::Frame PictureReader::drawMotion(QSize size, int index) {
+    const std::optional<int> last = m_motion->last();
+    const bool over = last && index > *last;
     if (over)
-        at = int(*end);
+        index = *last;
+    if (size != m_drawnSize || m_drawnBytes > mostDrawn || m_frames.size() > mostFrames) {
+        m_frames.clear();
+        m_drawn.clear();
+        m_shown.clear();
+        m_drawnBytes = 0;
+        m_drawnSize = size;
+    }
     QElapsedTimer clock;
     clock.start();
+    const QFuture<QByteArray> found = drawn(index);
+    for (int next = index + 1; next <= index + framesAhead && (!last || next <= *last); ++next)
+        drawn(next);
+    const QByteArray packed = found.result();
     Frame frame;
-    frame.image = m_motion->draw(size, at);
-    frame.same = frame.image == m_last;
-    m_last = frame.image;
-    if (end == 0)
-        return frame;
-    frame.delay = std::max(motionStep, int(clock.elapsed()) * motionShare);
-    if (end) {
-        frame.plays = 1;
-        frame.delay = std::clamp(int(*end) - at, 1, frame.delay);
+    frame.same = !m_last.isNull() && packed.constData() == m_shown.constData();
+    if (!frame.same) {
+        const QByteArray bits = qUncompress(packed);
+        QImage image(size, QImage::Format_ARGB32_Premultiplied);
+        if (bits.isEmpty() || bits.size() != image.sizeInBytes())
+            return {};
+        std::copy(bits.cbegin(), bits.cend(), reinterpret_cast<char *>(image.bits()));
+        m_last = image;
+        m_shown = packed;
+        m_drawnBytes = 0;
+        for (const QFuture<QByteArray> &each : std::as_const(m_drawn))
+            m_drawnBytes += each.isFinished() ? each.result().size() : 0;
     }
-    frame.index = over ? 0 : at == end ? at : at + frame.delay - 1;
+    frame.image = m_last;
+    if (last == 0)
+        return frame;
+    const auto ms = [](int frames) { return int(frames * qint64(1000) / 60); };
+    const int left = last ? *last - index : std::numeric_limits<int>::max();
+    const int frames = std::clamp(int(clock.elapsed()) * 60 / 1000, 1, std::max(1, left));
+    frame.plays = last ? 1 : 0;
+    frame.delay = ms(index % 60 + frames) - ms(index % 60);
+    frame.index = over ? 0 : index + frames - 1;
     return frame;
 }

@@ -1,33 +1,56 @@
 #pragma once
 
-#include <QDomDocument>
+#include <QColor>
+#include <QDomElement>
 #include <QEasingCurve>
 #include <QImage>
+#include <algorithm>
 #include <optional>
 
 class SvgMotion {
 public:
     static std::optional<SvgMotion> read(const QByteArray &svg);
 
-    QImage draw(QSize size, qint64 at);
-    std::optional<qint64> end() const { return m_end; }
+    QByteArray drawing(double seconds) const;
+    static QImage draw(const QByteArray &drawing, QSize size);
+    int inLoop(int frame) const;
+    double seconds(int frame) const { return std::min(inLoop(frame) * m_step, m_end); }
+    std::optional<int> last() const { return m_last; }
 
 private:
+    struct Value {
+        QByteArray text;
+        std::optional<QColor> color;
+        QList<double> numbers;
+        QList<QByteArray> between;
+    };
     struct Motion {
-        QDomElement target;
-        QString name, base, kind;
-        QStringList values;
+        QByteArray name, kind;
+        QList<Value> values;
         QList<double> times;
         QList<QEasingCurve> curves;
         double begin = 0, length = 0, repeats = 1;
         bool jumps = false, stays = false, adds = false;
     };
-    std::optional<Motion> motion(const QDomElement &element, const QHash<QString, QDomElement> &named) const;
-    static std::optional<QString> value(const Motion &motion, double at);
+    struct Part {
+        QByteArray before;
+        QList<std::pair<QByteArray, QByteArray>> given;
+        QList<Motion> motions;
+        qsizetype end = 0;
+        bool named = false;
+    };
+    using Moving = QList<std::pair<QDomElement, QList<Motion>>>;
 
-    QDomDocument m_drawing;
-    QList<Motion> m_motions;
-    std::optional<qint64> m_end;
-    QByteArray m_last;
-    QImage m_image;
+    static Value value(const QString &text);
+    static bool blends(const Value &one, const Value &other);
+    static QByteArray blend(const Value &one, const Value &other, double share);
+    static std::optional<Motion> motion(const QDomElement &element, const QDomElement &target);
+    static std::optional<QByteArray> now(const Motion &motion, double at);
+    void add(const QDomElement &element, const Moving &moving);
+
+    QList<Part> m_parts;
+    QByteArray m_rest;
+    double m_step = 0, m_end = 0;
+    int m_loopStart = 0, m_loop = 0;
+    std::optional<int> m_last;
 };

@@ -1,6 +1,6 @@
 #include "svgmotion.h"
 
-#include <QColor>
+#include <QHash>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSet>
@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr double always = std::numeric_limits<double>::infinity(), latest = 1e6;
+constexpr double always = std::numeric_limits<double>::infinity(), latest = 1e6, wantedStep = 1 / 60.;
 
 const QRegularExpression &number() {
     static const QRegularExpression expression("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?");
@@ -25,11 +25,6 @@ QList<double> numbers(const QString &text) {
     return found;
 }
 
-QString shape(const QString &text) {
-    static const QRegularExpression gaps("[\\s,]+");
-    return QString(text).replace(number(), "0 ").remove(gaps);
-}
-
 QStringList list(const QString &text) {
     QStringList parts = text.split(';');
     for (QString &part : parts)
@@ -39,7 +34,7 @@ QStringList list(const QString &text) {
     return parts;
 }
 
-std::optional<double> seconds(const QString &text) {
+std::optional<double> clockTime(const QString &text) {
     static const QRegularExpression clock("^([-+]?)(?:(?:(\\d+):)?(\\d+):)?(\\d+\\.?\\d*|\\.\\d+)(h|min|s|ms)?$");
     const auto match = clock.match(text.trimmed());
     if (!match.hasMatch())
@@ -48,32 +43,6 @@ std::optional<double> seconds(const QString &text) {
     const double scale = unit == "h" ? 3600 : unit == "min" ? 60 : unit == "ms" ? .001 : 1;
     const double time = match.captured(2).toDouble() * 3600 + match.captured(3).toDouble() * 60 + match.captured(4).toDouble() * scale;
     return match.captured(1) == "-" ? -time : time;
-}
-
-std::optional<QColor> color(const QString &text) {
-    const QColor found(text);
-    return found.isValid() ? std::optional(found) : std::nullopt;
-}
-
-bool blends(const QString &one, const QString &other) {
-    if (color(one) && color(other))
-        return true;
-    return !one.contains('#') && !other.contains('#') && number().match(one).hasMatch() && shape(one) == shape(other);
-}
-
-QString blend(const QString &one, const QString &other, double share) {
-    const auto mix = [share](double a, double b) { return a + (b - a) * share; };
-    if (const auto from = color(one), to = color(other); from && to)
-        return QColor::fromRgbF(mix(from->redF(), to->redF()), mix(from->greenF(), to->greenF()), mix(from->blueF(), to->blueF())).name();
-    const QList<double> from = numbers(one), to = numbers(other);
-    QString mixed;
-    qsizetype done = 0, i = 0;
-    for (auto match = number().globalMatch(one); match.hasNext(); ++i) {
-        const auto found = match.next();
-        mixed += one.mid(done, found.capturedStart() - done) + (i > 0 ? " " : "") + QString::number(mix(from[i], to[i]), 'f', 4);
-        done = found.capturedEnd();
-    }
-    return mixed + one.mid(done);
 }
 
 QDomElement after(const QDomElement &element) {
@@ -85,79 +54,187 @@ QDomElement after(const QDomElement &element) {
     return {};
 }
 
-bool isStyle(const QString &name) {
-    static const QSet<QString> names{"color", "display", "fill", "fill-opacity", "opacity", "stop-color", "stop-opacity", "stroke",
-                                     "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "stroke-width", "visibility"};
+bool isStyle(const QByteArray &name) {
+    static const QSet<QByteArray> names{"color", "display", "fill", "fill-opacity", "opacity", "stop-color", "stop-opacity", "stroke",
+                                        "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "stroke-width", "visibility"};
     return names.contains(name);
 }
 
+bool isMotion(const QDomElement &element) { return element.tagName().startsWith("animate") || element.tagName() == "set"; }
+
+QByteArray attribute(const QByteArray &name, const QByteArray &value) { return ' ' + name + "=\"" + value + '"'; }
+
+}
+
+SvgMotion::Value SvgMotion::value(const QString &text) {
+    Value value{text.toHtmlEscaped().toUtf8(), {}, {}, {}};
+    if (const QColor color(text); color.isValid()) {
+        value.color = color;
+        return value;
+    }
+    if (text.contains('#'))
+        return value;
+    qsizetype done = 0;
+    for (auto match = number().globalMatch(text); match.hasNext();) {
+        const auto found = match.next();
+        QByteArray gap = QStringView(text).mid(done, found.capturedStart() - done).toUtf8().simplified();
+        if (gap.isEmpty() && done > 0)
+            gap = " ";
+        value.between.append(gap);
+        value.numbers.append(found.captured().toDouble());
+        done = found.capturedEnd();
+    }
+    value.between.append(text.mid(done).toUtf8().trimmed());
+    return value;
+}
+
+bool SvgMotion::blends(const Value &one, const Value &other) {
+    if (one.color && other.color)
+        return true;
+    if (one.numbers.isEmpty() || one.between.size() != other.between.size())
+        return false;
+    const auto letters = [](QByteArray text) { return text.replace(',', "").replace(' ', ""); };
+    return std::equal(one.between.begin(), one.between.end(), other.between.begin(),
+                      [&](const QByteArray &a, const QByteArray &b) { return letters(a) == letters(b); });
+}
+
+QByteArray SvgMotion::blend(const Value &one, const Value &other, double share) {
+    const auto mix = [share](double a, double b) { return a + (b - a) * share; };
+    if (one.color)
+        return QColor::fromRgbF(mix(one.color->redF(), other.color->redF()), mix(one.color->greenF(), other.color->greenF()),
+                                mix(one.color->blueF(), other.color->blueF())).name().toUtf8();
+    QByteArray mixed;
+    for (qsizetype i = 0; i < one.numbers.size(); ++i)
+        mixed += one.between[i] + QByteArray::number(mix(one.numbers[i], other.numbers[i]), 'f', 3);
+    return mixed + one.between.last();
 }
 
 std::optional<SvgMotion> SvgMotion::read(const QByteArray &svg) {
-    if (!svg.contains("<animate") && !svg.contains("<set"))
-        return {};
-    SvgMotion found;
-    if (!found.m_drawing.setContent(svg))
+    QDomDocument document;
+    if ((!svg.contains("<animate") && !svg.contains("<set")) || !document.setContent(svg))
         return {};
     QHash<QString, QDomElement> named;
-    QList<QDomElement> moving;
-    for (QDomElement element = found.m_drawing.documentElement(); !element.isNull(); element = after(element)) {
+    QList<QDomElement> found;
+    for (QDomElement element = document.documentElement(); !element.isNull(); element = after(element)) {
         if (element.hasAttribute("id"))
             named.insert(element.attribute("id"), element);
-        if (element.tagName().startsWith("animate") || element.tagName() == "set")
-            moving.append(element);
+        if (isMotion(element))
+            found.append(element);
     }
-    double end = 0;
-    for (const QDomElement &element : std::as_const(moving)) {
-        if (const auto motion = found.motion(element, named)) {
-            found.m_motions.append(*motion);
-            end = std::max(end, motion->begin + (std::isinf(motion->length) ? 0 : motion->length * motion->repeats));
-        }
-    }
-    for (const QDomElement &element : std::as_const(moving))
-        element.parentNode().removeChild(element);
-    if (moving.isEmpty())
+    if (found.isEmpty())
         return {};
-    if (end < latest)
-        found.m_end = qint64(std::ceil(end * 1000));
-    return found;
+    Moving moving;
+    double end = 0, settled = 0, turn = 0;
+    bool loops = true;
+    for (const QDomElement &element : std::as_const(found)) {
+        const QString link = (element.hasAttribute("href") ? element.attribute("href") : element.attribute("xlink:href")).trimmed();
+        const QDomElement target = link.isEmpty() ? element.parentNode().toElement() : named.value(link.mid(1));
+        const auto motion = target.isNull() ? std::nullopt : SvgMotion::motion(element, target);
+        if (!motion)
+            continue;
+        const double ends = motion->begin + (std::isinf(motion->length) ? 0 : motion->length * motion->repeats);
+        end = std::max(end, ends);
+        settled = std::max(settled, std::isinf(ends) ? motion->begin : ends);
+        if (std::isinf(ends)) {
+            loops = loops && (turn == 0 || turn == motion->length);
+            turn = motion->length;
+        }
+        const auto same = std::find_if(moving.begin(), moving.end(), [&](const auto &each) { return each.first == target; });
+        if (same == moving.end())
+            moving.append({target, {*motion}});
+        else
+            same->second.append(*motion);
+    }
+    SvgMotion made;
+    made.add(document.documentElement(), moving);
+    made.m_step = wantedStep;
+    made.m_end = end;
+    if (end < latest) {
+        made.m_last = int(std::ceil(end / wantedStep));
+    } else if (loops && turn > 0 && turn < latest && settled < latest) {
+        made.m_loop = std::max(1, int(std::round(turn / wantedStep)));
+        made.m_step = turn / made.m_loop;
+        made.m_loopStart = int(std::ceil(settled / made.m_step));
+    }
+    return made;
 }
 
-std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, const QHash<QString, QDomElement> &named) const {
+void SvgMotion::add(const QDomElement &element, const Moving &moving) {
+    const QByteArray name = element.tagName().toUtf8();
+    m_rest += '<' + name;
+    const auto found = std::find_if(moving.begin(), moving.end(), [&](const auto &each) { return each.first == element; });
+    const qsizetype part = found == moving.end() ? -1 : m_parts.size();
+    if (part >= 0)
+        m_parts.append({std::exchange(m_rest, {}), {}, found->second, 0, false});
+    const QDomNamedNodeMap attributes = element.attributes();
+    for (int i = 0; i < attributes.size(); ++i) {
+        const QDomAttr given = attributes.item(i).toAttr();
+        const std::pair pair{given.name().toUtf8(), given.value().toHtmlEscaped().toUtf8()};
+        if (part >= 0)
+            m_parts[part].given.append(pair);
+        else
+            m_rest += attribute(pair.first, pair.second);
+    }
+    m_rest += '>';
+    for (QDomNode child = element.firstChild(); !child.isNull(); child = child.nextSibling()) {
+        if (child.isElement() && !isMotion(child.toElement()))
+            add(child.toElement(), moving);
+        else if (child.isText())
+            m_rest += child.nodeValue().toHtmlEscaped().toUtf8();
+    }
+    m_rest += "</" + name + '>';
+    if (part < 0)
+        return;
+    for (QDomElement inside = element; !inside.isNull() && !m_parts[part].named; inside = after(inside)) {
+        QDomNode up = inside;
+        while (!up.isNull() && up != element)
+            up = up.parentNode();
+        if (up.isNull())
+            break;
+        m_parts[part].named = inside.hasAttribute("id");
+    }
+    m_parts.append({std::exchange(m_rest, {}), {}, {}, 0, false});
+    m_parts[part].end = m_parts.size();
+}
+
+std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, const QDomElement &target) {
     const auto given = [&](const char *name) { return element.attribute(name).trimmed(); };
     Motion motion;
-    const QString link = element.hasAttribute("href") ? given("href") : given("xlink:href");
-    motion.target = link.isEmpty() ? element.parentNode().toElement() : named.value(link.mid(1));
-    motion.name = given("attributeName");
+    const QString name = given("attributeName");
+    motion.name = name.toUtf8();
     const bool turns = element.tagName() == "animateTransform", sets = element.tagName() == "set";
-    if (motion.target.isNull() || motion.name.isEmpty() || motion.name.endsWith("href") || motion.name == "style" || element.tagName() == "animateMotion")
+    static const QRegularExpression plain("^[A-Za-z][A-Za-z:_-]*$");
+    if (!plain.match(name).hasMatch() || name.endsWith("href") || name == "style" || element.tagName() == "animateMotion")
         return {};
-    motion.base = motion.target.attribute(motion.name);
-    motion.kind = turns ? element.attribute("type", "translate") : QString();
+    if (turns)
+        motion.kind = element.attribute("type", "translate").toHtmlEscaped().toUtf8();
     motion.adds = turns && given("additive") == "sum";
     motion.stays = given("fill") == "freeze";
 
-    const auto begin = element.hasAttribute("begin") ? seconds(list(given("begin")).value(0)) : 0;
+    const auto begin = element.hasAttribute("begin") ? clockTime(list(given("begin")).value(0)) : 0;
     if (!begin)
         return {};
     motion.begin = *begin;
-    motion.length = seconds(given("dur")).value_or(always);
+    motion.length = clockTime(given("dur")).value_or(always);
     if (motion.length <= 0)
         return {};
     const QString repeats = given("repeatCount"), lasts = given("repeatDur");
     if (repeats == "indefinite" || lasts == "indefinite")
         motion.repeats = always;
-    else if (const auto time = seconds(lasts))
+    else if (const auto time = clockTime(lasts))
         motion.repeats = *time / motion.length;
     else if (repeats.toDouble() > 0)
         motion.repeats = repeats.toDouble();
 
+    QStringList values;
     if (sets)
-        motion.values = {given("to")};
+        values = {given("to")};
     else if (element.hasAttribute("values"))
-        motion.values = list(given("values"));
+        values = list(given("values"));
     else if (element.hasAttribute("to"))
-        motion.values = {element.hasAttribute("from") ? given("from") : motion.base, given("to")};
+        values = {element.hasAttribute("from") ? given("from") : target.attribute(name), given("to")};
+    for (const QString &text : std::as_const(values))
+        motion.values.append(value(text));
     if (motion.values.isEmpty())
         return {};
     const qsizetype count = motion.values.size();
@@ -185,7 +262,7 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
     return motion;
 }
 
-std::optional<QString> SvgMotion::value(const Motion &motion, double at) {
+std::optional<QByteArray> SvgMotion::now(const Motion &motion, double at) {
     const double turns = (at - motion.begin) / motion.length;
     if (at < motion.begin || (turns >= motion.repeats && !motion.stays))
         return {};
@@ -197,56 +274,66 @@ std::optional<QString> SvgMotion::value(const Motion &motion, double at) {
     }
     const qsizetype i = std::upper_bound(motion.times.begin(), motion.times.end(), share) - motion.times.begin() - 1;
     if (motion.jumps || i + 1 >= motion.values.size())
-        return motion.values[i];
+        return motion.values[i].text;
     share = (share - motion.times[i]) / (motion.times[i + 1] - motion.times[i]);
     if (i < motion.curves.size())
         share = motion.curves[i].valueForProgress(share);
     return blend(motion.values[i], motion.values[i + 1], share);
 }
 
-QImage SvgMotion::draw(QSize size, qint64 at) {
-    for (const Motion &motion : std::as_const(m_motions)) {
-        QDomElement target = motion.target;
-        if (motion.base.isNull())
-            target.removeAttribute(motion.name);
-        else
-            target.setAttribute(motion.name, motion.base);
-    }
-    QList<std::pair<QDomElement, QString>> styled;
-    for (const Motion &motion : std::as_const(m_motions)) {
-        const auto now = value(motion, at / 1000.);
-        if (!now)
+QByteArray SvgMotion::drawing(double at) const {
+    QByteArray text;
+    for (qsizetype i = 0; i < m_parts.size();) {
+        const Part &part = m_parts[i++];
+        text += part.before;
+        if (part.motions.isEmpty())
             continue;
-        QDomElement target = motion.target;
-        if (!motion.kind.isEmpty()) {
-            const QString turned = motion.kind + '(' + *now + ')';
-            target.setAttribute(motion.name, motion.adds ? target.attribute(motion.name) + ' ' + turned : turned);
-        } else if (isStyle(motion.name)) {
-            styled.append({target, target.attribute("style")});
-            const QString given = target.attribute("style");
-            target.setAttribute("style", (given.isEmpty() ? given : given + ';') + motion.name + ':' + *now);
-        } else {
-            target.setAttribute(motion.name, *now);
+        QList<std::pair<QByteArray, QByteArray>> given = part.given;
+        const auto place = [&](const QByteArray &name) -> QByteArray & {
+            for (auto &[known, value] : given)
+                if (known == name)
+                    return value;
+            return given.emplaceBack(name, QByteArray()).second;
+        };
+        bool hidden = false;
+        for (const Motion &motion : part.motions) {
+            const auto value = now(motion, at);
+            if (!value)
+                continue;
+            if (!motion.kind.isEmpty()) {
+                QByteArray &turned = place(motion.name);
+                turned = (motion.adds ? turned + ' ' : QByteArray()) + motion.kind + '(' + *value + ')';
+            } else if (isStyle(motion.name)) {
+                QByteArray &style = place("style");
+                style += (style.isEmpty() ? "" : ";") + motion.name + ':' + *value;
+                if (motion.name == "display")
+                    hidden = *value == "none";
+            } else {
+                place(motion.name) = *value;
+            }
+        }
+        for (const auto &[name, value] : std::as_const(given))
+            text += attribute(name, value);
+        if (hidden && !part.named) {
+            text += "/>";
+            i = part.end;
         }
     }
-    const QByteArray drawing = m_drawing.toByteArray(-1);
-    for (auto it = styled.rbegin(); it != styled.rend(); ++it) {
-        if (it->second.isEmpty())
-            it->first.removeAttribute("style");
-        else
-            it->first.setAttribute("style", it->second);
-    }
-    if (drawing == m_last && m_image.size() == size)
-        return m_image;
+    return text + m_rest;
+}
+
+int SvgMotion::inLoop(int frame) const {
+    return m_loop > 0 && frame > m_loopStart ? m_loopStart + (frame - m_loopStart) % m_loop : frame;
+}
+
+QImage SvgMotion::draw(const QByteArray &drawing, QSize size) {
     QSvgRenderer renderer;
     renderer.setOptions(QtSvg::DisableAnimations);
     if (!renderer.load(drawing))
         return {};
-    m_last = drawing;
-    m_image = QImage(size, QImage::Format_ARGB32_Premultiplied);
-    m_image.fill(Qt::transparent);
-    QPainter painter(&m_image);
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
     renderer.render(&painter, QRectF(QPointF(), size));
-    painter.end();
-    return m_image;
+    return image;
 }

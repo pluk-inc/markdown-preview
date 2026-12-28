@@ -93,6 +93,8 @@ and `PictureReader` decodes on a thread of the page's pool.
   elements of an SVG give at a time, and Qt draws that: the animations of Qt's
   own SVG reader leave shapes out. An animation that starts at a click or after
   another one does not run.
+  It aims for 60 frames a second: frames are drawn a few ahead on threads, and
+  those of a loop are kept, packed, so only its first turn costs much.
 - GIF, WebP and SVG pictures move while they are in the view, the window shows, and
   the desktop does not ask for less motion (Qt 6.12). A GIF or WebP larger
   than 4096 by 4096 pixels does not move.
