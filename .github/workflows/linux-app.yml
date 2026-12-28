@@ -13,6 +13,10 @@ on:
       - markdown-core/**
       - .github/workflows/linux-app.yml
 
+concurrency:
+  group: linux-app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
