@@ -30,6 +30,9 @@ a GPU buffer (DMABUF), `Frames::share` makes an EGL image of it, and
 The core gets a buffer back one frame after it left the screen. Where the
 scene graph has no EGL, as in the tests, frames come through memory.
 
+`Frames::warmUp` draws a small page on a thread while the window loads, because
+the first frame of a process waits for the driver, the shaders, and a font.
+
 ## Fonts and text color
 
 `Fonts` follows the desktop live, through the settings portal: the window has
