@@ -279,8 +279,8 @@ struct App {
         print(name + "_app_stall_ms", percentile(stall, .5));
         print(name + "_app_shown_ms", percentile(latency, .5));
     }
-    void key(int code, const QString &text) {
-        QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text);
+    void key(int code, const QString &text, Qt::KeyboardModifiers held = Qt::NoModifier) {
+        QKeyEvent press(QEvent::KeyPress, code, held, text);
         QCoreApplication::sendEvent(&page(), &press);
     }
 
@@ -332,8 +332,17 @@ void measureApp(double entered) {
         app.step("select_all", 1, [&](int) { app.page().selectAll(); });
         app.step("copy", 1, [&](int) { app.page().copy(); app.page().ask(); });
     }
-    if (wanted("resize"))
-        app.step("resize", 6, [&](int i) { app.window->resize(app.window->width() + (i % 2 ? 40 : -40), app.window->height()); });
+    if (wanted("resize")) {
+        const int wide = app.window->width();
+        const auto resize = [&](int width) { app.window->resize(width, app.window->height()); };
+        resize(wide - 80);
+        app.rest(300);
+        if (app.window->width() != wide - 80)
+            qFatal("the window keeps its width");
+        app.step("resize", 6, [&](int i) { resize(wide - (i % 2 ? 80 : 40)); });
+        resize(wide);
+        app.rest(300);
+    }
     if (wanted("reload")) {
         QFile file(path);
         if (!file.open(QIODevice::ReadWrite))
@@ -341,7 +350,8 @@ void measureApp(double entered) {
         long at = 0;
         const QByteArray more = changed(file.readAll(), &at);
         file.seek(0);
-        file.write(more);
+        if (file.write(more) != more.size() || !file.flush())
+            qFatal("cannot write the copy");
         file.close();
         app.step("reload", 1, [&](int) { app.backend().check(); });
     }
@@ -359,8 +369,7 @@ void measureApp(double entered) {
         });
         app.step("jump_end", 1, [&](int) { app.page().scrollToEnd(); });
         app.until([&] { return !app.page().moving() && app.shown(); });
-        QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::ControlModifier);
-        QCoreApplication::sendEvent(&app.page(), &end);
+        app.key(Qt::Key_End, {}, Qt::ControlModifier);
         app.until([&] { return app.shown(); });
         app.step("type_end", keys, [&](int) { app.key(Qt::Key_X, "x"); });
         app.rest(300);

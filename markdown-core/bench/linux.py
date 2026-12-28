@@ -72,7 +72,7 @@ METRICS = [
     Metric("end_frame_ms", "Core: to the end (CPU ms)"),
     Metric("resize_at_end_ms", "Core: a new width at the end (CPU ms)"),
     Metric("change_ms", "Core: a change in the middle (CPU ms)"),
-    Metric("type_middle_cpu_ms", "Core: a typed character in the middle (CPU ms)"),
+    Metric("type_middle_cpu_ms", "Core: a typed character in the middle, with the end in view (CPU ms)"),
     Metric("select_all_ms", "Core: Select All (CPU ms)"),
     Metric("copy_all_ms", "Core: copy of all of the text (CPU ms)"),
     Metric("find_ms", "Core: Find (CPU ms)"),
@@ -96,7 +96,7 @@ def display(place: Path):
         yield {"QT_QPA_PLATFORM": "offscreen"}
         return
     config, runtime = place / "sway", place / "run"
-    config.write_text("output * mode --custom 3024x1890@120Hz scale 2\ndefault_border none\nxwayland disable\n")
+    config.write_text("output * mode --custom 3024x1890@120Hz scale 2\ndefault_border none\nxwayland disable\nfor_window [app_id=\".*\"] floating enable\n")
     runtime.mkdir(mode=0o700)
     outside = {key: value for key, value in os.environ.items()
                if key not in ("WAYLAND_DISPLAY", "DISPLAY", "SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE")}
