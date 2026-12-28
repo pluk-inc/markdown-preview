@@ -11,11 +11,16 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "frames.h"
 #include "fonts.h"
+#include "picturereader.h"
 #include "scrollmotion.h"
 #include "theme.h"
+#include "webpictures.h"
+
+class QNativeGestureEvent;
 
 class MarkdownPage : public QQuickItem {
     Q_OBJECT
@@ -35,6 +40,10 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(bool source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QVariantMap format READ format NOTIFY formatChanged)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
+    Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
+    Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
+    Q_PROPERTY(QVariantMap search MEMBER m_search)
 
 public:
     explicit MarkdownPage(QQuickItem *parent = nullptr);
@@ -85,9 +94,30 @@ public:
     int heading() const { return m_heading; }
     Q_INVOKABLE void find(const QString &text, bool backwards = false, bool wordStart = false);
     Q_INVOKABLE void endFind() { find({}); }
+    struct Spot {
+        long heading = -1;
+        qreal below = 0;
+    };
+    Spot spot() const;
+    void startAt(const Spot &spot) { m_start = spot; }
     Q_INVOKABLE QString selectedLine() const;
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
+
+    QVariantMap codeBlock() const { return m_codeBlock; }
+    QVariantMap wideBlock() const { return m_wideBlock; }
+    Q_INVOKABLE void pointAtCode(qreal x, qreal y);
+    Q_INVOKABLE void leaveCode();
+    Q_INVOKABLE bool copyCode(qlonglong id);
+    Q_INVOKABLE void wrapCode(qlonglong id, bool wrapped);
+    Q_INVOKABLE void scrollCode(qlonglong id, qreal to);
+    Q_INVOKABLE QVariantList codeLanguages(const QString &query, const QString &current) const;
+    Q_INVOKABLE bool setCodeLanguage(qlonglong id, const QString &language);
+
+    QVariantMap figure() const;
+    Q_INVOKABLE void zoomFigure(qlonglong id, qreal factor);
+    Q_INVOKABLE void resetFigure(qlonglong id);
+    Q_INVOKABLE bool copyFigure(qlonglong id);
 
     static QStringList headingSlugs(const QStringList &titles);
 
@@ -107,11 +137,14 @@ signals:
     void findChanged();
     void headingsChanged();
     void headingChanged();
-    void documentRequested(const QString &path, const QString &fragment);
+    void codeChanged();
+    void figureChanged();
+    void documentRequested(const QString &path, const QString &fragment, bool newTab);
     void menuRequested(qreal x, qreal y);
 
 protected:
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
@@ -136,11 +169,11 @@ private:
     static Command command(const QKeyEvent *event);
     bool canEdit() const { return m_editing && core() && m_hasDocument; }
     bool hasCaret() const;
-    void placeCaret();
+    void placeCaret(bool now = false);
     void takeCaret(const QPointF &at, bool extend);
     void movePage(int pages, bool extend);
     void caretMoved();
-    void edited();
+    void edited(bool toCaret = true);
     void endPreedit();
     void insert(const QString &text, bool typed);
     void showCaret(bool restart);
@@ -177,10 +210,39 @@ private:
     void updateHeadings();
     void updateHeading();
     void reveal(qreal top, qreal height);
-    void followLink(const QByteArray &href);
+    void followLink(const QByteArray &href, bool newTab = false);
+    void startPictures();
+    void watchExposure(QQuickWindow *window);
     void answerImages();
+    using Reader = std::shared_ptr<PictureReader>;
+    void withPicture(const QByteArray &address, bool whole, std::function<void(const Reader &)> use);
+    void readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureFrame &, const Reader &)> use);
+    void measurePicture(const QByteArray &address);
+    void drawPicture(const QByteArray &address, QSize size);
+    void giveSizes();
+    bool picturesMove() const;
+    void playPictures();
+    void showNextPictures();
+    void showNextPicture(const QByteArray &address, const PictureFrame &frame, const Reader &reader);
+    void findWideBlocks();
+    void updateCode();
+    void showCode(const QVariantMap &block, const QVariantMap &wide);
+    void forgetCode();
+    long figureAt(const QPointF &at, mdcore_figure *figure) const;
+    void updateFigure();
+    void showFigure(const std::optional<mdcore_figure> &figure);
+    static bool copyText(const char *text, long length);
+    void releaseFigure();
+    void zoomFigureAt(long id, qreal factor, const QPointF &at);
+    bool pressFigure(bool twice);
+    bool dragFigure(const QPointF &to);
+    bool dropFigure();
+    void wheelZooms(QWheelEvent *event);
+    void zoomWaiting();
+    bool pinchFigure(QNativeGestureEvent *event);
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
+    qreal topOf(long heading) const;
     QString selectedText() const;
 
     std::unique_ptr<Frames> m_frames;
@@ -189,7 +251,7 @@ private:
     QPointer<Fonts> m_fonts;
     QByteArray m_markdown;
     QString m_folder, m_fragment;
-    bool m_hasDocument = false, m_starting = false, m_shares = false;
+    bool m_hasDocument = false, m_starting = false, m_shares = false, m_rests = false;
     bool m_staleStyle = true;
     Place m_fitted;
     quint64 m_shown = 0;
@@ -201,6 +263,7 @@ private:
     bool m_moving = false;
 
     int m_findIndex = 0, m_findTotal = 0;
+    QVariantMap m_search;
     QVariantList m_headings;
     int m_heading = -1;
     std::optional<qreal> m_jumped;
@@ -222,9 +285,51 @@ private:
     ulong m_pressTime = 0;
     QByteArray m_link;
 
+    std::optional<QPointF> m_codePoint;
+    std::optional<Spot> m_start;
+    std::vector<mdcore_scrolling_code> m_wide;
+    QVariantMap m_codeBlock, m_wideBlock;
+
+    struct Drag {
+        long block;
+        QPointF last;
+    };
+    struct Pinch {
+        QPointF start;
+        std::optional<long> block;
+        QRectF frame;
+        qreal up = 0;
+    };
+    std::optional<mdcore_figure> m_figure;
+    std::optional<Drag> m_figureDrag;
+    std::optional<Pinch> m_pinch;
+    struct Wheel {
+        QPointF at;
+        qreal steps, up;
+    };
+    std::optional<Wheel> m_wheelWaits;
+
+    WebPictures m_web;
+    struct ImageSize {
+        QByteArray address;
+        QSize size;
+        bool vector;
+    };
+    QList<ImageSize> m_sizes;
+    QTimer m_sizesWait, m_nextPicture{this};
+    struct Animation {
+        enum { Waiting, Loading, Ended } state = Waiting;
+        int frame = 0, played = 0;
+        qint64 due = 0;
+        Reader reader;
+    };
+    QHash<QByteArray, Animation> m_animations;
+    QElapsedTimer m_clock;
+    QPointer<QQuickWindow> m_exposing;
+
     QThreadPool m_pool;
     bool m_drawsFigures = false;
-    quint64 m_nextPicture = 0;
+    quint64 m_nextGeneration = 0;
     struct Picture {
         qint64 size = 0;
         QDateTime changed;

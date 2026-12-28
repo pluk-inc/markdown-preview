@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Svg Xml Test)
 
 find_program(ODIN odin REQUIRED)
 set(core_folder ${CMAKE_SOURCE_DIR}/../markdown-core)
@@ -34,7 +34,7 @@ list(REMOVE_ITEM markdown-preview_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(markdown-preview_core STATIC ${markdown-preview_sources})
 target_include_directories(markdown-preview_core PUBLIC src)
 target_link_libraries(markdown-preview_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus mdcore)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus Qt6::Svg Qt6::Xml mdcore)
 target_compile_options(markdown-preview_core PUBLIC -Wall -Wextra)
 
 add_executable(markdown-preview src/main.cpp src/resources.qrc)

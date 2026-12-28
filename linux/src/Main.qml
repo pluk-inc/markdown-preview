@@ -22,7 +22,10 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property MarkdownPage page: tabs.current.page
+    readonly property var backend: tabs.current.backend
     readonly property bool hasFile: backend.path !== ""
+    readonly property bool hasFolder: files.root !== ""
     readonly property bool sidebarCovers: width < 700
     readonly property int sidebarRoom: sidebar.visible && !sidebarCovers ? sidebar.width : 0
 
@@ -33,11 +36,26 @@ ApplicationWindow {
         property string pane: "outline"
         property int sidebarWidth: 260
         property bool source: false
+        function offered() { sync(); return String(value("defaultOffered")) === "true" }
     }
+    onHasFileChanged: if (hasFile && !kept.offered()) defaultApp.look()
     Component.onCompleted: {
         sidebar.pane = kept.pane === "files" ? "files" : "outline"
         sidebar.open = kept.sidebar && !sidebarCovers
         page.source = kept.source
+    }
+    onPageChanged: {
+        if (page.parent !== paper) {
+            page.parent = paper
+            page.anchors.fill = paper
+            page.theme = theme
+            page.fonts = fonts
+            page.language = Qt.binding(() => translator.language)
+        }
+        closeBoxes()
+        conflict.close()
+        if (!sidebar.keyed)
+            page.forceActiveFocus()
     }
 
     function edit() {
@@ -51,7 +69,7 @@ ApplicationWindow {
         }
     }
     function save() { if (backend.unsaved || backend.changedOnDisk) backend.save(page.markdown()) }
-    onClosing: close => { if (!backend.mayClose()) close.accepted = false }
+    onClosing: close => { if (!tabs.mayClose()) close.accepted = false }
 
     readonly property bool sidebarOver: sidebar.visible && sidebarCovers
     function stepBack() {
@@ -72,10 +90,23 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+K"; enabled: page.editing; onActivated: linkBox.show(toolbar.linkButton()) }
     Shortcut { sequence: "Ctrl+Shift+V"; enabled: page.editing; onActivated: page.source = !page.source }
 
-    Shortcut { sequence: "O"; enabled: win.letters; onActivated: backend.pick() }
-    Shortcut { sequence: "Ctrl+O"; onActivated: backend.pick() }
+    Shortcut { sequence: "O"; enabled: win.letters; onActivated: tabs.pick() }
+    Shortcut { sequence: "Ctrl+O"; onActivated: tabs.pick() }
     Shortcut { sequence: "Q"; enabled: win.letters; onActivated: win.close() }
-    Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+T"; onActivated: tabs.add() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: tabs.close(tabs.currentIndex) }
+    Shortcut { sequence: "Ctrl+Shift+T"; onActivated: tabs.reopen() }
+    Shortcut { sequence: "Ctrl+Tab"; onActivated: tabs.step(1) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; onActivated: tabs.step(-1) }
+    Instantiator {
+        model: 9
+        Shortcut {
+            required property int index
+            sequence: "Alt+" + (index + 1)
+            onActivated: tabs.activate(index === 8 ? tabs.count - 1 : index)
+        }
+    }
     Shortcut { sequence: "Ctrl+F"; enabled: win.hasFile; onActivated: win.find.open() }
     Shortcut { sequence: "/"; enabled: win.hasFile && win.letters; onActivated: win.find.open() }
     Shortcut { sequences: ["Ctrl+G", "F3"]; enabled: win.hasFile; onActivated: win.find.go(false) }
@@ -88,13 +119,16 @@ ApplicationWindow {
         onActivated: win.stepBack()
     }
     Shortcut { sequence: "Alt+W"; enabled: win.find.active; onActivated: win.find.wordStart = !win.find.wordStart }
-    Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.hasFile; onActivated: sidebar.toggle("outline") }
-    Shortcut { sequence: "Ctrl+Shift+E"; enabled: win.hasFile; onActivated: sidebar.toggle("files") }
-    Shortcut { sequence: "T"; enabled: win.hasFile && win.letters; onActivated: sidebar.toggle("outline") }
-    Shortcut { sequence: "F"; enabled: win.hasFile && win.letters; onActivated: sidebar.toggle("files") }
-    Shortcut { sequence: "F9"; enabled: win.hasFile; onActivated: sidebar.open ? sidebar.close() : sidebar.show(sidebar.pane) }
+    Shortcut { sequence: "Ctrl+Shift+B"; enabled: win.hasFolder; onActivated: sidebar.toggle("outline") }
+    Shortcut { sequence: "Ctrl+Shift+E"; enabled: win.hasFolder; onActivated: sidebar.toggle("files") }
+    Shortcut { sequence: "T"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("outline") }
+    Shortcut { sequence: "F"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("files") }
+    Shortcut { sequence: "F9"; enabled: win.hasFolder; onActivated: sidebar.open ? sidebar.close() : sidebar.show(sidebar.pane) }
+    Shortcut { sequence: "Ctrl+Shift+O"; onActivated: win.hasFolder ? sidebar.openFolderMenu() : files.pick() }
+    Shortcut { sequence: "Ctrl+D"; enabled: sidebar.visible && sidebar.pane === "files"; onActivated: files.setFavorite(files.root, !files.favorite) }
     Shortcut { sequence: "Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
     Shortcut { sequence: "Enter"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
+    Shortcut { sequence: "Ctrl+Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex, true) }
     Shortcut { sequence: "Right"; enabled: sidebar.keyed; onActivated: sidebar.sideways(!win.rightToLeft) }
     Shortcut { sequence: "Left"; enabled: sidebar.keyed; onActivated: sidebar.sideways(win.rightToLeft) }
     Shortcut { sequence: "?"; enabled: win.letters; onActivated: help.opened ? help.close() : help.open() }
@@ -118,25 +152,28 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
+    function closeBoxes() { linkBox.close(); codeTools.close(); if (diagramTools.item) diagramTools.item.close() }
+
     Connections {
         target: backend
-        function onOpened(markdown, folder, fragment) { linkBox.close(); page.open(markdown, folder, fragment) }
-        function onChanged(markdown) { linkBox.close(); page.reload(markdown) }
+        function onOpened() { win.closeBoxes() }
+        function onChanged() { win.closeBoxes() }
         function onConflicted() { if (!backend.leaving) conflict.open() }
-        function onPlaceRequested(fragment) { page.goToHeading(fragment) }
-        function onCloseRequested() { win.close() }
         function onLeaveRequested() { leaving.open() }
-        function onPathChanged() { if (!backend.editable) page.editing = false }
+    }
+    Connections {
+        target: tabs
+        function onCloseRequested() { win.close() }
+    }
+    Connections {
+        target: files
+        function onFolderRequested() { sidebar.show("files") }
     }
     Connections {
         target: page
-        function onTextChanged() { backend.typed(); settled.restart() }
         function onSourceChanged() { kept.source = page.source }
-    }
-    Timer {
-        id: settled
-        interval: 250
-        onTriggered: backend.compare(page.markdown())
+        function onScrolled() { bar.wake() }
+        function onMenuRequested(x, y) { pageMenu.popup(page, x, y) }
     }
     AskBox {
         id: leaving
@@ -148,10 +185,10 @@ ApplicationWindow {
         yes: backend.changedOnDisk ? qsTr("Replace") : qsTr("Save")
         other: qsTr("Don’t save")
         onAgreed: {
-            const replace = backend.changedOnDisk
-            backend.saveAndLeave(page.markdown(), replace)
-            if (backend.leaving)
-                backend.changedOnDisk && !replace ? Qt.callLater(leaving.open) : backend.stay()
+            const asked = backend, replace = asked.changedOnDisk
+            asked.saveAndLeave(page.markdown(), replace)
+            if (asked.leaving)
+                asked.changedOnDisk && !replace ? Qt.callLater(leaving.open) : asked.stay()
         }
         onOtherChosen: backend.discardAndLeave()
         onRefused: backend.stay()
@@ -169,36 +206,50 @@ ApplicationWindow {
         onOtherChosen: backend.takeFromDisk()
         onClosed: page.forceActiveFocus()
     }
+    Connections {
+        target: defaultApp
+        function onLooked() {
+            if (kept.offered() || leaving.opened || conflict.opened)
+                return
+            kept.setValue("defaultOffered", true)
+            kept.sync()
+            if (defaultApp.available)
+                offer.open()
+        }
+        function onFailed() { backend.setError(qsTr("Could not change the app that opens Markdown files")) }
+    }
+    AskBox {
+        id: offer
+        objectName: "offer"
+        careful: true
+        title: qsTr("Open Markdown files with Markdown Preview?")
+        message: qsTr("They will open here when you choose them in the file manager. You can also do this later from the menu.")
+        yes: qsTr("Make default")
+        no: qsTr("Not now")
+        onAgreed: defaultApp.take()
+        onClosed: page.forceActiveFocus()
+    }
     LinkBox {
         id: linkBox
         objectName: "linkBox"
-        page: win.thePage
+        page: win.page
     }
 
-    MarkdownPage {
-        id: page
-        objectName: "page"
+    Item {
+        id: paper
         anchors.fill: parent
-        anchors.topMargin: toolbar.height
+        anchors.topMargin: win.tabRoom + toolbar.height
         anchors.leftMargin: win.rightToLeft ? 0 : win.sidebarRoom
         anchors.rightMargin: win.rightToLeft ? win.sidebarRoom : 0
-        visible: win.hasFile
         clip: true
-        focus: true
-        theme: win.pageTheme
-        fonts: win.pageFonts
-        language: translator.language
-        onDocumentRequested: (path, fragment) => backend.open(path, fragment)
-        onMenuRequested: (x, y) => pageMenu.popup(page, x, y)
+    }
+    Item {
+        parent: win.page
+        anchors.fill: parent
 
         FrameAnimation {
             running: page.moving
             onTriggered: page.advance(frameTime)
-        }
-
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => page.zoom *= Math.pow(1.1, event.angleDelta.y / 120)
         }
 
         HoverHandler {
@@ -208,12 +259,25 @@ ApplicationWindow {
                     return
                 last = point.position
                 bar.pointerAt(last.x, page.width)
+                codeTools.pointer = last
             }
-            onHoveredChanged: if (!hovered) bar.near = false
+            onHoveredChanged: {
+                if (!hovered)
+                    bar.near = false
+                codeTools.over = hovered
+            }
         }
-        Connections {
-            target: page
-            function onScrolled() { bar.wake() }
+        CodeTools {
+            id: codeTools
+            objectName: "codeTools"
+            anchors.fill: parent
+            page: win.page
+        }
+        Loader {
+            id: diagramTools
+            anchors.fill: parent
+            active: page.figure.id !== undefined || item
+            sourceComponent: DiagramTools { page: win.page }
         }
 
         SlimScrollBar {
@@ -232,9 +296,7 @@ ApplicationWindow {
             }
         }
     }
-    readonly property var pageTheme: theme
-    readonly property MarkdownPage thePage: page
-    readonly property var pageFonts: fonts
+    readonly property int tabRoom: strip.visible ? strip.height : 0
     readonly property var theFiles: files
     readonly property FindField find: toolbar.find
     Binding { target: files; property: "current"; value: backend.path }
@@ -242,7 +304,7 @@ ApplicationWindow {
     DropArea {
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: drop => { if (drop.hasUrls) backend.openUrl(drop.urls[0]) }
+        onDropped: drop => { if (drop.hasUrls) tabs.openUrls(drop.urls) }
     }
 
     Item {
@@ -253,8 +315,8 @@ ApplicationWindow {
         ColumnLayout {
             objectName: "empty"
             visible: !win.hasFile
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 48, 420)
+            anchors { centerIn: parent; horizontalCenterOffset: (win.rightToLeft ? -1 : 1) * win.sidebarRoom / 2 }
+            width: Math.min(parent.width - win.sidebarRoom - 48, 420)
             spacing: 20
 
             Label {
@@ -273,7 +335,7 @@ ApplicationWindow {
                 highlighted: true
                 Material.roundedScale: theme.radius
                 focusPolicy: Qt.NoFocus
-                onClicked: backend.pick()
+                onClicked: tabs.pick()
                 contentItem: Label {
                     text: openButton.text
                     font: openButton.font
@@ -284,12 +346,20 @@ ApplicationWindow {
             }
         }
 
+        TabStrip {
+            id: strip
+            objectName: "tabs"
+            visible: tabs.count > 1
+            anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: win.sidebarRoom }
+        }
+
         Toolbar {
             id: toolbar
             objectName: "toolbar"
             visible: win.hasFile
-            anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: win.sidebarRoom }
-            page: win.thePage
+            anchors { top: parent.top; topMargin: win.tabRoom; left: parent.left; right: parent.right; leftMargin: win.sidebarRoom }
+            page: win.page
+            backend: win.backend
             sidebarShown: win.sidebarRoom > 0
             onSidebarRequested: sidebar.open = true
             onEditRequested: win.edit()
@@ -310,10 +380,12 @@ ApplicationWindow {
             objectName: "sidebar"
             anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
             width: Math.round(Math.min(kept.sidebarWidth, win.width * (win.sidebarCovers ? 0.85 : 0.5)))
-            visible: open && win.hasFile
-            page: win.thePage
+            visible: open && win.hasFolder
+            page: win.page
             files: win.theFiles
-            onFileChosen: path => backend.open(path)
+            onFileChosen: (path, newTab) => tabs.open(path, "", newTab)
+            onFileKept: path => tabs.keep(path)
+            onFileAdded: path => tabs.openInFront(path)
             onChosen: if (win.sidebarCovers) close()
             onOpenChanged: if (!win.sidebarCovers) kept.sidebar = open
             onPaneChanged: kept.pane = pane
@@ -368,7 +440,9 @@ ApplicationWindow {
     PageMenu {
         id: menu
         objectName: "menu"
-        MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: backend.pick() }
+        onAboutToShow: defaultApp.look()
+        MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: tabs.pick() }
+        MenuRow { text: qsTr("New tab"); key: "Ctrl T"; onTriggered: tabs.add() }
         MenuRow { text: page.editing ? qsTr("Stop editing") : qsTr("Edit"); key: "Ctrl E"; onTriggered: win.edit() }
         MenuRow { text: qsTr("Save"); key: "Ctrl S"; enabled: backend.unsaved; onTriggered: win.save() }
         MenuLine { }
@@ -380,6 +454,7 @@ ApplicationWindow {
         MenuRow { text: qsTr("Smaller text"); key: "Ctrl −"; onTriggered: page.zoom /= 1.1 }
         MenuRow { text: qsTr("Normal size"); key: "Ctrl 0"; enabled: page.zoom !== 1; onTriggered: page.zoom = 1 }
         MenuLine { }
+        MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: { backend.dismissError(); defaultApp.take() } }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
         MenuRow { text: qsTr("Quit"); key: "Ctrl Q"; onTriggered: win.close() }
     }
@@ -418,6 +493,9 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { keys: "Ctrl O", letter: "O", action: qsTr("Open another file") },
+                    { keys: "Ctrl T  Ctrl W", action: qsTr("New tab or close tab") },
+                    { keys: "Ctrl Tab  Alt 1–9", action: qsTr("Go to a tab") },
+                    { keys: "Ctrl Shift T", action: qsTr("Open the last closed tab again") },
                     { keys: "Ctrl E", action: qsTr("Edit") },
                     { keys: "Ctrl S", action: qsTr("Save") },
                     { keys: "Ctrl Z  Ctrl Shift Z", action: qsTr("Undo or redo") },
@@ -427,6 +505,7 @@ ApplicationWindow {
                     { keys: "F9", action: qsTr("Sidebar") },
                     { keys: "Ctrl Shift B", letter: "T", action: qsTr("Outline") },
                     { keys: "Ctrl Shift E", letter: "F", action: qsTr("Files") },
+                    { keys: "Ctrl Shift O", action: qsTr("Switch folder") },
                     { keys: "Ctrl F", letter: "/", action: qsTr("Find") },
                     { keys: "F3  Shift F3", letter: "N", action: qsTr("Next or previous match") },
                     { keys: "Alt W", action: qsTr("Find only at the start of words") },

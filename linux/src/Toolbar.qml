@@ -5,13 +5,14 @@ Item {
     id: toolbar
 
     required property var page
+    required property var backend
     required property bool sidebarShown
     readonly property FindField find: bar.field
     property bool menuShown: false
     signal sidebarRequested()
     signal editRequested()
     signal linkRequested()
-    function linkButton() { return format.linkButton() }
+    function linkButton() { return format.item.linkButton() }
     signal menuRequested(Item button)
     function openMenu() { menuRequested(more) }
 
@@ -55,7 +56,7 @@ Item {
             readonly property real textRoom: room - (state.text !== "" ? state.implicitWidth + 8 : 0)
             id: title
             width: Math.max(0, Math.min(Math.ceil(implicitWidth), textRoom))
-            text: backend.name
+            text: toolbar.backend.name
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
             horizontalAlignment: Text.AlignLeft
@@ -63,7 +64,7 @@ Item {
             font.weight: Font.DemiBold
 
             HoverHandler { id: overName }
-            Hint { text: backend.path; visible: overName.hovered }
+            Hint { text: toolbar.backend.path; visible: overName.hovered }
         }
 
         Label {
@@ -71,7 +72,7 @@ Item {
             objectName: "savedState"
             anchors { left: title.right; leftMargin: 8; baseline: title.baseline }
             visible: title.visible && text !== ""
-            text: backend.changedOnDisk ? qsTr("Changed on disk") : backend.unsaved ? qsTr("Edited") : ""
+            text: toolbar.backend.changedOnDisk ? qsTr("Changed on disk") : toolbar.backend.unsaved ? qsTr("Edited") : ""
             font.pixelSize: 12
             opacity: 0.55
         }
@@ -88,14 +89,17 @@ Item {
         }
     }
 
-    FormatBar {
+    Loader {
         id: format
         objectName: "formatBar"
+        active: visible || item
         visible: toolbar.page.editing
-        page: toolbar.page
         anchors { top: strip.bottom; left: parent.left; right: parent.right }
         height: implicitHeight
-        onLinkRequested: toolbar.linkRequested()
+        sourceComponent: FormatBar {
+            page: toolbar.page
+            onLinkRequested: toolbar.linkRequested()
+        }
     }
 
     Rectangle {

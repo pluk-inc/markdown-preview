@@ -16,6 +16,24 @@ markdown-core/bench/launch_parts.py <base.app> <change.app>  # the parts of a la
 markdown-core/bench/corpus.py                       # makes the documents and lists them
 ```
 
+**On Linux**, `linux.py` measures the Qt app and the core in it:
+
+```bash
+markdown-core/bench/linux.py                                   # this checkout, about a minute and a half
+markdown-core/bench/linux.py --base ../other --cpus 6-10       # against the app of another checkout, in turns
+markdown-core/bench/linux.py --base ../other --case type       # one case; --case launch is the launch alone
+```
+
+It builds `linux.cpp` with the sources of the app and runs the real `main`
+in a headless `sway`, so no window comes on the desktop and frames still go
+through the GPU. With no `sway` it runs offscreen, where frames go through
+memory. A step has three numbers: the CPU time of all threads, the longest
+time that the thread of the window was busy with one event, and the time until
+the frame is given to the compositor. There are no instructions, so judge a
+time from runs in turns, and give `--cpus` on a computer with slow and fast
+CPUs. Pictures of the web do not load. The `core` case is the core alone, in
+CPU time of its thread.
+
 **Judge a change from two builds in one sitting.** Each program takes
 the base and the change, runs them in turns (base, change, change, base,
 and so on), and prints the median of each number with how far the runs

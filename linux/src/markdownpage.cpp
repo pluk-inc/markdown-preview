@@ -8,7 +8,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QGuiApplication>
-#include <QImageReader>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
 #include <QPainter>
@@ -31,12 +30,6 @@ constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
 mdcore_color color(const QColor &c, qreal alpha = 1) {
     return {uint8_t(c.red()), uint8_t(c.green()), uint8_t(c.blue()), uint8_t(std::lround(c.alpha() * alpha))};
-}
-
-QColor mixed(const QColor &paper, const QColor &ink, qreal part) {
-    return QColor::fromRgbF(float(paper.redF() + (ink.redF() - paper.redF()) * part),
-                            float(paper.greenF() + (ink.greenF() - paper.greenF()) * part),
-                            float(paper.blueF() + (ink.blueF() - paper.blueF()) * part));
 }
 
 QImage checkBox(int side, bool checked, const QColor &accent, const QColor &mark, const QColor &edge) {
@@ -130,6 +123,7 @@ MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
     setAcceptHoverEvents(true);
     m_pool.setMaxThreadCount(2);
+    startPictures();
     connect(&m_blink, &QTimer::timeout, this, [this] {
         const bool still = m_caretStill.hasExpired(10000);
         m_caretOn = still || !m_caretOn;
@@ -193,6 +187,7 @@ void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const
     m_markdown = markdown;
     m_folder = folder;
     m_fragment = fragment;
+    m_start.reset();
     m_hasDocument = true;
     stopMotion();
     m_pressed = m_dragging = false;
@@ -209,9 +204,10 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     stopMotion();
     m_pressed = m_dragging = false;
     m_preedit = {};
+    forgetCode();
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
-        if (picture(imagePath(it.key())) != it.value()) {
+        if (it->changed.isValid() && picture(imagePath(it.key())) != it.value()) {
             forgetImages();
             break;
         }
@@ -241,14 +237,22 @@ void MarkdownPage::giveDocument() {
     mdcore_caret_clear(core());
     mdcore_select_none(core());
     mdcore_forget_history(core());
+    forgetCode();
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
+    m_web.stop();
     forgetImages();
     m_markdown.clear();
     m_jumped.reset();
     updateHeadings();
     layOut();
     setY(m_top);
+    if (m_start) {
+        const qreal top = topOf(m_start->heading);
+        updateArea();
+        setY(top + m_start->below);
+    }
+    m_start.reset();
     if (!m_fragment.isEmpty())
         goToHeading(m_fragment);
     m_fragment.clear();
@@ -281,7 +285,7 @@ void MarkdownPage::giveStyle() {
     const QColor ink = m_theme->foreground(), paper = m_theme->background(), accent = m_theme->accent();
     const QColor written = named("foreground");
     const bool dark = !m_theme->light();
-    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : mixed(paper, ink, .55);
+    const QColor soft = colors.contains("dark_foreground") ? named("dark_foreground") : Theme::mixed(paper, ink, .55);
 
     mdcore_style style{};
     const QByteArray family = (m_fonts ? m_fonts->document() : QGuiApplication::font().family()).toUtf8();
@@ -307,9 +311,9 @@ void MarkdownPage::giveStyle() {
     style.selection_edge = color(accent);
     style.token = color(accent, .25);
     style.token_hover = color(accent, .4);
-    style.code_background = color(mixed(paper, written, dark ? .08 : .05));
-    style.code_block = color(mixed(paper, written, .05));
-    style.code_border = color(mixed(paper, ink, dark ? .11 : .075));
+    style.code_background = color(Theme::mixed(paper, written, dark ? .08 : .05));
+    style.code_block = color(m_theme->codeBlock());
+    style.code_border = color(m_theme->codeBorder());
     style.find = color(named("yellow"), .35);
     style.find_active = color(named("orange"), .6);
     style.highlight = color(named("yellow"), .35);
@@ -345,9 +349,13 @@ void MarkdownPage::layOut() {
 }
 
 void MarkdownPage::updatePolish() {
+    if (!isVisible())
+        return;
     const Place now = place();
     if (m_staleStyle || now.width != m_fitted.width || now.height != m_fitted.height || now.scale != m_fitted.scale)
         layOut();
+    else if (m_rests)
+        ask();
     update();
 }
 
@@ -362,8 +370,22 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
         polish();
     if (change == ItemSceneChange) {
         disconnect(m_activeWatch);
+        watchExposure(data.window);
         if (data.window)
             m_activeWatch = connect(data.window, &QWindow::activeChanged, this, &MarkdownPage::updateKeys);
+    }
+    if (change == ItemVisibleHasChanged) {
+        if (data.boolValue) {
+            polish();
+        } else {
+            stopMotion();
+            leaveCode();
+            m_rests = true;
+            if (m_frames)
+                m_frames->rest();
+            update();
+        }
+        playPictures();
     }
     if (change == ItemActiveFocusHasChanged) {
         if (!data.boolValue)
@@ -375,25 +397,42 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
 void MarkdownPage::ask() {
     if (!core() || !m_hasDocument || m_fitted.scale == 0)
         return;
+    if (!isVisible()) {
+        m_rests = true;
+        return;
+    }
+    m_rests = false;
     m_frames->ask(m_y, m_target.value_or(m_y), m_fitted.height / m_fitted.scale);
     update();
 }
 
 void MarkdownPage::frameDone() {
     m_told = false;
+    if (!isVisible())
+        m_frames->rest();
     updateArea();
+    if (m_caretWaits)
+        placeCaret();
+    zoomWaiting();
     updateFind();
     updateHeading();
     if (mdcore_wants_images(core()))
         answerImages();
+    playPictures();
     drawFigures();
     updateCursor();
+    findWideBlocks();
+    updateCode();
     updateMoving();
     if (m_shown < m_frames->done())
         update();
 }
 
 QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
+    if (!isVisible()) {
+        delete old;
+        return nullptr;
+    }
     auto *node = static_cast<PageNode *>(old);
     if (!m_frames) {
         if (!m_starting) {
@@ -443,7 +482,7 @@ QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     const auto &tasks = frame->tasks;
     if (!tasks.empty() && m_theme) {
         const int side = std::max(1, int(std::round(tasks.front().size * now.scale)));
-        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
+        const QRgb colors[3] = {m_theme->accent().rgba(), m_theme->accentForeground().rgba(), Theme::mixed(m_theme->background(), m_theme->foreground(), .5).rgba()};
         if (side != node->checkSide || !std::equal(colors, colors + 3, node->checkColors)) {
             for (auto *box : node->boxes) {
                 node->removeChildNode(box);
@@ -580,24 +619,25 @@ void MarkdownPage::scrollToEnd() {
 }
 
 void MarkdownPage::wheelEvent(QWheelEvent *event) {
-    if (!core() || !m_hasDocument || event->modifiers() & Qt::ControlModifier) {
+    if (!core() || !m_hasDocument) {
         event->ignore();
         return;
     }
     event->accept();
+    if (event->modifiers() & Qt::ControlModifier) {
+        wheelZooms(event);
+        return;
+    }
     const bool touchpad = event->phase() != Qt::NoScrollPhase;
     const QPointF delta = m_motion.delta(event, height());
 
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
-        mdcore_scrolling_code codes[32];
-        const long count = std::min(32L, mdcore_scrolling_codes(core(), m_y, m_y + height(), codes, 32));
-        for (long i = 0; i < count; ++i) {
-            const auto &code = codes[i];
+        findWideBlocks();
+        for (const auto &code : m_wide)
             if (QRectF(code.x, code.y, code.width, code.height).contains(at)
                 && mdcore_code_scroll_to(core(), code.id, std::clamp(code.scroll_x - delta.x(), 0.0, code.most_x)))
                 ask();
-        }
         return;
     }
     if (!touchpad) {
@@ -635,7 +675,13 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
         insert(QGuiApplication::clipboard()->text(QClipboard::Selection), false);
         return;
     }
-    if (event->button() != Qt::LeftButton)
+    if (event->button() == Qt::MiddleButton) {
+        long length = 0;
+        if (const char *link = mdcore_link_at(core(), at.x(), at.y(), &length))
+            followLink(QByteArray(link, length), true);
+        return;
+    }
+    if (event->button() != Qt::LeftButton || pressFigure(presses == 2))
         return;
     m_down = m_pointer;
     m_presses = presses;
@@ -670,12 +716,15 @@ void MarkdownPage::mousePressEvent(QMouseEvent *event) {
 void MarkdownPage::mouseDoubleClickEvent(QMouseEvent *event) { press(event, 2); }
 
 void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
-    if (!m_pressed || !core())
+    if (dragFigure(event->position()) || !m_pressed || !core())
         return;
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
         return;
-    m_dragging = true;
+    if (!m_dragging) {
+        m_dragging = true;
+        updateCode();
+    }
     mdcore_mouse(core(), m_pointer.x(), m_pointer.y() + m_y, 1);
     selectionMoved();
     updateMoving();
@@ -683,11 +732,12 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton || !m_pressed || !core())
+    if (event->button() != Qt::LeftButton || dropFigure() || !m_pressed || !core())
         return;
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
     updateMoving();
+    updateCode();
     if ((dragged || m_presses >= 2) && m_hasSelection)
         QGuiApplication::clipboard()->setText(selectedText(), QClipboard::Selection);
     if (dragged || m_presses != 1)
@@ -707,7 +757,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
             glideTo(y - noteRoom);
         }
     } else if (!m_link.isEmpty()) {
-        followLink(m_link);
+        followLink(m_link, event->modifiers() & Qt::ControlModifier);
     } else if (mdcore_fold_at(core(), at.x(), at.y()) && mdcore_fold_toggle(core(), at.x(), at.y(), true)) {
         updateArea();
         updateMoving();
@@ -717,6 +767,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
 
 void MarkdownPage::mouseUngrabEvent() {
     m_pressed = m_dragging = false;
+    dropFigure();
     updateMoving();
 }
 
@@ -728,6 +779,10 @@ void MarkdownPage::hoverMoveEvent(QHoverEvent *event) {
 void MarkdownPage::updateCursor() {
     if (!core() || !m_hasDocument || m_dragging)
         return;
+    if (m_figureDrag) {
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
     switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
     case MDCORE_POINTER_BUSY:
         break;
@@ -738,6 +793,9 @@ void MarkdownPage::updateCursor() {
     case MDCORE_POINTER_NOTE:
     case MDCORE_POINTER_PICTURE:
         setCursor(m_editing && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier) ? Qt::IBeamCursor : Qt::PointingHandCursor);
+        break;
+    case MDCORE_POINTER_FIGURE:
+        setCursor(m_editing ? Qt::ArrowCursor : Qt::OpenHandCursor);
         break;
     default:
         setCursor(Qt::ArrowCursor);
@@ -826,6 +884,18 @@ void MarkdownPage::goToHeadingAt(int index) {
     }
 }
 
+qreal MarkdownPage::topOf(long heading) const {
+    double y = 0;
+    return heading >= 0 && mdcore_heading_top(core(), heading, &y) ? y : m_top;
+}
+
+MarkdownPage::Spot MarkdownPage::spot() const {
+    if (!core() || !m_hasDocument)
+        return {};
+    const long heading = mdcore_heading_at(core(), m_y);
+    return {heading, m_y - topOf(heading)};
+}
+
 QString MarkdownPage::selectedLine() const {
     long length = 0;
     const char *text = core() ? mdcore_selection_text(core(), &length) : nullptr;
@@ -885,8 +955,10 @@ QStringList MarkdownPage::headingSlugs(const QStringList &titles) {
 }
 
 bool MarkdownPage::goToHeading(const QString &fragment) {
-    if (!core())
+    if (!core()) {
+        m_fragment = fragment;
         return false;
+    }
     long count = 0;
     const unsigned char *bytes = nullptr;
     const mdcore_heading *headings = mdcore_outline(core(), &count, &bytes);
@@ -907,7 +979,7 @@ bool MarkdownPage::goToHeading(const QString &fragment) {
     return false;
 }
 
-void MarkdownPage::followLink(const QByteArray &href) {
+void MarkdownPage::followLink(const QByteArray &href, bool newTab) {
     const QUrl url(QString::fromUtf8(href.trimmed()));
     const QString scheme = url.scheme().toLower();
     if (scheme == "http" || scheme == "https" || scheme == "mailto") {
@@ -923,17 +995,7 @@ void MarkdownPage::followLink(const QByteArray &href) {
     }
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));
     if (FolderTree::isMarkdown(path))
-        emit documentRequested(path, fragment);
-}
-
-QString MarkdownPage::imagePath(const QByteArray &address) const {
-    const QUrl url(QString::fromUtf8(address));
-    QString path;
-    if (url.isLocalFile())
-        path = url.toLocalFile();
-    else if (url.scheme().isEmpty() && url.host().isEmpty())
-        path = QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded));
-    return QFileInfo(path).isFile() ? path : QString();
+        emit documentRequested(path, fragment, newTab);
 }
 
 void MarkdownPage::setLanguage(const QString &language) {
@@ -956,62 +1018,6 @@ void MarkdownPage::giveMessages() {
     };
     const mdcore_figure_messages messages{words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]};
     mdcore_set_figure_messages(core(), &messages);
-}
-
-MarkdownPage::Picture MarkdownPage::picture(const QString &path) {
-    const QFileInfo file(path);
-    return file.exists() ? Picture{file.size(), file.lastModified()} : Picture{};
-}
-
-void MarkdownPage::forgetImages() {
-    m_pictures.clear();
-    mdcore_forget_images(core());
-}
-
-void MarkdownPage::answerImages() {
-    std::vector<QByteArray> addresses;
-    std::vector<mdcore_image_size> sizes;
-    long length = 0, wide = 0, high = 0;
-    while (const char *removed = mdcore_image_removed(core(), &length))
-        m_pictures.remove(QByteArray::fromRawData(removed, length));
-    while (const char *wanted = mdcore_image_wanted(core(), &length, &wide, &high)) {
-        const QByteArray address(wanted, length);
-        const QString path = imagePath(address);
-        if (wide == 0) {
-            if (!path.isEmpty())
-                m_pictures.insert(address, picture(path))->generation = ++m_nextPicture;
-            QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
-            QSize size = reader.canRead() ? reader.size() : QSize();
-            if (reader.transformation() & QImageIOHandler::TransformationRotate90)
-                size.transpose();
-            const bool vector = reader.format().startsWith("svg");
-            addresses.push_back(address);
-            sizes.push_back({nullptr, length, double(std::max(0, size.width())), double(std::max(0, size.height())), vector ? 0 : std::max(0, size.width())});
-            continue;
-        }
-        const auto generation = m_pictures.value(address).generation;
-        if (!generation || path.isEmpty())
-            continue;
-        m_pool.start([this, address, path, size = QSize(int(wide), int(high)), generation] {
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? size.transposed() : size);
-            const QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            QMetaObject::invokeMethod(this, [this, address, image, generation] {
-                if (image.isNull() || m_pictures.value(address).generation != generation)
-                    return;
-                mdcore_set_image_pixels(core(), address.constData(), address.size(), image.constBits(), image.width(), image.height(), image.bytesPerLine());
-                ask();
-            }, Qt::QueuedConnection);
-        });
-    }
-    if (sizes.empty())
-        return;
-    for (size_t i = 0; i < sizes.size(); ++i)
-        sizes[i].address = addresses[i].constData();
-    mdcore_set_image_sizes(core(), sizes.data(), long(sizes.size()));
-    updateArea();
-    ask();
 }
 
 void MarkdownPage::drawFigures() {

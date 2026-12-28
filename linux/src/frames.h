@@ -37,12 +37,15 @@ public:
     Frames(const Frames &) = delete;
     Frames &operator=(const Frames &) = delete;
 
+    static void warmUp();
+
     void *core() const { return m_core; }
     void ask(double y, double target, double height);
     FramePtr newest(int width, int height, std::chrono::milliseconds wait, std::chrono::milliseconds waitForSize);
     quint64 done();
     quint64 asked();
     void refuseShared();
+    void rest();
 
 private:
     void run();

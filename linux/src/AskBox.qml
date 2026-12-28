@@ -28,7 +28,8 @@ Popup {
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.25 : 0.5) }
     focus: true
     padding: 20
-    onOpened: { answered = false; (careful ? last : first).forceActiveFocus(Qt.TabFocusReason) }
+    onAboutToShow: answered = false
+    onOpened: (careful ? last : first).forceActiveFocus(Qt.TabFocusReason)
     onClosed: if (!answered) refused()
     background: Rectangle {
         color: theme.background
@@ -64,7 +65,7 @@ Popup {
             spacing: 8
             layoutDirection: Qt.RightToLeft
             TextButton { id: first; objectName: "askYes"; strong: true; text: box.yes; onClicked: box.answer(box.agreed) }
-            TextButton { objectName: "askOther"; text: box.other; onClicked: box.answer(box.otherChosen) }
+            TextButton { objectName: "askOther"; visible: text !== ""; text: box.other; onClicked: box.answer(box.otherChosen) }
             TextButton { id: last; objectName: "askNo"; text: box.no; onClicked: box.answer(box.refused) }
         }
     }

@@ -4,12 +4,12 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, pictures from the web, animated pictures,
-scroll bars on wide code, and dragging or zooming a diagram.
+Not here yet: settings, animated PNG pictures and SVG pictures that CSS animates
+(they show and do not move), and a diagram in a window of its own.
 
 ## Build
 
-Needs Odin on the `PATH`, CMake, Qt 6 (base, declarative, svg, wayland), and
+Needs Odin on the `PATH`, CMake, Qt 6 (base, declarative, svg, imageformats, wayland), and
 the libraries of the core: harfbuzz, freetype, fontconfig, fribidi, libthai,
 libunibreak, cairo, and EGL.
 
@@ -30,6 +30,9 @@ a GPU buffer (DMABUF), `Frames::share` makes an EGL image of it, and
 The core gets a buffer back one frame after it left the screen. Where the
 scene graph has no EGL, as in the tests, frames come through memory.
 
+`Frames::warmUp` draws a small page on a thread while the window loads, because
+the first frame of a process waits for the driver, the shaders, and a font.
+
 ## Fonts and text color
 
 `Fonts` follows the desktop live, through the settings portal: the window has
@@ -46,15 +49,119 @@ input method.
 The row under the toolbar has the formats and the switch to the source.
 
 Nothing is written before Ctrl+S. Edits that are not saved stay in the page
-after Edit Mode ends, and the window asks before it closes or opens another
-file. A save replaces the file in one step (`QSaveFile`) and keeps its line
+after Edit Mode ends, and the window asks before it closes a tab with them.
+Another file then opens in a tab of its own. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
 
+## Tabs
+
+`Tabs` (`src/tabs.cpp`) holds a `Tab` for each document: a `Backend` (the file)
+and a `MarkdownPage` (the core with its text, undo, place, search, and text
+size). Everything else in `Main.qml` is there once and shows
+`tabs.current`. With one tab the strip is hidden.
+
+- The picker and a drop open a file in a new tab in front. A link and a click in
+  the sidebar open it in the tab that shows, so a look through a folder leaves
+  one tab. A double click in the sidebar keeps both: the file before gets its
+  tab back, at its place.
+- A tab with changes that are not saved is never replaced: the file opens in a
+  new one, with no question.
+- Ctrl+click or a middle click on a link or a file, and Ctrl+Enter in the
+  sidebar, open it in a tab behind this one, as Command+click does on the Mac.
+  While editing, Ctrl+click follows the link and a middle click pastes. A right
+  click on a file in the sidebar has "Open in new tab", in front.
+- An empty tab is always used first.
+- A file that is open already comes to the front, and does not open twice.
+- More files on the command line or in a drop get a tab each.
+- A new tab is empty, and the picker starts in the folder of the tab before.
+- After a tab closes, the one used before it shows, as in Zed.
+- Closing the window asks for each tab that is not saved. Nothing is given up
+  until every one has its answer: Cancel keeps the changes of all of them.
+- A hidden tab draws nothing and gives its frames back, and a tab that never
+  showed has no core yet. Measured at 1920 x 1200 (2026-12-28): 3 MB for each
+  hidden `samples/full.md`, 4 ms to switch to it, and 16 ms to a file of 5 MB.
+
+## Code blocks
+
+`CodeTools.qml` shows the language, Wrap, and Copy on the code block under the
+pointer, and a scroll bar on code or a table that is wider than the page. The
+pill (`Pill.qml`, `PillButton.qml`) has the sizes and icons of the web page's
+(`controlPillCSS` in `MarkdownHTML+Stylesheet.swift`), so it is round also where
+the theme has sharp corners. It has the fill of the code block it is on, and a
+border as far from that fill as the border of the block is from the page
+(`Theme::codeBlock`, `Theme::codePillBorder`). While editing, the language opens a list
+(`codelanguages.cpp`), and a name that is not in it can be typed.
+
+## Diagrams
+
+`DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
+`src/pagefigures.cpp` moves it as the Mac app does. Ctrl+wheel and a touchpad
+pinch zoom at the pointer, from 25 to 800 %, and leave the text size alone. A
+pinch that starts beside a diagram does nothing. While reading, a drag moves the
+drawing, and a double click makes it twice as large, or 100 % again. The wheel
+alone scrolls the page. Copy takes the source of the diagram.
+The pills have the color of the page, as the frame of a diagram has.
+
+## Pictures
+
+A page shows pictures of files, of the web, and those written in the document
+itself (`data:`). `src/pagepictures.cpp` answers the core, `WebPictures` loads,
+and `PictureReader` decodes on a thread of the page's pool.
+
+- Only `https`: an `http` address is asked for as `https`, as on the Mac. No
+  cookies and no referrer are sent, a redirect stays on `https`, and an SVG of
+  the web that names other files does not show.
+- At most 6 loads at a time, 64 MB and 5 minutes for a picture, 5 redirects,
+  and 30 seconds of silence. A picture has at most 8192 pixels on a side.
+- The first load waits until a thread has read the certificates of the system.
+- For a picture out of the view, a load stops when the size is known (64 KB).
+- The last pictures stay in memory while the document is open, and in the cache
+  folder (256 MB) for as long as their server allows, so an edit or a change of
+  the file loads nothing again.
+- Until a picture is there, and when there is none, its place is a small box.
+  A load that failed is tried again when the document is opened again.
+- `SvgMotion` works out what the `animate`, `animateTransform` and `set`
+  elements of an SVG give at a time, and Qt draws that: the animations of Qt's
+  own SVG reader leave shapes out. An animation that starts at a click or after
+  another one does not run.
+  It aims for 60 frames a second: frames are drawn a few ahead on threads, and
+  those of a loop are kept, packed, so only its first turn costs much.
+- GIF, WebP and SVG pictures move while they are in the view, the window shows, and
+  the desktop does not ask for less motion (Qt 6.12). A GIF or WebP larger
+  than 4096 by 4096 pixels does not move.
+
+## Folders
+
+The name above the file tree is a button: its menu has the Favorites and the
+Recent folders, adds the shown folder to Favorites, and opens another one. A
+right click on a folder in the tree adds that one. A file inside a favorite
+opens with the whole favorite in the tree (the outer one, when one is inside
+another), and not only its own folder. With a favorite, the app starts without
+a file name where the reader left: the favorite shown last, and the last file
+read in it. A folder can also be given on the command line.
+
+`FolderPlaces` keeps them in `markdown-preview/folders.conf` in the config folder
+(`~/.config`, or `XDG_CONFIG_HOME`) and reads
+the file at each use, because each window is a program of its own.
+
+## The default app
+
+When the app is installed and another one opens Markdown files, it asks once,
+after the first file, whether to take over, and never does so by itself. The
+menu has the same choice later. `DefaultApp` reads and changes it with
+`xdg-mime`.
+
 ## Things that are easy to break
 
-- The core answers no question while it draws, so the heading of the page is
-  looked up after a frame and not on a scroll.
+- `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
+  connection, and `abort` then leaves the connection open.
+- An item that is hidden keeps the keys, so `Main.qml` gives them to the page
+  when the tab changes.
+- The outline gets the headings only while it shows: 15,000 of them take 90 ms
+  at each change of the tab.
+- The core answers no question while it draws, so the heading of the page and
+  the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its
   heading itself until the page moves.
 - The page has whole pixels of the screen, or text blurs at 125 and 150 %.
@@ -73,7 +180,9 @@ A file that is not UTF-8 can only be read.
 - A document opens only web and mail addresses and Markdown files, never a
   program.
 
-The tests need two monospace families.
+The tests need two monospace families. `.github/workflows/linux-app.yml` builds
+and tests the app in a clean Arch container, where a compiler warning is an
+error.
 
 ## Shortcuts
 
@@ -83,6 +192,11 @@ they are text, and the keys with Ctrl do the same.
 | Key | Action |
 |---|---|
 | Ctrl+O, or O | Open another file |
+| Ctrl+T | New tab |
+| Ctrl+W | Close the tab, or the window with the last one |
+| Ctrl+Shift+T | Open the last closed tab again |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next tab / previous tab |
+| Alt+1 … Alt+8, Alt+9 | Go to that tab, or to the last one |
 | Ctrl+E | Edit, or stop editing |
 | Ctrl+S | Save |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
@@ -94,13 +208,16 @@ they are text, and the keys with Ctrl do the same.
 | Home, End | Go to the top or the end |
 | Ctrl+Shift+B, or T | Outline: shows it, takes the keys to it, or closes it |
 | Ctrl+Shift+E, or F | Files, in the same way |
+| Ctrl+Shift+O | Switch to another folder |
+| Ctrl+D | Add the folder to Favorites or remove it, with the files shown |
 | F9 | Show or hide the sidebar |
 | ↑ ↓ ← →, Enter | Move and choose in the sidebar |
+| Ctrl+Enter | Open the file of the sidebar in a new tab |
 | /, Ctrl+F | Find in the page |
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
 | Alt+W | Find only at the start of words |
 | Escape | End the search or editing, or close the sidebar |
-| Ctrl + − 0, Ctrl+wheel | Change the text size |
+| Ctrl + − 0, Ctrl+wheel | Change the text size, or with the wheel over a diagram its zoom |
 | Ctrl+C, Ctrl+A | Copy, select all |
 | Ctrl+X, Ctrl+V | Cut, paste, while editing |
 | F10 | Menu |
@@ -108,7 +225,8 @@ they are text, and the keys with Ctrl do the same.
 | Ctrl+Q, or Q | Quit |
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
-so that their lines are 1.2 px (`licenses/lucide.txt`).
+so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the
+pills are the web page's own.
 
 `src/portalfilepicker.cpp` and `src/theme.cpp` are adapted from
 [Omacut](https://github.com/omacom/omacut) (MIT, David Heinemeier Hansson).

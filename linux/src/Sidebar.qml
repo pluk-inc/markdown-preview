@@ -9,9 +9,11 @@ FocusScope {
     required property var files
     property bool open: false
     property string pane: "outline"
-    readonly property SidebarList list: pane === "files" ? fileList : outline
+    readonly property SmoothList list: pane === "files" ? fileList : outline
     readonly property bool keyed: visible && activeFocus
-    signal fileChosen(string path)
+    signal fileChosen(string path, bool newTab)
+    signal fileKept(string path)
+    signal fileAdded(string path)
     signal chosen()
 
     visible: open
@@ -31,7 +33,11 @@ FocusScope {
         open = false
         page.forceActiveFocus()
     }
-    function choose(row) {
+    function openFolderMenu() {
+        show("files")
+        folderMenu.drop(place)
+    }
+    function choose(row, newTab = false) {
         if (row < 0 || row >= list.count)
             return
         list.currentIndex = row
@@ -45,7 +51,7 @@ FocusScope {
             files.toggle(row)
         } else {
             if (entry.path !== files.current)
-                fileChosen(entry.path)
+                fileChosen(entry.path, newTab)
             chosen()
         }
     }
@@ -61,11 +67,34 @@ FocusScope {
             fileList.move(1)
     }
 
+    PageMenu {
+        id: fileMenu
+        objectName: "fileMenu"
+        property string path
+        MenuRow { text: qsTr("Open in new tab"); onTriggered: { sidebar.fileAdded(fileMenu.path); sidebar.chosen() } }
+    }
+    FolderMenu {
+        id: folderMenu
+        objectName: "folderMenu"
+        files: sidebar.files
+    }
+    PageMenu {
+        id: rowMenu
+        objectName: "rowMenu"
+        property string folder
+        property bool favorite: false
+        onAboutToShow: favorite = sidebar.files.isFavorite(folder)
+        MenuRow {
+            text: rowMenu.favorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+            onTriggered: sidebar.files.setFavorite(rowMenu.folder, !rowMenu.favorite)
+        }
+    }
+
     Binding { target: sidebar.files; property: "active"; value: sidebar.visible && sidebar.pane === "files" }
 
     Rectangle {
         anchors.fill: parent
-        color: theme.colors.dark_background || Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.04))
+        color: theme.sideBackground
         MouseArea { anchors.fill: parent }
     }
 
@@ -84,21 +113,59 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
-            Layout.leftMargin: 16
+            Layout.leftMargin: 8
             Layout.rightMargin: 6
             spacing: 8
 
-            Label {
-                objectName: "sidebarTitle"
-                Layout.bottomMargin: 1
+            AbstractButton {
+                id: place
+                objectName: "folderButton"
                 Layout.fillWidth: true
-                text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-                horizontalAlignment: Text.AlignLeft
+                Layout.maximumWidth: implicitWidth
+                Layout.preferredHeight: 24
+                enabled: sidebar.pane === "files"
+                focusPolicy: Qt.NoFocus
+                leftPadding: 8
+                rightPadding: 6
+                Accessible.name: qsTr("Switch folder")
+                onClicked: folderMenu.drop(place)
+                Hint {
+                    text: qsTr("Switch folder")
+                    key: "Ctrl Shift O"
+                    visible: place.hovered && !place.pressed && !folderMenu.shown
+                }
+                background: Rectangle {
+                    radius: Math.min(5, theme.radius)
+                    color: Qt.alpha(theme.foreground, place.pressed ? 0.18 : folderMenu.shown || place.hovered ? 0.08 : 0)
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
+                contentItem: RowLayout {
+                    spacing: 5
+                    Label {
+                        objectName: "sidebarTitle"
+                        Layout.bottomMargin: 1
+                        Layout.fillWidth: true
+                        text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignLeft
+                    }
+                    LineIcon {
+                        objectName: "favoriteStar"
+                        visible: place.enabled && sidebar.files.favorite
+                        name: "star"
+                        color: theme.accent
+                    }
+                    LineIcon {
+                        visible: place.enabled
+                        name: "down"
+                        opacity: place.hovered || folderMenu.shown ? 0.9 : 0.4
+                    }
+                }
             }
+            Item { Layout.fillWidth: true }
             PageButton {
                 objectName: "sidebarHide"
                 full: true
@@ -110,7 +177,7 @@ FocusScope {
             }
         }
 
-        SidebarList {
+        SmoothList {
             id: outline
             objectName: "outline"
             visible: sidebar.pane === "outline"
@@ -118,12 +185,14 @@ FocusScope {
             Layout.fillHeight: true
             keyed: sidebar.keyed
             emptyText: qsTr("No headings")
-            readonly property var rows: sidebar.page.headings
+            readonly property var rows: visible ? sidebar.page.headings : []
             onRowsChanged: {
-                const place = contentY - originY
+                const place = contentY - originY, first = count === 0
                 model = rows
                 forceLayout()
                 contentY = originY + Math.max(-topMargin, Math.min(place, contentHeight + bottomMargin - height))
+                if (first)
+                    showMarked()
             }
             marked: sidebar.page.heading
             onChosen: row => sidebar.choose(row)
@@ -135,7 +204,7 @@ FocusScope {
             }
         }
 
-        SidebarList {
+        SmoothList {
             id: fileList
             objectName: "files"
             visible: sidebar.pane === "files"
@@ -145,7 +214,24 @@ FocusScope {
             emptyText: qsTr("No Markdown files")
             model: sidebar.files
             marked: sidebar.files.currentRow
-            onChosen: row => sidebar.choose(row)
+            onChosen: (row, newTab) => sidebar.choose(row, newTab)
+            onChosenTwice: row => {
+                const entry = sidebar.files.at(row)
+                if (entry.folder)
+                    sidebar.files.toggle(row)
+                else
+                    sidebar.fileKept(entry.path)
+            }
+            onMenuRequested: row => {
+                const entry = sidebar.files.at(row)
+                if (entry.folder) {
+                    rowMenu.folder = entry.path
+                    rowMenu.popup()
+                    return
+                }
+                fileMenu.path = entry.path
+                fileMenu.popup()
+            }
             delegate: SidebarRow {
                 required property var model
                 list: fileList

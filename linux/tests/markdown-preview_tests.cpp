@@ -11,18 +11,29 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QClipboard>
 #include <QInputMethodEvent>
+#include <QStyleHints>
 #include <QtTest>
+#include <memory>
 #include <unistd.h>
 
 #include "backend.h"
+#include "filepicker.h"
+#include "folderplaces.h"
 #include "foldertree.h"
+#include "defaultapp.h"
 #include "fonts.h"
+#include "filepicker.h"
 #include "markdownpage.h"
+#include "svgmotion.h"
+#include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "webpictures.h"
 
 namespace {
 
@@ -46,8 +57,19 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+struct Picker : FilePicker {
+    void open(const QString &where) override { folder = where; }
+    void openFolder(const QString &where) override {
+        folder = where;
+        ++folders;
+    }
+    QString folder;
+    int folders = 0;
+};
+
 struct App {
-    explicit App(const QString &dir) : translator(dir + "/language"), theme(dir) {
+    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {})
+        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf") {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
@@ -60,8 +82,9 @@ struct App {
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fonts", &fonts);
+        engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
-        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("tabs", &tabs);
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().isEmpty())
             return;
@@ -70,18 +93,77 @@ struct App {
             return;
         window->requestActivate();
         if (QTest::qWaitForWindowActive(window))
-            page = window->findChild<MarkdownPage *>("page");
+            page = tabs.current()->page();
+    }
+
+    bool shows(const QColor &color) const {
+        const QImage image = window->grabWindow();
+        for (int y = 0; y < image.height(); y += 4)
+            for (int x = 0; x < image.width(); x += 4)
+                if (image.pixelColor(x, y).rgb() == color.rgb())
+                    return true;
+        return false;
     }
 
     Translator translator;
     Theme theme;
-    Backend backend;
+    Picker picker;
+    Tabs tabs{&picker};
+    Backend &backend = *tabs.current()->backend();
     Fonts fonts;
-    FolderTree files;
+    DefaultApp defaultApp;
+    FolderPlaces places;
+    FolderTree files{places, &picker};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
     MarkdownPage *page = nullptr;
+};
+
+QByteArray png(QSize size, const QColor &color) {
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(color);
+    QBuffer buffer;
+    image.save(&buffer, "PNG");
+    return buffer.data();
+}
+
+QByteArray response(const QByteArray &body, const QByteArray &head = "HTTP/1.1 200 OK\r\nCache-Control: no-store") {
+    return head + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+}
+
+struct WebServer : QTcpServer {
+    WebServer() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            ++open;
+            most = std::max(most, open);
+            connect(socket, &QTcpSocket::disconnected, this, [this, socket] {
+                --open;
+                socket->deleteLater();
+            });
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                const QByteArray request = socket->readAll();
+                const QByteArray path = request.split(' ').value(1);
+                requests << request;
+                ++asked[path];
+                if (silent.contains(path))
+                    return;
+                socket->write(answers.value(path, response({}, "HTTP/1.1 404 Not Found")));
+                socket->disconnectFromHost();
+            });
+        });
+        listen(QHostAddress::LocalHost);
+        WebPictures::allowsPlainHttp = true;
+    }
+    ~WebServer() override { WebPictures::allowsPlainHttp = false; }
+    QByteArray at(const QByteArray &path) const { return "http://127.0.0.1:" + QByteArray::number(serverPort()) + path; }
+
+    QHash<QByteArray, QByteArray> answers;
+    QSet<QByteArray> silent;
+    QHash<QByteArray, int> asked;
+    QList<QByteArray> requests;
+    int open = 0, most = 0;
 };
 
 QString fakeHyprctl(const QString &directory) {
@@ -203,9 +285,15 @@ class MarkdownPreviewTests : public QObject {
 
 private slots:
     void initTestCase() {
-        QVERIFY(m_config.isValid());
-        qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
+        QVERIFY(m_cache.isValid());
+        qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8());
         QQuickStyle::setStyle("Material");
+    }
+
+    void init() {
+        m_config = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_config->isValid());
+        qputenv("XDG_CONFIG_HOME", m_config->path().toUtf8());
     }
 
     void treeShowsFoldersAndMarkdown() {
@@ -219,7 +307,8 @@ private slots:
                 names << QString(tree.data(tree.index(i), FolderTree::Depth).toInt(), '-') + tree.data(tree.index(i), FolderTree::Name).toString();
             return names;
         };
-        FolderTree tree;
+        FolderPlaces places(dir.filePath("folders.conf"));
+        FolderTree tree(places);
         tree.setCurrent(dir.filePath("root/b.md"));
         QCOMPARE(tree.rowCount(), 0);
         tree.setActive(true);
@@ -243,6 +332,256 @@ private slots:
         QCOMPARE(names(tree), QStringList({"z.md"}));
     }
 
+    void favoritesKeepTheWholeFolder() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("notes/work/deep") && QDir(dir.path()).mkpath("other/work"));
+        for (const char *name : {"notes/a.md", "notes/work/b.md", "notes/work/deep/c.md", "other/z.md", "other/work/y.md"})
+            QVERIFY(write(dir.filePath(name), "# x"));
+        const QString config = dir.filePath("folders.conf"), notes = dir.filePath("notes"), work = dir.filePath("notes/work"), other = dir.filePath("other");
+        FolderPlaces places(config);
+        QVERIFY(places.lastFavorite().isEmpty());
+        FolderTree tree(places);
+        tree.setActive(true);
+        tree.setCurrent(dir.filePath("notes/work/deep/c.md"));
+        QCOMPARE(tree.rootName(), QString("deep"));
+
+        places.setFavorite(work, true);
+        QCOMPARE(tree.root(), work);
+        QVERIFY(tree.favorite() && tree.currentRow() >= 0);
+        places.setFavorite(notes, true);
+        QCOMPARE(tree.root(), notes);
+        tree.setCurrent(dir.filePath("other/z.md"));
+        QCOMPARE(tree.root(), other);
+        QVERIFY(!tree.favorite());
+        tree.setCurrent(dir.filePath("notes/work/b.md"));
+        QCOMPARE(tree.root(), notes);
+        places.setFavorite(notes, false);
+        QCOMPARE(tree.root(), notes);
+        places.setFavorite(notes, true);
+
+        tree.showFolder(dir.path());
+        tree.setCurrent(dir.filePath("notes/a.md"));
+        QCOMPARE(tree.root(), dir.path());
+        tree.showFolder(other);
+        places.setFavorite(work, false);
+        QCOMPARE(tree.root(), other);
+        places.setFavorite(work, true);
+        tree.showFolder(dir.filePath("gone"));
+        QCOMPARE(tree.root(), other);
+
+        const FolderPlaces later(config);
+        QCOMPARE(later.favorites(), QStringList({notes, work}));
+        QCOMPARE(later.lastFavorite(), notes);
+        QCOMPARE(later.lastFile(notes), dir.filePath("notes/a.md"));
+        QVERIFY(QFile::remove(dir.filePath("notes/a.md")));
+        QCOMPARE(later.lastFile(notes), dir.filePath("notes/work/b.md"));
+
+        tree.showFolder(dir.filePath("other/work"));
+        QStringList rows;
+        for (const QVariant &row : tree.places())
+            rows << row.toMap()["name"].toString() + (row.toMap()["inside"].toString().isEmpty() ? "" : "*");
+        QCOMPARE(rows, QStringList({"Favorites", "notes", "work*", "Recent", "work*", "other", QFileInfo(dir.path()).fileName(), "deep"}));
+
+        QVERIFY(QDir(notes).removeRecursively());
+        QVERIFY(later.favorites().isEmpty() && later.lastFavorite().isEmpty());
+        QVERIFY(later.isFavorite(notes));
+    }
+
+    void aFavoriteKeepsItsPlaceInALongHistory() {
+        QTemporaryDir dir;
+        const auto folder = [&](const QString &name) { return QDir(dir.path()).mkpath(name) ? dir.filePath(name) : QString(); };
+        const QString first = folder("first"), second = folder("second"), file = second + "/last.md";
+        QVERIFY(write(file, "x"));
+        FolderPlaces places(dir.filePath("folders.conf"));
+        places.setFavorite(first, true);
+        places.setFavorite(second, true);
+        places.setFavorite(second, true);
+        QCOMPARE(places.favorites(), QStringList({first, second}));
+        places.visited(second, file);
+        for (int i = 0; i < 30; ++i) {
+            const QString other = folder("other" + QString::number(i));
+            places.visited(other, other + "/a.md");
+        }
+        QCOMPARE(places.lastFavorite(), second);
+        QCOMPARE(places.lastFile(second), file);
+        QCOMPARE(places.recent().size(), 8);
+        QVERIFY(!places.recent().contains(second));
+        places.visited(folder("second/inside"));
+        for (int i = 0; i < 10; ++i)
+            places.visited(folder("other" + QString::number(i)));
+        QCOMPARE(places.lastFavorite(), second);
+    }
+
+    void opensAFolderThatThePickerGives() {
+        Picker picker;
+        QTemporaryDir dir;
+        FolderPlaces places(dir.filePath("folders.conf"));
+        FolderTree tree(places, &picker);
+        tree.showFolder(dir.path());
+        tree.pick();
+        QCOMPARE(picker.folder, dir.path());
+        QVERIFY(QDir(dir.path()).mkpath("a b"));
+        QSignalSpy requested(&tree, &FolderTree::folderRequested);
+        emit picker.folderSelected(QUrl::fromLocalFile(dir.filePath("a b")));
+        QCOMPARE(tree.root(), dir.filePath("a b"));
+        QCOMPARE(requested.size(), 1);
+    }
+
+    void switchesFoldersFromTheMenu() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("notes/sub") && QDir(dir.path()).mkpath("other"));
+        QVERIFY(write(dir.filePath("notes/a.md"), "# A") && write(dir.filePath("other/z.md"), "# Z"));
+        App app(dir.path());
+        QVERIFY(app.page);
+        auto *window = app.window;
+        auto *sidebar = window->findChild<QQuickItem *>("sidebar");
+        auto *menu = window->findChild<QObject *>("folderMenu");
+        auto *star = item(window->contentItem(), "favoriteStar");
+        QVERIFY(sidebar && menu && star);
+
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(app.picker.folders, 1);
+        app.files.showFolder(dir.filePath("other"));
+        QVERIFY(sidebar->isVisible() && app.backend.path().isEmpty());
+        QTRY_VERIFY(item(window->contentItem(), "sidebarTitle")->width() >= item(window->contentItem(), "sidebarTitle")->implicitWidth());
+        app.backend.open(dir.filePath("notes/a.md"));
+        QTRY_COMPARE(app.files.rootName(), QString("notes"));
+        QVERIFY(!star->isVisible());
+        QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+        QVERIFY(star->isVisible() && app.files.favorite());
+        FolderPlaces(dir.filePath("folders.conf")).setFavorite(dir.filePath("notes"), false);
+        emit qGuiApp->focusWindowChanged(window);
+        QVERIFY(!star->isVisible());
+        QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+        QVERIFY(star->isVisible() && app.files.favorite());
+
+        const auto row = [&](const QString &text) -> QQuickItem * {
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *found = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, found), Q_ARG(int, i));
+                if (found && found->property("text").toString() == text)
+                    return found;
+            }
+            return nullptr;
+        };
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(row("notes") && row("notes")->property("marked").toBool());
+        QVERIFY(row("Favorites") && !row("Favorites")->isEnabled());
+        QVERIFY(row("Remove “notes” from Favorites"));
+        QVERIFY(row("other") && !row("other")->property("marked").toBool());
+        for (int i = 0; i < 2; ++i)
+            QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(app.files.rootName(), QString("other"));
+        QCOMPARE(app.backend.name(), QString("a.md"));
+
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(row("other")->property("marked").toBool() && !row("notes")->property("marked").toBool());
+        QMetaObject::invokeMethod(row("notes"), "click");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(app.files.rootName(), QString("notes"));
+
+        auto *list = item(sidebar, "files");
+        QTRY_VERIFY(list && list->property("count").toInt() == 2);
+        QTest::qWait(50);
+        const QPoint first = list->mapToScene(QPointF(60, 14)).toPoint();
+        QTest::mouseClick(window, Qt::RightButton, {}, first);
+        auto *rowMenu = window->findChild<QObject *>("rowMenu");
+        QTRY_VERIFY(rowMenu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!rowMenu->property("visible").toBool());
+        QVERIFY(app.places.isFavorite(dir.filePath("notes/sub")));
+        QCOMPARE(app.files.rootName(), QString("notes"));
+        QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+    }
+
+    void offersToBeTheDefaultApp_data() {
+        QTest::addColumn<QString>("before");
+        QTest::addColumn<bool>("agrees");
+        QTest::newRow("taken") << "other.desktop" << true;
+        QTest::newRow("refused, then from the menu") << "other.desktop" << false;
+        QTest::newRow("is it already") << "markdown-preview.desktop" << true;
+    }
+
+    void offersToBeTheDefaultApp() {
+        QFETCH(QString, before);
+        QFETCH(bool, agrees);
+        QTemporaryDir dir;
+        const QString state = dir.filePath("state"), tool = dir.filePath("tool");
+        QVERIFY(write(state, before.toUtf8() + "\n") && write(dir.filePath("a.md"), "A\n"));
+        QVERIFY(write(tool, "#!/bin/sh\nif [ \"$1\" = query ]; then cat '" + state.toUtf8() + "'; else echo \"$2\" > '" + state.toUtf8() + "'; fi\n"));
+        QVERIFY(QFile::setPermissions(tool, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto now = [&] { QFile file(state); return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll().trimmed()) : QString(); };
+        const QString ours = "markdown-preview.desktop";
+        App older(dir.path(), tool, "/entry");
+        QVERIFY(older.window);
+        {
+            App app(dir.path(), tool, "/entry");
+            QVERIFY(app.window && app.page);
+            auto *offer = app.window->findChild<QObject *>("offer");
+            QVERIFY(offer && !offer->property("opened").toBool());
+            QSignalSpy looked(&app.defaultApp, &DefaultApp::looked);
+            app.tabs.open(dir.filePath("a.md"));
+            if (before == ours) {
+                QTRY_VERIFY(!looked.isEmpty());
+                QTest::qWait(100);
+                QVERIFY(!offer->property("visible").toBool());
+                return;
+            }
+            QTRY_VERIFY(offer->property("opened").toBool());
+            older.tabs.open(dir.filePath("a.md"));
+            QTest::qWait(200);
+            QVERIFY(!older.window->findChild<QObject *>("offer")->property("visible").toBool());
+            if (agrees)
+                QTest::keyClick(app.window, Qt::Key_Tab, Qt::ShiftModifier);
+            QTest::keyClick(app.window, Qt::Key_Return);
+            QTRY_VERIFY(!offer->property("visible").toBool());
+            if (agrees) {
+                QTRY_COMPARE(now(), ours);
+                QTRY_VERIFY(!app.defaultApp.available());
+            }
+            QCOMPARE(app.warnings, QStringList());
+        }
+        older.page->setSource(!older.page->source());
+        QTest::qWait(700);
+        App app(dir.path(), tool, "/entry");
+        QVERIFY(app.window && app.page);
+        app.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(300);
+        QVERIFY(!app.window->findChild<QObject *>("offer")->property("visible").toBool());
+        QSignalSpy looked(&app.defaultApp, &DefaultApp::looked);
+        QTest::keyClick(app.window, Qt::Key_F10);
+        auto *row = app.window->findChild<QQuickItem *>("defaultRow");
+        QVERIFY(row);
+        QTRY_VERIFY(!looked.isEmpty());
+        QTest::qWait(300);
+        QCOMPARE(row->isVisible(), !agrees);
+        if (agrees)
+            return;
+        QMetaObject::invokeMethod(row, "click");
+        QTRY_COMPARE(now(), ours);
+        QVERIFY(app.backend.error().isEmpty());
+        QVERIFY(write(state, "other.desktop\n"));
+        app.defaultApp.look();
+        app.defaultApp.take();
+        QTRY_COMPARE(now(), ours);
+        QTRY_VERIFY(!app.defaultApp.available());
+        QTest::qWait(100);
+        QVERIFY(write(state, "other.desktop\n"));
+        app.defaultApp.look();
+        QTRY_VERIFY(app.defaultApp.available());
+        QVERIFY(write(tool, "#!/bin/sh\nexit 3\n"));
+        app.defaultApp.look();
+        QTRY_VERIFY(!app.defaultApp.available());
+        app.defaultApp.take();
+        QTRY_VERIFY(!app.backend.error().isEmpty());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
     void opensAFile() {
         QTemporaryDir dir;
         QVERIFY(write(dir.filePath("a.md"), "# One"));
@@ -263,8 +602,9 @@ private slots:
         backend.open(dir.filePath("none.md"));
         QVERIFY(backend.error().contains("none.md"));
         QCOMPARE(backend.name(), QString("a.md"));
-        backend.openUrl(QUrl("https://example.com/a.md"));
-        QVERIFY(!backend.error().isEmpty());
+        Tabs tabs;
+        tabs.openUrls({QUrl("https://example.com/a.md")});
+        QVERIFY(!tabs.current()->backend()->error().isEmpty());
     }
 
     void followsTheFile_data() {
@@ -299,31 +639,291 @@ private slots:
         QTemporaryDir dir;
         App app(dir.path());
         QVERIFY(app.window && app.page);
-        const auto paint = [&](int side, const QColor &color) {
-            QImage image(side, side, QImage::Format_RGB32);
-            image.fill(color);
-            return image.save(dir.filePath("a.png"));
-        };
-        const auto shows = [&](const QColor &color) {
-            const QImage image = app.window->grabWindow();
-            for (int y = 0; y < image.height(); y += 4)
-                for (int x = 0; x < image.width(); x += 4)
-                    if (image.pixelColor(x, y).rgb() == color.rgb())
-                        return true;
-            return false;
-        };
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n"));
-        QVERIFY(paint(100, Qt::red));
+        QVERIFY(write(dir.filePath("a.png"), png({100, 100}, Qt::red)));
         app.backend.open(dir.filePath("a.md"));
-        QTRY_VERIFY(shows(Qt::red));
-        QVERIFY(paint(160, Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+        QVERIFY(write(dir.filePath("a.png"), png({160, 160}, Qt::blue)));
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n\nMore\n"));
-        QTRY_VERIFY(shows(Qt::blue));
-        QVERIFY(!shows(Qt::red));
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QVERIFY(!app.shows(Qt::red));
+    }
+
+    void showsPicturesFromTheWeb() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.answers = {{"/red.png", response(png({60, 60}, Qt::red), "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nSet-Cookie: who=you")},
+                          {"/there", response({}, "HTTP/1.1 302 Found\r\nLocation: /blue.png")},
+                          {"/blue.png", response(png({60, 60}, Qt::blue))},
+                          {"/file", response({}, "HTTP/1.1 302 Found\r\nLocation: " + QUrl::fromLocalFile(dir.filePath("secret.png")).toEncoded())},
+                          {"/badge", response("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><image width='60' height='60' href='data:image/svg+xml;base64,"
+                                              + QByteArray("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='#123456'/></svg>").toBase64()
+                                              + "'/></svg>")},
+                          {"/nested", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                               "<image width='60' height='60' xlink:href='data:image/png;base64,"
+                                               + ("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                                  "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>").toBase64()
+                                               + "'/></svg>")},
+                          {"/drawing", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                                "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>")}};
+        QVERIFY(write(dir.filePath("secret.png"), png({60, 60}, Qt::green)));
+        QVERIFY(write(dir.filePath("a.png"), png({60, 60}, Qt::cyan)));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text;
+        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/nested", "/badge", "/none.png"})
+            text += "![](" + server.at(path) + ")\n";
+        text += "\n![](data:image/png;base64," + png({60, 60}, Qt::magenta).toBase64() + ")\n\n![](a.png)\n\n";
+        QVERIFY(write(dir.filePath("a.md"), text));
+        app.backend.open(dir.filePath("a.md"));
+        QTRY_VERIFY(app.shows(Qt::red) && app.shows(Qt::blue) && app.shows(Qt::magenta) && app.shows(Qt::cyan));
+        QTRY_COMPARE(server.requests.size(), 8);
+        QTRY_VERIFY(app.shows(QColor("#123456")));
+        QVERIFY(!app.shows(Qt::green));
+        for (const QByteArray &request : std::as_const(server.requests)) {
+            const QByteArray lower = request.toLower();
+            QVERIFY(lower.contains("user-agent: markdownpreview\r\n"));
+            QVERIFY(!lower.contains("cookie:") && !lower.contains("referer:"));
+        }
+
+        QVERIFY(write(dir.filePath("a.png"), png({80, 80}, Qt::yellow)));
+        QVERIFY(write(dir.filePath("a.md"), text + "More\n"));
+        QTRY_VERIFY(app.shows(Qt::yellow) && app.shows(Qt::red) && app.shows(Qt::blue));
+        QCOMPARE(server.asked["/red.png"], 1);
+        QCOMPARE(server.asked["/blue.png"], 1);
+
+        server.answers["/kept.png"] = response(png({60, 60}, Qt::red), "HTTP/1.1 200 OK\r\nCache-Control: max-age=600");
+        for (int i = 0; i < 2; ++i) {
+            app.page->open("![](" + server.at("/kept.png") + ")", dir.path());
+            QTRY_VERIFY(app.shows(Qt::red));
+            app.page->open("Nothing", dir.path());
+            QTRY_VERIFY(!app.shows(Qt::red));
+        }
+        QCOMPARE(server.asked["/kept.png"], 1);
+    }
+
+    void aPictureThatArrivesKeepsTheTextInPlace() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.silent = {"/late.png"};
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text = "![](" + server.at("/late.png") + ")\n\n";
+        for (int i = 0; i < 200; ++i)
+            text += "Line " + QByteArray::number(i) + " of the text.\n\n";
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        QTRY_COMPARE(server.asked["/late.png"], 1);
+        app.page->jumpTo(1500);
+        const auto part = [&] { return app.window->grabWindow().copy(100, 100, app.window->width() - 200, app.window->height() - 200); };
+        QTRY_VERIFY(part() == part() && app.page->contentY() == 1500);
+        QTest::qWait(100);
+        const QImage before = part();
+        const qreal length = app.page->contentHeight();
+        for (auto *socket : server.findChildren<QTcpSocket *>()) {
+            socket->write(response(png({300, 400}, Qt::red)));
+            socket->disconnectFromHost();
+        }
+        QTRY_VERIFY(app.page->contentHeight() > length + 300);
+        QTest::qWait(100);
+        QCOMPARE(part(), before);
+    }
+
+    void loadsOfAnotherDocumentStop() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.answers = {{"/red.png", response(png({60, 60}, Qt::red))}};
+        QByteArray text;
+        for (int i = 0; i < 20; ++i) {
+            const QByteArray path = "/slow" + QByteArray::number(i);
+            server.silent << path;
+            text += "![](" + server.at(path) + ")\n";
+        }
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        QTRY_COMPARE(server.open, WebPictures::most);
+        app.page->open("![](" + server.at("/red.png") + ")", dir.path());
+        QTRY_VERIFY(app.shows(Qt::red));
+        QTRY_COMPARE(server.open, 0);
+        QCOMPARE(server.requests.size(), WebPictures::most + 1);
+    }
+
+    void limitsWhatItLoads() {
+        QCOMPARE(WebPictures::url("http://a.example:80/b.png"), QUrl("https://a.example/b.png"));
+        QCOMPARE(WebPictures::url(" HTTPS://a.example/b.png"), QUrl("https://a.example/b.png"));
+        for (const char *address : {"file:///etc/passwd", "ftp://a.example/b.png", "b.png", "http:b.png", "httpx://a.example/b.png"})
+            QVERIFY(!WebPictures::url(address).isValid());
+
+        WebServer server;
+        QByteArray large = png({60, 60}, Qt::red);
+        large += QByteArray(4 << 20, 'x');
+        server.answers = {{"/large.png", response(large)},
+                          {"/round", response({}, "HTTP/1.1 302 Found\r\nLocation: /round")},
+                          {"/huge.png", "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(WebPictures::largest + 1) + "\r\n\r\nxx"}};
+        WebPictures pictures;
+        QHash<QByteArray, qsizetype> found;
+        const auto get = [&](const QByteArray &path, bool whole) {
+            found.clear();
+            pictures.get(server.at(path), whole, [&, path](const QByteArray &bytes) { found[path] = bytes.size(); });
+        };
+        get("/large.png", false);
+        QTRY_COMPARE(found.value("/large.png", -1), 64 << 10);
+        get("/large.png", true);
+        QTRY_COMPARE(found.value("/large.png", -1), large.size());
+        get("/large.png", true);
+        QCOMPARE(found.value("/large.png", -1), large.size());
+        QCOMPARE(server.asked["/large.png"], 2);
+        get("/huge.png", true);
+        QTRY_COMPARE(found.value("/huge.png", -1), 0);
+        get("/round", true);
+        QTRY_COMPARE(found.value("/round", -1), 0);
+        QVERIFY(server.asked["/round"] <= 6);
+        server.answers["/gone.png"] = response(large, "HTTP/1.1 206 Partial Content");
+        get("/gone.png", false);
+        QTRY_COMPARE(found.value("/gone.png", -1), 0);
+    }
+
+    void playsPictures_data() {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<bool>("ends");
+        QTest::newRow("gif") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAPAA8AAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAIfkEABQAAAAsAAAAADwAPACAAAD/AAAAAkCEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4PDAqHxKLxiEwql8ym8wmNSqfUqvWKFRUAADs=") << false;
+        QTest::newRow("gif that plays once") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw==") << true;
+        const QByteArray square = "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='red'>"
+                                  "<animate attributeName='fill' calcMode='discrete' values='red;blue' dur='400ms' ";
+        QTest::newRow("svg") << (square + "repeatCount='indefinite'/></rect></svg>").toBase64() << false;
+        QTest::newRow("svg that plays once") << (square + "fill='freeze'/></rect></svg>").toBase64() << true;
+        QTest::newRow("webp") << QByteArray("UklGRpAAAABXRUJQVlA4WAoAAAACAAAAOwAAOwAAQU5JTQYAAAD/////AABBTk1GLgAAAAAAAAAAADsAADsAAMgAAAJWUDhMFQAAAC87wA4ABxD9j/4HgITw/70W0f/UCwBBTk1GLgAAAAAAAAAAADsAADsAAMgAAABWUDhMFQAAAC87wA4ABxDR//4HgITw/70W0f/UCwA=") << false;
+    }
+
+    void movesAnSvg() {
+        const auto motion = [](const QByteArray &inside, const QByteArray &more = {}) {
+            return SvgMotion::read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10'><rect id='a' width='10' height='10' fill='#ff0000'"
+                                   + more + ">" + inside + "</rect></svg>");
+        };
+        const auto left = [](SvgMotion &motion, qint64 at) {
+            const QImage image = SvgMotion::draw(motion.drawing(at / 1000.), {100, 10});
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, 5)) > 128)
+                    return x;
+            return -1;
+        };
+        const auto fill = [](SvgMotion &motion, qint64 at) { return SvgMotion::draw(motion.drawing(at / 1000.), {100, 10}).pixelColor(5, 5); };
+
+        QVERIFY(!motion(""));
+        auto found = motion("<animate attributeName='x' values='0;40;80' dur='2s' repeatCount='indefinite'/>");
+        QVERIFY(found && !found->last());
+        QCOMPARE(found->seconds(30), .5);
+        QCOMPARE(found->seconds(30 + 120 * 1000), .5);
+        QCOMPARE(left(*found, 0), 0);
+        QCOMPARE(left(*found, 500), 20);
+        QCOMPARE(left(*found, 1500), 60);
+        QCOMPARE(left(*found, 2500), 20);
+
+        found = motion("<animate attributeName='x' from='0' to='50' begin='1s' dur='1000ms' fill='freeze'/>", " x='7'");
+        QCOMPARE(found->last(), 120);
+        QCOMPARE(found->seconds(500), 2.);
+        QCOMPARE(left(*found, 500), 7);
+        QCOMPARE(left(*found, 1500), 25);
+        QCOMPARE(left(*found, 9000), 50);
+        found = motion("<animate attributeName='x' from='0' to='50' dur='1s'/>", " x='7'");
+        QCOMPARE(left(*found, 1000), 7);
+
+        found = motion("<animate attributeName='x' calcMode='spline' values='0;0;80' keyTimes='0;0.5;1' keySplines='0 0 1 1;0.9 0 1 0.1' dur='1s'/>");
+        QCOMPARE(left(*found, 400), 0);
+        QVERIFY(left(*found, 750) < 10);
+        found = motion("<animateTransform attributeName='transform' type='translate' values='0 0;40 0' dur='1s'/>"
+                       "<animateTransform attributeName='transform' type='translate' values='0;20' dur='1s' additive='sum'/>");
+        QCOMPARE(left(*found, 500), 30);
+        found = motion("<animate attributeName='display' values='none;inline' dur='1s'/>", " style='display:inline'");
+        QCOMPARE(left(*found, 400), -1);
+        QCOMPARE(left(*found, 600), 0);
+        found = motion("<animate attributeName='fill' values='#ff0000;#0000ff' dur='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(128, 0, 128));
+        found = motion("<set attributeName='fill' to='blue' begin='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(Qt::red));
+        QCOMPARE(fill(*found, 1500), QColor(Qt::blue));
+
+        found = motion("<animate attributeName='x' values='30;40' begin='a.click' dur='1s'/><set attributeName='href' to='/a.png'/>");
+        QVERIFY(found);
+        QCOMPARE(found->last(), 0);
+        QCOMPARE(left(*found, 500), 0);
+        found = motion("<animate attributeName='x' values='0&quot; href=&quot;/a.png;1&quot; href=&quot;/a.png' dur='1s'/>");
+        QVERIFY(!found->drawing(.5).contains(" href=\"") && found->drawing(.5).contains("&quot;"));
+        found = motion("<animate attributeName='fill' values='transparent;#0000ff' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("transparent") && found->drawing(.6).contains("#0000ff"));
+
+        found = motion("<animate attributeName='x' values='1;2' dur='0.001s' repeatCount='indefinite'/><animate attributeName='y' to='5' dur='1s'/>");
+        QVERIFY(found->seconds(30) >= .4);
+        found = motion("<animate attributeName='x1' to='50' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains(" x1=\"25.000\""));
+        found = motion("<animate attributeName='fill' to='blue' calcMode='discrete' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("fill:#ff0000") && found->drawing(.6).contains("fill:blue"));
+        found = motion("<animate attributeName='opacity' to='0' dur='1s'/>");
+        QVERIFY(found->drawing(.25).contains("opacity:0.750"));
+        found = motion("<animate attributeName='opacity' to='1' dur='1s'/>", " style='fill:red; opacity: .5'");
+        QVERIFY(found->drawing(.5).contains("opacity:0.750"));
+        found = motion("<animateTransform attributeName='transform' type='scale' to='3' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains("scale(2.000)"));
+        found = motion("<animate attributeName='x' values='1e300;1e300' dur='1s'/>");
+        QVERIFY(found->drawing(.5).size() < 1000);
+        QVERIFY(!motion(QByteArray("<animate attributeName='x' to='5' dur='1s'/>").repeated(1001)));
+
+        for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
+                                "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'",
+                                "dur='1s' repeatDur='-0.5s' fill='freeze' values='0;1'"})
+            if (auto one = motion(QByteArray("<animate attributeName='x' ") + odd + "/>"))
+                SvgMotion::draw(one->drawing(.7), {100, 10});
+    }
+
+    void playsPictures() {
+        QFETCH(QByteArray, bytes);
+        QFETCH(bool, ends);
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text = "![](data:image/x;base64," + bytes + ")\n\n";
+        for (int i = 0; i < 200; ++i)
+            text += "A line of text.\n\n";
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        const auto *next = app.page->findChild<QTimer *>("nextPicture");
+        QVERIFY(next);
+        QTRY_VERIFY(app.shows(Qt::red));
+        QTRY_VERIFY(app.shows(Qt::blue));
+        if (ends) {
+            QTest::qWait(500);
+            QVERIFY(app.shows(Qt::blue) && !next->isActive());
+            return;
+        }
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.page->jumpTo(2000);
+        QTRY_VERIFY(!next->isActive());
+        QTest::qWait(300);
+        QVERIFY(!next->isActive());
+        app.page->jumpTo(0);
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.window->hide();
+        QTRY_VERIFY(!next->isActive());
+        QTest::qWait(300);
+        QVERIFY(!next->isActive());
+        app.window->show();
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.page->open("Nothing", dir.path());
+        QTRY_VERIFY(!app.shows(Qt::red) && !app.shows(Qt::blue));
+        QVERIFY(!next->isActive());
     }
 
     void showsTheFilesOfTheRootFolder() {
-        FolderTree tree;
+        QTemporaryDir dir;
+        FolderPlaces places(dir.filePath("folders.conf"));
+        FolderTree tree(places);
         tree.setProperty("active", true);
         tree.setProperty("current", "/a.md");
         QCOMPARE(tree.property("root").toString(), QString("/"));
@@ -662,7 +1262,8 @@ private slots:
         QVERIFY(!backend.mayClose());
         backend.discardAndLeave();
         QCOMPARE(closing.size(), 1);
-        QVERIFY(backend.mayClose());
+        QVERIFY(backend.unsaved() && !backend.leaving());
+        backend.compare("b");
 
         QVERIFY(write(path, "caf\xe9"));
         backend.open(path);
@@ -909,6 +1510,13 @@ private slots:
         app.backend.open(path);
         QTRY_COMPARE(app.backend.name(), QString("a.md"));
 
+        for (int i = 0; i < 8; ++i) {
+            app.backend.open(dir.filePath("b.md"));
+            app.backend.open(path);
+            type("X");
+            QCOMPARE(page->markdown().count('X'), i + 1);
+            QVERIFY(app.backend.save(page->markdown()));
+        }
         type("Z");
         window->close();
         QTRY_VERIFY(leaving->property("opened").toBool());
@@ -916,6 +1524,743 @@ private slots:
         QTRY_VERIFY(!window->isVisible());
         QVERIFY(read().contains('Z'));
         QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+    }
+
+    void codeBlocksHaveTools() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray line = "let wide = \"" + QByteArray(400, 'w') + "\"";
+        const QByteArray source = "# Title\n\n```js\n" + line + "\n```\n\nText\n\n```\nshort\n```\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 100);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto move = [&](const QPointF &at) { QTest::mouseMove(window, page->mapToScene(at).toPoint()); };
+        const auto click = [&](QQuickItem *button) {
+            auto *row = button->parentItem();
+            QTRY_VERIFY(button->width() > 0 && row->childAt(button->x() + button->width() / 2, button->height() / 2) == button);
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(window, at);
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        };
+        const auto overBlock = [&](const QString &name) {
+            for (int y = 4; y < page->height(); y += 6) {
+                move(QPointF(page->width() / 2, y));
+                if (page->codeBlock().value("name") == name)
+                    return true;
+            }
+            return false;
+        };
+
+        QVERIFY(!part("codePill")->isVisible());
+        QTRY_VERIFY(overBlock("JavaScript"));
+        QTRY_VERIFY(part("codePill")->isVisible());
+        QCOMPARE(part("codePill")->height(), 32.0);
+        QCOMPARE(part("codePill")->property("color").value<QColor>(), app.theme.codeBlock());
+        QCOMPARE(part("codeCopy")->size(), QSizeF(24, 24));
+        QTRY_VERIFY(part("wideBar")->isVisible());
+        QVERIFY(!part("codeLanguage")->isEnabled());
+        const qreal tall = page->codeBlock().value("height").toReal();
+
+        click(part("codeCopy"));
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed().toUtf8(), line);
+        QVERIFY(part("codePill")->isVisible());
+
+        auto *bar = part("wideBar");
+        const QPointF left = bar->mapToScene(QPointF(20, bar->height() / 2));
+        QTest::mouseMove(window, left.toPoint());
+        QTest::mousePress(window, Qt::LeftButton, {}, left.toPoint());
+        QTest::mouseMove(window, left.toPoint() + QPoint(60, 0));
+        QTest::mouseMove(window, left.toPoint() + QPoint(120, 40));
+        QTRY_VERIFY(page->wideBlock().value("at").toReal() > 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, left.toPoint() + QPoint(120, 40));
+
+        QTRY_VERIFY(overBlock("JavaScript"));
+        click(part("codeWrap"));
+        QTRY_VERIFY(page->codeBlock().value("height").toReal() > tall);
+        QTRY_VERIFY(!part("wideBar")->isVisible());
+        click(part("codeWrap"));
+        QTRY_COMPARE(page->codeBlock().value("height").toReal(), tall);
+        QTRY_VERIFY(overBlock("Plain Text"));
+        move(QPointF(page->width() / 2, page->height() - 4));
+        QTRY_VERIFY(!part("codePill")->isVisible());
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(overBlock("JavaScript"));
+        auto *box = window->findChild<QObject *>("languageBox");
+        click(part("codeLanguage"));
+        QTRY_VERIFY(box->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!box->property("visible").toBool());
+        QVERIFY(page->editing());
+        const auto choose = [&](const QByteArray &typed) {
+            QVERIFY(overBlock("JavaScript") || overBlock("Rust"));
+            click(part("codeLanguage"));
+            QTRY_VERIFY(box->property("opened").toBool());
+            for (const char letter : typed)
+                QTest::keyClick(window, letter);
+            QTRY_COMPARE(window->findChild<QQuickItem *>("languageList")->property("currentIndex").toInt(), 0);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTRY_VERIFY(!box->property("visible").toBool());
+        };
+        choose("javascript");
+        QCOMPARE(page->markdown(), source);
+        choose("rus");
+        QCOMPARE(page->markdown(), QByteArray(source).replace("```js", "```rust"));
+        QVERIFY(app.backend.unsaved());
+        choose("mylang");
+        QCOMPARE(page->markdown(), QByteArray(source).replace("```js", "```mylang"));
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(page->markdown(), source);
+
+        QVERIFY(!page->copyCode(-1));
+        const auto languages = page->codeLanguages("c++", "cxx");
+        QCOMPARE(languages.value(0).toMap().value("id"), "cpp");
+        QVERIFY(languages.value(0).toMap().value("current").toBool());
+
+        QTRY_VERIFY(!app.backend.unsaved());
+        QVERIFY(overBlock("JavaScript"));
+        click(part("codeLanguage"));
+        QTRY_VERIFY(box->property("opened").toBool());
+        const QByteArray other = "```python\nfirst\n```\n\n" + source;
+        QVERIFY(write(path, other));
+        QTRY_COMPARE(page->markdown(), other);
+        QVERIFY(!box->property("opened").toBool());
+        QTRY_VERIFY(overBlock("Python"));
+        page->reload(source);
+        QVERIFY(page->codeBlock().isEmpty() && page->wideBlock().isEmpty());
+        QTRY_VERIFY(overBlock("JavaScript"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void diagramsZoomAndMove() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        QByteArray source = "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]\n```\n\n";
+        for (int i = 0; i < 60; ++i)
+            source += "A line of text.\n\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto number = [&](const char *key) { return page->figure().value(key).toReal(); };
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto click = [&](const QString &name) {
+            auto *button = part(name);
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(window, at);
+            QTest::mouseClick(window, Qt::LeftButton, {}, at);
+        };
+        const auto scene = [&](qreal x, qreal y) { return page->mapToScene(QPointF(x, y)).toPoint(); };
+        const auto overFigure = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, scene(page->width() / 2, y));
+                if (!page->figure().isEmpty())
+                    return true;
+            }
+            return false;
+        };
+        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) {
+            QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        const auto gesture = [&](Qt::NativeGestureType type, const QPoint &at, qreal value = 0) {
+            QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), 2, at, at, window->mapToGlobal(at), value, {});
+            QCoreApplication::sendEvent(window, &event);
+        };
+
+        QTRY_VERIFY(overFigure());
+        QVERIFY(page->codeBlock().isEmpty());
+        const QRect frame(scene(number("x"), number("y") - page->contentY()), QSize(int(number("width")), int(number("height"))));
+        const QPoint at = frame.center(), off(at.x(), scene(0, page->height() - 40).y());
+        const qlonglong id = page->figure().value("id").toLongLong();
+        QTest::mouseMove(window, at);
+        QCOMPARE(number("percent"), 100.);
+        QTRY_COMPARE(page->cursor().shape(), Qt::OpenHandCursor);
+        QTRY_VERIFY(part("diagramZoom")->isVisible() && part("diagramActions")->isVisible());
+        QCOMPARE(part("diagramZoom")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(part("diagramActions")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(part("diagramActions")->x() - part("diagramZoom")->x() - part("diagramZoom")->width(), 6.);
+
+        click("diagramIn");
+        QTRY_COMPARE(number("percent"), 125.);
+        QTRY_COMPARE(part("diagramLevel")->property("text").toString(), QString("125%"));
+        click("diagramOut");
+        QTRY_COMPARE(number("percent"), 100.);
+        for (int i = 0; i < 20; ++i)
+            page->zoomFigure(id, 1.25);
+        QTRY_COMPARE(number("percent"), 800.);
+        for (int i = 0; i < 40; ++i)
+            page->zoomFigure(id, .8);
+        QTRY_COMPARE(number("percent"), 25.);
+        click("diagramLevel");
+        QTRY_COMPARE(number("percent"), 100.);
+        click("diagramCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("flowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]"));
+        QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copied"));
+        QVERIFY(!page->copyFigure(id + 1));
+        app.backend.open(path);
+        page->reload(source + "More\n");
+        QVERIFY(page->figure().isEmpty());
+        QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copy"));
+        QTRY_VERIFY(overFigure());
+
+        QTest::mouseMove(window, at);
+        wheel(at, 120, Qt::ControlModifier);
+        QTRY_COMPARE(number("percent"), 149.);
+        QCOMPARE(page->zoom(), 1.);
+        wheel(at, -120, Qt::ControlModifier);
+        QTRY_COMPARE(number("percent"), 100.);
+        page->setEditing(true);
+        page->setSource(true);
+        QTest::qWait(200);
+        wheel(at, 120, Qt::ControlModifier);
+        QTRY_VERIFY(page->zoom() > 1);
+        page->setZoom(1);
+        page->setSource(false);
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        QTest::mouseMove(window, at);
+        const auto touchpad = [&](Qt::ScrollPhase phase, const QPoint &moved) {
+            QWheelEvent event(at, window->mapToGlobal(at), moved, moved, Qt::NoButton, Qt::ControlModifier | Qt::ShiftModifier, phase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        touchpad(Qt::ScrollBegin, {});
+        touchpad(Qt::ScrollUpdate, {0, 40});
+        touchpad(Qt::ScrollEnd, {});
+        QTRY_VERIFY(number("percent") > 100);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        const qreal top = page->contentY();
+        wheel(at, -12, {});
+        QVERIFY(page->contentY() > top);
+        page->jumpTo(top);
+
+        gesture(Qt::BeginNativeGesture, at);
+        gesture(Qt::ZoomNativeGesture, at, .2);
+        gesture(Qt::ZoomNativeGesture, off, .2);
+        gesture(Qt::EndNativeGesture, off);
+        QTRY_COMPARE(number("percent"), 149.);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        gesture(Qt::BeginNativeGesture, off);
+        gesture(Qt::ZoomNativeGesture, at, .2);
+        gesture(Qt::EndNativeGesture, at);
+        page->zoomFigure(id, 1.25);
+        QTRY_COMPARE(number("percent"), 125.);
+        page->resetFigure(id);
+        QTRY_COMPARE(number("percent"), 100.);
+        QCOMPARE(page->zoom(), 1.);
+
+        QTRY_COMPARE(part("diagramCopy")->property("glyph").toString(), QString("copy"));
+        const auto drawing = [&] {
+            const QImage image = window->grabWindow();
+            const qreal scale = qreal(image.width()) / window->width();
+            const QRect below = frame.adjusted(0, 48, 0, 0);
+            return image.copy(QRect(below.topLeft() * scale, below.size() * scale));
+        };
+        QImage before;
+        QTRY_VERIFY((before = drawing()) == drawing());
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QCOMPARE(page->cursor().shape(), Qt::ClosedHandCursor);
+        QTest::mouseMove(window, at + QPoint(30, 10));
+        QVERIFY(!part("diagramZoom")->isVisible());
+        page->setEditing(true);
+        QTRY_VERIFY(page->cursor().shape() != Qt::ClosedHandCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(30, 10));
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        page->resetFigure(id);
+        QTRY_VERIFY(drawing() == before);
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QTest::mouseMove(window, at + QPoint(30, 10));
+        QTest::mouseMove(window, at + QPoint(60, 10));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(60, 10));
+        QVERIFY(!page->hasSelection());
+        QTRY_VERIFY(part("diagramZoom")->isVisible());
+        QTRY_VERIFY(drawing() != before);
+        page->resetFigure(id);
+        QTRY_COMPARE(drawing(), before);
+
+        const int apart = QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20;
+        for (const qreal percent : {200., 100.}) {
+            QTest::qWait(apart);
+            QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+            QTRY_COMPARE(number("percent"), percent);
+        }
+        QVERIFY(!page->hasSelection());
+
+        QTest::mouseMove(window, off);
+        QTRY_VERIFY(!part("diagramZoom")->isVisible());
+        wheel(off, 120, Qt::ControlModifier);
+        QCOMPARE(page->zoom(), 1.1);
+        page->setZoom(1);
+
+        const QSize wide = window->size();
+        window->resize(360, wide.height());
+        page->setZoom(3);
+        QTRY_COMPARE(page->width(), 360.);
+        QTRY_VERIFY(overFigure() && number("width") < 150);
+        QTRY_VERIFY(part("diagramZoom")->isVisible());
+        QVERIFY(part("diagramZoom")->x() >= number("x"));
+        const auto bottom = [&](const char *name) { return part(name)->mapToScene(QPointF(0, part(name)->height())).y(); };
+        QVERIFY(part("diagramZoom")->mapToScene(QPointF()).y() >= bottom("diagramActions"));
+        page->setZoom(1);
+        window->resize(wide);
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QVERIFY(page->editing());
+        QTRY_VERIFY(overFigure());
+        QTRY_COMPARE(page->cursor().shape(), Qt::ArrowCursor);
+        page->reload("Changed\n");
+        QVERIFY(page->figure().isEmpty());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void tabsHoldTheirDocuments() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        auto *window = app.window;
+        const auto both = Qt::ControlModifier | Qt::ShiftModifier;
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto read = [&](const QString &name) { QFile file(dir.filePath(name)); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        QByteArray tall = "# Tall\n\n[b](b.md#place)\n\n";
+        for (int i = 0; i < 200; ++i)
+            tall += "word line\n\n";
+        for (int i = 0; i < 100; ++i)
+            tall += "## Part\n\ntext\n\n";
+        QVERIFY(write(dir.filePath("a.md"), tall) && write(dir.filePath("b.md"), "Bee word\n") && write(dir.filePath("c.md"), "Sea\n"));
+
+        tabs.open(dir.filePath("a.md"));
+        auto *first = app.page;
+        QTRY_VERIFY(first->contentHeight() > 2000);
+        QVERIFY(!part("tabs")->isVisible());
+        const qreal alone = first->height();
+        first->setZoom(1.2);
+        first->jumpTo(600);
+        const qreal place = first->contentY();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        for (const char letter : QByteArray("word"))
+            QTest::keyClick(window, letter);
+        QCOMPARE(first->findTotal(), 200);
+        first->jumpTo(place);
+
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QVERIFY(part("tabs")->isVisible() && part("empty")->isVisible() && !first->isVisible() && !part("findBar")->isVisible());
+        QTest::keyClick(window, Qt::Key_O);
+        QCOMPARE(QFileInfo(app.picker.folder), QFileInfo(dir.path()));
+        emit app.picker.openSelected(QUrl::fromLocalFile(dir.filePath("b.md")));
+        auto *second = tabs.current()->page();
+        QVERIFY(second != first && second->isVisible() && second->hasActiveFocus());
+        QCOMPARE(second->zoom(), 1.2);
+        QTRY_VERIFY(second->contentHeight() > 0 && second->markdown() == "Bee word\n");
+        QCOMPARE(second->height(), alone - part("tabs")->height());
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, 'x');
+        QCOMPARE(second->markdown(), QByteArray("xBee word\n"));
+        QVERIFY(tabs.data(tabs.index(1), Tabs::Unsaved).toBool() && !tabs.data(tabs.index(0), Tabs::Unsaved).toBool());
+
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QCOMPARE(tabs.currentIndex(), 0);
+        QVERIFY(first->isVisible() && !second->isVisible() && first->hasActiveFocus() && !first->editing());
+        QCOMPARE(first->contentY(), place);
+        QVERIFY(part("findBar")->isVisible());
+        QCOMPARE(part("findField")->property("text").toString(), QString("word"));
+        QCOMPARE(first->findTotal(), 200);
+        first->goToHeadingAt(60);
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(window, Qt::Key_B, both);
+            QTRY_COMPARE(part("outline")->property("count").toInt(), 101);
+            QTRY_VERIFY(qAbs(part("outline")->property("contentY").toReal() + part("outline")->height() / 2 - 60 * 28) < 60);
+            QTest::keyClick(window, Qt::Key_B, both);
+            QVERIFY(first->hasActiveFocus());
+        }
+        first->jumpTo(place);
+        QTest::keyClick(window, Qt::Key_Tab, both);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QVERIFY(second->editing() && second->hasActiveFocus() && !part("findBar")->isVisible());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(second->markdown(), QByteArray("Bee word\n"));
+        QTest::keyClick(window, 'y');
+        QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(tabs.currentIndex(), 0);
+
+        QVERIFY(write(dir.filePath("b.md"), "Other\n"));
+        QTRY_VERIFY(tabs.at(1)->backend()->changedOnDisk());
+        QCOMPARE(second->markdown(), QByteArray("yBee word\n"));
+        tabs.open(dir.filePath("b.md"));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+
+        auto *leaving = window->findChild<QObject *>("leaving");
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QCOMPARE(second->markdown(), QByteArray("yBee word\n"));
+
+        tabs.open(dir.filePath("c.md"), {}, true);
+        QCOMPARE(tabs.count(), 3);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QCOMPARE(tabs.data(tabs.index(2), Tabs::Name).toString(), QString("c.md"));
+        QTest::keyClick(window, Qt::Key_9, Qt::AltModifier);
+        QCOMPARE(tabs.currentIndex(), 2);
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QTest::keyClick(window, Qt::Key_T, both);
+        QCOMPARE(tabs.count(), 3);
+        QCOMPARE(tabs.current()->backend()->name(), QString("c.md"));
+
+        QTRY_COMPARE(part("tabList")->property("count").toInt(), 3);
+        QTest::qWait(50);
+        const auto middleOf = [&](int index) {
+            QQuickItem *cell = nullptr;
+            QMetaObject::invokeMethod(part("tabList"), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, cell), Q_ARG(int, index));
+            return cell ? cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint() : QPoint();
+        };
+        QTest::mousePress(window, Qt::LeftButton, {}, middleOf(2));
+        QTest::mouseMove(window, middleOf(1));
+        QTest::mouseMove(window, middleOf(0) - QPoint(20, 0));
+        QTest::mouseMove(window, middleOf(0) - QPoint(22, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, middleOf(0) - QPoint(22, 0));
+        QCOMPARE(tabs.at(0)->backend()->name(), QString("c.md"));
+        QCOMPARE(tabs.currentIndex(), 0);
+        QTest::qWait(50);
+        QTest::mouseClick(window, Qt::MiddleButton, {}, middleOf(0));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.current()->page(), second);
+        QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+        QCOMPARE(read("b.md"), QByteArray("Other\n"));
+    }
+
+    void manyTabsScroll_data() {
+        QTest::addColumn<Qt::LayoutDirection>("direction");
+        QTest::newRow("left to right") << Qt::LeftToRight;
+        QTest::newRow("right to left") << Qt::RightToLeft;
+    }
+
+    void manyTabsScroll() {
+        QFETCH(Qt::LayoutDirection, direction);
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QGuiApplication::setLayoutDirection(direction);
+        const auto back = qScopeGuard([] { QGuiApplication::setLayoutDirection(Qt::LeftToRight); });
+        QList<QUrl> urls;
+        for (int i = 0; i < 20; ++i) {
+            const QString path = dir.filePath(QString("chapter %1.md").arg(i));
+            QVERIFY(write(path, "x"));
+            urls << QUrl::fromLocalFile(path);
+        }
+        app.tabs.openUrls(urls);
+        auto *list = item(app.window->contentItem(), "tabList");
+        const auto shows = [&](int index) {
+            QQuickItem *cell = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, cell), Q_ARG(int, index));
+            const qreal x = cell ? cell->mapToItem(list, QPointF()).x() : -1;
+            return cell && x >= -1 && x + cell->width() <= list->width() + 1;
+        };
+        const bool mirrored = direction == Qt::RightToLeft;
+        QTRY_VERIFY(shows(0) && !shows(19));
+        const auto turn = [&](int by) {
+            const QPointF at(mirrored ? 100 : list->width() - 100, 15);
+            QWheelEvent event(at, app.window->mapToGlobal(at), {}, QPoint(0, by), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(app.window, &event);
+        };
+        for (int i = 0; i < 60; ++i)
+            turn(-120);
+        QTRY_VERIFY(shows(19) && !shows(0));
+        for (int i = 0; i < 60; ++i)
+            turn(120);
+        QTRY_VERIFY(shows(0));
+        app.tabs.step(-1);
+        QCOMPARE(app.tabs.currentIndex(), 19);
+        QTRY_VERIFY(shows(19));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void linksOpenInTabs() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QVERIFY(write(dir.filePath("a.md"), "[link](b.md)\n") && write(dir.filePath("b.md"), "Bee\n"));
+        app.tabs.open(dir.filePath("a.md"));
+        QTRY_VERIFY(app.page->contentHeight() > 0);
+        QPoint link;
+        QTRY_VERIFY([&] {
+            for (int y = 4; y < 120; y += 4)
+                for (int x = 0; x < app.page->width(); x += 10) {
+                    link = app.page->mapToScene(QPointF(x, y)).toPoint();
+                    QTest::mouseMove(app.window, link);
+                    if (app.page->cursor().shape() == Qt::PointingHandCursor)
+                        return true;
+                }
+            return false;
+        }());
+        QTest::mouseClick(app.window, Qt::MiddleButton, {}, link);
+        QCOMPARE(app.tabs.count(), 2);
+        QCOMPARE(app.tabs.currentIndex(), 0);
+        app.tabs.close(1);
+        QCOMPARE(app.tabs.count(), 1);
+        QTest::qWait(300);
+        QTest::mouseClick(app.window, Qt::LeftButton, Qt::ControlModifier, link);
+        QCOMPARE(app.tabs.count(), 2);
+        QCOMPARE(app.tabs.currentIndex(), 0);
+        app.tabs.close(1);
+        QTest::qWait(600);
+        QTest::mouseClick(app.window, Qt::LeftButton, {}, link);
+        QCOMPARE(app.tabs.count(), 1);
+        QCOMPARE(app.backend.name(), QString("b.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void newTabsFollowHowAFileIsOpened() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        auto *window = app.window;
+        QByteArray tall;
+        for (int i = 0; i < 60; ++i)
+            tall += "## Part " + QByteArray::number(i) + "\n\ntext\n\n";
+        QVERIFY(QDir(dir.path()).mkdir("sub"));
+        QVERIFY(write(dir.filePath("a.md"), tall) && write(dir.filePath("b.md"), tall) && write(dir.filePath("c.md"), "Sea\n") && write(dir.filePath("d.md"), "Dee\n"));
+        const auto names = [&] {
+            QStringList found;
+            for (int i = 0; i < tabs.count(); ++i)
+                found << tabs.at(i)->backend()->name();
+            return found.join(' ');
+        };
+        const auto now = [&] { return tabs.current()->backend()->name(); };
+        const auto click = [&](const QString &name, Qt::MouseButton button = Qt::LeftButton, bool twice = false) {
+            QQuickItem *found = nullptr;
+            const auto row = [&] {
+                const auto *rows = item(window->contentItem(), "files")->property("contentItem").value<QQuickItem *>();
+                for (QQuickItem *child : rows->childItems())
+                    if (child->property("title").toString() == name && child->isVisible())
+                        found = child;
+                return found != nullptr;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(row(), 3000);
+            const QPoint at = found->mapToScene(QPointF(found->width() / 2, found->height() / 2)).toPoint();
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+            QTest::mouseClick(window, button, {}, at);
+            if (twice)
+                QTest::mouseDClick(window, button, {}, at);
+        };
+
+        emit app.picker.openSelected(QUrl::fromLocalFile(dir.filePath("a.md")));
+        QCOMPARE(names(), QString("a.md"));
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(app.page->contentHeight() > 2000);
+        app.page->jumpTo(900);
+        click("b.md");
+        QCOMPARE(names(), QString("b.md"));
+        click("a.md");
+        QCOMPARE(names(), QString("a.md"));
+
+        QTRY_VERIFY(app.page->contentHeight() > 2000);
+        app.page->jumpTo(900);
+        const qreal place = app.page->contentY();
+        click("b.md", Qt::LeftButton, true);
+        QCOMPARE(names(), QString("a.md b.md"));
+        QCOMPARE(now(), QString("b.md"));
+        click("b.md", Qt::LeftButton, true);
+        QCOMPARE(tabs.count(), 2);
+        tabs.activate(0);
+        QTRY_COMPARE(tabs.current()->page()->contentY(), place);
+        tabs.activate(1);
+        tabs.open(dir.filePath("d.md"));
+        tabs.open(dir.filePath("b.md"), {}, true);
+        tabs.keep(dir.filePath("d.md"));
+        QCOMPARE(names(), QString("a.md d.md b.md"));
+        tabs.open(dir.filePath("none.md"));
+        tabs.keep(dir.filePath("none.md"));
+        QCOMPARE(tabs.count(), 3);
+        tabs.close(1);
+        QCOMPARE(names(), QString("a.md b.md"));
+        tabs.activate(0);
+        QSignalSpy reads(tabs.current()->backend(), &Backend::opened);
+        tabs.openInFront(dir.filePath("a.md"));
+        tabs.open(dir.filePath("a.md"));
+        QCOMPARE(reads.count(), 0);
+        QVERIFY(write(dir.filePath("gone.md"), "Gone\n"));
+        tabs.open(dir.filePath("gone.md"), {}, true);
+        QVERIFY(QFile::remove(dir.filePath("gone.md")));
+        tabs.openInFront(dir.filePath("gone.md"));
+        QVERIFY(tabs.current()->backend()->path() == dir.filePath("gone.md") && tabs.current()->backend()->error().isEmpty());
+        tabs.close(tabs.currentIndex());
+        tabs.add();
+        const int count = tabs.count();
+        tabs.open(dir.filePath("d.md"), {}, true);
+        QCOMPARE(tabs.count(), count);
+        QCOMPARE(tabs.current()->backend()->path(), dir.filePath("d.md"));
+        Tabs missing;
+        missing.openUrls({QUrl::fromLocalFile(dir.filePath("none.md")), QUrl::fromLocalFile(dir.filePath("a.md")), QUrl::fromLocalFile(dir.filePath("b.md"))});
+        QCOMPARE(missing.count(), 2);
+        QCOMPARE(missing.at(0)->backend()->path(), dir.filePath("a.md"));
+        QVERIFY(missing.current() == missing.at(0) && !missing.current()->backend()->error().isEmpty());
+        tabs.close(tabs.currentIndex());
+        tabs.activate(0);
+
+        click("c.md", Qt::RightButton);
+        auto *menu = window->findChild<QObject *>("fileMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(names(), QString("a.md c.md b.md"));
+        QCOMPARE(now(), QString("c.md"));
+        click("sub", Qt::RightButton);
+        QTest::qWait(50);
+        QVERIFY(!menu->property("visible").toBool());
+
+        tabs.current()->page()->setEditing(true);
+        QTest::keyClick(window, Qt::Key_Escape);
+        tabs.current()->backend()->typed();
+        click("d.md");
+        QCOMPARE(names(), QString("a.md c.md d.md b.md"));
+        QCOMPARE(now(), QString("d.md"));
+        QVERIFY(tabs.at(1)->backend()->unsaved() && !tabs.at(1)->backend()->leaving());
+        click("a.md");
+        QCOMPARE(tabs.count(), 4);
+        QCOMPARE(now(), QString("a.md"));
+
+        QVERIFY(write(dir.filePath("e.md"), "E\n") && write(dir.filePath("f.md"), "F\n"));
+        tabs.openUrls({QUrl::fromLocalFile(dir.filePath("e.md")), QUrl::fromLocalFile(dir.filePath("none.md")), QUrl::fromLocalFile(dir.filePath("f.md"))});
+        QCOMPARE(names(), QString("a.md e.md f.md c.md d.md b.md"));
+        QCOMPARE(now(), QString("e.md"));
+        QVERIFY(tabs.current()->backend()->error().contains("none.md"));
+        tabs.add();
+        tabs.openUrls({QUrl::fromLocalFile(dir.filePath("f.md"))});
+        QCOMPARE(tabs.count(), 6);
+        QCOMPARE(now(), QString("f.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void aLinkFindsItsHeadingInATabNotShownYet() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray tall = "# Top\n\n";
+        for (int i = 0; i < 100; ++i)
+            tall += "text\n\n";
+        QVERIFY(write(dir.filePath("a.md"), "A\n") && write(dir.filePath("b.md"), tall + "## Place\n\n" + tall));
+        app.tabs.open(dir.filePath("a.md"));
+        app.tabs.open(dir.filePath("b.md"), {}, true);
+        app.tabs.open(dir.filePath("b.md"), "place");
+        QCOMPARE(app.tabs.currentIndex(), 1);
+        QTRY_VERIFY(app.tabs.current()->page()->contentY() > 1000);
+    }
+
+    void closingAsksForEachUnsavedTab() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        const auto read = [&](const QString &name) { QFile file(dir.filePath(name)); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        for (const char *name : {"a.md", "b.md", "c.md"}) {
+            QVERIFY(write(dir.filePath(name), name));
+            tabs.open(dir.filePath(name), {}, tabs.count() > 1 || !app.backend.path().isEmpty());
+            if (tabs.count() > 1)
+                tabs.activate(tabs.currentIndex() + 1);
+            auto *page = tabs.current()->page();
+            QTRY_VERIFY(page->contentHeight() > 0);
+            QTest::keyClick(app.window, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(app.window, Qt::Key_Home, Qt::ControlModifier);
+            QTest::keyClick(app.window, 'x');
+            QCOMPARE(page->markdown(), QByteArray("x") + name);
+        }
+        QCOMPARE(tabs.count(), 3);
+        auto *leaving = app.window->findChild<QObject *>("leaving");
+        const auto asksAbout = [&](const char *name) {
+            return leaving->property("opened").toBool() && leaving->property("title").toString().contains(name);
+        };
+        const auto answer = [&](const char *name) {
+            auto *button = leaving->findChild<QQuickItem *>(name);
+            QVERIFY(button);
+            QTRY_VERIFY(button->hasActiveFocus() || button->objectName() != "askYes");
+            QTest::mouseClick(app.window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+
+        app.window->close();
+        QTRY_VERIFY(asksAbout("a.md"));
+        answer("askOther");
+        QTRY_VERIFY(asksAbout("b.md"));
+        QTest::qWait(300);
+        QTest::keyClick(app.window, Qt::Key_Escape);
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QVERIFY(app.window->isVisible());
+        QCOMPARE(tabs.count(), 3);
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(tabs.at(i)->backend()->unsaved() && !tabs.at(i)->backend()->leaving());
+            QVERIFY(tabs.at(i)->page()->markdown().startsWith('x'));
+        }
+
+        app.window->close();
+        QTRY_VERIFY(asksAbout("a.md"));
+        answer("askYes");
+        QTRY_VERIFY(asksAbout("b.md"));
+        QTest::qWait(300);
+        answer("askOther");
+        QTRY_VERIFY(asksAbout("c.md"));
+        QTest::qWait(300);
+        answer("askYes");
+        QTRY_VERIFY(!app.window->isVisible());
+        QCOMPARE(read("a.md"), QByteArray("xa.md"));
+        QCOMPARE(read("b.md"), QByteArray("b.md"));
+        QCOMPARE(read("c.md"), QByteArray("xc.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void sameNamesShowTheirFolders() {
+        QTemporaryDir dir;
+        QList<QUrl> urls;
+        for (const char *name : {"one/x/README.md", "two/x/README.md", "two/y/README.md", "two/y/other.md"}) {
+            QVERIFY(QDir(dir.path()).mkpath(QFileInfo(name).path()) && write(dir.filePath(name), "# x"));
+            urls << QUrl::fromLocalFile(dir.filePath(name));
+        }
+        Tabs tabs;
+        tabs.openUrls(urls);
+        const auto folders = [&] {
+            QStringList found;
+            for (int i = 0; i < tabs.count(); ++i)
+                found << tabs.data(tabs.index(i), Tabs::Folder).toString();
+            return found;
+        };
+        QCOMPARE(folders(), QStringList({"one/x", "two/x", "two/y", ""}));
+        tabs.close(0);
+        QCOMPARE(folders(), QStringList({"x", "y", ""}));
+        tabs.close(0);
+        QCOMPARE(folders(), QStringList({"", ""}));
+        tabs.reopen();
+        tabs.reopen();
+        QCOMPARE(folders(), QStringList({"one/x", "two/x", "two/y", ""}));
+        QCOMPARE(tabs.currentIndex(), 0);
+        QVERIFY(QFile::remove(dir.filePath("one/x/README.md")));
+        tabs.close(0);
+        tabs.reopen();
+        QCOMPARE(tabs.count(), 3);
+        QVERIFY(tabs.current()->backend()->error().contains("README.md"));
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
@@ -957,7 +2302,7 @@ private slots:
         QTRY_VERIFY(bar->opacity() > .9);
         QTRY_COMPARE(bar->opacity(), 0.);
 
-        auto *track = window->findChild<QQuickItem *>("scrollTrack");
+        auto *track = item(bar, "scrollTrack");
         QVERIFY(track);
         QCOMPARE(track->width(), 3.);
         QTest::mouseMove(window, QPoint(window->width() - 12, 200));
@@ -1200,7 +2545,7 @@ private slots:
         QTest::mouseMove(window, QPoint(window->width() - 60, window->height() - 60));
         QTRY_VERIFY(!firstRow->property("highlighted").toBool());
         const qreal zoom = page->property("zoom").toReal();
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 7; ++i)
             QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
         QVERIFY(page->property("zoom").toReal() > zoom);
@@ -1227,7 +2572,8 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_config;
+    QTemporaryDir m_cache;
+    std::unique_ptr<QTemporaryDir> m_config;
 };
 
 QTEST_MAIN(MarkdownPreviewTests)

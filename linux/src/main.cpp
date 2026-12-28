@@ -1,3 +1,5 @@
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -7,22 +9,27 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
+#include <future>
 
-#include "backend.h"
+#include "defaultapp.h"
+#include "folderplaces.h"
 #include "foldertree.h"
 #include "fonts.h"
+#include "frames.h"
 #include "markdownpage.h"
 #include "portalfilepicker.h"
+#include "tabs.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
+    const std::future<void> warm = std::async(std::launch::async, Frames::warmUp);
     app.setApplicationName("markdown-preview");
     app.setApplicationVersion("0.1.0");
 
     app.setDesktopFileName("markdown-preview");
-    app.setWindowIcon(QIcon::fromTheme("markdown-preview", QIcon(":/markdown-preview.svg")));
+    app.setWindowIcon(QIcon(":/markdown-preview.svg"));
 
     QQuickStyle::setStyle("Material");
 
@@ -31,9 +38,11 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Fonts fonts;
-    FolderTree files;
+    DefaultApp defaultApp;
+    FolderPlaces places;
     PortalFilePicker picker;
-    Backend backend(&picker);
+    FolderTree files(places, &picker);
+    Tabs tabs(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
     qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
     qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
@@ -44,13 +53,26 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("fonts", &fonts);
+    engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
     engine.rootContext()->setContextProperty("files", &files);
-    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
-    if (const QStringList arguments = app.arguments(); arguments.size() > 1)
-        backend.open(arguments.at(1));
+    QList<QUrl> urls;
+    for (const QString &argument : app.arguments().mid(1)) {
+        const QString path = QDir::current().absoluteFilePath(argument);
+        if (QFileInfo(path).isDir())
+            files.showFolder(path);
+        else
+            urls << QUrl::fromLocalFile(path);
+    }
+    const QString favorite = app.arguments().size() < 2 ? places.lastFavorite() : QString();
+    if (const QString file = favorite.isEmpty() ? QString() : places.lastFile(favorite); !file.isEmpty())
+        urls << QUrl::fromLocalFile(file);
+    tabs.openUrls(urls);
+    if (!favorite.isEmpty() && tabs.current()->backend()->path().isEmpty())
+        files.showFolder(favorite);
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');

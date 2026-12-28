@@ -5,6 +5,7 @@ Menu {
     id: menu
 
     readonly property bool shown: opened || enter && enter.running
+    property int mostWidth: 10000
     readonly property int rowRadius: Math.min(5, theme.radius)
 
     function drop(button) {
@@ -22,7 +23,7 @@ Menu {
         let widest = 160
         for (let i = 0; i < count; ++i)
             widest = Math.max(widest, itemAt(i).implicitWidth)
-        return widest + leftPadding + rightPadding
+        return Math.min(widest, mostWidth) + leftPadding + rightPadding
     }
     background: Rectangle {
         color: theme.light ? theme.background : Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.04))
