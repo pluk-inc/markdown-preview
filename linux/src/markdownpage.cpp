@@ -8,7 +8,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QGuiApplication>
-#include <QImageReader>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
 #include <QPainter>
@@ -124,6 +123,7 @@ MarkdownPage::MarkdownPage(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
     setAcceptHoverEvents(true);
     m_pool.setMaxThreadCount(2);
+    startPictures();
     connect(&m_blink, &QTimer::timeout, this, [this] {
         const bool still = m_caretStill.hasExpired(10000);
         m_caretOn = still || !m_caretOn;
@@ -188,7 +188,6 @@ void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const
     m_folder = folder;
     m_fragment = fragment;
     m_hasDocument = true;
-    ++m_document;
     stopMotion();
     m_pressed = m_dragging = false;
     if (m_frames)
@@ -208,7 +207,6 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
         if (picture(it.key()) != it.value()) {
-            ++m_document;
             forgetImages();
             break;
         }
@@ -241,6 +239,7 @@ void MarkdownPage::giveDocument() {
     forgetCode();
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
+    m_web.stop();
     forgetImages();
     m_markdown.clear();
     m_jumped.reset();
@@ -360,9 +359,12 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
         polish();
     if (change == ItemSceneChange) {
         disconnect(m_activeWatch);
+        watchExposure(data.window);
         if (data.window)
             m_activeWatch = connect(data.window, &QWindow::activeChanged, this, &MarkdownPage::updateKeys);
     }
+    if (change == ItemVisibleHasChanged)
+        playPictures();
     if (change == ItemActiveFocusHasChanged) {
         if (!data.boolValue)
             m_preedit = {};
@@ -387,6 +389,7 @@ void MarkdownPage::frameDone() {
     updateHeading();
     if (mdcore_wants_images(core()))
         answerImages();
+    playPictures();
     drawFigures();
     updateCursor();
     findWideBlocks();
@@ -942,16 +945,6 @@ void MarkdownPage::followLink(const QByteArray &href) {
         emit documentRequested(path, fragment);
 }
 
-QString MarkdownPage::imagePath(const QByteArray &address) const {
-    const QUrl url(QString::fromUtf8(address));
-    QString path;
-    if (url.isLocalFile())
-        path = url.toLocalFile();
-    else if (url.scheme().isEmpty() && url.host().isEmpty())
-        path = QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded));
-    return QFileInfo(path).isFile() ? path : QString();
-}
-
 void MarkdownPage::setLanguage(const QString &language) {
     if (language == m_language)
         return;
@@ -972,57 +965,6 @@ void MarkdownPage::giveMessages() {
     };
     const mdcore_figure_messages messages{words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]};
     mdcore_set_figure_messages(core(), &messages);
-}
-
-MarkdownPage::Picture MarkdownPage::picture(const QString &path) {
-    const QFileInfo file(path);
-    return file.exists() ? Picture{file.size(), file.lastModified()} : Picture{};
-}
-
-void MarkdownPage::forgetImages() {
-    m_pictures.clear();
-    mdcore_forget_images(core());
-}
-
-void MarkdownPage::answerImages() {
-    std::vector<QByteArray> addresses;
-    std::vector<mdcore_image_size> sizes;
-    long length = 0, wide = 0, high = 0;
-    while (const char *wanted = mdcore_image_wanted(core(), &length, &wide, &high)) {
-        const QByteArray address(wanted, length);
-        const QString path = imagePath(address);
-        if (wide == 0) {
-            if (!path.isEmpty())
-                m_pictures.insert(path, picture(path));
-            QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
-            QSize size = reader.canRead() ? reader.size() : QSize();
-            if (reader.transformation() & QImageIOHandler::TransformationRotate90)
-                size.transpose();
-            const bool vector = reader.format().startsWith("svg");
-            addresses.push_back(address);
-            sizes.push_back({nullptr, length, double(std::max(0, size.width())), double(std::max(0, size.height())), vector ? 0 : std::max(0, size.width())});
-            continue;
-        }
-        m_pool.start([this, address, path, size = QSize(int(wide), int(high)), document = m_document] {
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? size.transposed() : size);
-            const QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            QMetaObject::invokeMethod(this, [this, address, image, document] {
-                if (image.isNull() || document != m_document)
-                    return;
-                mdcore_set_image_pixels(core(), address.constData(), address.size(), image.constBits(), image.width(), image.height(), image.bytesPerLine());
-                ask();
-            }, Qt::QueuedConnection);
-        });
-    }
-    if (sizes.empty())
-        return;
-    for (size_t i = 0; i < sizes.size(); ++i)
-        sizes[i].address = addresses[i].constData();
-    mdcore_set_image_sizes(core(), sizes.data(), long(sizes.size()));
-    updateArea();
-    ask();
 }
 
 void MarkdownPage::drawFigures() {

@@ -37,7 +37,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             cmake gcc make pkgconf \
             cairo fontconfig freetype2 fribidi harfbuzz libglvnd libthai libunibreak \
-            qt6-base qt6-declarative qt6-svg \
+            qt6-base qt6-declarative qt6-imageformats qt6-svg \
             ttf-dejavu ttf-liberation
 
       - name: Install Odin

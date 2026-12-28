@@ -4,12 +4,12 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, pictures from the web, animated pictures, and
-a diagram in a window of its own.
+Not here yet: tabs, settings, animated PNG pictures and SVG pictures that
+CSS animates (they show and do not move), and a diagram in a window of its own.
 
 ## Build
 
-Needs Odin on the `PATH`, CMake, Qt 6 (base, declarative, svg, wayland), and
+Needs Odin on the `PATH`, CMake, Qt 6 (base, declarative, svg, imageformats, wayland), and
 the libraries of the core: harfbuzz, freetype, fontconfig, fribidi, libthai,
 libunibreak, cairo, and EGL.
 
@@ -72,8 +72,37 @@ drawing, and a double click makes it twice as large, or 100 % again. The wheel
 alone scrolls the page. Copy takes the source of the diagram.
 The pills have the color of the page, as the frame of a diagram has.
 
+## Pictures
+
+A page shows pictures of files, of the web, and those written in the document
+itself (`data:`). `src/pagepictures.cpp` answers the core, `WebPictures` loads,
+and `PictureReader` decodes on a thread of the page's pool.
+
+- Only `https`: an `http` address is asked for as `https`, as on the Mac. No
+  cookies and no referrer are sent, a redirect stays on `https`, and an SVG of
+  the web that names other files does not show.
+- At most 6 loads at a time, 64 MB and 5 minutes for a picture, 5 redirects,
+  and 30 seconds of silence. A picture has at most 8192 pixels on a side.
+- For a picture out of the view, a load stops when the size is known (64 KB).
+- The last pictures stay in memory while the document is open, and in the cache
+  folder (256 MB) for as long as their server allows, so an edit or a change of
+  the file loads nothing again.
+- Until a picture is there, and when there is none, its place is a small box.
+  A load that failed is tried again when the document is opened again.
+- `SvgMotion` works out what the `animate`, `animateTransform` and `set`
+  elements of an SVG give at a time, and Qt draws that: the animations of Qt's
+  own SVG reader leave shapes out. An animation that starts at a click or after
+  another one does not run.
+  It aims for 60 frames a second: frames are drawn a few ahead on threads, and
+  those of a loop are kept, packed, so only its first turn costs much.
+- GIF, WebP and SVG pictures move while they are in the view, the window shows, and
+  the desktop does not ask for less motion (Qt 6.12). A GIF or WebP larger
+  than 4096 by 4096 pixels does not move.
+
 ## Things that are easy to break
 
+- `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
+  connection, and `abort` then leaves the connection open.
 - The core answers no question while it draws, so the heading of the page and
   the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its

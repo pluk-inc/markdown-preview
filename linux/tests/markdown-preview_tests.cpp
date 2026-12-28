@@ -11,19 +11,24 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QClipboard>
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <memory>
 #include <unistd.h>
 
 #include "backend.h"
 #include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
+#include "svgmotion.h"
 #include "theme.h"
 #include "translator.h"
+#include "webpictures.h"
 
 namespace {
 
@@ -74,6 +79,15 @@ struct App {
             page = window->findChild<MarkdownPage *>("page");
     }
 
+    bool shows(const QColor &color) const {
+        const QImage image = window->grabWindow();
+        for (int y = 0; y < image.height(); y += 4)
+            for (int x = 0; x < image.width(); x += 4)
+                if (image.pixelColor(x, y).rgb() == color.rgb())
+                    return true;
+        return false;
+    }
+
     Translator translator;
     Theme theme;
     Backend backend;
@@ -83,6 +97,52 @@ struct App {
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
     MarkdownPage *page = nullptr;
+};
+
+QByteArray png(QSize size, const QColor &color) {
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(color);
+    QBuffer buffer;
+    image.save(&buffer, "PNG");
+    return buffer.data();
+}
+
+QByteArray response(const QByteArray &body, const QByteArray &head = "HTTP/1.1 200 OK\r\nCache-Control: no-store") {
+    return head + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+}
+
+struct WebServer : QTcpServer {
+    WebServer() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            ++open;
+            most = std::max(most, open);
+            connect(socket, &QTcpSocket::disconnected, this, [this, socket] {
+                --open;
+                socket->deleteLater();
+            });
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                const QByteArray request = socket->readAll();
+                const QByteArray path = request.split(' ').value(1);
+                requests << request;
+                ++asked[path];
+                if (silent.contains(path))
+                    return;
+                socket->write(answers.value(path, response({}, "HTTP/1.1 404 Not Found")));
+                socket->disconnectFromHost();
+            });
+        });
+        listen(QHostAddress::LocalHost);
+        WebPictures::allowsPlainHttp = true;
+    }
+    ~WebServer() override { WebPictures::allowsPlainHttp = false; }
+    QByteArray at(const QByteArray &path) const { return "http://127.0.0.1:" + QByteArray::number(serverPort()) + path; }
+
+    QHash<QByteArray, QByteArray> answers;
+    QSet<QByteArray> silent;
+    QHash<QByteArray, int> asked;
+    QList<QByteArray> requests;
+    int open = 0, most = 0;
 };
 
 QString fakeHyprctl(const QString &directory) {
@@ -204,9 +264,15 @@ class MarkdownPreviewTests : public QObject {
 
 private slots:
     void initTestCase() {
-        QVERIFY(m_config.isValid());
-        qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
+        QVERIFY(m_cache.isValid());
+        qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8());
         QQuickStyle::setStyle("Material");
+    }
+
+    void init() {
+        m_config = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_config->isValid());
+        qputenv("XDG_CONFIG_HOME", m_config->path().toUtf8());
     }
 
     void treeShowsFoldersAndMarkdown() {
@@ -300,27 +366,285 @@ private slots:
         QTemporaryDir dir;
         App app(dir.path());
         QVERIFY(app.window && app.page);
-        const auto paint = [&](int side, const QColor &color) {
-            QImage image(side, side, QImage::Format_RGB32);
-            image.fill(color);
-            return image.save(dir.filePath("a.png"));
-        };
-        const auto shows = [&](const QColor &color) {
-            const QImage image = app.window->grabWindow();
-            for (int y = 0; y < image.height(); y += 4)
-                for (int x = 0; x < image.width(); x += 4)
-                    if (image.pixelColor(x, y).rgb() == color.rgb())
-                        return true;
-            return false;
-        };
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n"));
-        QVERIFY(paint(100, Qt::red));
+        QVERIFY(write(dir.filePath("a.png"), png({100, 100}, Qt::red)));
         app.backend.open(dir.filePath("a.md"));
-        QTRY_VERIFY(shows(Qt::red));
-        QVERIFY(paint(160, Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+        QVERIFY(write(dir.filePath("a.png"), png({160, 160}, Qt::blue)));
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n\nMore\n"));
-        QTRY_VERIFY(shows(Qt::blue));
-        QVERIFY(!shows(Qt::red));
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QVERIFY(!app.shows(Qt::red));
+    }
+
+    void showsPicturesFromTheWeb() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.answers = {{"/red.png", response(png({60, 60}, Qt::red), "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nSet-Cookie: who=you")},
+                          {"/there", response({}, "HTTP/1.1 302 Found\r\nLocation: /blue.png")},
+                          {"/blue.png", response(png({60, 60}, Qt::blue))},
+                          {"/file", response({}, "HTTP/1.1 302 Found\r\nLocation: " + QUrl::fromLocalFile(dir.filePath("secret.png")).toEncoded())},
+                          {"/badge", response("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><image width='60' height='60' href='data:image/svg+xml;base64,"
+                                              + QByteArray("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='#123456'/></svg>").toBase64()
+                                              + "'/></svg>")},
+                          {"/nested", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                               "<image width='60' height='60' xlink:href='data:image/png;base64,"
+                                               + ("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                                  "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>").toBase64()
+                                               + "'/></svg>")},
+                          {"/drawing", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                                "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>")}};
+        QVERIFY(write(dir.filePath("secret.png"), png({60, 60}, Qt::green)));
+        QVERIFY(write(dir.filePath("a.png"), png({60, 60}, Qt::cyan)));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text;
+        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/nested", "/badge", "/none.png"})
+            text += "![](" + server.at(path) + ")\n";
+        text += "\n![](data:image/png;base64," + png({60, 60}, Qt::magenta).toBase64() + ")\n\n![](a.png)\n\n";
+        QVERIFY(write(dir.filePath("a.md"), text));
+        app.backend.open(dir.filePath("a.md"));
+        QTRY_VERIFY(app.shows(Qt::red) && app.shows(Qt::blue) && app.shows(Qt::magenta) && app.shows(Qt::cyan));
+        QTRY_COMPARE(server.requests.size(), 8);
+        QTRY_VERIFY(app.shows(QColor("#123456")));
+        QVERIFY(!app.shows(Qt::green));
+        for (const QByteArray &request : std::as_const(server.requests)) {
+            const QByteArray lower = request.toLower();
+            QVERIFY(lower.contains("user-agent: markdownpreview\r\n"));
+            QVERIFY(!lower.contains("cookie:") && !lower.contains("referer:"));
+        }
+
+        QVERIFY(write(dir.filePath("a.png"), png({80, 80}, Qt::yellow)));
+        QVERIFY(write(dir.filePath("a.md"), text + "More\n"));
+        QTRY_VERIFY(app.shows(Qt::yellow) && app.shows(Qt::red) && app.shows(Qt::blue));
+        QCOMPARE(server.asked["/red.png"], 1);
+        QCOMPARE(server.asked["/blue.png"], 1);
+
+        server.answers["/kept.png"] = response(png({60, 60}, Qt::red), "HTTP/1.1 200 OK\r\nCache-Control: max-age=600");
+        for (int i = 0; i < 2; ++i) {
+            app.page->open("![](" + server.at("/kept.png") + ")", dir.path());
+            QTRY_VERIFY(app.shows(Qt::red));
+            app.page->open("Nothing", dir.path());
+            QTRY_VERIFY(!app.shows(Qt::red));
+        }
+        QCOMPARE(server.asked["/kept.png"], 1);
+    }
+
+    void aPictureThatArrivesKeepsTheTextInPlace() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.silent = {"/late.png"};
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text = "![](" + server.at("/late.png") + ")\n\n";
+        for (int i = 0; i < 200; ++i)
+            text += "Line " + QByteArray::number(i) + " of the text.\n\n";
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        QTRY_COMPARE(server.asked["/late.png"], 1);
+        app.page->jumpTo(1500);
+        const auto part = [&] { return app.window->grabWindow().copy(100, 100, app.window->width() - 200, app.window->height() - 200); };
+        QTRY_VERIFY(part() == part() && app.page->contentY() == 1500);
+        QTest::qWait(100);
+        const QImage before = part();
+        const qreal length = app.page->contentHeight();
+        for (auto *socket : server.findChildren<QTcpSocket *>()) {
+            socket->write(response(png({300, 400}, Qt::red)));
+            socket->disconnectFromHost();
+        }
+        QTRY_VERIFY(app.page->contentHeight() > length + 300);
+        QTest::qWait(100);
+        QCOMPARE(part(), before);
+    }
+
+    void loadsOfAnotherDocumentStop() {
+        QTemporaryDir dir;
+        WebServer server;
+        server.answers = {{"/red.png", response(png({60, 60}, Qt::red))}};
+        QByteArray text;
+        for (int i = 0; i < 20; ++i) {
+            const QByteArray path = "/slow" + QByteArray::number(i);
+            server.silent << path;
+            text += "![](" + server.at(path) + ")\n";
+        }
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        QTRY_COMPARE(server.open, WebPictures::most);
+        app.page->open("![](" + server.at("/red.png") + ")", dir.path());
+        QTRY_VERIFY(app.shows(Qt::red));
+        QTRY_COMPARE(server.open, 0);
+        QCOMPARE(server.requests.size(), WebPictures::most + 1);
+    }
+
+    void limitsWhatItLoads() {
+        QCOMPARE(WebPictures::url("http://a.example:80/b.png"), QUrl("https://a.example/b.png"));
+        QCOMPARE(WebPictures::url(" HTTPS://a.example/b.png"), QUrl("https://a.example/b.png"));
+        for (const char *address : {"file:///etc/passwd", "ftp://a.example/b.png", "b.png", "http:b.png", "httpx://a.example/b.png"})
+            QVERIFY(!WebPictures::url(address).isValid());
+
+        WebServer server;
+        QByteArray large = png({60, 60}, Qt::red);
+        large += QByteArray(4 << 20, 'x');
+        server.answers = {{"/large.png", response(large)},
+                          {"/round", response({}, "HTTP/1.1 302 Found\r\nLocation: /round")},
+                          {"/huge.png", "HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(WebPictures::largest + 1) + "\r\n\r\nxx"}};
+        WebPictures pictures;
+        QHash<QByteArray, qsizetype> found;
+        const auto get = [&](const QByteArray &path, bool whole) {
+            found.clear();
+            pictures.get(server.at(path), whole, [&, path](const QByteArray &bytes) { found[path] = bytes.size(); });
+        };
+        get("/large.png", false);
+        QTRY_COMPARE(found.value("/large.png", -1), 64 << 10);
+        get("/large.png", true);
+        QTRY_COMPARE(found.value("/large.png", -1), large.size());
+        get("/large.png", true);
+        QCOMPARE(found.value("/large.png", -1), large.size());
+        QCOMPARE(server.asked["/large.png"], 2);
+        get("/huge.png", true);
+        QTRY_COMPARE(found.value("/huge.png", -1), 0);
+        get("/round", true);
+        QTRY_COMPARE(found.value("/round", -1), 0);
+        QVERIFY(server.asked["/round"] <= 6);
+        server.answers["/gone.png"] = response(large, "HTTP/1.1 206 Partial Content");
+        get("/gone.png", false);
+        QTRY_COMPARE(found.value("/gone.png", -1), 0);
+    }
+
+    void playsPictures_data() {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<bool>("ends");
+        QTest::newRow("gif") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAPAA8AAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAIfkEABQAAAAsAAAAADwAPACAAAD/AAAAAkCEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4PDAqHxKLxiEwql8ym8wmNSqfUqvWKFRUAADs=") << false;
+        QTest::newRow("gif that plays once") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw==") << true;
+        const QByteArray square = "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='red'>"
+                                  "<animate attributeName='fill' calcMode='discrete' values='red;blue' dur='400ms' ";
+        QTest::newRow("svg") << (square + "repeatCount='indefinite'/></rect></svg>").toBase64() << false;
+        QTest::newRow("svg that plays once") << (square + "fill='freeze'/></rect></svg>").toBase64() << true;
+        QTest::newRow("webp") << QByteArray("UklGRpAAAABXRUJQVlA4WAoAAAACAAAAOwAAOwAAQU5JTQYAAAD/////AABBTk1GLgAAAAAAAAAAADsAADsAAMgAAAJWUDhMFQAAAC87wA4ABxD9j/4HgITw/70W0f/UCwBBTk1GLgAAAAAAAAAAADsAADsAAMgAAABWUDhMFQAAAC87wA4ABxDR//4HgITw/70W0f/UCwA=") << false;
+    }
+
+    void movesAnSvg() {
+        const auto motion = [](const QByteArray &inside, const QByteArray &more = {}) {
+            return SvgMotion::read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10'><rect id='a' width='10' height='10' fill='#ff0000'"
+                                   + more + ">" + inside + "</rect></svg>");
+        };
+        const auto left = [](SvgMotion &motion, qint64 at) {
+            const QImage image = SvgMotion::draw(motion.drawing(at / 1000.), {100, 10});
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, 5)) > 128)
+                    return x;
+            return -1;
+        };
+        const auto fill = [](SvgMotion &motion, qint64 at) { return SvgMotion::draw(motion.drawing(at / 1000.), {100, 10}).pixelColor(5, 5); };
+
+        QVERIFY(!motion(""));
+        auto found = motion("<animate attributeName='x' values='0;40;80' dur='2s' repeatCount='indefinite'/>");
+        QVERIFY(found && !found->last());
+        QCOMPARE(found->seconds(30), .5);
+        QCOMPARE(found->seconds(30 + 120 * 1000), .5);
+        QCOMPARE(left(*found, 0), 0);
+        QCOMPARE(left(*found, 500), 20);
+        QCOMPARE(left(*found, 1500), 60);
+        QCOMPARE(left(*found, 2500), 20);
+
+        found = motion("<animate attributeName='x' from='0' to='50' begin='1s' dur='1000ms' fill='freeze'/>", " x='7'");
+        QCOMPARE(found->last(), 120);
+        QCOMPARE(found->seconds(500), 2.);
+        QCOMPARE(left(*found, 500), 7);
+        QCOMPARE(left(*found, 1500), 25);
+        QCOMPARE(left(*found, 9000), 50);
+        found = motion("<animate attributeName='x' from='0' to='50' dur='1s'/>", " x='7'");
+        QCOMPARE(left(*found, 1000), 7);
+
+        found = motion("<animate attributeName='x' calcMode='spline' values='0;0;80' keyTimes='0;0.5;1' keySplines='0 0 1 1;0.9 0 1 0.1' dur='1s'/>");
+        QCOMPARE(left(*found, 400), 0);
+        QVERIFY(left(*found, 750) < 10);
+        found = motion("<animateTransform attributeName='transform' type='translate' values='0 0;40 0' dur='1s'/>"
+                       "<animateTransform attributeName='transform' type='translate' values='0;20' dur='1s' additive='sum'/>");
+        QCOMPARE(left(*found, 500), 30);
+        found = motion("<animate attributeName='display' values='none;inline' dur='1s'/>", " style='display:inline'");
+        QCOMPARE(left(*found, 400), -1);
+        QCOMPARE(left(*found, 600), 0);
+        found = motion("<animate attributeName='fill' values='#ff0000;#0000ff' dur='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(128, 0, 128));
+        found = motion("<set attributeName='fill' to='blue' begin='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(Qt::red));
+        QCOMPARE(fill(*found, 1500), QColor(Qt::blue));
+
+        found = motion("<animate attributeName='x' values='30;40' begin='a.click' dur='1s'/><set attributeName='href' to='/a.png'/>");
+        QVERIFY(found);
+        QCOMPARE(found->last(), 0);
+        QCOMPARE(left(*found, 500), 0);
+        found = motion("<animate attributeName='x' values='0&quot; href=&quot;/a.png;1&quot; href=&quot;/a.png' dur='1s'/>");
+        QVERIFY(!found->drawing(.5).contains(" href=\"") && found->drawing(.5).contains("&quot;"));
+        found = motion("<animate attributeName='fill' values='transparent;#0000ff' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("transparent") && found->drawing(.6).contains("#0000ff"));
+
+        found = motion("<animate attributeName='x' values='1;2' dur='0.001s' repeatCount='indefinite'/><animate attributeName='y' to='5' dur='1s'/>");
+        QVERIFY(found->seconds(30) >= .4);
+        found = motion("<animate attributeName='x1' to='50' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains(" x1=\"25.000\""));
+        found = motion("<animate attributeName='fill' to='blue' calcMode='discrete' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("fill:#ff0000") && found->drawing(.6).contains("fill:blue"));
+        found = motion("<animate attributeName='opacity' to='0' dur='1s'/>");
+        QVERIFY(found->drawing(.25).contains("opacity:0.750"));
+        found = motion("<animate attributeName='opacity' to='1' dur='1s'/>", " style='fill:red; opacity: .5'");
+        QVERIFY(found->drawing(.5).contains("opacity:0.750"));
+        found = motion("<animateTransform attributeName='transform' type='scale' to='3' dur='1s'/>");
+        QVERIFY(found->drawing(.5).contains("scale(2.000)"));
+        found = motion("<animate attributeName='x' values='1e300;1e300' dur='1s'/>");
+        QVERIFY(found->drawing(.5).size() < 1000);
+        QVERIFY(!motion(QByteArray("<animate attributeName='x' to='5' dur='1s'/>").repeated(1001)));
+
+        for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
+                                "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'",
+                                "dur='1s' repeatDur='-0.5s' fill='freeze' values='0;1'"})
+            if (auto one = motion(QByteArray("<animate attributeName='x' ") + odd + "/>"))
+                SvgMotion::draw(one->drawing(.7), {100, 10});
+    }
+
+    void playsPictures() {
+        QFETCH(QByteArray, bytes);
+        QFETCH(bool, ends);
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray text = "![](data:image/x;base64," + bytes + ")\n\n";
+        for (int i = 0; i < 200; ++i)
+            text += "A line of text.\n\n";
+        app.page->open(text, dir.path());
+        app.page->setVisible(true);
+        const auto *next = app.page->findChild<QTimer *>("nextPicture");
+        QVERIFY(next);
+        QTRY_VERIFY(app.shows(Qt::red));
+        QTRY_VERIFY(app.shows(Qt::blue));
+        if (ends) {
+            QTest::qWait(500);
+            QVERIFY(app.shows(Qt::blue) && !next->isActive());
+            return;
+        }
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.page->jumpTo(2000);
+        QTRY_VERIFY(!next->isActive());
+        QTest::qWait(300);
+        QVERIFY(!next->isActive());
+        app.page->jumpTo(0);
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.window->hide();
+        QTRY_VERIFY(!next->isActive());
+        QTest::qWait(300);
+        QVERIFY(!next->isActive());
+        app.window->show();
+        QTRY_VERIFY(app.shows(Qt::blue));
+        QTRY_VERIFY(app.shows(Qt::red));
+
+        app.page->open("Nothing", dir.path());
+        QTRY_VERIFY(!app.shows(Qt::red) && !app.shows(Qt::blue));
+        QVERIFY(!next->isActive());
     }
 
     void showsTheFilesOfTheRootFolder() {
@@ -1534,7 +1858,8 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_config;
+    QTemporaryDir m_cache;
+    std::unique_ptr<QTemporaryDir> m_config;
 };
 
 QTEST_MAIN(MarkdownPreviewTests)
