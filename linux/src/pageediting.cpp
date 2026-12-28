@@ -98,6 +98,7 @@ void MarkdownPage::takeCaret(const QPointF &at, bool extend) {
         mdcore_select_range(core(), caret == from ? to : from, there);
     else
         mdcore_caret_set(core(), at.x(), at.y());
+    m_caretWaits = m_caretWaits && !hasCaret();
 }
 
 bool MarkdownPage::hasKeys() const { return hasActiveFocus() && window() && window()->isActive(); }
