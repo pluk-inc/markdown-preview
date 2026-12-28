@@ -202,16 +202,18 @@ void FolderTree::reveal() {
 }
 
 void FolderTree::list(const QString &folder, int depth, QList<Entry> &entries) const {
-    QFileInfoList found = QDir(folder).entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
-    found.removeIf([](const QFileInfo &info) { return !info.isDir() && !isMarkdown(info.fileName()); });
     const QLocale locale = QLocale().collation();
     QCollator order(locale.language() == QLocale::C ? QLocale(QLocale::English) : locale);
     order.setNumericMode(true);
     order.setCaseSensitivity(Qt::CaseInsensitive);
-    std::sort(found.begin(), found.end(), [&](const QFileInfo &a, const QFileInfo &b) {
-        return a.isDir() != b.isDir() ? a.isDir() : order.compare(a.fileName(), b.fileName()) < 0;
+    std::vector<std::pair<QCollatorSortKey, QFileInfo>> found;
+    for (const QFileInfo &info : QDir(folder).entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot))
+        if (info.isDir() || isMarkdown(info.fileName()))
+            found.emplace_back(order.sortKey(info.fileName()), info);
+    std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) {
+        return a.second.isDir() != b.second.isDir() ? a.second.isDir() : a.first < b.first;
     });
-    for (const QFileInfo &info : std::as_const(found)) {
+    for (const auto &[key, info] : found) {
         const bool open = info.isDir() && m_open.contains(info.filePath());
         entries.append({info.fileName(), info.filePath(), info.isDir(), open, depth});
         if (open)
