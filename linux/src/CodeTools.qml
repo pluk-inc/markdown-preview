@@ -33,6 +33,7 @@ Item {
     Pill {
         id: pill
         objectName: "codePill"
+        border.color: theme.codePillBorder
 
         readonly property real cardTop: tools.block.y - tools.page.contentY
 

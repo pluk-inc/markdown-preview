@@ -179,6 +179,7 @@ QColor Theme::mixed(const QColor &paper, const QColor &ink, qreal part) {
 
 QColor Theme::codeBlock() const { return mixed(background(), color("foreground"), .05); }
 QColor Theme::codeBorder() const { return mixed(background(), foreground(), light() ? .075 : .11); }
+QColor Theme::codePillBorder() const { return mixed(codeBlock(), foreground(), light() ? .075 : .11); }
 
 QVariantMap Theme::colors() const {
     QVariantMap colors;
