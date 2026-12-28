@@ -73,7 +73,9 @@ A file that is not UTF-8 can only be read.
 - A document opens only web and mail addresses and Markdown files, never a
   program.
 
-The tests need two monospace families.
+The tests need two monospace families. `.github/workflows/linux-app.yml` builds
+and tests the app in a clean Arch container, where a compiler warning is an
+error.
 
 ## Shortcuts
 
