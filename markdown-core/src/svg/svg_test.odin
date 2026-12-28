@@ -619,6 +619,30 @@ test_the_opacity_of_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, shown, 0, 18, 50), RED)
 }
 
+@(test)
+test_text_of_any_size_keeps_the_rest_of_the_drawing :: proc(t: ^testing.T) {
+	for text in ([]string{
+		`<text font-size="0.001">a 😀</text>`,
+		`<text font-size="13" transform="scale(1 0.001)">a 😀</text>`,
+		`<text font-size="13" transform="scale(3 0.15) rotate(-90)">a 😀</text>`,
+		`<text font-size="13" transform="scale(30000)">a 😀</text>`,
+	}) {
+		source := strings.concatenate({`<svg viewBox="0 0 100 100"><g opacity="0.5">`, text, `</g><rect x="50" y="50" width="50" height="50" fill="#ff0000"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 0, 75, 75), RED)
+	}
+}
+
+@(test)
+test_a_shadow_is_soft_and_beside_its_shape :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><defs><filter id="f"><feDropShadow dx="20" dy="0" stdDeviation="4" flood-color="#0000ff" flood-opacity="1"/></filter></defs><rect x="20" y="20" width="40" height="60" fill="#ff0000" filter="url(#f)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	near, edge, far := pixel(t, source, 0, 64, 50), pixel(t, source, 0, 80, 50), pixel(t, source, 0, 97, 50)
+	testing.expect(t, near[0] > 240 && near[2] == 0)
+	testing.expect(t, edge[3] > 90 && edge[3] < 165)
+	testing.expect(t, far[3] < 10)
+	testing.expect(t, pixel(t, source, 0, 5, 50)[3] < 10)
+}
+
 // A picture in the drawing is not drawn here, so the drawing is refused:
 // the host draws it, with the picture. A figure is not refused.
 @(test)
@@ -812,4 +836,76 @@ test_an_invalid_declaration_is_left_out :: proc(t: ^testing.T) {
 	current := `<svg viewBox="0 0 10 10" color="#0000ff"><rect width="10" height="10" fill="#ff0000" style="fill:CurrentColor"/></svg>`
 	testing.expect_value(t, pixel(t, current, 0, 5, 5), BLUE)
 	free_all(context.temp_allocator)
+}
+
+@(test)
+test_very_large_text_is_the_small_one_with_a_larger_box :: proc(t: ^testing.T) {
+	SIDE :: 60
+	drawn :: proc(t: ^testing.T, source: string) -> (pixels: [SIDE * SIDE * 4]u8) {
+		s, ok := open(transmute([]u8)source)
+		testing.expect(t, ok)
+		if ok {
+			defer close(s)
+			testing.expect(t, draw(s, 0, SIDE, SIDE, &pixels[0], SIDE * 4))
+		}
+		return
+	}
+	small := drawn(t, `<svg viewBox="0 0 60 60"><text x="5" y="45" font-size="40" stroke="#ff0000" stroke-width="1" text-decoration="underline">Ag</text></svg>`)
+	large := drawn(t, `<svg viewBox="0 0 60000 60000"><text x="5000" y="45000" font-size="40000" stroke="#ff0000" stroke-width="1000" text-decoration="underline">Ag</text></svg>`)
+	inked, differ := 0, 0
+	for value, i in small {
+		inked += int(value > 0)
+		differ += int(abs(int(value) - int(large[i])) > 40)
+	}
+	testing.expectf(t, inked > 500 && differ < inked / 20, "%d of %d differ", differ, inked)
+	free_all(context.temp_allocator)
+}
+
+@(test)
+test_a_gradient_stop_is_not_before_the_one_that_it_follows :: proc(t: ^testing.T) {
+	early := `<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#ff0000"/><stop offset="0.8" stop-color="#00ff00"/><stop offset="0.2" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`
+	level := `<svg viewBox="0 0 10 10"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="10"><stop offset="0" stop-color="#ff0000"/><stop offset="0.8" stop-color="#00ff00"/><stop offset="0.8" stop-color="#0000ff"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`
+	when ODIN_OS != .Darwin {
+		testing.expect_value(t, pixel(t, early, 0, 50, 50), pixel(t, level, 0, 50, 50))
+	}
+}
+
+@(test)
+test_an_emoji_in_skewed_text_shows :: proc(t: ^testing.T) {
+	SIDE :: 40
+	pixels: [SIDE * SIDE * 4]u8
+	source := `<svg viewBox="0 0 40 40"><g transform="skewX(20)"><text x="0" y="30" font-size="24">😀</text></g></svg>`
+	s, ok := open(transmute([]u8)source)
+	testing.expect(t, ok)
+	if !ok {
+		return
+	}
+	defer close(s)
+	testing.expect(t, draw(s, 0, SIDE, SIDE, &pixels[0], SIDE * 4))
+	inked := 0
+	for value in pixels {
+		inked += int(value > 0)
+	}
+	testing.expectf(t, inked > 100, "%d", inked)
+}
+
+@(test)
+test_a_line_separator_does_not_end_the_text :: proc(t: ^testing.T) {
+	when ODIN_OS != .Darwin {
+		drawn :: proc(t: ^testing.T, separator: string) -> (pixels: [100 * 40 * 4]u8) {
+			source := fmt.tprintf(`<svg viewBox="0 0 100 40"><text x="50" y="30" font-size="24" text-anchor="middle">A%sB</text></svg>`, separator)
+			s, ok := open(transmute([]u8)source)
+			testing.expect(t, ok)
+			if ok {
+				defer close(s)
+				testing.expect(t, draw(s, 0, 100, 40, &pixels[0], 400))
+			}
+			return
+		}
+		spaced := drawn(t, " ")
+		for separator in ([?]string{"&#x2028;", "\u2028", "\u2029", "\u0085"}) {
+			testing.expectf(t, drawn(t, separator) == spaced, "%q", separator)
+		}
+		free_all(context.temp_allocator)
+	}
 }

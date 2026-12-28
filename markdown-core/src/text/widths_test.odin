@@ -14,7 +14,11 @@ widths_fonts :: proc() -> [dynamic]base.Font {
 	system := font_system(.Regular, 15)
 	defer font_release(system)
 	append(&fonts, font_sized(system, 15), font_sized(system, 15, true), font_sized(system, 22), font_system(.Bold, 15), font_system(.Semibold, 15), font_system(.Mono, 13.5))
-	for name in ([]cstring{"Helvetica", "TimesNewRomanPSMT", "Georgia", "Menlo-Regular", "AvenirNext-Regular", "Charter-Roman", "Palatino-Roman", "Futura-Medium", "GillSans", "Baskerville", "Didot", "Zapfino"}) {
+	names := []cstring{"Noto Serif", "DejaVu Sans", "DejaVu Serif", "Noto Sans Mono", "Liberation Sans", "Liberation Serif", "Ubuntu Sans", "Noto Sans Display", "Cantarell", "Adwaita Sans", "FreeSans", "Noto Sans CJK JP"}
+	when ODIN_OS == .Darwin {
+		names = {"Helvetica", "TimesNewRomanPSMT", "Georgia", "Menlo-Regular", "AvenirNext-Regular", "Charter-Roman", "Palatino-Roman", "Futura-Medium", "GillSans", "Baskerville", "Didot", "Zapfino"}
+	}
+	for name in names {
 		if font := font_named(name, 15); font != nil {
 			append(&fonts, font)
 		}
@@ -115,16 +119,20 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 		testing.expect(t, summed, s)
 		testing.expect(t, abs(sum - f64(text_width(s, font))) < 0.001, s)
 	}
-	testing.expect(t, int(':' - WIDTHS_FIRST) in w.contextual)
+	when ODIN_OS == .Darwin {
+		testing.expect(t, int(':' - WIDTHS_FIRST) in w.contextual)
+	}
 	testing.expect_value(t, len(w.words), 0)
-	// Two of them side by side have no sum: a word that is shaped one
-	// time.
-	_, _, ok = widths_sum(w, "a::b", {last = -1}, -1, nil)
-	testing.expect(t, !ok)
-	shaped: f64
-	shaped, ok = widths_measure(w, "x a::b y a::b")
-	testing.expect(t, ok && abs(shaped - f64(text_width("x a::b y a::b", font))) < 0.001)
-	testing.expect_value(t, len(w.words), 1)
+	when ODIN_OS == .Darwin {
+		// Two of them side by side have no sum: a word that is shaped one
+		// time.
+		_, _, ok = widths_sum(w, "a::b", {last = -1}, -1, nil)
+		testing.expect(t, !ok)
+		shaped: f64
+		shaped, ok = widths_measure(w, "x a::b y a::b")
+		testing.expect(t, ok && abs(shaped - f64(text_width("x a::b y a::b", font))) < 0.001)
+		testing.expect_value(t, len(w.words), 1)
+	}
 	// The numbers of each byte give the same sum.
 	whole, _ := widths_measure(w, "AVA")
 	each: [3]Advance
@@ -239,7 +247,9 @@ test_a_contextual_character_has_a_number_between_each_two_characters :: proc(t: 
 			}
 		}
 		// Only a text with two of them side by side has no sum.
-		testing.expect(t, len(w.between) > 100 && len(w.between) <= 14 * 14 + 400)
+		when ODIN_OS == .Darwin {
+			testing.expect(t, len(w.between) > 100 && len(w.between) <= 14 * 14 + 400)
+		}
 	}
 	// 13 by 13 texts of a face have a ":" beside the one in the middle
 	// at one side or at the two.

@@ -4,11 +4,12 @@ import "../base"
 import "core:math"
 import "base:intrinsics"
 
-GRAY_W :: 1024
-GRAY_H :: 2048
-COLOR_W :: 512
-COLOR_H :: 512
-ATLAS_MAX_H :: 16384 // the largest texture of the renderers
+GRAY_W :: 1024 * ATLAS_WIDER
+GRAY_H :: 2048 / ATLAS_WIDER
+COLOR_W :: 512 * ATLAS_WIDER
+COLOR_H :: 512 / ATLAS_WIDER
+ATLAS_MAX_H :: TEXTURE_MOST
+ATLAS_WIDER :: 16384 / TEXTURE_MOST
 
 // A texture's pixels on the CPU side, filled from the top in rows. The
 // renderer uploads the rows between dirty_y0 and dirty_y1 and then empties
@@ -157,7 +158,7 @@ Shape_Key :: struct {
 // How wide a piece of a shape is at the most, in pixels: a shape that
 // is wider (a brace over all of a long formula, at two pixels for a
 // point) is as many pieces as it needs, each a row of the atlas.
-SHAPE_PIECE :: GRAY_W / 2
+SHAPE_PIECE :: GRAY_W / ATLAS_WIDER / 2
 
 // What a piece of a shape is: one of more, the last one (it can have
 // no pixels), or one that the atlas had no room for.

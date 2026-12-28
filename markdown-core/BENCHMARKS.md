@@ -5564,3 +5564,42 @@ are within 0.7 % of the base, but for a step of the caret in `cjk`
 
 Not measured: `app.py`. The host did not change, and the instructions of
 the core are the same.
+
+## A frame on Linux (2026-12-22)
+
+`mdcore_draw` for 300 steps of a scroll of 7 points in `samples/full.md`,
+in a virtual machine (Ubuntu 26.04, arm64, 6 cores) with no GPU: Mesa draws
+on the processor. With the copy of the pixels to the memory of the host.
+
+| Size | Median | 95 % |
+| --- | --- | --- |
+| 1920 by 1080, scale 1 | 1.12 ms | 1.82 ms |
+| 3840 by 2160, scale 2 | 3.42 ms | 5.47 ms |
+
+On the Mac the same samples have the same pixels as before the change,
+byte for byte (13 frames).
+`core.py` on the Mac, short and long, the cases `type` and `scroll`: the
+instructions are within 1 % of the base. One time was marked (long, the
+frame after a jump to the top, 3.7 to 6.4 ms) with the same instructions
+(+0.1 %), so it is noise of the computer.
+
+Not measured: a real GPU, a real screen, and the work of a host to show
+the frame.
+
+## A shared frame on Linux (2026-12-23)
+
+A scroll of `samples/full.md` at a constant speed in the Linux app, in a full
+screen of 3024 by 1872 at 120 Hz: MacBook Pro M3 Pro, Asahi Linux, Hyprland,
+GTK 4.24 with its Vulkan renderer. Base `710037b`, which copies each frame to
+memory. Three runs each.
+
+| | Base | Shared buffer |
+| --- | --- | --- |
+| Refreshes with no new frame | 36 to 46 % | 0.1 to 0.7 % |
+| One paint of GTK | 11 ms | 2.3 ms |
+
+In a small window the missed refreshes went from 4.5 to 0.2 %.
+
+Not measured: a scroll by hand with a touchpad or a wheel, another GPU, and the
+clean-up of the code after these runs, which did not change how a frame is
+drawn.

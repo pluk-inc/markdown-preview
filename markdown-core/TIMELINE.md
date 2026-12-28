@@ -2677,3 +2677,24 @@ not rewrite the history.
   state of a line (`text/line.odin`), the spaces of word spacing, and the
   box of a shape are shared code, for a second text backend. No change of
   what the app does.
+- **2026-12-22** — A text backend for Linux (HarfBuzz, FreeType,
+  Fontconfig, Cairo), after a measured comparison with Pango
+  (`guide/linux.md`). `test.sh` runs on Linux too, and its packages side
+  by side; a CI job runs it on amd64 and arm64. A chart with numbers near
+  10^-205 had other grid lines on Linux, because `math.pow` is the one of
+  the system: powers of ten are parsed from their text now.
+- **2026-12-22** — SVG on Linux, with Cairo. It draws all 3293 fixtures
+  of the diagrams, in 0.3 ms each.
+- **2026-12-22** — Formulas and the layout on Linux: the math library is
+  built for it too, and the unit tests of every package pass there.
+- **2026-12-22** — The library builds on Linux: a renderer with OpenGL ES
+  (`renderer/gl_linux.odin`), and paper with Cairo. What a frame draws
+  and the steps of paper are shared code now (`renderer/frame.odin`,
+  `renderer/paper.odin`). CI draws the samples and compares them with
+  pictures in the repository. The comparison with the Mac, with the same
+  fonts, found that the box of inline code was too wide on Linux.
+- **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
+  with no copy.
+- **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
+  style (`mdcore_font_create`), for the Qt app in `linux/`. A range for
+  `mdcore_select_range` can go backwards, for a Shift-click before the caret.

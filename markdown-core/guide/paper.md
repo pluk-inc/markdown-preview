@@ -20,6 +20,11 @@ steps is the stack that starts with `feature/native-print-surface`.
   and the draw of figures do nothing. This is the small form of the
   open-work item "a view cannot exist without a surface"; the `view`
   package stays open.
+- `renderer/paper.odin` draws the steps of a page, and a backend
+  (`paper_darwin.odin`, `paper_linux.odin`) defines the type `Paper`, the
+  context, and `paper_save`, `paper_restore`, `paper_move`, `paper_scale`,
+  `paper_path`, `rounded_rect`, `paper_fill_path`, `paper_stroke_path`,
+  `clip_to_page`, and `paper_image`.
 - Paper is a style (`Style.paper`, the height of the printable area of a
   page): a table never scrolls sideways, code wraps, each alert shows
   open, and a picture or a figure is no higher than a page, down to a
