@@ -382,6 +382,7 @@ void MarkdownPage::frameDone() {
     updateArea();
     if (m_caretWaits)
         placeCaret();
+    zoomWaiting();
     updateFind();
     updateHeading();
     if (mdcore_wants_images(core()))
@@ -588,8 +589,7 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
     }
     event->accept();
     if (event->modifiers() & Qt::ControlModifier) {
-        if (!wheelFigure(event))
-            setZoom(m_zoom * std::pow(1.1, event->angleDelta().y() / 120.0));
+        wheelZooms(event);
         return;
     }
     const bool touchpad = event->phase() != Qt::NoScrollPhase;

@@ -50,6 +50,8 @@ void MarkdownPage::showFigure(const std::optional<mdcore_figure> &figure) {
 
 void MarkdownPage::releaseFigure() {
     m_figureDrag.reset();
+    m_wheelWaits.reset();
+    showFigure({});
     if (m_pinch)
         m_pinch->block = -1;
 }
@@ -110,25 +112,45 @@ bool MarkdownPage::dropFigure() {
     return true;
 }
 
-bool MarkdownPage::wheelFigure(QWheelEvent *event) {
-    const QPointF at(event->position().x(), event->position().y() + m_y);
+void MarkdownPage::wheelZooms(QWheelEvent *event) {
+    const qreal steps = event->angleDelta().y() / 120.0;
+    const QPointF moved = m_motion.delta(event, height());
+    const bool turned = event->modifiers() & Qt::ShiftModifier;
+    const qreal up = event->phase() == Qt::NoScrollPhase ? steps * wheelStep : turned ? moved.x() : moved.y();
+    if (!m_wheelWaits)
+        m_wheelWaits = {event->position(), 0, 0};
+    m_wheelWaits->steps += steps;
+    m_wheelWaits->up += up;
+    zoomWaiting();
+}
+
+void MarkdownPage::zoomWaiting() {
+    if (!m_wheelWaits)
+        return;
+    const QPointF at(m_wheelWaits->at.x(), m_wheelWaits->at.y() + m_y);
     mdcore_figure figure;
-    if (figureAt(at, &figure) <= 0)
-        return false;
+    const long found = figureAt(at, &figure);
+    if (found < 0)
+        return;
+    const Wheel wheel = *std::exchange(m_wheelWaits, {});
+    if (found == 0) {
+        setZoom(m_zoom * std::pow(1.1, wheel.steps));
+        return;
+    }
     stopMotion();
-    const qreal up = event->phase() == Qt::NoScrollPhase ? event->angleDelta().y() / 120.0 * wheelStep : m_motion.delta(event, height()).y();
-    if (up != 0)
-        zoomFigureAt(figure.block, std::exp(up * wheelZoom), at);
-    return true;
+    if (wheel.up != 0)
+        zoomFigureAt(figure.block, std::exp(wheel.up * wheelZoom), at);
 }
 
 bool MarkdownPage::pinchFigure(QNativeGestureEvent *event) {
     const QPointF at(event->position().x(), event->position().y() + m_y);
-    if (event->gestureType() == Qt::BeginNativeGesture)
+    if (event->gestureType() == Qt::BeginNativeGesture) {
         m_pinch.reset();
+        m_pinchStart = at;
+    }
     mdcore_figure figure{};
     if (!m_pinch) {
-        const long found = figureAt(at, &figure);
+        const long found = figureAt(m_pinchStart, &figure);
         if (found < 0)
             return false;
         m_pinch = {found > 0 ? figure.block : -1, QRectF(figure.x, figure.y, figure.width, figure.height)};
@@ -138,6 +160,7 @@ bool MarkdownPage::pinchFigure(QNativeGestureEvent *event) {
         m_pinch.reset();
     if (pinch.block < 0)
         return false;
+    stopMotion();
     if (event->gestureType() == Qt::ZoomNativeGesture && event->value() != 0)
         zoomFigureAt(pinch.block, std::exp(event->value()),
                      QPointF(std::clamp(at.x(), pinch.frame.left(), pinch.frame.right()), std::clamp(at.y(), pinch.frame.top(), pinch.frame.bottom())));

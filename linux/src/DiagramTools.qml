@@ -9,12 +9,17 @@ Item {
     readonly property var figure: shows ? page.figure : ({ x: 0, y: 0, width: 0, height: 0, percent: 100 })
     readonly property rect frame: Qt.rect(figure.x, figure.y - page.contentY, figure.width, figure.height)
 
+    function close() { copy.copied = undefined }
+
     Pill {
+        id: zoom
         objectName: "diagramZoom"
         color: theme.background
         visible: tools.shows
         frame: tools.frame
-        x: actions.x - width - 6
+        readonly property bool narrow: frame.width < width + actions.width + 19
+        x: narrow ? actions.x + actions.width - width : actions.x - width - 6
+        transform: Translate { y: zoom.narrow ? 38 : 0 }
 
         PillButton {
             objectName: "diagramOut"
@@ -54,6 +59,7 @@ Item {
         frame: tools.frame
 
         CopyButton {
+            id: copy
             objectName: "diagramCopy"
             block: tools.figure.id
             onClicked: if (tools.page.copyFigure(block)) showCopied()

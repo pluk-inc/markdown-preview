@@ -118,7 +118,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close() }
+    function closeBoxes() { linkBox.close(); codeTools.close(); if (diagramTools.item) diagramTools.item.close() }
 
     Connections {
         target: backend
@@ -225,6 +225,7 @@ ApplicationWindow {
             page: win.thePage
         }
         Loader {
+            id: diagramTools
             anchors.fill: parent
             active: page.figure.id !== undefined || item
             sourceComponent: DiagramTools { page: win.thePage }

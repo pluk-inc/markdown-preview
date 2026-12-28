@@ -1107,12 +1107,27 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), QString("flowchart LR\n  A[One] --> B[Two]\n  B --> C[Three]"));
         QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copied"));
         QVERIFY(!page->copyFigure(id + 1));
+        app.backend.open(path);
+        page->reload(source + "More\n");
+        QVERIFY(page->figure().isEmpty());
+        QCOMPARE(part("diagramCopy")->property("glyph").toString(), QString("copy"));
+        QTRY_VERIFY(overFigure());
 
         QTest::mouseMove(window, at);
         wheel(at, 120, Qt::ControlModifier);
         QTRY_COMPARE(number("percent"), 149.);
         QCOMPARE(page->zoom(), 1.);
         wheel(at, -120, Qt::ControlModifier);
+        QTRY_COMPARE(number("percent"), 100.);
+        const auto touchpad = [&](Qt::ScrollPhase phase, const QPoint &moved) {
+            QWheelEvent event(at, window->mapToGlobal(at), moved, moved, Qt::NoButton, Qt::ControlModifier | Qt::ShiftModifier, phase, false);
+            QCoreApplication::sendEvent(window, &event);
+        };
+        touchpad(Qt::ScrollBegin, {});
+        touchpad(Qt::ScrollUpdate, {0, 40});
+        touchpad(Qt::ScrollEnd, {});
+        QTRY_VERIFY(number("percent") > 100);
+        page->resetFigure(id);
         QTRY_COMPARE(number("percent"), 100.);
         const qreal top = page->contentY();
         wheel(at, -12, {});
@@ -1169,6 +1184,18 @@ private slots:
         wheel(off, 120, Qt::ControlModifier);
         QCOMPARE(page->zoom(), 1.1);
         page->setZoom(1);
+
+        const QSize wide = window->size();
+        window->resize(360, wide.height());
+        page->setZoom(3);
+        QTRY_COMPARE(page->width(), 360.);
+        QTRY_VERIFY(overFigure() && number("width") < 150);
+        QTRY_VERIFY(part("diagramZoom")->isVisible());
+        QVERIFY(part("diagramZoom")->x() >= number("x"));
+        const auto bottom = [&](const char *name) { return part(name)->mapToScene(QPointF(0, part(name)->height())).y(); };
+        QVERIFY(part("diagramZoom")->mapToScene(QPointF()).y() >= bottom("diagramActions"));
+        page->setZoom(1);
+        window->resize(wide);
 
         QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
         QVERIFY(page->editing());

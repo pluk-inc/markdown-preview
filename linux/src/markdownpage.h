@@ -215,7 +215,8 @@ private:
     bool pressFigure(bool twice);
     bool dragFigure(const QPointF &to);
     bool dropFigure();
-    bool wheelFigure(QWheelEvent *event);
+    void wheelZooms(QWheelEvent *event);
+    void zoomWaiting();
     bool pinchFigure(QNativeGestureEvent *event);
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
@@ -275,6 +276,12 @@ private:
     std::optional<mdcore_figure> m_figure;
     std::optional<Drag> m_figureDrag;
     std::optional<Pinch> m_pinch;
+    QPointF m_pinchStart;
+    struct Wheel {
+        QPointF at;
+        qreal steps, up;
+    };
+    std::optional<Wheel> m_wheelWaits;
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;
