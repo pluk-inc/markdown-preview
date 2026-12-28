@@ -160,6 +160,10 @@ menu has the same choice later. `DefaultApp` reads and changes it with
   when the tab changes.
 - The outline gets the headings only while it shows: 15,000 of them take 90 ms
   at each change of the tab.
+- A thread of the app that calls the core ends with `mdcore_thread_end`, or 4 MB
+  stay for each closed tab that had a diagram.
+- glibc keeps the memory of closed tabs for the app, so `Tabs` gives it back to
+  the system half a second after the last one closed.
 - The core answers no question while it draws, so the heading of the page and
   the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its

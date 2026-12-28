@@ -24,6 +24,10 @@ markdown-core/bench/linux.py --base ../other --cpus 6-10       # against the app
 markdown-core/bench/linux.py --base ../other --case type       # one case; --case launch is the launch alone
 ```
 
+`--case use` runs only by name, about 25 seconds for each document and build: the
+share of one CPU while nothing happens, during a scroll, and during typing, and
+the memory after each of them and after tabs were opened and closed.
+
 It builds `linux.cpp` with the sources of the app and runs the real `main`
 in a headless `sway`, so no window comes on the desktop and frames still go
 through the GPU. With no `sway` it runs offscreen, where frames go through
@@ -5605,3 +5609,31 @@ In a small window the missed refreshes went from 4.5 to 0.2 %.
 Not measured: a scroll by hand with a touchpad or a wheel, another GPU, and the
 clean-up of the code after these runs, which did not change how a frame is
 drawn.
+
+## Some time of use on Linux, and the memory of closed tabs (2026-12-28)
+
+`linux.py --case use` with two runs of each build in turns: MacBook Pro M3 Pro,
+Asahi Linux, a window of 900 by 800 at scale 2 in a headless sway. The base is
+`a201ec3`. Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| No input: CPU, percent of one | 0.28 / 0.27 | 0.28 / 0.32 |
+| Scrolling at 125 frames per second | 4.7 / 4.4 | 4.2 / 4.0 |
+| Typing 10 characters a second | 2.0 / 10.7 | 1.6 / 10.8 |
+| Private memory after the first frame (MB) | 80 / 91 | 80 / 91 |
+| Private memory after 5 more tabs were opened and closed two times (MB) | 118 / 243 | 92 / 113 |
+
+The heap after the tabs closed was the same (58 / 71 MB): the pages were free,
+and glibc kept them. The app now gives them back.
+
+A diagram kept 4 MB of the heap for each closed tab. The layout of a diagram
+reads `TZ` with `os.lookup_env`, which makes an arena for the thread, and Odin
+frees it only at the end of a thread that Odin started. Each page of the Linux
+app has a thread of its own, which now ends with `mdcore_thread_end`. Four
+closed tabs kept 16.2 MB of the heap before, and 0.1 MB after.
+
+Found, and not changed here, since it is in the shared core: a character typed in
+the first block of a document parses all of it. In the long document that is
+18 ms, and 0.2 ms in any other block. It is why typing there takes 10.7 percent
+of a CPU.
