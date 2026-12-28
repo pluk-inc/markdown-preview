@@ -48,8 +48,8 @@ void DefaultApp::answered(bool worked) {
         look();
         return;
     }
-    if (worked) {
-        const bool available = m_process.readAllStandardOutput().trimmed() != desktopFile.toUtf8();
+    if (asked) {
+        const bool available = worked && m_process.readAllStandardOutput().trimmed() != desktopFile.toUtf8();
         if (std::exchange(m_available, available) != available)
             emit changed();
     }

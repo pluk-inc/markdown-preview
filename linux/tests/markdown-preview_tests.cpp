@@ -571,7 +571,12 @@ private slots:
         QTRY_COMPARE(now(), ours);
         QTRY_VERIFY(!app.defaultApp.available());
         QTest::qWait(100);
+        QVERIFY(write(state, "other.desktop\n"));
+        app.defaultApp.look();
+        QTRY_VERIFY(app.defaultApp.available());
         QVERIFY(write(tool, "#!/bin/sh\nexit 3\n"));
+        app.defaultApp.look();
+        QTRY_VERIFY(!app.defaultApp.available());
         app.defaultApp.take();
         QTRY_VERIFY(!app.backend.error().isEmpty());
         QCOMPARE(app.warnings, QStringList());
