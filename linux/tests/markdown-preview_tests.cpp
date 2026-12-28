@@ -553,9 +553,11 @@ private slots:
         app.tabs.open(dir.filePath("a.md"));
         QTest::qWait(300);
         QVERIFY(!app.window->findChild<QObject *>("offer")->property("visible").toBool());
+        QSignalSpy looked(&app.defaultApp, &DefaultApp::looked);
         QTest::keyClick(app.window, Qt::Key_F10);
         auto *row = app.window->findChild<QQuickItem *>("defaultRow");
         QVERIFY(row);
+        QTRY_VERIFY(!looked.isEmpty());
         QTest::qWait(300);
         QCOMPARE(row->isVisible(), !agrees);
         if (agrees)
