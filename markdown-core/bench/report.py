@@ -54,7 +54,8 @@ def add(into: dict[str, list[float]], values: dict[str, float]) -> None:
 def one_at_a_time():
     """Stops when another benchmark of this user runs: two at a time
     measure each other."""
-    path = Path.home() / "Library" / "Caches" / "sh.pluk.md-preview.bench.lock"
+    caches = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
+    path = caches / "sh.pluk.md-preview.bench.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     # Not through a link, and with no change of what is there.
     lock = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -62,10 +63,10 @@ def one_at_a_time():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise SystemExit("another benchmark runs on this Mac; wait for it, or the two measure each other")
+            raise SystemExit("another benchmark runs on this computer; wait for it, or the two measure each other")
         load = os.getloadavg()[0]
         if load > (os.cpu_count() or 8) / 4:
-            note(f"the Mac is busy (load {load:.1f}): the times have more noise; the instructions are still good")
+            note(f"the computer is busy (load {load:.1f}): the times have more noise; instructions, on a Mac, are still good")
         yield
     finally:
         os.close(lock)
