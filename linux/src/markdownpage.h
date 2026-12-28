@@ -15,8 +15,10 @@
 
 #include "frames.h"
 #include "fonts.h"
+#include "picturereader.h"
 #include "scrollmotion.h"
 #include "theme.h"
+#include "webpictures.h"
 
 class QNativeGestureEvent;
 
@@ -135,6 +137,7 @@ signals:
 
 protected:
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
@@ -201,7 +204,19 @@ private:
     void updateHeading();
     void reveal(qreal top, qreal height);
     void followLink(const QByteArray &href);
+    void startPictures();
+    void watchExposure(QQuickWindow *window);
     void answerImages();
+    using Reader = std::shared_ptr<PictureReader>;
+    void withPicture(const QByteArray &address, bool whole, std::function<void(const Reader &)> use);
+    void readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureReader::Frame &, const Reader &)> use);
+    void measurePicture(const QByteArray &address);
+    void drawPicture(const QByteArray &address, QSize size);
+    void giveSizes();
+    bool picturesMove() const;
+    void playPictures();
+    void showNextPictures();
+    void showNextPicture(const QByteArray &address, const PictureReader::Frame &frame, const Reader &reader);
     void findWideBlocks();
     void updateCode();
     void showCode(const QVariantMap &block, const QVariantMap &wide);
@@ -283,6 +298,24 @@ private:
         qreal steps, up;
     };
     std::optional<Wheel> m_wheelWaits;
+
+    WebPictures m_web;
+    struct ImageSize {
+        QByteArray address;
+        QSize size;
+        bool vector;
+    };
+    QList<ImageSize> m_sizes;
+    QTimer m_sizesWait, m_nextPicture{this};
+    struct Animation {
+        enum { Waiting, Loading, Ended } state = Waiting;
+        int frame = 0, played = 0;
+        qint64 due = 0;
+        Reader reader;
+    };
+    QHash<QByteArray, Animation> m_animations;
+    QElapsedTimer m_clock;
+    QPointer<QQuickWindow> m_exposing;
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;
