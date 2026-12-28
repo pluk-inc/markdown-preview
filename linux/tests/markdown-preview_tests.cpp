@@ -341,27 +341,27 @@ private slots:
         tree.setCurrent(dir.filePath("notes/work/deep/c.md"));
         QCOMPARE(tree.rootName(), QString("deep"));
 
-        places.setFavorite(work, !places.isFavorite(work));
+        places.setFavorite(work, true);
         QCOMPARE(tree.root(), work);
         QVERIFY(tree.favorite() && tree.currentRow() >= 0);
-        places.setFavorite(notes, !places.isFavorite(notes));
+        places.setFavorite(notes, true);
         QCOMPARE(tree.root(), notes);
         tree.setCurrent(dir.filePath("other/z.md"));
         QCOMPARE(tree.root(), other);
         QVERIFY(!tree.favorite());
         tree.setCurrent(dir.filePath("notes/work/b.md"));
         QCOMPARE(tree.root(), notes);
-        places.setFavorite(notes, !places.isFavorite(notes));
+        places.setFavorite(notes, false);
         QCOMPARE(tree.root(), notes);
-        places.setFavorite(notes, !places.isFavorite(notes));
+        places.setFavorite(notes, true);
 
         tree.showFolder(dir.path());
         tree.setCurrent(dir.filePath("notes/a.md"));
         QCOMPARE(tree.root(), dir.path());
         tree.showFolder(other);
-        places.setFavorite(work, !places.isFavorite(work));
+        places.setFavorite(work, false);
         QCOMPARE(tree.root(), other);
-        places.setFavorite(work, !places.isFavorite(work));
+        places.setFavorite(work, true);
         tree.showFolder(dir.filePath("gone"));
         QCOMPARE(tree.root(), other);
 

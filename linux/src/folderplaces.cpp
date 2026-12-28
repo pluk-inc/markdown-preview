@@ -48,15 +48,13 @@ bool FolderPlaces::isFavorite(const QString &folder) const { return stored("favo
 void FolderPlaces::setFavorite(const QString &folder, bool favorite) {
     if (folder.isEmpty() || favorite == isFavorite(folder))
         return;
-    {
-        const auto lock = change();
-        QSettings settings(m_file, QSettings::IniFormat);
+    change([&](QSettings &settings) {
         QStringList favorites = settings.value("favorites").toStringList();
         favorites.removeAll(folder);
         if (favorite)
             favorites << folder;
         settings.setValue("favorites", favorites);
-    }
+    });
     emit favoritesChanged();
 }
 
@@ -68,19 +66,22 @@ QString FolderPlaces::favoriteAbove(const QString &path) const {
     return outermost;
 }
 
-std::unique_ptr<QLockFile> FolderPlaces::change() const {
+void FolderPlaces::change(const std::function<void(QSettings &)> &edit) const {
     QDir().mkpath(QFileInfo(m_file).path());
-    auto lock = std::make_unique<QLockFile>(m_file + ".change");
-    lock->tryLock(500);
-    return lock;
+    QLockFile lock(m_file + ".change");
+    lock.tryLock(500);
+    QSettings settings(m_file, QSettings::IniFormat);
+    edit(settings);
 }
 
 void FolderPlaces::visited(const QString &folder, const QString &file) {
-    const auto lock = change();
-    QSettings settings(m_file, QSettings::IniFormat);
-    putFirst(settings, "recent", folder, mostFolders);
-    if (!file.isEmpty())
-        putFirst(settings, "files", file, mostFiles);
+    if (stored("recent").value(0) == folder && (file.isEmpty() || stored("files").value(0) == file))
+        return;
+    change([&](QSettings &settings) {
+        putFirst(settings, "recent", folder, mostFolders);
+        if (!file.isEmpty())
+            putFirst(settings, "files", file, mostFiles);
+    });
 }
 
 QString FolderPlaces::lastFavorite() const {

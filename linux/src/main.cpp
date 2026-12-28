@@ -62,7 +62,7 @@ int main(int argc, char *argv[]) {
             urls << QUrl::fromLocalFile(path);
     }
     const QString favorite = app.arguments().size() < 2 ? places.lastFavorite() : QString();
-    if (const QString file = places.lastFile(favorite); !favorite.isEmpty() && !file.isEmpty())
+    if (const QString file = favorite.isEmpty() ? QString() : places.lastFile(favorite); !file.isEmpty())
         urls << QUrl::fromLocalFile(file);
     tabs.openUrls(urls);
     if (!favorite.isEmpty() && tabs.current()->backend()->path().isEmpty())
