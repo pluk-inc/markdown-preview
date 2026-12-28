@@ -76,15 +76,24 @@ the classic renderer or closing the window releases all watches.
 
 After a rename or deletion the view requests the image again after
 200 ms. Only `MarkdownAssetResolution.servableFile` can offer paths
-for a new watch. Watches start before reading the size. A change during
-a read schedules one more read. Giving the core the size again drops
+for a new watch. Before subscribing, the app checks that the opened
+file has the device and inode of the approved file or link. On reload
+it keeps only watches that still match the path and identity. If the file
+changed before opening or old descriptors are still closing at the limit,
+the store resolves the affected addresses once more after the closes.
+A rejected path loses its watch. A decode failure alone keeps it so an unfinished
+write to an image file can complete. A change during a read schedules
+one more read. Giving the core the size again drops
 old pixels even when the dimensions match.
 
 When a block with images goes away, the core checks both themes of each
 remaining image. Requests borrow address keys, so the core drops stale
 requests before handing removed keys to the host. Drain
 `mdcore_image_removed` before `mdcore_image_wanted`. Copy the address
-before the next address call. The view drops watches, animations and
+before the next address call. The Linux app drops the file metadata
+for each removed address and ignores late pixels from its previous
+generation. The core accepts pixels only after the new size is known.
+The Mac view drops watches, animations and
 pending answers for removed addresses. New size requests wait for cache
 eviction, including when Undo restores a link immediately.
 

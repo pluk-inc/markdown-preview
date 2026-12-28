@@ -153,7 +153,8 @@ static void test_same_size_replacement(void) {
     long length, w, h;
     EXPECT(mdcore_image_wanted(ctx, &length, &w, &h) && !w && !h, "expected a size request");
     mdcore_image_size size = {"x.png", 5, 16, 16, 16};
-    uint32_t pixels[16 * 16];
+    uint32_t pixels[16 * 16] = {0};
+    mdcore_set_image_pixels(ctx, "x.png", 5, pixels, 16, 16, 16 * 4);
     for (int pass = 0; pass < 2; pass++) {
         mdcore_set_image_sizes(ctx, &size, 1);
         @autoreleasepool { mdcore_draw(ctx, 0); }

@@ -12,7 +12,7 @@ final class FileWatcher {
     private static let moveResolutionDelay: TimeInterval = 0.20
 
     private let url: URL
-    private let isImage: Bool
+    fileprivate let image: AssetFile?
     private let onChange: () -> Void
     /// Fired when the watched file is renamed or moved (in Finder, by an
     /// editor, etc.). Detected via `F_GETPATH` on the still-open FD —
@@ -28,14 +28,15 @@ final class FileWatcher {
     /// it opens. Tests wait on it.
     private(set) var failedReopenCount = 0
 
+    fileprivate static let closingImages = DispatchGroup()
     fileprivate var isWatching: Bool { source != nil }
     fileprivate private(set) var imageLimitReached = false
 
-    init(url: URL, isImage: Bool = false, onChange: @escaping () -> Void) {
+    init(url: URL, image: AssetFile? = nil, onChange: @escaping () -> Void) {
         self.url = url
-        self.isImage = isImage
+        self.image = image
         self.onChange = onChange
-        if !open(), !isImage {
+        if !open(), image == nil {
             reopenWhenAvailable(attempt: 0)
         }
     }
@@ -44,12 +45,13 @@ final class FileWatcher {
     /// file is not there (yet).
     @discardableResult
     private func open() -> Bool {
-        let fd = Darwin.open(url.path, isImage ? O_EVTONLY | O_SYMLINK : O_EVTONLY)
+        let fd = Darwin.open(url.path, image == nil ? O_EVTONLY : O_EVTONLY | O_SYMLINK)
         guard fd >= 0 else { return false }
-        if isImage {
+        if let image {
             var info = stat()
             imageLimitReached = fd >= min(256, sysconf(_SC_OPEN_MAX) / 2)
             guard !imageLimitReached, fstat(fd, &info) == 0,
+                  info.st_dev == image.device, info.st_ino == image.inode,
                   [mode_t(S_IFREG), mode_t(S_IFLNK)].contains(info.st_mode & mode_t(S_IFMT)) else {
                 Darwin.close(fd)
                 return false
@@ -69,7 +71,7 @@ final class FileWatcher {
             // For an actual user-visible rename, the FD's resolved path
             // differs from the watcher's URL — surface that to the host.
             if !event.intersection([.delete, .rename, .revoke]).isEmpty {
-                self.resolveMove(afterSettlingAt: self.isImage ? nil : Self.currentPath(of: fd))
+                self.resolveMove(afterSettlingAt: self.image == nil ? Self.currentPath(of: fd) : nil)
                 return
             }
             self.scheduleChange()
@@ -77,8 +79,10 @@ final class FileWatcher {
         // Close the descriptor this source was made with, never a shared
         // one: closing a newer descriptor here left this one open on the
         // old inode.
+        let closing = image == nil ? nil : Self.closingImages
         source.setCancelHandler {
             Darwin.close(fd)
+            closing?.leave()
         }
         self.source = source
         source.resume()
@@ -86,13 +90,10 @@ final class FileWatcher {
     }
 
     private func resolveMove(afterSettlingAt movedURL: URL?) {
-        debounce?.cancel()
-        source?.cancel()
-        source = nil
-
+        cancel()
         schedulePending(after: Self.moveResolutionDelay) { [weak self] in
             guard let self else { return }
-            if self.isImage {
+            if self.image != nil {
                 self.onChange()
             } else if let newURL = FileWatcherMoveResolution.renameTarget(
                 originalURL: self.url,
@@ -148,6 +149,7 @@ final class FileWatcher {
     func cancel() {
         debounce?.cancel()
         pendingWork?.cancel()
+        if image != nil, source != nil { Self.closingImages.enter() }
         source?.cancel()
         source = nil
     }
@@ -164,28 +166,45 @@ final class ImageWatches {
 
     init(onChange: @escaping (Set<String>) -> Void) { self.onChange = onChange }
 
-    func watch(_ files: [String: [URL]], removing removed: Set<String> = []) {
-        if !removed.isEmpty {
-            pending.subtract(removed)
-            for (file, links) in addresses where !links.isDisjoint(with: removed) {
-                let kept = links.subtracting(removed)
-                addresses[file] = kept.isEmpty ? nil : kept
-                if kept.isEmpty { watchers[file] = nil }
+    @discardableResult
+    func watch(_ files: [String: [AssetFile]], removing removed: Set<String> = []) -> ImageWatchRetry? {
+        pending.subtract(removed)
+        for (address, paths) in files where paths.isEmpty { pending.remove(address) }
+        for (file, links) in addresses {
+            guard let image = watchers[file]?.image else { continue }
+            for address in links where removed.contains(address) || files[address]?.contains(image) == false {
+                addresses[file]?.remove(address)
+            }
+            if addresses[file]?.isEmpty == true {
+                addresses[file] = nil
+                watchers[file] = nil
             }
         }
+        let closing = FileWatcher.closingImages
+        lazy var releasing = closing.wait(timeout: .now()) == .timedOut
+        var retry = Set<String>()
         var full = false
         for (address, paths) in files {
-            for file in paths {
-                if watchers[file] == nil {
-                    guard !full else { continue }
-                    let watcher = FileWatcher(url: file, isImage: true) { [weak self] in self?.changed(file) }
+            for asset in paths {
+                let file = asset.url
+                if watchers[file]?.image != asset {
+                    if full {
+                        if releasing { retry.insert(address) }
+                        continue
+                    }
+                    let watcher = FileWatcher(url: file, image: asset) { [weak self] in self?.changed(file) }
                     full = watcher.imageLimitReached
-                    guard watcher.isWatching else { continue }
+                    guard watcher.isWatching else {
+                        if !full || releasing { retry.insert(address) }
+                        continue
+                    }
+                    if watchers[file] != nil { changed(file) }
                     watchers[file] = watcher
                 }
                 addresses[file, default: []].insert(address)
             }
         }
+        return retry.isEmpty ? nil : (retry, closing)
     }
 
     private func changed(_ file: URL) {

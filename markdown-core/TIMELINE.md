@@ -2698,3 +2698,9 @@ not rewrite the history.
 - **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
   style (`mdcore_font_create`), for the Qt app in `linux/`. A range for
   `mdcore_select_range` can go backwards, for a Shift-click before the caret.
+- **2026-12-28** — The native preview and exports share web image downloads
+  per document. The Mac checks file identity before watching an image.
+  The Linux app releases the metadata of removed images.
+- **2026-12-28** — The core drops late pixels until the host supplies the
+  image size. Export stops waiting for image sizes before cleaning up
+  outstanding reads. The Mac retries interrupted watch registration once.

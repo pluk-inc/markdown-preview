@@ -8,6 +8,23 @@ import ImageIO
 import Markdown
 import UniformTypeIdentifiers
 
+typealias ImageWatchRetry = (addresses: Set<String>, closing: DispatchGroup)
+
+nonisolated struct AssetFile: Equatable, Sendable {
+    let url: URL
+    let device: dev_t
+    let inode: ino_t
+
+    init?(_ url: URL, link: Bool = false) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0,
+              info.st_mode & S_IFMT == (link ? S_IFLNK : S_IFREG) else { return nil }
+        self.url = url
+        device = info.st_dev
+        inode = info.st_ino
+    }
+}
+
 /// Path logic for the `md-asset` custom scheme, shared by the scheme
 /// handler (asset serving) and the web view's navigation delegate (link
 /// clicks). WebKit-free so it can be unit-tested in the SPM helper package.
@@ -67,15 +84,15 @@ nonisolated enum MarkdownAssetResolution {
     /// Symbolic links are followed first, so `pic.png -> ~/.ssh/id_ed25519`
     /// is judged by its target. A file without a media extension passes only
     /// when its header decodes as an image, which is read before the file is.
-    static func servableFile(for assetURL: URL) -> (url: URL, type: UTType)? {
-        guard let file = fileURL(for: assetURL)?.resolvingSymlinksInPath(),
-              (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+    static func servableFile(for assetURL: URL) -> (file: AssetFile, type: UTType)? {
+        guard let url = fileURL(for: assetURL)?.resolvingSymlinksInPath(),
+              let file = AssetFile(url)
         else { return nil }
-        if let type = UTType(filenameExtension: file.pathExtension),
+        if let type = UTType(filenameExtension: url.pathExtension),
            [.image, .audiovisualContent, .pdf].contains(where: type.conforms(to:)) {
             return (file, type)
         }
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let identifier = CGImageSourceGetType(source),
               let type = UTType(identifier as String)
         else { return nil }

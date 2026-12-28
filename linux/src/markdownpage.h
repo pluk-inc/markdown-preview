@@ -224,13 +224,14 @@ private:
 
     QThreadPool m_pool;
     bool m_drawsFigures = false;
-    quint64 m_document = 0;
+    quint64 m_nextPicture = 0;
     struct Picture {
         qint64 size = 0;
         QDateTime changed;
+        quint64 generation = 0;
         bool operator!=(const Picture &other) const { return size != other.size || changed != other.changed; }
     };
     static Picture picture(const QString &path);
-    QHash<QString, Picture> m_pictures;
+    QHash<QByteArray, Picture> m_pictures;
     void forgetImages();
 };

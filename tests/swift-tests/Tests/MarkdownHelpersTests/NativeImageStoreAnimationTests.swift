@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import MarkdownHelpers
 
@@ -93,7 +94,7 @@ final class NativeImageStoreAnimationTests: XCTestCase {
         let images = NativeImageStore(assetBase: folder, loadsWebImages: false)
         try gif(width: 16, frames: 2).write(to: file)
         var watched: [URL]?
-        await images.sizes(of: ["pic.gif"], watch: { watched = $0["pic.gif"] }) {
+        await images.sizes(of: ["pic.gif"], watch: { watched = $0["pic.gif"]?.map(\.url); return nil }) {
             XCTAssertEqual($0.first?.size?.width, 16)
         }
         XCTAssertEqual(watched, [file.resolvingSymlinksInPath()])
@@ -117,23 +118,67 @@ final class NativeImageStoreAnimationTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(pixels).animation)
     }
 
-    func testPaperReusesAWebPictureAfterPreviewRemoval() async throws {
+    func testPaperReusesCachedAndPendingPicturesAfterPreviewRemoval() async throws {
         let data = gif()
-        let downloads = expectation(description: "one download")
+        let names = ["https://example.org/cached.gif", "https://example.org/pending.gif"]
+        let downloads = expectation(description: "one download each")
+        downloads.expectedFulfillmentCount = names.count
         downloads.assertForOverFulfill = true
-        let images = NativeImageStore(assetBase: nil, loadsWebImages: true) { _, _ in
+        let images = NativeImageStore(assetBase: nil, loadsWebImages: true) { url, _ in
             downloads.fulfill()
+            if url.absoluteString == names[1] {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return nil }
+            }
             return .init(data: data, whole: true, isDrawing: false)
         }
-        let name = "https://example.org/pic.gif"
-        await images.sizes(of: [name]) { XCTAssertEqual($0.first?.size?.width, 16) }
+        await images.sizes(of: [names[0]]) { XCTAssertEqual($0.first?.size?.width, 16) }
+        async let preview: Void = images.sizes(of: [names[1]]) { _ in }
+        await fulfillment(of: [downloads], timeout: 2)
         let paper = NativeImageStore(forPaper: images)
-        await paper.sizes(of: [name]) { XCTAssertEqual($0.first?.size?.width, 16) }
-        await images.forget([name])
-        let pixels = await paper.pixels(of: name, width: 16, height: 16)
-        XCTAssertNotNil(pixels)
+        async let job: Void = paper.sizes(of: names) { XCTAssertEqual($0.first?.size?.width, 16) }
+        try await Task.sleep(for: .milliseconds(50))
+        await images.forget(names)
+        await images.close()
+        _ = await (preview, job)
+        for name in names {
+            let pixels = await paper.pixels(of: name, width: 16, height: 16)
+            XCTAssertNotNil(pixels)
+        }
         await paper.close()
-        await fulfillment(of: [downloads], timeout: 1)
+    }
+
+    func testPaperAndPreviewShareSixDownloadSlots() async {
+        let active = Mutex(0)
+        let remaining = Mutex(12)
+        let (headers, gate) = AsyncStream<Void>.makeStream()
+        let allHeaders = Task { for await _ in headers {} }
+        defer { gate.finish() }
+        let data = gif()
+        let images = NativeImageStore(assetBase: nil, loadsWebImages: true) { _, first in
+            active.withLock { $0 += 1; XCTAssertLessThanOrEqual($0, 6) }
+            if first == nil {
+                await allHeaders.value
+            } else {
+                remaining.withLock { $0 -= 1; if $0 == 0 { gate.finish() } }
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            active.withLock { $0 -= 1 }
+            return .init(data: first == nil ? data : Data(), whole: first == nil, isDrawing: false)
+        }
+        let paper = NativeImageStore(forPaper: images)
+        let done = expectation(description: "full pictures after short headers")
+        done.expectedFulfillmentCount = 12
+        for (store, range) in [(images, 0..<6), (paper, 6..<12)] {
+            Task {
+                await store.sizes(of: range.map { "https://example.org/\($0).gif" }) {
+                    XCTAssertEqual($0.first?.size?.width, 16)
+                    done.fulfill()
+                }
+            }
+        }
+        await fulfillment(of: [done], timeout: 5)
+        await paper.close()
+        await images.close()
     }
 
     func testEachPictureOfAnAnimationHasItsNumberAndItsTime() async throws {

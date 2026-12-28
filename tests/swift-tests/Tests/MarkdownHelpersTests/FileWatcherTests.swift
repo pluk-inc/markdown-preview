@@ -61,7 +61,15 @@ final class FileWatcherTests: XCTestCase {
         let watcher = ImageWatches { changed.formUnion($0) }
         let images = NativeImageStore(assetBase: directory, loadsWebImages: false)
         let names = ["pic.svg", "./pic.svg"]
-        await images.sizes(of: names, watch: { watcher.watch($0) }) { _ in }
+        var attempts = 0
+        await images.sizes(of: names, watch: { files in
+            attempts += 1
+            if attempts == 1 {
+                do { try Data().write(to: file, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+            }
+            return watcher.watch(files)
+        }) { _ in }
+        XCTAssertEqual(attempts, 2)
 
         try Data("b".utf8).write(to: file, options: .atomic)
         try await waitUntil { !changed.isEmpty }
@@ -106,15 +114,51 @@ final class FileWatcherTests: XCTestCase {
         XCTAssertTrue(watcher.addresses.isEmpty)
     }
 
-    func testImageWatchRejectsADirectoryAfterReplacement() async throws {
+    func testReloadDropsOnlyFilesTheResolverRefuses() async throws {
+        let gif = try XCTUnwrap(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="))
+        let images = NativeImageStore(assetBase: directory, loadsWebImages: false)
+        let watcher = ImageWatches { _ in }
+        let names = ["pic", "pic.gif"]
+        let files = names.map { directory.resolvingSymlinksInPath().appendingPathComponent($0) }
+        for file in files { try gif.write(to: file) }
+        await images.sizes(of: names, watch: { watcher.watch($0) }) { _ in }
+        XCTAssertEqual(watcher.addresses.count, 2)
+        for file in files { try Data().write(to: file) }
+        await images.sizes(of: names, reload: true, watch: { watcher.watch($0) }) { _ in }
+        XCTAssertEqual(watcher.addresses, [files[1]: ["pic.gif"]])
+    }
+
+    func testReloadFollowsAReplacedImageFolder() async throws {
+        let folder = directory.appendingPathComponent("images")
+        let file = folder.appendingPathComponent("pic.png")
+        let images = NativeImageStore(assetBase: directory, loadsWebImages: false)
         var changed = false
         let watcher = ImageWatches { _ in changed = true }
-        watcher.watch(["pic.png": [fileURL]])
+        for reload in [false, true] {
+            if reload { try FileManager.default.moveItem(at: folder, to: directory.appendingPathComponent("old")) }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try Data().write(to: file)
+            await images.sizes(of: ["images/pic.png"], reload: reload, watch: { watcher.watch($0) }) { _ in }
+        }
+        try Data([1]).write(to: file)
+        try await waitUntil { changed }
+    }
+
+    func testImageWatchRejectsReplacedFilesAndDirectories() async throws {
+        var changed = false
+        let watcher = ImageWatches { _ in changed = true }
+        let original = try XCTUnwrap(AssetFile(fileURL))
+        try Data().write(to: fileURL, options: .atomic)
+        watcher.watch(["pic.png": [original]])
+        XCTAssertTrue(watcher.addresses.isEmpty)
+
+        let file = try XCTUnwrap(AssetFile(fileURL))
+        watcher.watch(["pic.png": [file]])
         try FileManager.default.removeItem(at: fileURL)
         try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: false)
         try await waitUntil { changed }
         XCTAssertTrue(watcher.addresses.isEmpty)
-        watcher.watch(["pic.png": [fileURL]])
+        watcher.watch(["pic.png": [file]])
         XCTAssertTrue(watcher.addresses.isEmpty)
     }
 
@@ -125,7 +169,7 @@ final class FileWatcherTests: XCTestCase {
         try Data().write(to: second)
         var changed = Set<String>()
         let watcher = ImageWatches { changed.formUnion($0) }
-        watcher.watch(["first.png": [first], "second.png": [second]])
+        watcher.watch(["first.png": [try XCTUnwrap(AssetFile(first))], "second.png": [try XCTUnwrap(AssetFile(second))]])
 
         try FileManager.default.removeItem(at: first)
         try FileManager.default.moveItem(at: second, to: directory.appendingPathComponent("moved.png"))

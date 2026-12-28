@@ -1102,7 +1102,7 @@ final class NativeRendererView: NSView {
     /// store before is the answer for another file.
     private var imageStore = NativeImageStore(assetBase: nil, loadsWebImages: true)
 
-    var imageFilesChanged: (@MainActor @Sendable ([String: [URL]], Set<String>) -> Void)?
+    var imageFilesChanged: (@MainActor @Sendable ([String: [AssetFile]], Set<String>) -> ImageWatchRetry?)?
 
     private struct ImageRead {
         let batch: UUID
@@ -1168,7 +1168,7 @@ final class NativeRendererView: NSView {
             removed.insert(address)
         }
         guard !removed.isEmpty else { return }
-        imageFilesChanged?([:], removed)
+        _ = imageFilesChanged?([:], removed)
         pendingImageSizes.removeAll { removed.contains($0.address) }
         imageEviction = Task { [previous = imageEviction, imageStore, removed] in
             await previous?.value
@@ -1219,13 +1219,13 @@ final class NativeRendererView: NSView {
         let store = imageStore
         let batch = UUID()
         for address in addresses { imageReads[address] = ImageRead(batch: batch) }
-        var watch: (@MainActor @Sendable ([String: [URL]]) -> Void)?
+        var watch: (@MainActor @Sendable ([String: [AssetFile]]) -> ImageWatchRetry?)?
         if let imageFilesChanged {
             watch = { [weak self] files in
-                guard let self else { return }
+                guard let self else { return nil }
                 var current = files
                 for key in files.keys where self.imageReads[key]?.batch != batch { current[key] = nil }
-                imageFilesChanged(current, [])
+                return imageFilesChanged(current, [])
             }
         }
         Task { [weak self, watch, imageEviction] in

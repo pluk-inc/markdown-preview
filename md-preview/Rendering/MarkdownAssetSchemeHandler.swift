@@ -108,15 +108,15 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
             // location is loaded — the base is nil for unsaved documents
             // and the warmup page.
             guard base != nil,
-                  let file = MarkdownAssetResolution.servableFile(for: requestURL) else {
+                  let media = MarkdownAssetResolution.servableFile(for: requestURL) else {
                 wrapper.fail(with: URLError(.badURL))
                 return
             }
-            guard let data = try? Data(contentsOf: file.url) else {
+            guard let data = try? Data(contentsOf: media.file.url) else {
                 wrapper.fail(with: URLError(.fileDoesNotExist))
                 return
             }
-            Self.respond(with: data, mimeType: Self.mimeType(file.type), requestURL: requestURL, task: wrapper)
+            Self.respond(with: data, mimeType: Self.mimeType(media.type), requestURL: requestURL, task: wrapper)
         }
     }
 

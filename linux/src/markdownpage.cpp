@@ -194,7 +194,6 @@ void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const
     m_folder = folder;
     m_fragment = fragment;
     m_hasDocument = true;
-    ++m_document;
     stopMotion();
     m_pressed = m_dragging = false;
     if (m_frames)
@@ -212,8 +211,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     m_preedit = {};
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
-        if (picture(it.key()) != it.value()) {
-            ++m_document;
+        if (picture(imagePath(it.key())) != it.value()) {
             forgetImages();
             break;
         }
@@ -974,12 +972,14 @@ void MarkdownPage::answerImages() {
     std::vector<QByteArray> addresses;
     std::vector<mdcore_image_size> sizes;
     long length = 0, wide = 0, high = 0;
+    while (const char *removed = mdcore_image_removed(core(), &length))
+        m_pictures.remove(QByteArray::fromRawData(removed, length));
     while (const char *wanted = mdcore_image_wanted(core(), &length, &wide, &high)) {
         const QByteArray address(wanted, length);
         const QString path = imagePath(address);
         if (wide == 0) {
             if (!path.isEmpty())
-                m_pictures.insert(path, picture(path));
+                m_pictures.insert(address, picture(path))->generation = ++m_nextPicture;
             QImageReader reader(path.isEmpty() ? QStringLiteral(":/") : path);
             QSize size = reader.canRead() ? reader.size() : QSize();
             if (reader.transformation() & QImageIOHandler::TransformationRotate90)
@@ -989,13 +989,16 @@ void MarkdownPage::answerImages() {
             sizes.push_back({nullptr, length, double(std::max(0, size.width())), double(std::max(0, size.height())), vector ? 0 : std::max(0, size.width())});
             continue;
         }
-        m_pool.start([this, address, path, size = QSize(int(wide), int(high)), document = m_document] {
+        const auto generation = m_pictures.value(address).generation;
+        if (!generation || path.isEmpty())
+            continue;
+        m_pool.start([this, address, path, size = QSize(int(wide), int(high)), generation] {
             QImageReader reader(path);
             reader.setAutoTransform(true);
             reader.setScaledSize(reader.transformation() & QImageIOHandler::TransformationRotate90 ? size.transposed() : size);
             const QImage image = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-            QMetaObject::invokeMethod(this, [this, address, image, document] {
-                if (image.isNull() || document != m_document)
+            QMetaObject::invokeMethod(this, [this, address, image, generation] {
+                if (image.isNull() || m_pictures.value(address).generation != generation)
                     return;
                 mdcore_set_image_pixels(core(), address.constData(), address.size(), image.constBits(), image.width(), image.height(), image.bytesPerLine());
                 ask();

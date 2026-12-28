@@ -4756,7 +4756,7 @@ set_image_pixels :: proc(ctx: ^Ctx, address: [^]u8, length: c.long, pixels: [^]u
 	// Of a picture that the core knows: pixels for an address of a
 	// document before (`mdcore_forget_images`) are of no picture.
 	record, known := picture_named(ctx, address, length)
-	if !known {
+	if !known || record.state != .Sized {
 		renderer.picture_drop(picture)
 		return
 	}
