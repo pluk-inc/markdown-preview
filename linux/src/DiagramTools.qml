@@ -15,7 +15,7 @@ Item {
         id: zoom
         objectName: "diagramZoom"
         color: theme.background
-        visible: tools.shows
+        visible: tools.shows && (!narrow || frame.height >= 84)
         frame: tools.frame
         readonly property bool narrow: frame.width < width + actions.width + 19
         x: narrow ? actions.x + actions.width - width : actions.x - width - 6
