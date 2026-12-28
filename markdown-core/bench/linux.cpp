@@ -364,7 +364,12 @@ void measureUse(App &app, const QString &path) {
     app.page().jumpTo(0);
     app.page().setEditing(true);
     during("use_caret", 2000, still);
-    during("use_type", 3000, [&] { app.key(Qt::Key_X, "x"); App::rest(100); });
+    double next = wall();
+    during("use_type", 3000, [&] {
+        app.key(Qt::Key_X, "x");
+        next += 100;
+        App::rest(int(std::max(0.0, next - wall())));
+    });
     for (int i = 0; i < 60; ++i)
         app.page().undo();
     app.page().setEditing(false);
