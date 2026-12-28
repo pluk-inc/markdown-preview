@@ -17,6 +17,8 @@
         <file alias="MenuLine.qml">MenuLine.qml</file>
         <file alias="MenuRow.qml">MenuRow.qml</file>
         <file alias="PageMenu.qml">PageMenu.qml</file>
+        <file alias="Pill.qml">Pill.qml</file>
+        <file alias="PillButton.qml">PillButton.qml</file>
         <file alias="PageButton.qml">PageButton.qml</file>
         <file alias="Sidebar.qml">Sidebar.qml</file>
         <file alias="SmoothList.qml">SmoothList.qml</file>

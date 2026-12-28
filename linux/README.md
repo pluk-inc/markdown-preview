@@ -54,8 +54,10 @@ A file that is not UTF-8 can only be read.
 ## Code blocks
 
 `CodeTools.qml` shows the language, Wrap, and Copy on the code block under the
-pointer, and a scroll bar on code or a table that is wider than the page. Wrap
-is there only when a line is too long. While editing, the language opens a list
+pointer, and a scroll bar on code or a table that is wider than the page. The
+pill (`Pill.qml`, `PillButton.qml`) has the sizes, tints, and icons of the web
+page's (`controlPillCSS` in `MarkdownHTML+Stylesheet.swift`), so it is round
+also where the theme has sharp corners. While editing, the language opens a list
 (`codelanguages.cpp`), and a name that is not in it can be typed.
 
 ## Things that are easy to break
@@ -117,7 +119,8 @@ they are text, and the keys with Ctrl do the same.
 | Ctrl+Q, or Q | Quit |
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
-so that their lines are 1.2 px (`licenses/lucide.txt`).
+so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the code
+block pill are the web page's own.
 
 `src/portalfilepicker.cpp` and `src/theme.cpp` are adapted from
 [Omacut](https://github.com/omacom/omacut) (MIT, David Heinemeier Hansson).
