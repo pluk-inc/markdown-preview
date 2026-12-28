@@ -4,6 +4,7 @@
 #include <QKeyEvent>
 #include <QNetworkProxy>
 #include <QQuickItem>
+#include <QThread>
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -24,7 +25,7 @@ double processCpu() { return clockMs(CLOCK_PROCESS_CPUTIME_ID); }
 struct Application : QGuiApplication {
     using QGuiApplication::QGuiApplication;
     bool notify(QObject *receiver, QEvent *event) override {
-        if (std::exchange(inside, true))
+        if (QThread::currentThread() != thread() || std::exchange(inside, true))
             return QGuiApplication::notify(receiver, event);
         const double start = wall();
         const bool done = QGuiApplication::notify(receiver, event);
@@ -315,7 +316,13 @@ void measureApp(double entered) {
         app.page().jumpTo(0);
     }
     if (wanted("scroll"))
-        app.step("scroll", 200, [&](int) { app.page().jumpTo(app.page().contentY() + scrollStep); });
+        app.step("scroll", 200, [&](int) {
+            const double before = app.page().contentY();
+            app.page().jumpTo(before + scrollStep);
+            if (app.page().contentY() == before)
+                app.page().jumpTo(0);
+            app.page().ask();
+        });
     if (wanted("find")) {
         app.step("find", 1, [&](int) { app.page().find("the"); });
         app.step("find_step", 5, [&](int) { app.page().find("the"); });
@@ -348,7 +355,9 @@ void measureApp(double entered) {
         app.step("save", 1, [&](int) { app.backend().save(app.page().markdown()); app.page().ask(); });
         app.step("jump_end", 1, [&](int) { app.page().scrollToEnd(); });
         app.until([&] { return !app.page().moving() && app.shown(); });
-        app.page().placeCaret();
+        QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::ControlModifier);
+        QCoreApplication::sendEvent(&app.page(), &end);
+        app.until([&] { return app.shown(); });
         app.step("type_end", keys, [&](int) { app.key(Qt::Key_X, "x"); });
         app.rest(300);
         app.page().setEditing(false);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QCache>
+#include <QFutureWatcher>
 #include <QHash>
 #include <QObject>
 #include <QQueue>
@@ -40,6 +41,6 @@ private:
 
     QHash<QByteArray, Load> m_loads;
     QQueue<QByteArray> m_waiting;
-    bool m_waitsToSend = false;
+    QFutureWatcher<void> m_ready;
     QCache<QByteArray, QByteArray> m_kept;
 };

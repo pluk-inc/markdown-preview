@@ -40,7 +40,9 @@ QFuture<void> certificates() {
 
 }
 
-WebPictures::WebPictures(QObject *parent) : QObject(parent), m_kept(keptBytes) {}
+WebPictures::WebPictures(QObject *parent) : QObject(parent), m_kept(keptBytes) {
+    connect(&m_ready, &QFutureWatcher<void>::finished, this, &WebPictures::sendNext);
+}
 
 QUrl WebPictures::url(const QByteArray &address) {
     const QByteArray trimmed = address.trimmed();
@@ -88,12 +90,8 @@ void WebPictures::drop(QNetworkReply *reply) {
 }
 
 void WebPictures::sendNext() {
-    if (QFuture<void> read = certificates(); !read.isFinished()) {
-        if (!std::exchange(m_waitsToSend, true))
-            read.then(this, [this] {
-                m_waitsToSend = false;
-                sendNext();
-            });
+    if (const QFuture<void> read = certificates(); !read.isFinished()) {
+        m_ready.setFuture(read);
         return;
     }
     while (!m_waiting.isEmpty() && m_loads.size() - m_waiting.size() < most)

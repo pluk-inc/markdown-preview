@@ -118,7 +118,8 @@ def display(place: Path):
 
 
 def run(command: list, environment: dict[str, str]) -> dict[str, float]:
-    result = subprocess.run(command, env=os.environ | environment, capture_output=True, text=True, timeout=120)
+    outside = {key: value for key, value in os.environ.items() if not key.startswith("OMARCHY_LOOK_")}
+    result = subprocess.run(command, env=outside | environment, capture_output=True, text=True, timeout=120)
     if result.returncode != 0:
         raise SystemExit(f"{command[-2]} stopped: {result.stderr[-2000:]}")
     return {name: float(value) for name, value in (line.split() for line in result.stdout.splitlines())}
@@ -135,7 +136,9 @@ def main() -> None:
     cases = args.case or CASES
     documents = corpus.documents(args.documents)
     pin = ["taskset", "-c", args.cpus] if args.cpus else []
-    folders = {folder.resolve().name: folder.resolve() for folder in args.base}
+    bases = dict.fromkeys(folder.resolve() for folder in args.base)
+    names = [folder.name for folder in bases]
+    folders = {folder.name if names.count(folder.name) == 1 else str(folder): folder for folder in bases}
     folders["this checkout"] = corpus.CORE.parent
 
     with one_at_a_time(), tempfile.TemporaryDirectory() as name:
@@ -160,7 +163,7 @@ def main() -> None:
                             continue
                         add(samples[label][document], values)
                         if "core" in cases:
-                            add(samples[label][document], run([*pin, programs[label], copy], {}))
+                            add(samples[label][document], run([*pin, programs[label], path], {}))
         tables(samples, METRICS)
 
 
