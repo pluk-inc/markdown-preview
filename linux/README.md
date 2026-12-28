@@ -55,9 +55,10 @@ A file that is not UTF-8 can only be read.
 
 `CodeTools.qml` shows the language, Wrap, and Copy on the code block under the
 pointer, and a scroll bar on code or a table that is wider than the page. The
-pill (`Pill.qml`, `PillButton.qml`) has the sizes, tints, and icons of the web
-page's (`controlPillCSS` in `MarkdownHTML+Stylesheet.swift`), so it is round
-also where the theme has sharp corners. While editing, the language opens a list
+pill (`Pill.qml`, `PillButton.qml`) has the sizes and icons of the web page's
+(`controlPillCSS` in `MarkdownHTML+Stylesheet.swift`), so it is round also where
+the theme has sharp corners, and the fill of the code block it is on
+(`Theme::codeBlock`). While editing, the language opens a list
 (`codelanguages.cpp`), and a name that is not in it can be typed.
 
 ## Things that are easy to break
