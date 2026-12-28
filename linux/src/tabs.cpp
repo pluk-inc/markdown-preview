@@ -151,31 +151,65 @@ void Tabs::open(const QString &path, const QString &fragment, bool newTab) {
     }
     if (newTab)
         openNew(path, fragment, currentIndex() + 1, false);
+    else if (m_current->backend()->unsaved() && find(path) != m_current)
+        openNew(path, fragment, currentIndex() + 1, true);
     else
-        m_current->backend()->open(path, fragment);
+        replace(path, fragment);
 }
 
-void Tabs::openNew(const QString &path, const QString &fragment, int index, bool inFront) {
+void Tabs::openInFront(const QString &path) {
+    if (m_current->backend()->path().isEmpty() || find(path))
+        open(path);
+    else if (!asks())
+        openNew(path, {}, currentIndex() + 1, true);
+}
+
+void Tabs::replace(const QString &path, const QString &fragment) {
+    const Replaced before{m_current, m_current->backend()->path(), QFileInfo(path).absoluteFilePath(), m_current->page()->spot()};
+    m_current->backend()->open(path, fragment);
+    m_replaced = before;
+}
+
+void Tabs::keep(const QString &path) {
+    const auto last = std::exchange(m_replaced, {});
+    if (!last || last->tab != m_current || last->by != path || last->path.isEmpty() || last->path == path || asks())
+        return;
+    if (Tab *tab = openNew(last->path, {}, currentIndex(), false))
+        tab->page()->startAt(last->spot);
+}
+
+Tab *Tabs::openNew(const QString &path, const QString &fragment, int index, bool inFront) {
     Tab *tab = make(index);
     tab->backend()->open(path, fragment);
     if (tab->backend()->path().isEmpty()) {
         m_current->backend()->setError(tab->backend()->error());
         drop(tab);
-    } else if (inFront) {
-        select(tab);
+        return nullptr;
     }
+    if (inFront)
+        select(tab);
+    return tab;
 }
 
-void Tabs::openUrl(const QUrl &url, bool newTab) {
-    if (url.isLocalFile())
-        open(url.toLocalFile(), {}, newTab);
-    else
+void Tabs::openUrl(const QUrl &url, bool behind) {
+    if (!url.isLocalFile())
         m_current->backend()->setError(tr("Only files on this computer can be opened"));
+    else if (behind)
+        open(url.toLocalFile(), {}, true);
+    else
+        openInFront(url.toLocalFile());
 }
 
 void Tabs::openUrls(const QList<QUrl> &urls) {
-    for (qsizetype i = urls.size() - 1; i >= 0; --i)
+    QString failed;
+    m_current->backend()->setError({});
+    for (qsizetype i = urls.size() - 1; i >= 0; --i) {
         openUrl(urls[i], i > 0);
+        if (const QString error = m_current->backend()->error(); !error.isEmpty())
+            failed = error;
+    }
+    if (!failed.isEmpty())
+        m_current->backend()->setError(failed);
 }
 
 void Tabs::pick() {

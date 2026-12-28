@@ -94,6 +94,12 @@ public:
     int heading() const { return m_heading; }
     Q_INVOKABLE void find(const QString &text, bool backwards = false, bool wordStart = false);
     Q_INVOKABLE void endFind() { find({}); }
+    struct Spot {
+        long heading = -1;
+        qreal below = 0;
+    };
+    Spot spot() const;
+    void startAt(const Spot &spot) { m_start = spot; }
     Q_INVOKABLE QString selectedLine() const;
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
@@ -236,6 +242,7 @@ private:
     bool pinchFigure(QNativeGestureEvent *event);
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
+    qreal topOf(long heading) const;
     QString selectedText() const;
 
     std::unique_ptr<Frames> m_frames;
@@ -279,6 +286,7 @@ private:
     QByteArray m_link;
 
     std::optional<QPointF> m_codePoint;
+    std::optional<Spot> m_start;
     std::vector<mdcore_scrolling_code> m_wide;
     QVariantMap m_codeBlock, m_wideBlock;
 

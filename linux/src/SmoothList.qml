@@ -9,6 +9,8 @@ ListView {
     property bool keyed: false
     property string emptyText
     signal chosen(int row, bool newTab)
+    signal chosenTwice(int row)
+    signal menuRequested(int row)
 
     clip: true
     topMargin: 0

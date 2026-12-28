@@ -12,6 +12,8 @@ FocusScope {
     readonly property SmoothList list: pane === "files" ? fileList : outline
     readonly property bool keyed: visible && activeFocus
     signal fileChosen(string path, bool newTab)
+    signal fileKept(string path)
+    signal fileAdded(string path)
     signal chosen()
 
     visible: open
@@ -59,6 +61,13 @@ FocusScope {
             fileList.currentIndex = files.parentRow(row)
         else if (opens && entry.folder)
             fileList.move(1)
+    }
+
+    PageMenu {
+        id: fileMenu
+        objectName: "fileMenu"
+        property var entry: ({})
+        MenuRow { text: qsTr("Open in new tab"); onTriggered: sidebar.fileAdded(fileMenu.entry.path) }
     }
 
     Binding { target: sidebar.files; property: "active"; value: sidebar.visible && sidebar.pane === "files" }
@@ -148,6 +157,20 @@ FocusScope {
             model: sidebar.files
             marked: sidebar.files.currentRow
             onChosen: (row, newTab) => sidebar.choose(row, newTab)
+            onChosenTwice: row => {
+                const entry = sidebar.files.at(row)
+                if (entry.folder)
+                    sidebar.files.toggle(row)
+                else
+                    sidebar.fileKept(entry.path)
+            }
+            onMenuRequested: row => {
+                const entry = sidebar.files.at(row)
+                if (entry.folder)
+                    return
+                fileMenu.entry = entry
+                fileMenu.popup()
+            }
             delegate: SidebarRow {
                 required property var model
                 list: fileList

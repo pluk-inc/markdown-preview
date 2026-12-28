@@ -58,10 +58,17 @@ and a `MarkdownPage` (the core with its text, undo, place, search, and text
 size). Everything else in `Main.qml` is there once and shows
 `tabs.current`. With one tab the strip is hidden.
 
-- A file opens in the tab that shows, from the picker, a link, the sidebar, or
-  a drop. Ctrl+click or a middle click on a link or a file, and Ctrl+Enter in
-  the sidebar, open it in a tab behind this one, as Command+click does on the
-  Mac. While editing, Ctrl+click follows the link and a middle click pastes.
+- The picker and a drop open a file in a new tab in front. A link and a click in
+  the sidebar open it in the tab that shows, so a look through a folder leaves
+  one tab. A double click in the sidebar keeps both: the file before gets its
+  tab back, at its place.
+- A tab with changes that are not saved is never replaced: the file opens in a
+  new one, with no question.
+- Ctrl+click or a middle click on a link or a file, and Ctrl+Enter in the
+  sidebar, open it in a tab behind this one, as Command+click does on the Mac.
+  While editing, Ctrl+click follows the link and a middle click pastes. A right
+  click on a file in the sidebar has "Open in new tab", in front.
+- An empty tab is always used first.
 - A file that is open already comes to the front, and does not open twice.
 - More files on the command line or in a drop get a tab each.
 - A new tab is empty, and the picker starts in the folder of the tab before.

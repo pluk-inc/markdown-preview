@@ -4,6 +4,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QUrl>
+#include <optional>
 
 #include "backend.h"
 #include "markdownpage.h"
@@ -49,6 +50,8 @@ public:
     Tab *at(int index) const { return m_tabs.value(index); }
 
     Q_INVOKABLE void open(const QString &path, const QString &fragment = {}, bool newTab = false);
+    Q_INVOKABLE void openInFront(const QString &path);
+    Q_INVOKABLE void keep(const QString &path);
     Q_INVOKABLE void openUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void pick();
     Q_INVOKABLE void add();
@@ -70,8 +73,14 @@ private:
         int index;
     };
     Tab *make(int index);
-    void openNew(const QString &path, const QString &fragment, int index, bool inFront);
-    void openUrl(const QUrl &url, bool newTab);
+    struct Replaced {
+        Tab *tab;
+        QString path, by;
+        MarkdownPage::Spot spot;
+    };
+    Tab *openNew(const QString &path, const QString &fragment, int index, bool inFront);
+    void replace(const QString &path, const QString &fragment);
+    void openUrl(const QUrl &url, bool behind);
     void select(Tab *tab);
     void drop(Tab *tab);
     void leave(Tab *tab);
@@ -85,6 +94,7 @@ private:
     QList<Tab *> m_tabs;
     Tab *m_current = nullptr;
     QPointer<Tab> m_picksFor;
+    std::optional<Replaced> m_replaced;
     QList<Closed> m_closed;
     QList<Tab *> m_givenUp;
     bool m_closesAll = false;

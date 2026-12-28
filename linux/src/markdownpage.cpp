@@ -187,6 +187,7 @@ void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const
     m_markdown = markdown;
     m_folder = folder;
     m_fragment = fragment;
+    m_start.reset();
     m_hasDocument = true;
     stopMotion();
     m_pressed = m_dragging = false;
@@ -246,6 +247,12 @@ void MarkdownPage::giveDocument() {
     updateHeadings();
     layOut();
     setY(m_top);
+    if (m_start) {
+        const qreal top = topOf(m_start->heading);
+        updateArea();
+        setY(top + m_start->below);
+    }
+    m_start.reset();
     if (!m_fragment.isEmpty())
         goToHeading(m_fragment);
     m_fragment.clear();
@@ -877,6 +884,18 @@ void MarkdownPage::goToHeadingAt(int index) {
     }
 }
 
+qreal MarkdownPage::topOf(long heading) const {
+    double y = 0;
+    return heading >= 0 && mdcore_heading_top(core(), heading, &y) ? y : m_top;
+}
+
+MarkdownPage::Spot MarkdownPage::spot() const {
+    if (!core() || !m_hasDocument)
+        return {};
+    const long heading = mdcore_heading_at(core(), m_y);
+    return {heading, m_y - topOf(heading)};
+}
+
 QString MarkdownPage::selectedLine() const {
     long length = 0;
     const char *text = core() ? mdcore_selection_text(core(), &length) : nullptr;
@@ -936,8 +955,10 @@ QStringList MarkdownPage::headingSlugs(const QStringList &titles) {
 }
 
 bool MarkdownPage::goToHeading(const QString &fragment) {
-    if (!core())
+    if (!core()) {
+        m_fragment = fragment;
         return false;
+    }
     long count = 0;
     const unsigned char *bytes = nullptr;
     const mdcore_heading *headings = mdcore_outline(core(), &count, &bytes);

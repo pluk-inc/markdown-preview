@@ -1768,6 +1768,112 @@ private slots:
         QCOMPARE(app.warnings, QStringList());
     }
 
+    void newTabsFollowHowAFileIsOpened() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        auto *window = app.window;
+        QByteArray tall;
+        for (int i = 0; i < 60; ++i)
+            tall += "## Part " + QByteArray::number(i) + "\n\ntext\n\n";
+        QVERIFY(QDir(dir.path()).mkdir("sub"));
+        QVERIFY(write(dir.filePath("a.md"), tall) && write(dir.filePath("b.md"), tall) && write(dir.filePath("c.md"), "Sea\n") && write(dir.filePath("d.md"), "Dee\n"));
+        const auto names = [&] {
+            QStringList found;
+            for (int i = 0; i < tabs.count(); ++i)
+                found << tabs.at(i)->backend()->name();
+            return found.join(' ');
+        };
+        const auto now = [&] { return tabs.current()->backend()->name(); };
+        const auto click = [&](const QString &name, Qt::MouseButton button = Qt::LeftButton, bool twice = false) {
+            QQuickItem *found = nullptr;
+            const auto row = [&] {
+                const auto *rows = item(window->contentItem(), "files")->property("contentItem").value<QQuickItem *>();
+                for (QQuickItem *child : rows->childItems())
+                    if (child->property("title").toString() == name && child->isVisible())
+                        found = child;
+                return found != nullptr;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(row(), 3000);
+            const QPoint at = found->mapToScene(QPointF(found->width() / 2, found->height() / 2)).toPoint();
+            QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+            QTest::mouseClick(window, button, {}, at);
+            if (twice)
+                QTest::mouseDClick(window, button, {}, at);
+        };
+
+        emit app.picker.openSelected(QUrl::fromLocalFile(dir.filePath("a.md")));
+        QCOMPARE(names(), QString("a.md"));
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(app.page->contentHeight() > 2000);
+        app.page->jumpTo(900);
+        click("b.md");
+        QCOMPARE(names(), QString("b.md"));
+        click("a.md");
+        QCOMPARE(names(), QString("a.md"));
+
+        QTRY_VERIFY(app.page->contentHeight() > 2000);
+        app.page->jumpTo(900);
+        const qreal place = app.page->contentY();
+        click("b.md", Qt::LeftButton, true);
+        QCOMPARE(names(), QString("a.md b.md"));
+        QCOMPARE(now(), QString("b.md"));
+        click("b.md", Qt::LeftButton, true);
+        QCOMPARE(tabs.count(), 2);
+        tabs.activate(0);
+        QTRY_COMPARE(tabs.current()->page()->contentY(), place);
+
+        click("c.md", Qt::RightButton);
+        auto *menu = window->findChild<QObject *>("fileMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(names(), QString("a.md c.md b.md"));
+        QCOMPARE(now(), QString("c.md"));
+        click("sub", Qt::RightButton);
+        QTest::qWait(50);
+        QVERIFY(!menu->property("visible").toBool());
+
+        tabs.current()->page()->setEditing(true);
+        QTest::keyClick(window, Qt::Key_Escape);
+        tabs.current()->backend()->typed();
+        click("d.md");
+        QCOMPARE(names(), QString("a.md c.md d.md b.md"));
+        QCOMPARE(now(), QString("d.md"));
+        QVERIFY(tabs.at(1)->backend()->unsaved() && !tabs.at(1)->backend()->leaving());
+        click("a.md");
+        QCOMPARE(tabs.count(), 4);
+        QCOMPARE(now(), QString("a.md"));
+
+        QVERIFY(write(dir.filePath("e.md"), "E\n") && write(dir.filePath("f.md"), "F\n"));
+        tabs.openUrls({QUrl::fromLocalFile(dir.filePath("e.md")), QUrl::fromLocalFile(dir.filePath("none.md")), QUrl::fromLocalFile(dir.filePath("f.md"))});
+        QCOMPARE(names(), QString("a.md e.md f.md c.md d.md b.md"));
+        QCOMPARE(now(), QString("e.md"));
+        QVERIFY(tabs.current()->backend()->error().contains("none.md"));
+        tabs.add();
+        tabs.openUrls({QUrl::fromLocalFile(dir.filePath("f.md"))});
+        QCOMPARE(tabs.count(), 6);
+        QCOMPARE(now(), QString("f.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void aLinkFindsItsHeadingInATabNotShownYet() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QByteArray tall = "# Top\n\n";
+        for (int i = 0; i < 100; ++i)
+            tall += "text\n\n";
+        QVERIFY(write(dir.filePath("a.md"), "A\n") && write(dir.filePath("b.md"), tall + "## Place\n\n" + tall));
+        app.tabs.open(dir.filePath("a.md"));
+        app.tabs.open(dir.filePath("b.md"), {}, true);
+        app.tabs.open(dir.filePath("b.md"), "place");
+        QCOMPARE(app.tabs.currentIndex(), 1);
+        QTRY_VERIFY(app.tabs.current()->page()->contentY() > 1000);
+    }
+
     void closingAsksForEachUnsavedTab() {
         QTemporaryDir dir;
         App app(dir.path());

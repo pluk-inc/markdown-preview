@@ -353,6 +353,8 @@ ApplicationWindow {
             page: win.page
             files: win.theFiles
             onFileChosen: (path, newTab) => tabs.open(path, "", newTab)
+            onFileKept: path => tabs.keep(path)
+            onFileAdded: path => tabs.openInFront(path)
             onChosen: if (win.sidebarCovers) close()
             onOpenChanged: if (!win.sidebarCovers) kept.sidebar = open
             onPaneChanged: kept.pane = pane
