@@ -592,14 +592,11 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
 
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
-        mdcore_scrolling_code codes[32];
-        const long count = std::min(32L, mdcore_scrolling_codes(core(), m_y, m_y + height(), codes, 32));
-        for (long i = 0; i < count; ++i) {
-            const auto &code = codes[i];
+        findWideBlocks();
+        for (const auto &code : m_wide)
             if (QRectF(code.x, code.y, code.width, code.height).contains(at)
                 && mdcore_code_scroll_to(core(), code.id, std::clamp(code.scroll_x - delta.x(), 0.0, code.most_x)))
                 ask();
-        }
         return;
     }
     if (!touchpad) {

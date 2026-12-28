@@ -36,7 +36,7 @@ const QList<Language> &known() {
         {"ini", "INI", {}},
         {"java", "Java", {"jsp"}},
         {"javascript", "JavaScript", {"js", "jsx", "mjs", "cjs", "node"}},
-        {"json", "JSON", {"jsonc"}},
+        {"json", "JSON", {"jsonc", "json5"}},
         {"kotlin", "Kotlin", {"kt", "kts", "ktm", "ktx"}},
         {"less", "Less", {}},
         {"lua", "Lua", {"pluto"}},
