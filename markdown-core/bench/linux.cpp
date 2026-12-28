@@ -320,7 +320,9 @@ struct App {
         Tabs &tabs = *named<Tabs>("tabs");
         for (int i = 0; i < count; ++i) {
             const QString copy = path + QString::number(i) + ".md";
-            QFile::copy(path, copy);
+            QFile::remove(copy);
+            if (!QFile::copy(path, copy))
+                qFatal("cannot copy the document");
             tabs.openNew(copy, {}, tabs.count(), true);
             if (tabs.current()->backend()->path() != copy)
                 qFatal("a tab did not open");
