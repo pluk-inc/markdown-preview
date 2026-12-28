@@ -145,6 +145,13 @@ read in it. A folder can also be given on the command line.
 (`~/.config`, or `XDG_CONFIG_HOME`) and reads
 the file at each use, because each window is a program of its own.
 
+## The default app
+
+When the app is installed and another one opens Markdown files, it asks once,
+after the first file, whether to take over, and never does so by itself. The
+menu has the same choice later. `DefaultApp` reads and changes it with
+`xdg-mime`.
+
 ## Things that are easy to break
 
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its

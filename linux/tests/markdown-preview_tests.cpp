@@ -25,6 +25,7 @@
 #include "filepicker.h"
 #include "folderplaces.h"
 #include "foldertree.h"
+#include "defaultapp.h"
 #include "fonts.h"
 #include "filepicker.h"
 #include "markdownpage.h"
@@ -67,7 +68,8 @@ struct Picker : FilePicker {
 };
 
 struct App {
-    explicit App(const QString &dir) : translator(dir + "/language"), theme(dir), places(dir + "/folders.conf") {
+    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {})
+        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf") {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
@@ -80,6 +82,7 @@ struct App {
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fonts", &fonts);
+        engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
         engine.rootContext()->setContextProperty("tabs", &tabs);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -108,6 +111,7 @@ struct App {
     Tabs tabs{&picker};
     Backend &backend = *tabs.current()->backend();
     Fonts fonts;
+    DefaultApp defaultApp;
     FolderPlaces places;
     FolderTree files{places, &picker};
     QStringList warnings;
@@ -493,6 +497,74 @@ private slots:
         QVERIFY(app.places.isFavorite(dir.filePath("notes/sub")));
         QCOMPARE(app.files.rootName(), QString("notes"));
         QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+    }
+
+    void offersToBeTheDefaultApp_data() {
+        QTest::addColumn<QString>("before");
+        QTest::addColumn<bool>("agrees");
+        QTest::newRow("taken") << "other.desktop" << true;
+        QTest::newRow("refused, then from the menu") << "other.desktop" << false;
+        QTest::newRow("is it already") << "markdown-preview.desktop" << true;
+    }
+
+    void offersToBeTheDefaultApp() {
+        QFETCH(QString, before);
+        QFETCH(bool, agrees);
+        QTemporaryDir dir;
+        QFile::remove(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/markdown-preview/window.conf");
+        const QString state = dir.filePath("state"), tool = dir.filePath("tool");
+        QVERIFY(write(state, before.toUtf8() + "\n") && write(dir.filePath("a.md"), "A\n"));
+        QVERIFY(write(tool, "#!/bin/sh\nif [ \"$1\" = query ]; then cat '" + state.toUtf8() + "'; else echo \"$2\" > '" + state.toUtf8() + "'; fi\n"));
+        QVERIFY(QFile::setPermissions(tool, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto now = [&] { QFile file(state); return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll().trimmed()) : QString(); };
+        const QString ours = "markdown-preview.desktop";
+        {
+            App app(dir.path(), tool, "/entry");
+            QVERIFY(app.window && app.page);
+            auto *offer = app.window->findChild<QObject *>("offer");
+            QVERIFY(offer && !offer->property("opened").toBool());
+            app.tabs.open(dir.filePath("a.md"));
+            if (before == ours) {
+                QTest::qWait(300);
+                QVERIFY(!offer->property("visible").toBool());
+                return;
+            }
+            QTRY_VERIFY(offer->property("opened").toBool());
+            if (agrees)
+                QTest::keyClick(app.window, Qt::Key_Tab, Qt::ShiftModifier);
+            QTest::keyClick(app.window, Qt::Key_Return);
+            QTRY_VERIFY(!offer->property("visible").toBool());
+            if (agrees) {
+                QTRY_COMPARE(now(), ours);
+                QTRY_VERIFY(!app.defaultApp.available());
+            }
+            QCOMPARE(app.warnings, QStringList());
+        }
+        App app(dir.path(), tool, "/entry");
+        QVERIFY(app.window && app.page);
+        app.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(300);
+        QVERIFY(!app.window->findChild<QObject *>("offer")->property("visible").toBool());
+        QTest::keyClick(app.window, Qt::Key_F10);
+        auto *row = app.window->findChild<QQuickItem *>("defaultRow");
+        QVERIFY(row);
+        QTest::qWait(300);
+        QCOMPARE(row->isVisible(), !agrees);
+        if (agrees)
+            return;
+        QMetaObject::invokeMethod(row, "click");
+        QTRY_COMPARE(now(), ours);
+        QVERIFY(app.backend.error().isEmpty());
+        QVERIFY(write(state, "other.desktop\n"));
+        app.defaultApp.look();
+        app.defaultApp.take();
+        QTRY_COMPARE(now(), ours);
+        QTRY_VERIFY(!app.defaultApp.available());
+        QTest::qWait(100);
+        QVERIFY(write(tool, "#!/bin/sh\nexit 3\n"));
+        app.defaultApp.take();
+        QTRY_VERIFY(!app.backend.error().isEmpty());
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void opensAFile() {

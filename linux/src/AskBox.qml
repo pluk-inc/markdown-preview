@@ -65,7 +65,7 @@ Popup {
             spacing: 8
             layoutDirection: Qt.RightToLeft
             TextButton { id: first; objectName: "askYes"; strong: true; text: box.yes; onClicked: box.answer(box.agreed) }
-            TextButton { objectName: "askOther"; text: box.other; onClicked: box.answer(box.otherChosen) }
+            TextButton { objectName: "askOther"; visible: text !== ""; text: box.other; onClicked: box.answer(box.otherChosen) }
             TextButton { id: last; objectName: "askNo"; text: box.no; onClicked: box.answer(box.refused) }
         }
     }
