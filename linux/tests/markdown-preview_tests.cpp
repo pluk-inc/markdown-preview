@@ -581,6 +581,9 @@ private slots:
         found = motion("<animate attributeName='fill' values='transparent;#0000ff' dur='1s'/>");
         QVERIFY(found->drawing(.4).contains("transparent") && found->drawing(.6).contains("#0000ff"));
 
+        found = motion("<animate attributeName='x' values='1;2' dur='1e-12s' repeatCount='indefinite'/><animate attributeName='y' to='5' dur='1s'/>");
+        QVERIFY(!found || found->seconds(30) >= .4);
+
         for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
                                 "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'",
                                 "dur='1s' repeatDur='-0.5s' fill='freeze' values='0;1'"})

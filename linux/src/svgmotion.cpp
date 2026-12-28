@@ -143,7 +143,7 @@ std::optional<SvgMotion> SvgMotion::read(const QByteArray &svg) {
     made.m_end = end;
     if (end < latest) {
         made.m_last = int(std::ceil(end / wantedStep));
-    } else if (loops && turn > 0 && turn < latest && settled < latest) {
+    } else if (loops && turn >= wantedStep && turn < latest && settled < latest) {
         made.m_loop = std::max(1, int(std::round(turn / wantedStep)));
         made.m_step = turn / made.m_loop;
         made.m_loopStart = int(std::ceil(settled / made.m_step));
