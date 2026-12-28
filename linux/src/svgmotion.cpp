@@ -62,13 +62,16 @@ bool isStyle(const QByteArray &name) {
 
 bool isMotion(const QDomElement &element) { return element.tagName().startsWith("animate") || element.tagName() == "set"; }
 
-QByteArray attribute(const QByteArray &name, const QByteArray &value) { return ' ' + name + "=\"" + value + '"'; }
+QByteArray attribute(const QByteArray &name, QByteArray value) {
+    value.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+    return ' ' + name + "=\"" + value + '"';
+}
 
 }
 
 SvgMotion::Value SvgMotion::value(const QString &text) {
-    Value value{text.toHtmlEscaped().toUtf8(), {}, {}, {}};
-    if (const QColor color(text); color.isValid()) {
+    Value value{text.toUtf8(), {}, {}, {}};
+    if (const QColor color(text); color.isValid() && color.alpha() == 255) {
         value.color = color;
         return value;
     }
@@ -169,7 +172,7 @@ void SvgMotion::add(const QDomElement &element, const Moving &moving) {
     const QDomNamedNodeMap attributes = element.attributes();
     for (int i = 0; i < attributes.size(); ++i) {
         const QDomAttr given = attributes.item(i).toAttr();
-        const std::pair pair{given.name().toUtf8(), given.value().toHtmlEscaped().toUtf8()};
+        const std::pair pair{given.name().toUtf8(), given.value().toUtf8()};
         if (part >= 0)
             m_parts[part].given.append(pair);
         else
@@ -207,7 +210,7 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
     if (!plain.match(name).hasMatch() || name.endsWith("href") || name == "style" || element.tagName() == "animateMotion")
         return {};
     if (turns)
-        motion.kind = element.attribute("type", "translate").toHtmlEscaped().toUtf8();
+        motion.kind = element.attribute("type", "translate").toUtf8();
     motion.adds = turns && given("additive") == "sum";
     motion.stays = given("fill") == "freeze";
 
@@ -221,7 +224,7 @@ std::optional<SvgMotion::Motion> SvgMotion::motion(const QDomElement &element, c
     const QString repeats = given("repeatCount"), lasts = given("repeatDur");
     if (repeats == "indefinite" || lasts == "indefinite")
         motion.repeats = always;
-    else if (const auto time = clockTime(lasts))
+    else if (const auto time = clockTime(lasts); time && *time > 0)
         motion.repeats = *time / motion.length;
     else if (repeats.toDouble() > 0)
         motion.repeats = repeats.toDouble();

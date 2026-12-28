@@ -570,8 +570,14 @@ private slots:
         QVERIFY(found);
         QCOMPARE(found->last(), 0);
         QCOMPARE(left(*found, 500), 0);
+        found = motion("<animate attributeName='x' values='0&quot; href=&quot;/a.png;1&quot; href=&quot;/a.png' dur='1s'/>");
+        QVERIFY(!found->drawing(.5).contains(" href=\"") && found->drawing(.5).contains("&quot;"));
+        found = motion("<animate attributeName='fill' values='transparent;#0000ff' dur='1s'/>");
+        QVERIFY(found->drawing(.4).contains("transparent") && found->drawing(.6).contains("#0000ff"));
+
         for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
-                                "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'"})
+                                "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'",
+                                "dur='1s' repeatDur='-0.5s' fill='freeze' values='0;1'"})
             if (auto one = motion(QByteArray("<animate attributeName='x' ") + odd + "/>"))
                 SvgMotion::draw(one->drawing(.7), {100, 10});
     }
