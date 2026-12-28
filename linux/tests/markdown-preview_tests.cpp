@@ -524,9 +524,11 @@ private slots:
             QVERIFY(app.window && app.page);
             auto *offer = app.window->findChild<QObject *>("offer");
             QVERIFY(offer && !offer->property("opened").toBool());
+            QSignalSpy looked(&app.defaultApp, &DefaultApp::looked);
             app.tabs.open(dir.filePath("a.md"));
             if (before == ours) {
-                QTest::qWait(300);
+                QTRY_VERIFY(!looked.isEmpty());
+                QTest::qWait(100);
                 QVERIFY(!offer->property("visible").toBool());
                 return;
             }
@@ -544,6 +546,8 @@ private slots:
             }
             QCOMPARE(app.warnings, QStringList());
         }
+        older.page->setSource(!older.page->source());
+        QTest::qWait(700);
         App app(dir.path(), tool, "/entry");
         QVERIFY(app.window && app.page);
         app.tabs.open(dir.filePath("a.md"));

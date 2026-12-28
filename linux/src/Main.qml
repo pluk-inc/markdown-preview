@@ -36,9 +36,9 @@ ApplicationWindow {
         property string pane: "outline"
         property int sidebarWidth: 260
         property bool source: false
-        property bool defaultOffered: false
+        function offered() { sync(); return String(value("defaultOffered")) === "true" }
     }
-    onHasFileChanged: if (hasFile && !kept.defaultOffered) defaultApp.look()
+    onHasFileChanged: if (hasFile && !kept.offered()) defaultApp.look()
     Component.onCompleted: {
         sidebar.pane = kept.pane === "files" ? "files" : "outline"
         sidebar.open = kept.sidebar && !sidebarCovers
@@ -209,10 +209,8 @@ ApplicationWindow {
     Connections {
         target: defaultApp
         function onLooked() {
-            kept.sync()
-            if (String(kept.value("defaultOffered")) === "true" || leaving.opened || conflict.opened)
+            if (kept.offered() || leaving.opened || conflict.opened)
                 return
-            kept.defaultOffered = true
             kept.setValue("defaultOffered", true)
             kept.sync()
             if (defaultApp.available)
