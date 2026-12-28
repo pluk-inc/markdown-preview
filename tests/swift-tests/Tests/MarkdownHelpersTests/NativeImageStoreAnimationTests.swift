@@ -149,19 +149,16 @@ final class NativeImageStoreAnimationTests: XCTestCase {
 
     func testPaperAndPreviewShareSixDownloadSlots() async {
         let active = Mutex(0)
-        let remaining = Mutex(12)
-        let (headers, gate) = AsyncStream<Void>.makeStream()
-        let allHeaders = Task { for await _ in headers {} }
-        defer { gate.finish() }
+        let started = expectation(description: "six simultaneous downloads")
+        started.expectedFulfillmentCount = 6
+        started.assertForOverFulfill = false
+        let (release, gate) = AsyncStream<Void>.makeStream()
+        let released = Task { for await _ in release {} }
         let data = gif()
         let images = NativeImageStore(assetBase: nil, loadsWebImages: true) { _, first in
             active.withLock { $0 += 1; XCTAssertLessThanOrEqual($0, 6) }
-            if first == nil {
-                await allHeaders.value
-            } else {
-                remaining.withLock { $0 -= 1; if $0 == 0 { gate.finish() } }
-            }
-            try? await Task.sleep(for: .milliseconds(30))
+            started.fulfill()
+            await released.value
             active.withLock { $0 -= 1 }
             return .init(data: first == nil ? data : Data(), whole: first == nil, isDrawing: false)
         }
@@ -176,6 +173,8 @@ final class NativeImageStoreAnimationTests: XCTestCase {
                 }
             }
         }
+        await fulfillment(of: [started], timeout: 5)
+        gate.finish()
         await fulfillment(of: [done], timeout: 5)
         await paper.close()
         await images.close()

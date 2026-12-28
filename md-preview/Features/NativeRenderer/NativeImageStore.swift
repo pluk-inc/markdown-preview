@@ -263,11 +263,13 @@ actor NativeImageStore {
 
     private enum ImageRead: Sendable {
         case header(Size?)
+        case needsFullDownload
         case picture(Picture)
 
         var size: Size? {
             switch self {
             case .header(let size): return size
+            case .needsFullDownload: return nil
             case .picture(let picture): return picture.size
             }
         }
@@ -320,7 +322,7 @@ actor NativeImageStore {
                 running -= 1
                 defer { startNextDownload() }
                 guard !Task.isCancelled else { return }
-                if case .header(nil) = result {
+                if case .needsFullDownload = result {
                     downloads[url]?.first = nil
                     downloads[url]?.task = nil
                     queue.append((url, ticket))
@@ -332,12 +334,14 @@ actor NativeImageStore {
     }
 
     private func readWebPicture(_ url: URL, first: Int?) async -> ImageRead? {
-        guard !Task.isCancelled, let response = await webLoader(url, first), !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return nil }
+        guard let response = await webLoader(url, first) else { return first == nil ? nil : .header(nil) }
+        guard !Task.isCancelled else { return nil }
         if first != nil, !response.whole {
-            guard !response.isDrawing else { return .header(nil) }
+            guard !response.isDrawing else { return .needsFullDownload }
             let source = CGImageSourceCreateIncremental(nil)
             CGImageSourceUpdateData(source, response.data as CFData, false)
-            return .header(Picture.size(of: source))
+            return Picture.size(of: source).map(ImageRead.header) ?? .needsFullDownload
         }
         return Picture(bytes: response.data, isDrawing: response.isDrawing).map(ImageRead.picture)
     }
