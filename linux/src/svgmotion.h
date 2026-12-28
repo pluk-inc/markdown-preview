@@ -9,6 +9,7 @@
 
 class SvgMotion {
 public:
+    static constexpr int framesPerSecond = 60;
     static std::optional<SvgMotion> read(const QByteArray &svg);
 
     QByteArray drawing(double seconds) const;
@@ -46,7 +47,7 @@ private:
     static QByteArray blend(const Value &one, const Value &other, double share);
     static std::optional<Motion> motion(const QDomElement &element, const QDomElement &target);
     static std::optional<QByteArray> now(const Motion &motion, double at);
-    void add(const QDomElement &element, const Moving &moving);
+    bool add(const QDomElement &element, const Moving &moving);
 
     QList<Part> m_parts;
     QByteArray m_rest;

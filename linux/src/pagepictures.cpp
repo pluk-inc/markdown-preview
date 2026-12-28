@@ -132,7 +132,7 @@ void MarkdownPage::giveSizes() {
     ask();
 }
 
-void MarkdownPage::readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureReader::Frame &, const Reader &)> use) {
+void MarkdownPage::readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureFrame &, const Reader &)> use) {
     if (!reader) {
         withPicture(address, true, [=](const Reader &made) { readPicture(address, size, frame, made, use); });
         return;
@@ -146,7 +146,7 @@ void MarkdownPage::readPicture(const QByteArray &address, QSize size, int frame,
 }
 
 void MarkdownPage::drawPicture(const QByteArray &address, QSize size) {
-    readPicture(address, size, m_animations.value(address).frame, {}, [this, address](const PictureReader::Frame &frame, const Reader &reader) {
+    readPicture(address, size, m_animations.value(address).frame, {}, [this, address](const PictureFrame &frame, const Reader &reader) {
         if (frame.image.isNull())
             return;
         giveImage(mdcore_set_image_pixels, core(), address, frame.image);
@@ -208,13 +208,13 @@ void MarkdownPage::showNextPictures() {
             continue;
         it->state = Animation::Loading;
         readPicture(it.key(), QSize(int(wide), int(high)), it->frame + 1, it->reader,
-                    [this, address = it.key()](const PictureReader::Frame &frame, const Reader &reader) { showNextPicture(address, frame, reader); });
+                    [this, address = it.key()](const PictureFrame &frame, const Reader &reader) { showNextPicture(address, frame, reader); });
     }
     if (seen)
         playPictures();
 }
 
-void MarkdownPage::showNextPicture(const QByteArray &address, const PictureReader::Frame &frame, const Reader &reader) {
+void MarkdownPage::showNextPicture(const QByteArray &address, const PictureFrame &frame, const Reader &reader) {
     Animation &animation = m_animations[address];
     if (frame.index == 0)
         ++animation.played;

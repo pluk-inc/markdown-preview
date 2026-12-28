@@ -209,14 +209,14 @@ private:
     void answerImages();
     using Reader = std::shared_ptr<PictureReader>;
     void withPicture(const QByteArray &address, bool whole, std::function<void(const Reader &)> use);
-    void readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureReader::Frame &, const Reader &)> use);
+    void readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureFrame &, const Reader &)> use);
     void measurePicture(const QByteArray &address);
     void drawPicture(const QByteArray &address, QSize size);
     void giveSizes();
     bool picturesMove() const;
     void playPictures();
     void showNextPictures();
-    void showNextPicture(const QByteArray &address, const PictureReader::Frame &frame, const Reader &reader);
+    void showNextPicture(const QByteArray &address, const PictureFrame &frame, const Reader &reader);
     void findWideBlocks();
     void updateCode();
     void showCode(const QVariantMap &block, const QVariantMap &wide);

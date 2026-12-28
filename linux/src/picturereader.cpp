@@ -1,18 +1,13 @@
 #include "picturereader.h"
 
-#include <QCryptographicHash>
-#include <QElapsedTimer>
-#include <QThreadPool>
 #include <QXmlStreamReader>
 #include <algorithm>
-#include <limits>
 
 namespace {
 
 constexpr int largestSide = 8192;
 constexpr qint64 largestMoving = 4096 * 4096;
-constexpr int mostNested = 3, framesAhead = 4, mostFrames = 10000;
-constexpr qint64 mostDrawn = 32 << 20;
+constexpr int mostNested = 3;
 
 QByteArray dataBytes(const QByteArray &address) {
     const qsizetype comma = address.indexOf(',');
@@ -84,7 +79,7 @@ QSize PictureReader::size() {
 
 bool PictureReader::vector() { return m_reader && m_reader->format().startsWith("svg"); }
 
-PictureReader::Frame PictureReader::read(QSize size, int index) {
+PictureFrame PictureReader::read(QSize size, int index) {
     if (!m_reader && !open())
         return {};
     if (std::max(size.width(), size.height()) > largestSide)
@@ -96,11 +91,11 @@ PictureReader::Frame PictureReader::read(QSize size, int index) {
             m_file.seek(0);
         }
         if (auto motion = SvgMotion::read(m_bytes))
-            m_motion = std::make_shared<const SvgMotion>(std::move(*motion));
+            m_player.emplace(std::move(*motion));
         m_count = 1;
     }
-    if (m_motion)
-        return drawMotion(size, index);
+    if (m_player)
+        return m_player->read(size, index);
     if (m_count == 0) {
         const QSize own = m_reader->size();
         const bool moves = m_reader->supportsAnimation() && qint64(own.width()) * own.height() <= largestMoving;
@@ -113,7 +108,7 @@ PictureReader::Frame PictureReader::read(QSize size, int index) {
     for (; m_next < index; ++m_next)
         m_reader->read();
     m_reader->setScaledSize(turned() ? size.transposed() : size);
-    Frame frame;
+    PictureFrame frame;
     frame.image = m_reader->read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     frame.index = m_next++;
     if (m_count > 1) {
@@ -123,66 +118,5 @@ PictureReader::Frame PictureReader::read(QSize size, int index) {
         frame.same = frame.image == m_last;
         m_last = frame.image;
     }
-    return frame;
-}
-
-QFuture<QByteArray> PictureReader::drawn(int index) {
-    QFuture<QByteArray> &frame = m_frames[m_motion->inLoop(index)];
-    if (frame.isValid())
-        return frame;
-    const QByteArray drawing = m_motion->drawing(m_motion->seconds(index));
-    const QByteArray name = QCryptographicHash::hash(drawing, QCryptographicHash::Sha1);
-    QFuture<QByteArray> &found = m_drawn[name];
-    if (!found.isValid())
-        found = QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [drawing, size = m_drawnSize] {
-            const QImage image = SvgMotion::draw(drawing, size);
-            QByteArray packed = image.isNull() ? QByteArray() : qCompress(image.constBits(), image.sizeInBytes(), 1);
-            packed.squeeze();
-            return packed;
-        });
-    return frame = found;
-}
-
-PictureReader::Frame PictureReader::drawMotion(QSize size, int index) {
-    const std::optional<int> last = m_motion->last();
-    const bool over = last && index > *last;
-    if (over)
-        index = *last;
-    if (size != m_drawnSize || m_drawnBytes > mostDrawn || m_frames.size() > mostFrames) {
-        m_frames.clear();
-        m_drawn.clear();
-        m_shown.clear();
-        m_drawnBytes = 0;
-        m_drawnSize = size;
-    }
-    QElapsedTimer clock;
-    clock.start();
-    const QFuture<QByteArray> found = drawn(index);
-    for (int next = index + 1; next <= index + framesAhead && (!last || next <= *last); ++next)
-        drawn(next);
-    const QByteArray packed = found.result();
-    Frame frame;
-    frame.same = !m_last.isNull() && packed.constData() == m_shown.constData();
-    if (!frame.same) {
-        const QByteArray bits = qUncompress(packed);
-        QImage image(size, QImage::Format_ARGB32_Premultiplied);
-        if (bits.isEmpty() || bits.size() != image.sizeInBytes())
-            return {};
-        std::copy(bits.cbegin(), bits.cend(), reinterpret_cast<char *>(image.bits()));
-        m_last = image;
-        m_shown = packed;
-        m_drawnBytes = 0;
-        for (const QFuture<QByteArray> &each : std::as_const(m_drawn))
-            m_drawnBytes += each.isFinished() ? each.result().size() : 0;
-    }
-    frame.image = m_last;
-    if (last == 0)
-        return frame;
-    const auto ms = [](int frames) { return int(frames * qint64(1000) / 60); };
-    const int left = last ? *last - index : std::numeric_limits<int>::max();
-    const int frames = std::clamp(int(clock.elapsed()) * 60 / 1000, 1, std::max(1, left));
-    frame.plays = last ? 1 : 0;
-    frame.delay = ms(index % 60 + frames) - ms(index % 60);
-    frame.index = over ? 0 : index + frames - 1;
     return frame;
 }
