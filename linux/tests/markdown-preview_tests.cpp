@@ -933,8 +933,8 @@ private slots:
         const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
         const auto move = [&](const QPointF &at) { QTest::mouseMove(window, page->mapToScene(at).toPoint()); };
         const auto click = [&](QQuickItem *button) {
-            auto *pill = part("codePill");
-            QTRY_VERIFY(button->width() > 0 && pill->contains(button->mapToItem(pill, QPointF(button->width(), button->height()))));
+            auto *row = button->parentItem();
+            QTRY_VERIFY(button->width() > 0 && row->childAt(button->x() + button->width() / 2, button->height() / 2) == button);
             const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
             QTest::mouseMove(window, at);
             QTest::mouseClick(window, Qt::LeftButton, {}, at);
