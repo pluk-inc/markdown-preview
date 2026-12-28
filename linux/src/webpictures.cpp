@@ -114,6 +114,10 @@ void WebPictures::arrived(const QByteArray &address) {
     }
     if (load.whole || here < startBytes)
         return;
+    if (load.reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+        end(address, {}, true);
+        return;
+    }
     const QByteArray start = load.reply->peek(startBytes);
     if (PictureReader({}, start).size().isValid()) {
         end(address, start, false);

@@ -4,8 +4,8 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, animated PNG and SVG pictures (they show and do
-not move), and a diagram in a window of its own.
+Not here yet: tabs, settings, animated PNG pictures and SVG pictures that
+CSS animates (they show and do not move), and a diagram in a window of its own.
 
 ## Build
 
@@ -89,9 +89,13 @@ and `PictureReader` decodes on a thread of the page's pool.
   the file loads nothing again.
 - Until a picture is there, and when there is none, its place is a small box.
   A load that failed is tried again when the document is opened again.
-- GIF and WebP pictures move while they are in the view, the window shows, and
-  the desktop does not ask for less motion (Qt 6.12). One larger than 4096 by
-  4096 pixels does not move.
+- `SvgMotion` works out what the `animate`, `animateTransform` and `set`
+  elements of an SVG give at a time, and Qt draws that: the animations of Qt's
+  own SVG reader leave shapes out. An animation that starts at a click or after
+  another one does not run.
+- GIF, WebP and SVG pictures move while they are in the view, the window shows, and
+  the desktop does not ask for less motion (Qt 6.12). A GIF or WebP larger
+  than 4096 by 4096 pixels does not move.
 
 ## Things that are easy to break
 

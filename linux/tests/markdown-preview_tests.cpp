@@ -24,6 +24,7 @@
 #include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
+#include "svgmotion.h"
 #include "theme.h"
 #include "translator.h"
 #include "webpictures.h"
@@ -376,6 +377,11 @@ private slots:
                           {"/there", response({}, "HTTP/1.1 302 Found\r\nLocation: /blue.png")},
                           {"/blue.png", response(png({60, 60}, Qt::blue))},
                           {"/file", response({}, "HTTP/1.1 302 Found\r\nLocation: " + QUrl::fromLocalFile(dir.filePath("secret.png")).toEncoded())},
+                          {"/nested", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                               "<image width='60' height='60' xlink:href='data:image/png;base64,"
+                                               + ("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
+                                                  "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>").toBase64()
+                                               + "'/></svg>")},
                           {"/drawing", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
                                                 "<image width='60' height='60' xlink:href='" + dir.filePath("secret.png").toUtf8() + "'/></svg>")}};
         QVERIFY(write(dir.filePath("secret.png"), png({60, 60}, Qt::green)));
@@ -383,13 +389,13 @@ private slots:
         App app(dir.path());
         QVERIFY(app.window && app.page);
         QByteArray text;
-        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/none.png"})
+        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/nested", "/none.png"})
             text += "![](" + server.at(path) + ")\n";
         text += "\n![](data:image/png;base64," + png({60, 60}, Qt::magenta).toBase64() + ")\n\n![](a.png)\n\n";
         QVERIFY(write(dir.filePath("a.md"), text));
         app.backend.open(dir.filePath("a.md"));
         QTRY_VERIFY(app.shows(Qt::red) && app.shows(Qt::blue) && app.shows(Qt::magenta) && app.shows(Qt::cyan));
-        QTRY_COMPARE(server.requests.size(), 6);
+        QTRY_COMPARE(server.requests.size(), 7);
         QVERIFY(!app.shows(Qt::green));
         for (const QByteArray &request : std::as_const(server.requests)) {
             const QByteArray lower = request.toLower();
@@ -491,6 +497,9 @@ private slots:
         get("/round", true);
         QTRY_COMPARE(found.value("/round", -1), 0);
         QVERIFY(server.asked["/round"] <= 6);
+        server.answers["/gone.png"] = response(large, "HTTP/1.1 206 Partial Content");
+        get("/gone.png", false);
+        QTRY_COMPARE(found.value("/gone.png", -1), 0);
     }
 
     void playsPictures_data() {
@@ -498,7 +507,66 @@ private slots:
         QTest::addColumn<bool>("ends");
         QTest::newRow("gif") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAPAA8AAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAIfkEABQAAAAsAAAAADwAPACAAAD/AAAAAkCEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4PDAqHxKLxiEwql8ym8wmNSqfUqvWKFRUAADs=") << false;
         QTest::newRow("gif that plays once") << QByteArray("R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw==") << true;
+        const QByteArray square = "<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='red'>"
+                                  "<animate attributeName='fill' calcMode='discrete' values='red;blue' dur='400ms' ";
+        QTest::newRow("svg") << (square + "repeatCount='indefinite'/></rect></svg>").toBase64() << false;
+        QTest::newRow("svg that plays once") << (square + "fill='freeze'/></rect></svg>").toBase64() << true;
         QTest::newRow("webp") << QByteArray("UklGRpAAAABXRUJQVlA4WAoAAAACAAAAOwAAOwAAQU5JTQYAAAD/////AABBTk1GLgAAAAAAAAAAADsAADsAAMgAAAJWUDhMFQAAAC87wA4ABxD9j/4HgITw/70W0f/UCwBBTk1GLgAAAAAAAAAAADsAADsAAMgAAABWUDhMFQAAAC87wA4ABxDR//4HgITw/70W0f/UCwA=") << false;
+    }
+
+    void movesAnSvg() {
+        const auto motion = [](const QByteArray &inside, const QByteArray &more = {}) {
+            return SvgMotion::read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10'><rect id='a' width='10' height='10' fill='#ff0000'"
+                                   + more + ">" + inside + "</rect></svg>");
+        };
+        const auto left = [](SvgMotion &motion, qint64 at) {
+            const QImage image = motion.draw({100, 10}, at);
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(image.pixel(x, 5)) > 128)
+                    return x;
+            return -1;
+        };
+        const auto fill = [](SvgMotion &motion, qint64 at) { return motion.draw({100, 10}, at).pixelColor(5, 5); };
+
+        QVERIFY(!motion(""));
+        auto found = motion("<animate attributeName='x' values='0;40;80' dur='2s' repeatCount='indefinite'/>");
+        QVERIFY(found && !found->end());
+        QCOMPARE(left(*found, 0), 0);
+        QCOMPARE(left(*found, 500), 20);
+        QCOMPARE(left(*found, 1500), 60);
+        QCOMPARE(left(*found, 2500), 20);
+
+        found = motion("<animate attributeName='x' from='0' to='50' begin='1s' dur='1000ms' fill='freeze'/>", " x='7'");
+        QCOMPARE(found->end(), 2000);
+        QCOMPARE(left(*found, 500), 7);
+        QCOMPARE(left(*found, 1500), 25);
+        QCOMPARE(left(*found, 9000), 50);
+        found = motion("<animate attributeName='x' from='0' to='50' dur='1s'/>", " x='7'");
+        QCOMPARE(left(*found, 1000), 7);
+
+        found = motion("<animate attributeName='x' calcMode='spline' values='0;0;80' keyTimes='0;0.5;1' keySplines='0 0 1 1;0.9 0 1 0.1' dur='1s'/>");
+        QCOMPARE(left(*found, 400), 0);
+        QVERIFY(left(*found, 750) < 10);
+        found = motion("<animateTransform attributeName='transform' type='translate' values='0 0;40 0' dur='1s'/>"
+                       "<animateTransform attributeName='transform' type='translate' values='0;20' dur='1s' additive='sum'/>");
+        QCOMPARE(left(*found, 500), 30);
+        found = motion("<animate attributeName='display' values='none;inline' dur='1s'/>", " style='display:inline'");
+        QCOMPARE(left(*found, 400), -1);
+        QCOMPARE(left(*found, 600), 0);
+        found = motion("<animate attributeName='fill' values='#ff0000;#0000ff' dur='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(128, 0, 128));
+        found = motion("<set attributeName='fill' to='blue' begin='1s'/>");
+        QCOMPARE(fill(*found, 500), QColor(Qt::red));
+        QCOMPARE(fill(*found, 1500), QColor(Qt::blue));
+
+        found = motion("<animate attributeName='x' values='30;40' begin='a.click' dur='1s'/><set attributeName='href' to='/a.png'/>");
+        QVERIFY(found);
+        QCOMPARE(found->end(), 0);
+        QCOMPARE(left(*found, 500), 0);
+        for (const char *odd : {"dur='0s'", "dur='1s' values=''", "dur='1s' values='1;2' keyTimes='0'", "dur='1s' values='1;2' keyTimes='0;nan'",
+                                "dur='1s' values='1;2' calcMode='spline' keySplines='1'", "values='1;2'", "dur='1s' values='M0 0;M1' repeatCount='nan'"})
+            if (auto one = motion(QByteArray("<animate attributeName='x' ") + odd + "/>"))
+                one->draw({100, 10}, 700);
     }
 
     void playsPictures() {

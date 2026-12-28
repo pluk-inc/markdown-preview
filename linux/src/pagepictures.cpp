@@ -1,9 +1,11 @@
-#include <QAccessibilityHints>
 #include <QDir>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QUrl>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#endif
 
 #include "markdownpage.h"
 
@@ -165,12 +167,13 @@ bool MarkdownPage::picturesMove() const {
 void MarkdownPage::playPictures() {
     std::optional<qint64> due;
     const bool move = !m_animations.isEmpty() && picturesMove();
+    qint64 held = 0;
     for (Animation &animation : m_animations) {
         if (animation.state != Animation::Waiting)
             continue;
         if (move)
             due = std::min(due.value_or(animation.due), animation.due);
-        else
+        else if (animation.reader && (held += animation.reader->held()) > heldBytes)
             animation.reader.reset();
     }
     if (!due) {
@@ -223,7 +226,7 @@ void MarkdownPage::showNextPicture(const QByteArray &address, const PictureReade
     animation.state = Animation::Waiting;
     animation.frame = frame.index;
     animation.due = std::max(animation.due + frame.delay, m_clock.elapsed());
-    animation.reader = picturesMove() ? reader : nullptr;
+    animation.reader = reader;
     if (frame.same) {
         playPictures();
         return;
