@@ -181,6 +181,11 @@ QColor Theme::codeBlock() const { return mixed(background(), color("foreground")
 QColor Theme::codeBorder() const { return mixed(background(), foreground(), light() ? .075 : .11); }
 QColor Theme::codePillBorder() const { return mixed(codeBlock(), foreground(), light() ? .075 : .11); }
 
+QColor Theme::sideBackground() const {
+    const QColor own = m_colors.value("dark_background");
+    return own.isValid() ? own : mixed(background(), foreground(), .04);
+}
+
 QVariantMap Theme::colors() const {
     QVariantMap colors;
     for (auto it = fallbackColors().begin(); it != fallbackColors().end(); ++it)

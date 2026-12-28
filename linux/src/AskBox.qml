@@ -28,7 +28,8 @@ Popup {
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.25 : 0.5) }
     focus: true
     padding: 20
-    onOpened: { answered = false; (careful ? last : first).forceActiveFocus(Qt.TabFocusReason) }
+    onAboutToShow: answered = false
+    onOpened: (careful ? last : first).forceActiveFocus(Qt.TabFocusReason)
     onClosed: if (!answered) refused()
     background: Rectangle {
         color: theme.background

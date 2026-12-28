@@ -43,6 +43,7 @@ public:
     quint64 done();
     quint64 asked();
     void refuseShared();
+    void rest();
 
 private:
     void run();

@@ -73,7 +73,8 @@ Item {
         id: area
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: row.list.chosen(row.index)
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        onClicked: mouse => row.list.chosen(row.index, mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ControlModifier) !== 0)
         Hint { text: row.title; visible: area.containsMouse && label.truncated }
     }
 }

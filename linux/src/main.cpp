@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -8,11 +9,11 @@
 #include <QTimer>
 #include <QUrl>
 
-#include "backend.h"
 #include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
 #include "portalfilepicker.h"
+#include "tabs.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -33,7 +34,7 @@ int main(int argc, char *argv[]) {
     Fonts fonts;
     FolderTree files;
     PortalFilePicker picker;
-    Backend backend(&picker);
+    Tabs tabs(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
     qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
     qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
@@ -45,12 +46,14 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("fonts", &fonts);
     engine.rootContext()->setContextProperty("files", &files);
-    engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
-    if (const QStringList arguments = app.arguments(); arguments.size() > 1)
-        backend.open(arguments.at(1));
+    QList<QUrl> urls;
+    for (const QString &argument : app.arguments().mid(1))
+        urls << QUrl::fromLocalFile(QDir::current().absoluteFilePath(argument));
+    tabs.openUrls(urls);
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');

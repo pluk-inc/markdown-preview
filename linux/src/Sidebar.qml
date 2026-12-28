@@ -11,7 +11,7 @@ FocusScope {
     property string pane: "outline"
     readonly property SmoothList list: pane === "files" ? fileList : outline
     readonly property bool keyed: visible && activeFocus
-    signal fileChosen(string path)
+    signal fileChosen(string path, bool newTab)
     signal chosen()
 
     visible: open
@@ -31,7 +31,7 @@ FocusScope {
         open = false
         page.forceActiveFocus()
     }
-    function choose(row) {
+    function choose(row, newTab = false) {
         if (row < 0 || row >= list.count)
             return
         list.currentIndex = row
@@ -45,7 +45,7 @@ FocusScope {
             files.toggle(row)
         } else {
             if (entry.path !== files.current)
-                fileChosen(entry.path)
+                fileChosen(entry.path, newTab)
             chosen()
         }
     }
@@ -65,7 +65,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: theme.colors.dark_background || Qt.tint(theme.background, Qt.alpha(theme.foreground, 0.04))
+        color: theme.sideBackground
         MouseArea { anchors.fill: parent }
     }
 
@@ -118,12 +118,14 @@ FocusScope {
             Layout.fillHeight: true
             keyed: sidebar.keyed
             emptyText: qsTr("No headings")
-            readonly property var rows: sidebar.page.headings
+            readonly property var rows: visible ? sidebar.page.headings : []
             onRowsChanged: {
-                const place = contentY - originY
+                const place = contentY - originY, first = count === 0
                 model = rows
                 forceLayout()
                 contentY = originY + Math.max(-topMargin, Math.min(place, contentHeight + bottomMargin - height))
+                if (first)
+                    showMarked()
             }
             marked: sidebar.page.heading
             onChosen: row => sidebar.choose(row)
@@ -145,7 +147,7 @@ FocusScope {
             emptyText: qsTr("No Markdown files")
             model: sidebar.files
             marked: sidebar.files.currentRow
-            onChosen: row => sidebar.choose(row)
+            onChosen: (row, newTab) => sidebar.choose(row, newTab)
             delegate: SidebarRow {
                 required property var model
                 list: fileList

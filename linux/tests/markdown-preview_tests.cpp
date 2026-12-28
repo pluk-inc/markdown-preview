@@ -24,8 +24,10 @@
 #include "backend.h"
 #include "foldertree.h"
 #include "fonts.h"
+#include "filepicker.h"
 #include "markdownpage.h"
 #include "svgmotion.h"
+#include "tabs.h"
 #include "theme.h"
 #include "translator.h"
 #include "webpictures.h"
@@ -52,6 +54,11 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+struct Picker : FilePicker {
+    void open(const QString &where) override { folder = where; }
+    QString folder;
+};
+
 struct App {
     explicit App(const QString &dir) : translator(dir + "/language"), theme(dir) {
         QCoreApplication::installTranslator(&translator);
@@ -67,7 +74,7 @@ struct App {
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("fonts", &fonts);
         engine.rootContext()->setContextProperty("files", &files);
-        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("tabs", &tabs);
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().isEmpty())
             return;
@@ -76,7 +83,7 @@ struct App {
             return;
         window->requestActivate();
         if (QTest::qWaitForWindowActive(window))
-            page = window->findChild<MarkdownPage *>("page");
+            page = tabs.current()->page();
     }
 
     bool shows(const QColor &color) const {
@@ -90,7 +97,9 @@ struct App {
 
     Translator translator;
     Theme theme;
-    Backend backend;
+    Picker picker;
+    Tabs tabs{&picker};
+    Backend &backend = *tabs.current()->backend();
     Fonts fonts;
     FolderTree files;
     QStringList warnings;
@@ -330,8 +339,9 @@ private slots:
         backend.open(dir.filePath("none.md"));
         QVERIFY(backend.error().contains("none.md"));
         QCOMPARE(backend.name(), QString("a.md"));
-        backend.openUrl(QUrl("https://example.com/a.md"));
-        QVERIFY(!backend.error().isEmpty());
+        Tabs tabs;
+        tabs.openUrls({QUrl("https://example.com/a.md")});
+        QVERIFY(!tabs.current()->backend()->error().isEmpty());
     }
 
     void followsTheFile_data() {
@@ -987,7 +997,8 @@ private slots:
         QVERIFY(!backend.mayClose());
         backend.discardAndLeave();
         QCOMPARE(closing.size(), 1);
-        QVERIFY(backend.mayClose());
+        QVERIFY(backend.unsaved() && !backend.leaving());
+        backend.compare("b");
 
         QVERIFY(write(path, "caf\xe9"));
         backend.open(path);
@@ -1549,6 +1560,305 @@ private slots:
         QCOMPARE(app.warnings, QStringList());
     }
 
+    void tabsHoldTheirDocuments() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        auto *window = app.window;
+        const auto both = Qt::ControlModifier | Qt::ShiftModifier;
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto read = [&](const QString &name) { QFile file(dir.filePath(name)); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        QByteArray tall = "# Tall\n\n[b](b.md#place)\n\n";
+        for (int i = 0; i < 200; ++i)
+            tall += "word line\n\n";
+        for (int i = 0; i < 100; ++i)
+            tall += "## Part\n\ntext\n\n";
+        QVERIFY(write(dir.filePath("a.md"), tall) && write(dir.filePath("b.md"), "Bee word\n") && write(dir.filePath("c.md"), "Sea\n"));
+
+        tabs.open(dir.filePath("a.md"));
+        auto *first = app.page;
+        QTRY_VERIFY(first->contentHeight() > 2000);
+        QVERIFY(!part("tabs")->isVisible());
+        const qreal alone = first->height();
+        first->setZoom(1.2);
+        first->jumpTo(600);
+        const qreal place = first->contentY();
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        for (const char letter : QByteArray("word"))
+            QTest::keyClick(window, letter);
+        QCOMPARE(first->findTotal(), 200);
+        first->jumpTo(place);
+
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QVERIFY(part("tabs")->isVisible() && part("empty")->isVisible() && !first->isVisible() && !part("findBar")->isVisible());
+        QTest::keyClick(window, Qt::Key_O);
+        QCOMPARE(QFileInfo(app.picker.folder), QFileInfo(dir.path()));
+        emit app.picker.openSelected(QUrl::fromLocalFile(dir.filePath("b.md")));
+        auto *second = tabs.current()->page();
+        QVERIFY(second != first && second->isVisible() && second->hasActiveFocus());
+        QCOMPARE(second->zoom(), 1.2);
+        QTRY_VERIFY(second->contentHeight() > 0 && second->markdown() == "Bee word\n");
+        QCOMPARE(second->height(), alone - part("tabs")->height());
+
+        QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Home, Qt::ControlModifier);
+        QTest::keyClick(window, 'x');
+        QCOMPARE(second->markdown(), QByteArray("xBee word\n"));
+        QVERIFY(tabs.data(tabs.index(1), Tabs::Unsaved).toBool() && !tabs.data(tabs.index(0), Tabs::Unsaved).toBool());
+
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QCOMPARE(tabs.currentIndex(), 0);
+        QVERIFY(first->isVisible() && !second->isVisible() && first->hasActiveFocus() && !first->editing());
+        QCOMPARE(first->contentY(), place);
+        QVERIFY(part("findBar")->isVisible());
+        QCOMPARE(part("findField")->property("text").toString(), QString("word"));
+        QCOMPARE(first->findTotal(), 200);
+        first->goToHeadingAt(60);
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(window, Qt::Key_B, both);
+            QTRY_COMPARE(part("outline")->property("count").toInt(), 101);
+            QTRY_VERIFY(qAbs(part("outline")->property("contentY").toReal() + part("outline")->height() / 2 - 60 * 28) < 60);
+            QTest::keyClick(window, Qt::Key_B, both);
+            QVERIFY(first->hasActiveFocus());
+        }
+        first->jumpTo(place);
+        QTest::keyClick(window, Qt::Key_Tab, both);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QVERIFY(second->editing() && second->hasActiveFocus() && !part("findBar")->isVisible());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(second->markdown(), QByteArray("Bee word\n"));
+        QTest::keyClick(window, 'y');
+        QTest::keyClick(window, Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(tabs.currentIndex(), 0);
+
+        QVERIFY(write(dir.filePath("b.md"), "Other\n"));
+        QTRY_VERIFY(tabs.at(1)->backend()->changedOnDisk());
+        QCOMPARE(second->markdown(), QByteArray("yBee word\n"));
+        tabs.open(dir.filePath("b.md"));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+
+        auto *leaving = window->findChild<QObject *>("leaving");
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QCOMPARE(second->markdown(), QByteArray("yBee word\n"));
+
+        tabs.open(dir.filePath("c.md"), {}, true);
+        QCOMPARE(tabs.count(), 3);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QCOMPARE(tabs.data(tabs.index(2), Tabs::Name).toString(), QString("c.md"));
+        QTest::keyClick(window, Qt::Key_9, Qt::AltModifier);
+        QCOMPARE(tabs.currentIndex(), 2);
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 1);
+        QTest::keyClick(window, Qt::Key_T, both);
+        QCOMPARE(tabs.count(), 3);
+        QCOMPARE(tabs.current()->backend()->name(), QString("c.md"));
+
+        QTRY_COMPARE(part("tabList")->property("count").toInt(), 3);
+        QTest::qWait(50);
+        const auto middleOf = [&](int index) {
+            QQuickItem *cell = nullptr;
+            QMetaObject::invokeMethod(part("tabList"), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, cell), Q_ARG(int, index));
+            return cell ? cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint() : QPoint();
+        };
+        QTest::mousePress(window, Qt::LeftButton, {}, middleOf(2));
+        QTest::mouseMove(window, middleOf(1));
+        QTest::mouseMove(window, middleOf(0) - QPoint(20, 0));
+        QTest::mouseMove(window, middleOf(0) - QPoint(22, 0));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, middleOf(0) - QPoint(22, 0));
+        QCOMPARE(tabs.at(0)->backend()->name(), QString("c.md"));
+        QCOMPARE(tabs.currentIndex(), 0);
+        QTest::qWait(50);
+        QTest::mouseClick(window, Qt::MiddleButton, {}, middleOf(0));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.current()->page(), second);
+        QVERIFY2(app.warnings.isEmpty(), qPrintable(app.warnings.join('\n')));
+        QCOMPARE(read("b.md"), QByteArray("Other\n"));
+    }
+
+    void manyTabsScroll_data() {
+        QTest::addColumn<Qt::LayoutDirection>("direction");
+        QTest::newRow("left to right") << Qt::LeftToRight;
+        QTest::newRow("right to left") << Qt::RightToLeft;
+    }
+
+    void manyTabsScroll() {
+        QFETCH(Qt::LayoutDirection, direction);
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QGuiApplication::setLayoutDirection(direction);
+        const auto back = qScopeGuard([] { QGuiApplication::setLayoutDirection(Qt::LeftToRight); });
+        QList<QUrl> urls;
+        for (int i = 0; i < 20; ++i) {
+            const QString path = dir.filePath(QString("chapter %1.md").arg(i));
+            QVERIFY(write(path, "x"));
+            urls << QUrl::fromLocalFile(path);
+        }
+        app.tabs.openUrls(urls);
+        auto *list = item(app.window->contentItem(), "tabList");
+        const auto shows = [&](int index) {
+            QQuickItem *cell = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, cell), Q_ARG(int, index));
+            const qreal x = cell ? cell->mapToItem(list, QPointF()).x() : -1;
+            return cell && x >= -1 && x + cell->width() <= list->width() + 1;
+        };
+        const bool mirrored = direction == Qt::RightToLeft;
+        QTRY_VERIFY(shows(0) && !shows(19));
+        const auto turn = [&](int by) {
+            const QPointF at(mirrored ? 100 : list->width() - 100, 15);
+            QWheelEvent event(at, app.window->mapToGlobal(at), {}, QPoint(0, by), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(app.window, &event);
+        };
+        for (int i = 0; i < 60; ++i)
+            turn(-120);
+        QTRY_VERIFY(shows(19) && !shows(0));
+        for (int i = 0; i < 60; ++i)
+            turn(120);
+        QTRY_VERIFY(shows(0));
+        app.tabs.step(-1);
+        QCOMPARE(app.tabs.currentIndex(), 19);
+        QTRY_VERIFY(shows(19));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void linksOpenInTabs() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QVERIFY(write(dir.filePath("a.md"), "[link](b.md)\n") && write(dir.filePath("b.md"), "Bee\n"));
+        app.tabs.open(dir.filePath("a.md"));
+        QTRY_VERIFY(app.page->contentHeight() > 0);
+        QPoint link;
+        QTRY_VERIFY([&] {
+            for (int y = 4; y < 120; y += 4)
+                for (int x = 0; x < app.page->width(); x += 10) {
+                    link = app.page->mapToScene(QPointF(x, y)).toPoint();
+                    QTest::mouseMove(app.window, link);
+                    if (app.page->cursor().shape() == Qt::PointingHandCursor)
+                        return true;
+                }
+            return false;
+        }());
+        QTest::mouseClick(app.window, Qt::MiddleButton, {}, link);
+        QCOMPARE(app.tabs.count(), 2);
+        QCOMPARE(app.tabs.currentIndex(), 0);
+        app.tabs.close(1);
+        QCOMPARE(app.tabs.count(), 1);
+        QTest::qWait(300);
+        QTest::mouseClick(app.window, Qt::LeftButton, Qt::ControlModifier, link);
+        QCOMPARE(app.tabs.count(), 2);
+        QCOMPARE(app.tabs.currentIndex(), 0);
+        app.tabs.close(1);
+        QTest::qWait(600);
+        QTest::mouseClick(app.window, Qt::LeftButton, {}, link);
+        QCOMPARE(app.tabs.count(), 1);
+        QCOMPARE(app.backend.name(), QString("b.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void closingAsksForEachUnsavedTab() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto &tabs = app.tabs;
+        const auto read = [&](const QString &name) { QFile file(dir.filePath(name)); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };
+        for (const char *name : {"a.md", "b.md", "c.md"}) {
+            QVERIFY(write(dir.filePath(name), name));
+            tabs.open(dir.filePath(name), {}, tabs.count() > 1 || !app.backend.path().isEmpty());
+            if (tabs.count() > 1)
+                tabs.activate(tabs.currentIndex() + 1);
+            auto *page = tabs.current()->page();
+            QTRY_VERIFY(page->contentHeight() > 0);
+            QTest::keyClick(app.window, Qt::Key_E, Qt::ControlModifier);
+            QTest::keyClick(app.window, Qt::Key_Home, Qt::ControlModifier);
+            QTest::keyClick(app.window, 'x');
+            QCOMPARE(page->markdown(), QByteArray("x") + name);
+        }
+        QCOMPARE(tabs.count(), 3);
+        auto *leaving = app.window->findChild<QObject *>("leaving");
+        const auto asksAbout = [&](const char *name) {
+            return leaving->property("opened").toBool() && leaving->property("title").toString().contains(name);
+        };
+        const auto answer = [&](const char *name) {
+            auto *button = leaving->findChild<QQuickItem *>(name);
+            QVERIFY(button);
+            QTRY_VERIFY(button->hasActiveFocus() || button->objectName() != "askYes");
+            QTest::mouseClick(app.window, Qt::LeftButton, {}, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+        };
+
+        app.window->close();
+        QTRY_VERIFY(asksAbout("a.md"));
+        answer("askOther");
+        QTRY_VERIFY(asksAbout("b.md"));
+        QTest::qWait(300);
+        QTest::keyClick(app.window, Qt::Key_Escape);
+        QTRY_VERIFY(!leaving->property("visible").toBool());
+        QVERIFY(app.window->isVisible());
+        QCOMPARE(tabs.count(), 3);
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(tabs.at(i)->backend()->unsaved() && !tabs.at(i)->backend()->leaving());
+            QVERIFY(tabs.at(i)->page()->markdown().startsWith('x'));
+        }
+
+        app.window->close();
+        QTRY_VERIFY(asksAbout("a.md"));
+        answer("askYes");
+        QTRY_VERIFY(asksAbout("b.md"));
+        QTest::qWait(300);
+        answer("askOther");
+        QTRY_VERIFY(asksAbout("c.md"));
+        QTest::qWait(300);
+        answer("askYes");
+        QTRY_VERIFY(!app.window->isVisible());
+        QCOMPARE(read("a.md"), QByteArray("xa.md"));
+        QCOMPARE(read("b.md"), QByteArray("b.md"));
+        QCOMPARE(read("c.md"), QByteArray("xc.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void sameNamesShowTheirFolders() {
+        QTemporaryDir dir;
+        QList<QUrl> urls;
+        for (const char *name : {"one/x/README.md", "two/x/README.md", "two/y/README.md", "two/y/other.md"}) {
+            QVERIFY(QDir(dir.path()).mkpath(QFileInfo(name).path()) && write(dir.filePath(name), "# x"));
+            urls << QUrl::fromLocalFile(dir.filePath(name));
+        }
+        Tabs tabs;
+        tabs.openUrls(urls);
+        const auto folders = [&] {
+            QStringList found;
+            for (int i = 0; i < tabs.count(); ++i)
+                found << tabs.data(tabs.index(i), Tabs::Folder).toString();
+            return found;
+        };
+        QCOMPARE(folders(), QStringList({"one/x", "two/x", "two/y", ""}));
+        tabs.close(0);
+        QCOMPARE(folders(), QStringList({"x", "y", ""}));
+        tabs.close(0);
+        QCOMPARE(folders(), QStringList({"", ""}));
+        tabs.reopen();
+        tabs.reopen();
+        QCOMPARE(folders(), QStringList({"one/x", "two/x", "two/y", ""}));
+        QCOMPARE(tabs.currentIndex(), 0);
+        QVERIFY(QFile::remove(dir.filePath("one/x/README.md")));
+        tabs.close(0);
+        tabs.reopen();
+        QCOMPARE(tabs.count(), 3);
+        QVERIFY(tabs.current()->backend()->error().contains("README.md"));
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         QTemporaryDir dir;
         App app(dir.path());
@@ -1831,7 +2141,7 @@ private slots:
         QTest::mouseMove(window, QPoint(window->width() - 60, window->height() - 60));
         QTRY_VERIFY(!firstRow->property("highlighted").toBool());
         const qreal zoom = page->property("zoom").toReal();
-        for (int i = 0; i < 6; ++i)
+        for (int i = 0; i < 7; ++i)
             QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
         QVERIFY(page->property("zoom").toReal() > zoom);
