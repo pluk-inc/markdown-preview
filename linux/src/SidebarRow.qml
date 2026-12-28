@@ -73,7 +73,20 @@ Item {
         id: area
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: row.list.chosen(row.index)
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        function behind(mouse) { return mouse.button === Qt.MiddleButton || (mouse.modifiers & Qt.ControlModifier) !== 0 }
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                row.list.menuRequested(row.index)
+            else
+                row.list.chosen(row.index, behind(mouse))
+        }
+        onDoubleClicked: mouse => {
+            if (mouse.button === Qt.LeftButton && !behind(mouse))
+                row.list.chosenTwice(row.index)
+            else
+                clicked(mouse)
+        }
         Hint { text: row.title; visible: area.containsMouse && label.truncated }
     }
 }

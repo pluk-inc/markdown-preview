@@ -34,7 +34,18 @@ Rectangle {
         else
             open()
     }
-    onWordStartChanged: if (searching) page.find(field.text, false, wordStart)
+    property bool restores: false
+    function keep() { if (!restores) page.search = { text: field.text, active: active, wordStart: wordStart } }
+    onPageChanged: {
+        restores = true
+        const kept = page.search
+        wordStart = kept.wordStart ?? false
+        field.text = kept.text ?? ""
+        active = kept.active ?? false
+        restores = false
+    }
+    onActiveChanged: keep()
+    onWordStartChanged: { keep(); if (searching && !restores) page.find(field.text, false, wordStart) }
 
     RowLayout {
         anchors { fill: parent; leftMargin: 8; rightMargin: 2 }
@@ -51,7 +62,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             hint: qsTr("Search in Document")
-            onTextChanged: find.page.find(text, false, find.wordStart)
+            onTextChanged: { find.keep(); if (!find.restores) find.page.find(text, false, find.wordStart) }
             onActiveFocusChanged: if (activeFocus || text === "") find.active = activeFocus
             Keys.onReturnPressed: event => find.go(event.modifiers & Qt.ShiftModifier)
             Keys.onEnterPressed: event => find.go(event.modifiers & Qt.ShiftModifier)

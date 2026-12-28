@@ -70,6 +70,8 @@ void FolderTree::setCurrent(const QString &path) {
     if (path == m_current)
         return;
     m_current = path;
+    if (!path.isEmpty() && (m_root.isEmpty() || !isBelow(path, m_root)))
+        setRoot(QFileInfo(path).path());
     emit currentChanged();
     reveal();
 }
@@ -78,6 +80,7 @@ void FolderTree::setActive(bool active) {
     if (active == m_active)
         return;
     m_active = active;
+    m_listed.clear();
     emit activeChanged();
     if (active)
         reveal();
@@ -104,16 +107,16 @@ void FolderTree::toggle(int row) {
 void FolderTree::reveal() {
     if (!m_active)
         return;
+    const qsizetype open = m_open.size();
     if (!m_current.isEmpty()) {
-        if (m_root.isEmpty() || !isBelow(m_current, m_root))
-            setRoot(QFileInfo(m_current).path());
         for (QString folder = QFileInfo(m_current).path(); isBelow(folder, m_root); folder = QFileInfo(folder).path()) {
             m_open.insert(folder);
             if (folder == m_root)
                 break;
         }
     }
-    update();
+    if (m_listed != m_root || m_open.size() != open || !findCurrent())
+        update();
 }
 
 void FolderTree::list(const QString &folder, int depth, QList<Entry> &entries) const {
@@ -139,6 +142,7 @@ void FolderTree::update() {
         return;
     QList<Entry> now;
     list(m_root, 0, now);
+    m_listed = m_root;
 
     const auto same = [](const Entry &a, const Entry &b) { return a.path == b.path && a.folder == b.folder && a.depth == b.depth; };
     qsizetype first = 0, last = 0;
@@ -166,21 +170,24 @@ void FolderTree::update() {
     }
 
     QSet<QString> wanted{m_root};
-    int row = -1;
-    for (qsizetype i = 0; i < m_entries.size(); ++i) {
-        if (m_entries[i].open)
-            wanted.insert(m_entries[i].path);
-        if (m_entries[i].path == m_current)
-            row = int(i);
-    }
+    for (const Entry &entry : std::as_const(m_entries))
+        if (entry.open)
+            wanted.insert(entry.path);
     const QStringList watched = m_watcher.directories();
     for (const QString &path : watched)
         if (!wanted.remove(path))
             m_watcher.removePath(path);
     for (const QString &path : std::as_const(wanted))
         m_watcher.addPath(path);
+    findCurrent();
+}
+
+bool FolderTree::findCurrent() {
+    const auto found = std::find_if(m_entries.cbegin(), m_entries.cend(), [&](const Entry &entry) { return entry.path == m_current; });
+    const int row = found == m_entries.cend() ? -1 : int(found - m_entries.cbegin());
     if (row != m_currentRow) {
         m_currentRow = row;
         emit currentRowChanged();
     }
+    return row >= 0 || m_current.isEmpty();
 }

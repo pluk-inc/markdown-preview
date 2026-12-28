@@ -79,6 +79,18 @@ void Frames::refuseShared() {
     m_refused = true;
 }
 
+void Frames::rest() {
+    FramePtr old;
+    {
+        std::lock_guard guard(m_lock);
+        if (m_doneNumber < m_number)
+            return;
+        old = std::move(m_newest);
+    }
+    old.reset();
+    mdcore_release_drawables(m_core);
+}
+
 void Frames::run() {
     std::unique_lock lock(m_lock);
     for (;;) {

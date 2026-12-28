@@ -43,6 +43,7 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
+    Q_PROPERTY(QVariantMap search MEMBER m_search)
 
 public:
     explicit MarkdownPage(QQuickItem *parent = nullptr);
@@ -93,6 +94,12 @@ public:
     int heading() const { return m_heading; }
     Q_INVOKABLE void find(const QString &text, bool backwards = false, bool wordStart = false);
     Q_INVOKABLE void endFind() { find({}); }
+    struct Spot {
+        long heading = -1;
+        qreal below = 0;
+    };
+    Spot spot() const;
+    void startAt(const Spot &spot) { m_start = spot; }
     Q_INVOKABLE QString selectedLine() const;
     int findIndex() const { return m_findIndex; }
     int findTotal() const { return m_findTotal; }
@@ -132,7 +139,7 @@ signals:
     void headingChanged();
     void codeChanged();
     void figureChanged();
-    void documentRequested(const QString &path, const QString &fragment);
+    void documentRequested(const QString &path, const QString &fragment, bool newTab);
     void menuRequested(qreal x, qreal y);
 
 protected:
@@ -203,7 +210,7 @@ private:
     void updateHeadings();
     void updateHeading();
     void reveal(qreal top, qreal height);
-    void followLink(const QByteArray &href);
+    void followLink(const QByteArray &href, bool newTab = false);
     void startPictures();
     void watchExposure(QQuickWindow *window);
     void answerImages();
@@ -235,6 +242,7 @@ private:
     bool pinchFigure(QNativeGestureEvent *event);
     void drawFigures();
     QString imagePath(const QByteArray &address) const;
+    qreal topOf(long heading) const;
     QString selectedText() const;
 
     std::unique_ptr<Frames> m_frames;
@@ -243,7 +251,7 @@ private:
     QPointer<Fonts> m_fonts;
     QByteArray m_markdown;
     QString m_folder, m_fragment;
-    bool m_hasDocument = false, m_starting = false, m_shares = false;
+    bool m_hasDocument = false, m_starting = false, m_shares = false, m_rests = false;
     bool m_staleStyle = true;
     Place m_fitted;
     quint64 m_shown = 0;
@@ -255,6 +263,7 @@ private:
     bool m_moving = false;
 
     int m_findIndex = 0, m_findTotal = 0;
+    QVariantMap m_search;
     QVariantList m_headings;
     int m_heading = -1;
     std::optional<qreal> m_jumped;
@@ -277,6 +286,7 @@ private:
     QByteArray m_link;
 
     std::optional<QPointF> m_codePoint;
+    std::optional<Spot> m_start;
     std::vector<mdcore_scrolling_code> m_wide;
     QVariantMap m_codeBlock, m_wideBlock;
 

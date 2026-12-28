@@ -52,8 +52,9 @@ private:
     void reveal();
     void list(const QString &folder, int depth, QList<Entry> &entries) const;
     void update();
+    bool findCurrent();
 
-    QString m_root, m_current;
+    QString m_root, m_current, m_listed;
     QSet<QString> m_open;
     QList<Entry> m_entries;
     int m_currentRow = -1;

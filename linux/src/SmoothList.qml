@@ -8,7 +8,9 @@ ListView {
     property int marked: -1
     property bool keyed: false
     property string emptyText
-    signal chosen(int row)
+    signal chosen(int row, bool newTab)
+    signal chosenTwice(int row)
+    signal menuRequested(int row)
 
     clip: true
     topMargin: 0
@@ -33,10 +35,13 @@ ListView {
         if (marked >= 0)
             positionViewAtIndex(marked, ListView.Contain)
     }
-    onVisibleChanged: if (visible && marked >= 0) {
+    function showMarked() {
+        if (!visible || marked < 0)
+            return
         currentIndex = marked
         positionViewAtIndex(marked, ListView.Center)
     }
+    onVisibleChanged: showMarked()
 
     ScrollBar.vertical: SlimScrollBar { id: bar }
     onContentYChanged: bar.wake()

@@ -5,8 +5,6 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
-#include "filepicker.h"
-
 namespace {
 
 constexpr qint64 mostBytes = 64 * 1024 * 1024;
@@ -19,16 +17,12 @@ QByteArray readText(QFile &file, bool &exact) {
 
 }
 
-Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
+Backend::Backend(QObject *parent) : QObject(parent) {
     m_settle.setSingleShot(true);
     m_settle.setInterval(60);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
     connect(&m_settle, &QTimer::timeout, this, &Backend::check);
-    if (m_picker) {
-        connect(m_picker, &FilePicker::openSelected, this, &Backend::openUrl);
-        connect(m_picker, &FilePicker::failed, this, &Backend::setError);
-    }
 }
 
 QString Backend::name() const { return QFileInfo(m_path).fileName(); }
@@ -149,11 +143,14 @@ void Backend::saveAndLeave(const QByteArray &text, bool replace) {
         discardAndLeave();
 }
 
-void Backend::stay() { setState(m_unsaved, m_changedOnDisk, false); }
+void Backend::stay() {
+    setState(m_unsaved, m_changedOnDisk, false);
+    emit stayed();
+}
 
 void Backend::discardAndLeave() {
     if (m_nextPath.isEmpty()) {
-        setState(false, false, false);
+        setState(m_unsaved, m_changedOnDisk, false);
         emit closeRequested();
     } else if (!show(m_nextPath, m_nextFragment)) {
         stay();
@@ -161,18 +158,6 @@ void Backend::discardAndLeave() {
 }
 
 void Backend::refuseEdit() { setError(tr("%1 is not UTF-8 text, so it cannot be edited here").arg(name())); }
-
-void Backend::openUrl(const QUrl &url) {
-    if (url.isLocalFile())
-        open(url.toLocalFile());
-    else
-        setError(tr("Only files on this computer can be opened"));
-}
-
-void Backend::pick() {
-    if (m_picker)
-        m_picker->open(m_path.isEmpty() ? QString() : QFileInfo(m_path).absolutePath());
-}
 
 void Backend::setError(const QString &error) {
     if (error == m_error)

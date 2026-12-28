@@ -187,6 +187,7 @@ void MarkdownPage::open(const QByteArray &markdown, const QString &folder, const
     m_markdown = markdown;
     m_folder = folder;
     m_fragment = fragment;
+    m_start.reset();
     m_hasDocument = true;
     stopMotion();
     m_pressed = m_dragging = false;
@@ -246,6 +247,12 @@ void MarkdownPage::giveDocument() {
     updateHeadings();
     layOut();
     setY(m_top);
+    if (m_start) {
+        const qreal top = topOf(m_start->heading);
+        updateArea();
+        setY(top + m_start->below);
+    }
+    m_start.reset();
     if (!m_fragment.isEmpty())
         goToHeading(m_fragment);
     m_fragment.clear();
@@ -342,9 +349,13 @@ void MarkdownPage::layOut() {
 }
 
 void MarkdownPage::updatePolish() {
+    if (!isVisible())
+        return;
     const Place now = place();
     if (m_staleStyle || now.width != m_fitted.width || now.height != m_fitted.height || now.scale != m_fitted.scale)
         layOut();
+    else if (m_rests)
+        ask();
     update();
 }
 
@@ -363,8 +374,19 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
         if (data.window)
             m_activeWatch = connect(data.window, &QWindow::activeChanged, this, &MarkdownPage::updateKeys);
     }
-    if (change == ItemVisibleHasChanged)
+    if (change == ItemVisibleHasChanged) {
+        if (data.boolValue) {
+            polish();
+        } else {
+            stopMotion();
+            leaveCode();
+            m_rests = true;
+            if (m_frames)
+                m_frames->rest();
+            update();
+        }
         playPictures();
+    }
     if (change == ItemActiveFocusHasChanged) {
         if (!data.boolValue)
             m_preedit = {};
@@ -375,12 +397,19 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
 void MarkdownPage::ask() {
     if (!core() || !m_hasDocument || m_fitted.scale == 0)
         return;
+    if (!isVisible()) {
+        m_rests = true;
+        return;
+    }
+    m_rests = false;
     m_frames->ask(m_y, m_target.value_or(m_y), m_fitted.height / m_fitted.scale);
     update();
 }
 
 void MarkdownPage::frameDone() {
     m_told = false;
+    if (!isVisible())
+        m_frames->rest();
     updateArea();
     if (m_caretWaits)
         placeCaret();
@@ -400,6 +429,10 @@ void MarkdownPage::frameDone() {
 }
 
 QSGNode *MarkdownPage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
+    if (!isVisible()) {
+        delete old;
+        return nullptr;
+    }
     auto *node = static_cast<PageNode *>(old);
     if (!m_frames) {
         if (!m_starting) {
@@ -642,6 +675,12 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
         insert(QGuiApplication::clipboard()->text(QClipboard::Selection), false);
         return;
     }
+    if (event->button() == Qt::MiddleButton) {
+        long length = 0;
+        if (const char *link = mdcore_link_at(core(), at.x(), at.y(), &length))
+            followLink(QByteArray(link, length), true);
+        return;
+    }
     if (event->button() != Qt::LeftButton || pressFigure(presses == 2))
         return;
     m_down = m_pointer;
@@ -718,7 +757,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
             glideTo(y - noteRoom);
         }
     } else if (!m_link.isEmpty()) {
-        followLink(m_link);
+        followLink(m_link, event->modifiers() & Qt::ControlModifier);
     } else if (mdcore_fold_at(core(), at.x(), at.y()) && mdcore_fold_toggle(core(), at.x(), at.y(), true)) {
         updateArea();
         updateMoving();
@@ -845,6 +884,18 @@ void MarkdownPage::goToHeadingAt(int index) {
     }
 }
 
+qreal MarkdownPage::topOf(long heading) const {
+    double y = 0;
+    return heading >= 0 && mdcore_heading_top(core(), heading, &y) ? y : m_top;
+}
+
+MarkdownPage::Spot MarkdownPage::spot() const {
+    if (!core() || !m_hasDocument)
+        return {};
+    const long heading = mdcore_heading_at(core(), m_y);
+    return {heading, m_y - topOf(heading)};
+}
+
 QString MarkdownPage::selectedLine() const {
     long length = 0;
     const char *text = core() ? mdcore_selection_text(core(), &length) : nullptr;
@@ -904,8 +955,10 @@ QStringList MarkdownPage::headingSlugs(const QStringList &titles) {
 }
 
 bool MarkdownPage::goToHeading(const QString &fragment) {
-    if (!core())
+    if (!core()) {
+        m_fragment = fragment;
         return false;
+    }
     long count = 0;
     const unsigned char *bytes = nullptr;
     const mdcore_heading *headings = mdcore_outline(core(), &count, &bytes);
@@ -926,7 +979,7 @@ bool MarkdownPage::goToHeading(const QString &fragment) {
     return false;
 }
 
-void MarkdownPage::followLink(const QByteArray &href) {
+void MarkdownPage::followLink(const QByteArray &href, bool newTab) {
     const QUrl url(QString::fromUtf8(href.trimmed()));
     const QString scheme = url.scheme().toLower();
     if (scheme == "http" || scheme == "https" || scheme == "mailto") {
@@ -942,7 +995,7 @@ void MarkdownPage::followLink(const QByteArray &href) {
     }
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));
     if (FolderTree::isMarkdown(path))
-        emit documentRequested(path, fragment);
+        emit documentRequested(path, fragment, newTab);
 }
 
 void MarkdownPage::setLanguage(const QString &language) {

@@ -18,6 +18,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor codeBlock READ codeBlock NOTIFY changed)
     Q_PROPERTY(QColor codeBorder READ codeBorder NOTIFY changed)
     Q_PROPERTY(QColor codePillBorder READ codePillBorder NOTIFY changed)
+    Q_PROPERTY(QColor sideBackground READ sideBackground NOTIFY changed)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
@@ -34,6 +35,7 @@ public:
     QColor codeBlock() const;
     QColor codeBorder() const;
     QColor codePillBorder() const;
+    QColor sideBackground() const;
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }

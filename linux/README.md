@@ -4,8 +4,8 @@ A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
 follows a change of the file, and takes its colors from the Omarchy theme.
 
-Not here yet: tabs, settings, animated PNG pictures and SVG pictures that
-CSS animates (they show and do not move), and a diagram in a window of its own.
+Not here yet: settings, animated PNG pictures and SVG pictures that CSS animates
+(they show and do not move), and a diagram in a window of its own.
 
 ## Build
 
@@ -46,10 +46,38 @@ input method.
 The row under the toolbar has the formats and the switch to the source.
 
 Nothing is written before Ctrl+S. Edits that are not saved stay in the page
-after Edit Mode ends, and the window asks before it closes or opens another
-file. A save replaces the file in one step (`QSaveFile`) and keeps its line
+after Edit Mode ends, and the window asks before it closes a tab with them.
+Another file then opens in a tab of its own. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
+
+## Tabs
+
+`Tabs` (`src/tabs.cpp`) holds a `Tab` for each document: a `Backend` (the file)
+and a `MarkdownPage` (the core with its text, undo, place, search, and text
+size). Everything else in `Main.qml` is there once and shows
+`tabs.current`. With one tab the strip is hidden.
+
+- The picker and a drop open a file in a new tab in front. A link and a click in
+  the sidebar open it in the tab that shows, so a look through a folder leaves
+  one tab. A double click in the sidebar keeps both: the file before gets its
+  tab back, at its place.
+- A tab with changes that are not saved is never replaced: the file opens in a
+  new one, with no question.
+- Ctrl+click or a middle click on a link or a file, and Ctrl+Enter in the
+  sidebar, open it in a tab behind this one, as Command+click does on the Mac.
+  While editing, Ctrl+click follows the link and a middle click pastes. A right
+  click on a file in the sidebar has "Open in new tab", in front.
+- An empty tab is always used first.
+- A file that is open already comes to the front, and does not open twice.
+- More files on the command line or in a drop get a tab each.
+- A new tab is empty, and the picker starts in the folder of the tab before.
+- After a tab closes, the one used before it shows, as in Zed.
+- Closing the window asks for each tab that is not saved. Nothing is given up
+  until every one has its answer: Cancel keeps the changes of all of them.
+- A hidden tab draws nothing and gives its frames back, and a tab that never
+  showed has no core yet. Measured at 1920 x 1200 (2026-12-28): 3 MB for each
+  hidden `samples/full.md`, 4 ms to switch to it, and 16 ms to a file of 5 MB.
 
 ## Code blocks
 
@@ -103,6 +131,10 @@ and `PictureReader` decodes on a thread of the page's pool.
 
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
   connection, and `abort` then leaves the connection open.
+- An item that is hidden keeps the keys, so `Main.qml` gives them to the page
+  when the tab changes.
+- The outline gets the headings only while it shows: 15,000 of them take 90 ms
+  at each change of the tab.
 - The core answers no question while it draws, so the heading of the page and
   the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its
@@ -135,6 +167,11 @@ they are text, and the keys with Ctrl do the same.
 | Key | Action |
 |---|---|
 | Ctrl+O, or O | Open another file |
+| Ctrl+T | New tab |
+| Ctrl+W | Close the tab, or the window with the last one |
+| Ctrl+Shift+T | Open the last closed tab again |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next tab / previous tab |
+| Alt+1 … Alt+8, Alt+9 | Go to that tab, or to the last one |
 | Ctrl+E | Edit, or stop editing |
 | Ctrl+S | Save |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo |
@@ -148,6 +185,7 @@ they are text, and the keys with Ctrl do the same.
 | Ctrl+Shift+E, or F | Files, in the same way |
 | F9 | Show or hide the sidebar |
 | ↑ ↓ ← →, Enter | Move and choose in the sidebar |
+| Ctrl+Enter | Open the file of the sidebar in a new tab |
 | /, Ctrl+F | Find in the page |
 | Enter, N, Ctrl+G, F3 / with Shift | Next match / previous match |
 | Alt+W | Find only at the start of words |

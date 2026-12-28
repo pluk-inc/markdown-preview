@@ -4,9 +4,6 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QTimer>
-#include <QUrl>
-
-class FilePicker;
 
 class Backend : public QObject {
     Q_OBJECT
@@ -19,7 +16,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool leaving READ leaving NOTIFY stateChanged)
 
 public:
-    explicit Backend(FilePicker *picker = nullptr, QObject *parent = nullptr);
+    explicit Backend(QObject *parent = nullptr);
 
     QString path() const { return m_path; }
     QString name() const;
@@ -41,9 +38,8 @@ public:
     Q_INVOKABLE void refuseEdit();
 
     Q_INVOKABLE void open(const QString &path, const QString &fragment = {});
-    Q_INVOKABLE void openUrl(const QUrl &url);
-    Q_INVOKABLE void pick();
     Q_INVOKABLE void dismissError() { setError({}); }
+    void setError(const QString &error);
 
 signals:
     void pathChanged();
@@ -53,18 +49,17 @@ signals:
     void stateChanged();
     void conflicted();
     void leaveRequested();
+    void stayed();
     void placeRequested(const QString &fragment);
     void closeRequested();
 
 private:
-    void setError(const QString &error);
     void setState(bool unsaved, bool changedOnDisk, bool leaving);
     bool show(const QString &path, const QString &fragment);
     QByteArray asSaved(const QByteArray &text) const;
     void watch();
     void check();
 
-    FilePicker *m_picker;
     QString m_path, m_error;
     QByteArray m_text;
     bool m_editable = false;
