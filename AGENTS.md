@@ -132,7 +132,9 @@ Load the `release-process` skill. The rules and traps to know before that:
   it is there before handoff.
 - `scripts/release.sh` publishes. Run it only when the user asks for the
   release itself, not for a release PR.
-- The version is in `Version.xcconfig` for both targets.
+- The version of the macOS app is in `Version.xcconfig` for both targets. The
+  Linux app has its own version, changelog, and tags (`linux-v*`), and
+  `scripts/release.sh` does not release it.
 - The GitHub repository is `pluk-inc/markdown-preview`. An older remote can
   redirect from `pluk-inc/md-preview.app`.
 - The Sparkle tools (`sign_update`, `generate_keys`, `generate_appcast`) are in
