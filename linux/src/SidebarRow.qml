@@ -36,22 +36,24 @@ Item {
         border.width: row.list.keyed && row.index === row.list.currentIndex ? 1 : 0
     }
 
-    Row {
+    Loader {
         id: icons
-        visible: row.kind !== ""
+        active: row.kind !== ""
         anchors { left: parent.left; leftMargin: 11 + row.level * row.step; verticalCenter: parent.verticalCenter }
-        spacing: 3
-        LineIcon {
-            name: "right"
-            opacity: row.kind === "folder" ? 0.55 : 0
-            flipped: row.LayoutMirroring.enabled
-            rotation: row.open ? (flipped ? -90 : 90) : 0
-            Behavior on rotation { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-        }
-        LineIcon {
-            name: row.kind || "file"
-            color: row.marked || row.kind === "folder" ? theme.accent : theme.foreground
-            opacity: row.marked ? 1 : row.kind === "folder" ? 0.85 : 0.5
+        sourceComponent: Row {
+            spacing: 3
+            LineIcon {
+                name: "right"
+                opacity: row.kind === "folder" ? 0.55 : 0
+                flipped: row.LayoutMirroring.enabled
+                rotation: row.open ? (flipped ? -90 : 90) : 0
+                Behavior on rotation { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            }
+            LineIcon {
+                name: row.kind || "file"
+                color: row.marked || row.kind === "folder" ? theme.accent : theme.foreground
+                opacity: row.marked ? 1 : row.kind === "folder" ? 0.85 : 0.5
+            }
         }
     }
     Label {
@@ -87,6 +89,10 @@ Item {
             else
                 clicked(mouse)
         }
-        Hint { text: row.title; visible: area.containsMouse && label.truncated }
+        Loader {
+            anchors.fill: parent
+            active: area.containsMouse && label.truncated
+            sourceComponent: Hint { text: row.title; visible: true }
+        }
     }
 }
