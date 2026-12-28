@@ -15,7 +15,7 @@ constexpr qreal doubleClickZoom = 2, wheelStep = 40, wheelZoom = .01;
 }
 
 long MarkdownPage::figureAt(const QPointF &at, mdcore_figure *figure) const {
-    const long found = core() && m_hasDocument ? mdcore_figure_at(core(), at.x(), at.y(), figure) : 0;
+    const long found = core() && m_hasDocument && !m_showsSource ? mdcore_figure_at(core(), at.x(), at.y(), figure) : 0;
     if (found >= 0)
         return found;
     if (!m_figure || !QRectF(m_figure->x, m_figure->y, m_figure->width, m_figure->height).contains(at))

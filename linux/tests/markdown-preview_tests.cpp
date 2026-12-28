@@ -1119,6 +1119,16 @@ private slots:
         QCOMPARE(page->zoom(), 1.);
         wheel(at, -120, Qt::ControlModifier);
         QTRY_COMPARE(number("percent"), 100.);
+        page->setEditing(true);
+        page->setSource(true);
+        QTest::qWait(200);
+        wheel(at, 120, Qt::ControlModifier);
+        QTRY_VERIFY(page->zoom() > 1);
+        page->setZoom(1);
+        page->setSource(false);
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        QTest::mouseMove(window, at);
         const auto touchpad = [&](Qt::ScrollPhase phase, const QPoint &moved) {
             QWheelEvent event(at, window->mapToGlobal(at), moved, moved, Qt::NoButton, Qt::ControlModifier | Qt::ShiftModifier, phase, false);
             QCoreApplication::sendEvent(window, &event);
