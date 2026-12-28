@@ -69,7 +69,8 @@ QString FolderPlaces::favoriteAbove(const QString &path) const {
 void FolderPlaces::change(const std::function<void(QSettings &)> &edit) const {
     QDir().mkpath(QFileInfo(m_file).path());
     QLockFile lock(m_file + ".change");
-    lock.tryLock(500);
+    if (!lock.tryLock(500))
+        return;
     QSettings settings(m_file, QSettings::IniFormat);
     edit(settings);
 }
@@ -89,8 +90,8 @@ QString FolderPlaces::lastFavorite() const {
     if (all.isEmpty())
         return {};
     for (const QString &folder : stored("recent"))
-        if (all.contains(folder))
-            return favoriteAbove(folder);
+        if (const QString above = favoriteAbove(folder); !above.isEmpty())
+            return above;
     return favoriteAbove(all.constFirst());
 }
 

@@ -402,6 +402,10 @@ private slots:
         QCOMPARE(places.lastFile(second), file);
         QCOMPARE(places.recent().size(), 8);
         QVERIFY(!places.recent().contains(second));
+        places.visited(folder("second/inside"));
+        for (int i = 0; i < 10; ++i)
+            places.visited(folder("other" + QString::number(i)));
+        QCOMPARE(places.lastFavorite(), second);
     }
 
     void opensAFolderThatThePickerGives() {
