@@ -36,7 +36,6 @@ AbstractButton {
             elide: Text.ElideRight
             font.pixelSize: 12
             color: theme.foreground
-            opacity: button.enabled ? 1 : 0.6
         }
         LineIcon {
             visible: button.list
