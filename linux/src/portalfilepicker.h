@@ -15,6 +15,7 @@ public:
     ~PortalFilePicker() override;
 
     void open(const QString &folder) override;
+    void openFolder(const QString &folder) override;
 
 private slots:
     void handleResponse(uint response, const QVariantMap &results);
@@ -28,6 +29,7 @@ private:
 
     QString m_pendingPath;
     bool m_pending = false;
+    bool m_wantsFolder = false;
     int m_pendingGeneration = 0;
     QDBusPendingCallWatcher *m_pendingWatcher = nullptr;
 };

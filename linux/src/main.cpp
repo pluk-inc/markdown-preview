@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -9,6 +10,7 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "folderplaces.h"
 #include "foldertree.h"
 #include "fonts.h"
 #include "markdownpage.h"
@@ -32,8 +34,9 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Fonts fonts;
-    FolderTree files;
+    FolderPlaces places;
     PortalFilePicker picker;
+    FolderTree files(places, &picker);
     Tabs tabs(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
     qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
@@ -51,8 +54,20 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
     QList<QUrl> urls;
-    for (const QString &argument : app.arguments().mid(1))
-        urls << QUrl::fromLocalFile(QDir::current().absoluteFilePath(argument));
+    for (const QString &argument : app.arguments().mid(1)) {
+        const QString path = QDir::current().absoluteFilePath(argument);
+        if (QFileInfo(path).isDir())
+            files.showFolder(path);
+        else
+            urls << QUrl::fromLocalFile(path);
+    }
+    if (app.arguments().size() < 2) {
+        const QString folder = places.lastFavorite();
+        if (const QString file = places.lastFile(folder); !folder.isEmpty() && !file.isEmpty())
+            urls << QUrl::fromLocalFile(file);
+        else
+            files.showFolder(folder);
+    }
     tabs.openUrls(urls);
 
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {

@@ -122,6 +122,8 @@ ApplicationWindow {
     Shortcut { sequence: "T"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("outline") }
     Shortcut { sequence: "F"; enabled: win.hasFolder && win.letters; onActivated: sidebar.toggle("files") }
     Shortcut { sequence: "F9"; enabled: win.hasFolder; onActivated: sidebar.open ? sidebar.close() : sidebar.show(sidebar.pane) }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: win.hasFolder; onActivated: sidebar.openFolderMenu() }
+    Shortcut { sequence: "Ctrl+D"; enabled: sidebar.visible && sidebar.pane === "files"; onActivated: files.toggleFavorite(files.root) }
     Shortcut { sequence: "Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
     Shortcut { sequence: "Enter"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex) }
     Shortcut { sequence: "Ctrl+Return"; enabled: sidebar.keyed; onActivated: sidebar.choose(sidebar.list.currentIndex, true) }
@@ -160,6 +162,10 @@ ApplicationWindow {
     Connections {
         target: tabs
         function onCloseRequested() { win.close() }
+    }
+    Connections {
+        target: files
+        function onFolderRequested() { sidebar.show("files") }
     }
     Connections {
         target: page
@@ -472,6 +478,7 @@ ApplicationWindow {
                     { keys: "F9", action: qsTr("Sidebar") },
                     { keys: "Ctrl Shift B", letter: "T", action: qsTr("Outline") },
                     { keys: "Ctrl Shift E", letter: "F", action: qsTr("Files") },
+                    { keys: "Ctrl Shift O", action: qsTr("Switch folder") },
                     { keys: "Ctrl F", letter: "/", action: qsTr("Find") },
                     { keys: "F3  Shift F3", letter: "N", action: qsTr("Next or previous match") },
                     { keys: "Alt W", action: qsTr("Find only at the start of words") },

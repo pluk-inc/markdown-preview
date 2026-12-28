@@ -1,0 +1,30 @@
+#pragma once
+
+#include <QObject>
+#include <QStringList>
+
+class FolderPlaces : public QObject {
+    Q_OBJECT
+
+public:
+    explicit FolderPlaces(const QString &file = {}, QObject *parent = nullptr);
+
+    QStringList favorites() const;
+    QStringList recent() const;
+    bool isFavorite(const QString &folder) const;
+    void toggleFavorite(const QString &folder);
+    QString favoriteAbove(const QString &path) const;
+    void visited(const QString &folder, const QString &file = {});
+    QString lastFavorite() const;
+    QString lastFile(const QString &folder) const;
+
+    static bool isBelow(const QString &path, const QString &folder);
+
+signals:
+    void favoritesChanged();
+
+private:
+    QStringList stored(const char *key) const;
+
+    QString m_file;
+};

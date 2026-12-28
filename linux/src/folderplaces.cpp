@@ -1,0 +1,86 @@
+#include "folderplaces.h"
+
+#include <QFileInfo>
+#include <QSettings>
+#include <QStandardPaths>
+
+namespace {
+
+constexpr int mostFolders = 8, mostFiles = 20;
+
+QStringList existing(QStringList folders) {
+    folders.removeIf([](const QString &folder) { return !QFileInfo(folder).isDir(); });
+    return folders;
+}
+
+void putFirst(QSettings &settings, const char *key, const QString &path, int most) {
+    QStringList paths = settings.value(key).toStringList();
+    if (!paths.isEmpty() && paths.constFirst() == path)
+        return;
+    paths.removeAll(path);
+    paths.prepend(path);
+    settings.setValue(key, paths.mid(0, most));
+}
+
+}
+
+FolderPlaces::FolderPlaces(const QString &file, QObject *parent)
+    : QObject(parent),
+      m_file(file.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/markdown-preview/folders.conf" : file) {}
+
+QStringList FolderPlaces::stored(const char *key) const { return QSettings(m_file, QSettings::IniFormat).value(key).toStringList(); }
+
+QStringList FolderPlaces::favorites() const { return existing(stored("favorites")); }
+
+QStringList FolderPlaces::recent() const { return existing(stored("recent")); }
+
+bool FolderPlaces::isFavorite(const QString &folder) const { return stored("favorites").contains(folder); }
+
+void FolderPlaces::toggleFavorite(const QString &folder) {
+    if (folder.isEmpty())
+        return;
+    {
+        QSettings settings(m_file, QSettings::IniFormat);
+        QStringList favorites = settings.value("favorites").toStringList();
+        if (favorites.removeAll(folder) == 0)
+            favorites << folder;
+        settings.setValue("favorites", favorites);
+    }
+    emit favoritesChanged();
+}
+
+QString FolderPlaces::favoriteAbove(const QString &path) const {
+    QString outermost;
+    for (const QString &folder : stored("favorites"))
+        if ((folder == path || isBelow(path, folder)) && (outermost.isEmpty() || folder.size() < outermost.size()) && QFileInfo(folder).isDir())
+            outermost = folder;
+    return outermost;
+}
+
+void FolderPlaces::visited(const QString &folder, const QString &file) {
+    QSettings settings(m_file, QSettings::IniFormat);
+    putFirst(settings, "recent", folder, mostFolders);
+    if (!file.isEmpty())
+        putFirst(settings, "files", file, mostFiles);
+}
+
+QString FolderPlaces::lastFavorite() const {
+    const QStringList all = favorites();
+    if (all.isEmpty())
+        return {};
+    for (const QString &folder : recent())
+        if (all.contains(folder))
+            return favoriteAbove(folder);
+    return favoriteAbove(all.constFirst());
+}
+
+QString FolderPlaces::lastFile(const QString &folder) const {
+    for (const QString &file : stored("files"))
+        if (isBelow(file, folder) && QFileInfo(file).isFile())
+            return file;
+    return {};
+}
+
+bool FolderPlaces::isBelow(const QString &path, const QString &folder) {
+    return path.startsWith(folder.endsWith('/') ? folder : folder + '/');
+}

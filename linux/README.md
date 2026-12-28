@@ -127,6 +127,19 @@ and `PictureReader` decodes on a thread of the page's pool.
   the desktop does not ask for less motion (Qt 6.12). A GIF or WebP larger
   than 4096 by 4096 pixels does not move.
 
+## Folders
+
+The name above the file tree is a button: its menu has the Favorites and the
+Recent folders, adds the shown folder to Favorites, and opens another one. A
+right click on a folder in the tree adds that one. A file inside a favorite
+opens with the whole favorite in the tree (the outer one, when one is inside
+another), and not only its own folder. With a favorite, the app starts without
+a file name where the reader left: the favorite shown last, and the last file
+read in it. A folder can also be given on the command line.
+
+`FolderPlaces` keeps them in `~/.config/markdown-preview/folders.conf` and reads
+the file at each use, because each window is a program of its own.
+
 ## Things that are easy to break
 
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
@@ -183,6 +196,8 @@ they are text, and the keys with Ctrl do the same.
 | Home, End | Go to the top or the end |
 | Ctrl+Shift+B, or T | Outline: shows it, takes the keys to it, or closes it |
 | Ctrl+Shift+E, or F | Files, in the same way |
+| Ctrl+Shift+O | Switch to another folder |
+| Ctrl+D | Add the folder to Favorites or remove it, with the files shown |
 | F9 | Show or hide the sidebar |
 | ↑ ↓ ← →, Enter | Move and choose in the sidebar |
 | Ctrl+Enter | Open the file of the sidebar in a new tab |
