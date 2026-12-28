@@ -1163,6 +1163,15 @@ private slots:
         QCOMPARE(page->cursor().shape(), Qt::ClosedHandCursor);
         QTest::mouseMove(window, at + QPoint(30, 10));
         QVERIFY(!part("diagramZoom")->isVisible());
+        page->setEditing(true);
+        QVERIFY(page->cursor().shape() != Qt::ClosedHandCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(30, 10));
+        page->setEditing(false);
+        QTRY_VERIFY(overFigure());
+        page->resetFigure(id);
+        QTRY_VERIFY(drawing() == before);
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QTest::mouseMove(window, at + QPoint(30, 10));
         QTest::mouseMove(window, at + QPoint(60, 10));
         QTest::mouseRelease(window, Qt::LeftButton, {}, at + QPoint(60, 10));
         QVERIFY(!page->hasSelection());

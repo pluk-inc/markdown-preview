@@ -23,6 +23,7 @@ void MarkdownPage::setEditing(bool editing) {
     if (editing == m_editing)
         return;
     endPreedit();
+    dropFigure();
     m_editing = editing;
     setFlag(ItemAcceptsInputMethod, editing);
     if (core()) {

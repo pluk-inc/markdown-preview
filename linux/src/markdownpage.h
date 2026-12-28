@@ -270,13 +270,14 @@ private:
         QPointF last;
     };
     struct Pinch {
-        long block;
+        QPointF start;
+        std::optional<long> block;
         QRectF frame;
+        qreal up = 0;
     };
     std::optional<mdcore_figure> m_figure;
     std::optional<Drag> m_figureDrag;
     std::optional<Pinch> m_pinch;
-    QPointF m_pinchStart;
     struct Wheel {
         QPointF at;
         qreal steps, up;

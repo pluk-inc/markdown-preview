@@ -18,8 +18,8 @@ Item {
         visible: tools.shows && (!narrow || frame.height >= 84)
         frame: tools.frame
         readonly property bool narrow: frame.width < width + actions.width + 19
-        x: narrow ? actions.x + actions.width - width : actions.x - width - 6
-        transform: Translate { y: zoom.narrow ? 38 : 0 }
+        beside: narrow ? 0 : actions.width + 6
+        below: narrow ? actions.height + 6 : 0
 
         PillButton {
             objectName: "diagramOut"

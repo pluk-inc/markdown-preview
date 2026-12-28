@@ -5,9 +5,11 @@ Rectangle {
 
     default property alias buttons: row.data
     property rect frame
+    property real beside: 0
+    property real below: 0
 
-    x: Math.round(frame.x + frame.width - width - 6.5)
-    y: Math.round(Math.min(Math.max(frame.y, 0) + 6.5, frame.y + frame.height - height - 6.5))
+    x: Math.round(frame.x + frame.width - width - beside - 6.5)
+    y: Math.round(Math.min(Math.max(frame.y, 0) + 6.5, frame.y + frame.height - height - 6.5)) + below
     width: row.width + 8
     height: 32
     radius: 16
