@@ -182,7 +182,10 @@ struct Core {
     QByteArray pixels;
 };
 
+QByteArray common(const QByteArray &text) { return text.contains("the") ? "the" : "\u3002"; }
+
 void measureCore(const QByteArray &source) {
+    const QByteArray word = common(source);
     Core::time("startup_ms", 1, [](int) { Core("a\n").draw(0); });
     std::unique_ptr<Core> view;
     Core::time("first_view_ms", 1, [&](int) {
@@ -218,8 +221,8 @@ void measureCore(const QByteArray &source) {
     Core::time("copy_all_ms", 5, [&](int) { mdcore_selection_reader_copy(typed.core, &length); });
     long index = 0, total = 0;
     double top = 0, high = 0;
-    Core::time("find_ms", 1, [&](int) { mdcore_find(typed.core, "the", 3, false, false, true, &index, &total, &top, &high); });
-    Core::time("find_step_ms", keys, [&](int) { mdcore_find(typed.core, "the", 3, false, false, true, &index, &total, &top, &high); });
+    Core::time("find_ms", 1, [&](int) { mdcore_find(typed.core, word.constData(), word.size(), false, false, true, &index, &total, &top, &high); });
+    Core::time("find_step_ms", keys, [&](int) { mdcore_find(typed.core, word.constData(), word.size(), false, false, true, &index, &total, &top, &high); });
 }
 
 struct App {
@@ -324,8 +327,9 @@ void measureApp(double entered) {
             app.page().ask();
         });
     if (wanted("find")) {
-        app.step("find", 1, [&](int) { app.page().find("the"); });
-        app.step("find_step", 5, [&](int) { app.page().find("the"); });
+        const QString word = QString::fromUtf8(common(app.page().markdown()));
+        app.step("find", 1, [&](int) { app.page().find(word); });
+        app.step("find_step", 5, [&](int) { app.page().find(word); });
         app.page().find({});
     }
     if (wanted("select")) {
