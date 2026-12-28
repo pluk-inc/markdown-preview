@@ -352,7 +352,11 @@ void measureApp(double entered) {
         app.step("type_middle", keys, [&](int) { app.key(Qt::Key_X, "x"); });
         app.rest(300);
         app.step("compare", 5, [&](int) { app.backend().compare(app.page().markdown()); app.page().ask(); });
-        app.step("save", 1, [&](int) { app.backend().save(app.page().markdown()); app.page().ask(); });
+        app.step("save", 1, [&](int) {
+            if (!app.backend().save(app.page().markdown()))
+                qFatal("not saved: %s", qPrintable(app.backend().error()));
+            app.page().ask();
+        });
         app.step("jump_end", 1, [&](int) { app.page().scrollToEnd(); });
         app.until([&] { return !app.page().moving() && app.shown(); });
         QKeyEvent end(QEvent::KeyPress, Qt::Key_End, Qt::ControlModifier);
@@ -369,7 +373,15 @@ void measureApp(double entered) {
         const auto show = [&](const char *pane) { QMetaObject::invokeMethod(sidebar, "show", Q_ARG(QVariant, QString(pane))); };
         app.step("outline", 1, [&](int) { show("outline"); app.page().ask(); });
         app.step("folder", 1, [&](int) { show("files"); app.page().ask(); });
-        app.step("folder_change", 5, [&](int) { app.named<FolderTree>("files")->update(); app.page().ask(); });
+        const auto add = [&](int i) {
+            QFile file(path + ".folder " + QString::number(i * 7919 % 1000) + ".md");
+            if (!file.open(QIODevice::WriteOnly))
+                qFatal("cannot fill the folder");
+        };
+        for (int i = 0; i < 300; ++i)
+            add(i);
+        app.rest(400);
+        app.step("folder_change", 5, [&](int i) { add(300 + i); app.named<FolderTree>("files")->update(); app.page().ask(); });
         QMetaObject::invokeMethod(sidebar, "close");
     }
 #if __has_include("tabs.h")
@@ -382,6 +394,8 @@ void measureApp(double entered) {
             const QString copy = path + QString::number(i) + ".md";
             QFile::copy(path, copy);
             tabs.openNew(copy, {}, tabs.count(), true);
+            if (tabs.current()->backend()->path() != copy)
+                qFatal("a tab did not open");
             app.until([&] { return app.shown(); });
         }
         app.rest(400);
