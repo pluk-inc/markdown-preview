@@ -456,7 +456,7 @@ ApplicationWindow {
         MenuRow { text: qsTr("Smaller text"); key: "Ctrl −"; onTriggered: page.zoom /= 1.1 }
         MenuRow { text: qsTr("Normal size"); key: "Ctrl 0"; enabled: page.zoom !== 1; onTriggered: page.zoom = 1 }
         MenuLine { }
-        MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: defaultApp.take() }
+        MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: { backend.dismissError(); defaultApp.take() } }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
         MenuRow { text: qsTr("Quit"); key: "Ctrl Q"; onTriggered: win.close() }
     }
