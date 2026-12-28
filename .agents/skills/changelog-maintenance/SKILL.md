@@ -16,6 +16,8 @@ metadata:
 
 ## Instructions
 
+**Two changelogs:** `CHANGELOG.md` is the macOS app's and `linux/CHANGELOG.md` the Linux app's, each with its own version numbers. Put a change in the one whose readers notice it, or in both, and start the range of commits at the last tag of that app (`v*` or `linux-v*`).
+
 ### Step 0: Identify contributors (REQUIRED — do this first)
 
 **Always** check who contributed before drafting an entry. Skipping this step is a defect.

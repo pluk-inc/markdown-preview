@@ -3,6 +3,24 @@ name: release-process
 description: Prepare complete release PRs, publish, tag, and roll back Markdown Preview releases — branch/PR naming, exactly what scripts/release.sh and scripts/rollback-release.sh do (including that release.sh publishes live), and the already-wired Amore distribution config (codesign identity, notary profile, EdDSA key). Use when the user asks to create a release PR, release, ship, cut a version, bump the version, tag a release, roll back or unpublish a release, or asks about this project's Amore-specific config (codesign identity, notary keychain profile, EdDSA key, custom domain).
 ---
 
+## Two apps, two versions
+
+The macOS app and the Linux app have their own version numbers, changelogs, tags, and GitHub releases, and one is released without the other.
+
+| | macOS | Linux |
+| --- | --- | --- |
+| Version | `Version.xcconfig` | `project(… VERSION X.Y.Z)` in `linux/CMakeLists.txt` |
+| Changelog | `CHANGELOG.md` | `linux/CHANGELOG.md` |
+| Tag | `vX.Y.Z` | `linux-vX.Y.Z` |
+| Branch and PR title | `release/X.Y.Z`, `Release X.Y.Z (N)` | `release/linux-X.Y.Z`, `Release Linux X.Y.Z` |
+| Published with | `scripts/release.sh` | the steps below |
+
+A change belongs in the changelog of each app whose readers notice it, in words for that app; a change in `markdown-core/` is often in both. The macOS app shows only releases whose tag starts with `v` in What's New, so never tag a Linux release `vX.Y.Z`.
+
+To publish Linux X.Y.Z, when that is requested and its release PR is merged: tag that commit `linux-vX.Y.Z`, push the tag, and make the GitHub release with the changelog entry as its body and `Linux X.Y.Z – <title>` as its name. Pass `--latest=false`, so that the latest release of the repository stays the macOS one. The packages (AUR first) build from the source archive of the tag.
+
+The rest of this skill is about the macOS app.
+
 ## Release pipeline
 
 ### Branch and PR naming

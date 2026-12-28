@@ -26,7 +26,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     const std::future<void> warm = std::async(std::launch::async, Frames::warmUp);
     app.setApplicationName("markdown-preview");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(APP_VERSION);
 
     app.setDesktopFileName("markdown-preview");
     app.setWindowIcon(QIcon(":/markdown-preview.svg"));

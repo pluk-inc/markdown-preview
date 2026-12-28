@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(markdown-preview LANGUAGES CXX)
+project(markdown-preview VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ target_compile_options(markdown-preview_core PUBLIC -Wall -Wextra)
 
 add_executable(markdown-preview src/main.cpp src/resources.qrc)
 target_link_libraries(markdown-preview PRIVATE markdown-preview_core)
+set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "APP_VERSION=\"${PROJECT_VERSION}\"")
 
 enable_testing()
 add_executable(markdown-preview_tests tests/markdown-preview_tests.cpp src/resources.qrc)
