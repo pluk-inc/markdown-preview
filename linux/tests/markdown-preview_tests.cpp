@@ -518,6 +518,8 @@ private slots:
         QVERIFY(QFile::setPermissions(tool, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         const auto now = [&] { QFile file(state); return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll().trimmed()) : QString(); };
         const QString ours = "markdown-preview.desktop";
+        App older(dir.path(), tool, "/entry");
+        QVERIFY(older.window);
         {
             App app(dir.path(), tool, "/entry");
             QVERIFY(app.window && app.page);
@@ -540,6 +542,9 @@ private slots:
             }
             QCOMPARE(app.warnings, QStringList());
         }
+        older.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(300);
+        QVERIFY(!older.window->findChild<QObject *>("offer")->property("visible").toBool());
         App app(dir.path(), tool, "/entry");
         QVERIFY(app.window && app.page);
         app.tabs.open(dir.filePath("a.md"));

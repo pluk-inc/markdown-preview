@@ -208,11 +208,12 @@ ApplicationWindow {
     }
     Connections {
         target: defaultApp
-        function onLooked(available) {
-            if (kept.defaultOffered || leaving.opened || conflict.opened)
+        function onLooked() {
+            kept.sync()
+            if (String(kept.value("defaultOffered")) === "true" || leaving.opened || conflict.opened)
                 return
             kept.defaultOffered = true
-            if (available)
+            if (defaultApp.available)
                 offer.open()
         }
         function onFailed() { backend.setError(qsTr("Could not change the app that opens Markdown files")) }

@@ -41,15 +41,15 @@ void DefaultApp::answered(bool worked) {
         return;
     }
     if (worked) {
-        const State state = m_process.readAllStandardOutput().trimmed() == desktopFile.toUtf8() ? This : Another;
-        if (std::exchange(m_state, state) != state)
+        const bool available = m_process.readAllStandardOutput().trimmed() != desktopFile.toUtf8();
+        if (std::exchange(m_available, available) != available)
             emit changed();
     }
     if (std::exchange(m_takes, false)) {
-        if (!worked || m_state != This)
+        if (!worked || m_available)
             emit failed();
     } else if (worked) {
-        emit looked(available());
+        emit looked();
     }
     if (std::exchange(m_takesNext, false))
         take();
