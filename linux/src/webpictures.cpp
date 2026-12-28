@@ -7,7 +7,6 @@
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
 #include <QFuture>
-#include <QPromise>
 #include <QSslConfiguration>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -34,15 +33,8 @@ QNetworkAccessManager &network() {
 }
 
 QFuture<void> certificates() {
-    static const QFuture<void> read = [] {
-        const auto promise = std::make_shared<QPromise<void>>();
-        promise->start();
-        QThreadPool::globalInstance()->start([promise] {
-            QSslConfiguration::defaultConfiguration();
-            promise->finish();
-        });
-        return promise->future();
-    }();
+    static const QFuture<void> read =
+        QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); });
     return read;
 }
 

@@ -112,6 +112,9 @@ struct Core {
 
     void draw(double y) {
         mdcore_draw(core, y);
+        settle();
+    }
+    void settle() {
         if (mdcore_wants_images(core))
             answer();
         if (mdcore_wants_figures(core))
@@ -148,10 +151,7 @@ struct Core {
             const double start = threadCpu();
             mdcore_draw(core, y);
             took.push_back(threadCpu() - start);
-            if (mdcore_wants_images(core))
-                answer();
-            if (mdcore_wants_figures(core))
-                mdcore_draw_figures(core);
+            settle();
         }
         print(name + "_median_frame_cpu_ms", percentile(took, .5));
         print(name + "_p99_frame_cpu_ms", percentile(took, .99));

@@ -89,10 +89,6 @@ Item {
             else
                 clicked(mouse)
         }
-        Loader {
-            anchors.fill: parent
-            active: area.containsMouse && label.truncated
-            sourceComponent: Hint { text: row.title; visible: true }
-        }
+        Hint { text: row.title; visible: area.containsMouse && label.truncated }
     }
 }
