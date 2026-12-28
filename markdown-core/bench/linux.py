@@ -118,7 +118,7 @@ def display(place: Path):
 
 
 def run(command: list, environment: dict[str, str]) -> dict[str, float]:
-    outside = {key: value for key, value in os.environ.items() if not key.startswith("OMARCHY_LOOK_")}
+    outside = {key: value for key, value in os.environ.items() if not key.startswith(("OMARCHY_LOOK_", "BENCH_"))}
     result = subprocess.run(command, env=outside | environment, capture_output=True, text=True, timeout=120)
     if result.returncode != 0:
         raise SystemExit(f"{command[-2]} stopped: {result.stderr[-2000:]}")
