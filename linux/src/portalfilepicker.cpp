@@ -88,6 +88,13 @@ QByteArray portalPathBytes(const QString &path) {
     return bytes;
 }
 
+QVariantMap optionsFrom(const QString &folder) {
+    return {{QStringLiteral("accept_label"), PortalFilePicker::tr("Open")},
+            {QStringLiteral("modal"), true},
+            {QStringLiteral("multiple"), false},
+            {QStringLiteral("current_folder"), portalPathBytes(folder.isEmpty() ? QDir::homePath() : folder)}};
+}
+
 }
 
 PortalFilePicker::PortalFilePicker(QObject *parent) : FilePicker(parent) {
@@ -99,15 +106,18 @@ PortalFilePicker::~PortalFilePicker() {
 }
 
 void PortalFilePicker::open(const QString &folder) {
-    QVariantMap options;
-    options.insert(QStringLiteral("accept_label"), tr("Open"));
-    options.insert(QStringLiteral("modal"), true);
-    options.insert(QStringLiteral("multiple"), false);
-    options.insert(QStringLiteral("current_folder"), portalPathBytes(folder.isEmpty() ? QDir::homePath() : folder));
+    QVariantMap options = optionsFrom(folder);
     options.insert(QStringLiteral("filters"), QVariant::fromValue(markdownFilters()));
     options.insert(QStringLiteral("current_filter"), QVariant::fromValue(markdownFilter()));
 
     requestFile(QStringLiteral("OpenFile"), tr("Open Markdown File"), options);
+}
+
+void PortalFilePicker::openFolder(const QString &folder) {
+    QVariantMap options = optionsFrom(folder);
+    options.insert(QStringLiteral("directory"), true);
+
+    requestFile(QStringLiteral("OpenFile"), tr("Open Folder"), options);
 }
 
 bool PortalFilePicker::connectToRequestPath(const QString &path) {
@@ -151,6 +161,7 @@ void PortalFilePicker::requestFile(const QString &method, const QString &title,
         QStringLiteral("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, token);
 
     m_pending = true;
+    m_wantsFolder = options.contains(QStringLiteral("directory"));
     if (!connectToRequestPath(predictedPath)) {
         clearPending();
         emit failed(tr("Could not listen for the portal file picker response."));
@@ -202,7 +213,8 @@ void PortalFilePicker::handleResponse(uint response, const QVariantMap &results)
     if (uris.isEmpty())
         return;
 
-    emit openSelected(QUrl(uris.first()));
+    const QUrl url(uris.first());
+    m_wantsFolder ? emit folderSelected(url) : emit openSelected(url);
 }
 
 void PortalFilePicker::clearPending() {

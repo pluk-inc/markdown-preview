@@ -9,8 +9,10 @@ class FilePicker : public QObject {
 public:
     using QObject::QObject;
     virtual void open(const QString &folder) = 0;
+    virtual void openFolder(const QString &folder) = 0;
 
 signals:
     void openSelected(const QUrl &url);
+    void folderSelected(const QUrl &url);
     void failed(const QString &message);
 };

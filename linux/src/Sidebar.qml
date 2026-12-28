@@ -33,6 +33,10 @@ FocusScope {
         open = false
         page.forceActiveFocus()
     }
+    function openFolderMenu() {
+        show("files")
+        folderMenu.drop(place)
+    }
     function choose(row, newTab = false) {
         if (row < 0 || row >= list.count)
             return
@@ -69,6 +73,22 @@ FocusScope {
         property string path
         MenuRow { text: qsTr("Open in new tab"); onTriggered: { sidebar.fileAdded(fileMenu.path); sidebar.chosen() } }
     }
+    FolderMenu {
+        id: folderMenu
+        objectName: "folderMenu"
+        files: sidebar.files
+    }
+    PageMenu {
+        id: rowMenu
+        objectName: "rowMenu"
+        property string folder
+        property bool favorite: false
+        onAboutToShow: favorite = sidebar.files.isFavorite(folder)
+        MenuRow {
+            text: rowMenu.favorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+            onTriggered: sidebar.files.setFavorite(rowMenu.folder, !rowMenu.favorite)
+        }
+    }
 
     Binding { target: sidebar.files; property: "active"; value: sidebar.visible && sidebar.pane === "files" }
 
@@ -93,21 +113,59 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
-            Layout.leftMargin: 16
+            Layout.leftMargin: 8
             Layout.rightMargin: 6
             spacing: 8
 
-            Label {
-                objectName: "sidebarTitle"
-                Layout.bottomMargin: 1
+            AbstractButton {
+                id: place
+                objectName: "folderButton"
                 Layout.fillWidth: true
-                text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-                horizontalAlignment: Text.AlignLeft
+                Layout.maximumWidth: implicitWidth
+                Layout.preferredHeight: 24
+                enabled: sidebar.pane === "files"
+                focusPolicy: Qt.NoFocus
+                leftPadding: 8
+                rightPadding: 6
+                Accessible.name: qsTr("Switch folder")
+                onClicked: folderMenu.drop(place)
+                Hint {
+                    text: qsTr("Switch folder")
+                    key: "Ctrl Shift O"
+                    visible: place.hovered && !place.pressed && !folderMenu.shown
+                }
+                background: Rectangle {
+                    radius: Math.min(5, theme.radius)
+                    color: Qt.alpha(theme.foreground, place.pressed ? 0.18 : folderMenu.shown || place.hovered ? 0.08 : 0)
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                }
+                contentItem: RowLayout {
+                    spacing: 5
+                    Label {
+                        objectName: "sidebarTitle"
+                        Layout.bottomMargin: 1
+                        Layout.fillWidth: true
+                        text: sidebar.pane === "outline" ? qsTr("Outline") : sidebar.files.rootName || qsTr("Files")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignLeft
+                    }
+                    LineIcon {
+                        objectName: "favoriteStar"
+                        visible: place.enabled && sidebar.files.favorite
+                        name: "star"
+                        color: theme.accent
+                    }
+                    LineIcon {
+                        visible: place.enabled
+                        name: "down"
+                        opacity: place.hovered || folderMenu.shown ? 0.9 : 0.4
+                    }
+                }
             }
+            Item { Layout.fillWidth: true }
             PageButton {
                 objectName: "sidebarHide"
                 full: true
@@ -166,8 +224,11 @@ FocusScope {
             }
             onMenuRequested: row => {
                 const entry = sidebar.files.at(row)
-                if (entry.folder)
+                if (entry.folder) {
+                    rowMenu.folder = entry.path
+                    rowMenu.popup()
                     return
+                }
                 fileMenu.path = entry.path
                 fileMenu.popup()
             }

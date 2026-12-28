@@ -7,6 +7,7 @@
         <file alias="DiagramTools.qml">DiagramTools.qml</file>
         <file alias="LanguageBox.qml">LanguageBox.qml</file>
         <file alias="FormatBar.qml">FormatBar.qml</file>
+        <file alias="FolderMenu.qml">FolderMenu.qml</file>
         <file alias="Hint.qml">Hint.qml</file>
         <file alias="LineInput.qml">LineInput.qml</file>
         <file alias="LinkBox.qml">LinkBox.qml</file>

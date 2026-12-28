@@ -3,20 +3,44 @@
 #include <QCollator>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
+
+#include "filepicker.h"
+#include "folderplaces.h"
 
 namespace {
 
-bool isBelow(const QString &path, const QString &folder) {
-    return path.startsWith(folder.endsWith('/') ? folder : folder + '/');
+bool isBelow(const QString &path, const QString &folder) { return FolderPlaces::isBelow(path, folder); }
+
+QString nameOf(const QString &folder) {
+    const QString name = QFileInfo(folder).fileName();
+    return name.isEmpty() ? folder : name;
+}
+
+QString withTilde(const QString &path) {
+    const QString home = QDir::homePath();
+    return path == home || isBelow(path, home) ? '~' + path.mid(home.size()) : path;
 }
 
 }
 
-FolderTree::FolderTree(QObject *parent) : QAbstractListModel(parent) {
+FolderTree::FolderTree(FolderPlaces &places, FilePicker *picker, QObject *parent)
+    : QAbstractListModel(parent), m_places(places), m_picker(picker) {
     m_settle.setSingleShot(true);
     m_settle.setInterval(150);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
     connect(&m_settle, &QTimer::timeout, this, &FolderTree::update);
+    connect(this, &FolderTree::rootChanged, this, &FolderTree::favoriteChanged);
+    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, &FolderTree::favoriteChanged);
+    if (m_picker)
+        connect(m_picker, &FilePicker::folderSelected, this, [this](const QUrl &url) { showFolder(url.toLocalFile()); });
+    connect(&m_places, &FolderPlaces::favoritesChanged, this, [this] {
+        emit favoriteChanged();
+        if (m_current.isEmpty() || !isBelow(m_current, m_root))
+            return;
+        setRoot(rootFor(m_current));
+        reveal();
+    });
 }
 
 bool FolderTree::isMarkdown(const QString &path) {
@@ -61,19 +85,20 @@ int FolderTree::parentRow(int row) const {
     return -1;
 }
 
-QString FolderTree::rootName() const {
-    const QString name = QFileInfo(m_root).fileName();
-    return name.isEmpty() ? m_root : name;
-}
+QString FolderTree::rootName() const { return nameOf(m_root); }
 
 void FolderTree::setCurrent(const QString &path) {
     if (path == m_current)
         return;
     m_current = path;
-    if (!path.isEmpty() && (m_root.isEmpty() || !isBelow(path, m_root)))
-        setRoot(QFileInfo(path).path());
+    const bool active = m_active;
+    if (!path.isEmpty()) {
+        setRoot(rootFor(path));
+        m_places.visited(m_root, path);
+    }
     emit currentChanged();
-    reveal();
+    if (active)
+        reveal();
 }
 
 void FolderTree::setActive(bool active) {
@@ -86,6 +111,63 @@ void FolderTree::setActive(bool active) {
         reveal();
     else if (const QStringList watched = m_watcher.directories(); !watched.isEmpty())
         m_watcher.removePaths(watched);
+}
+
+QString FolderTree::rootFor(const QString &path) const {
+    const QString favorite = m_places.favoriteAbove(path);
+    if (!m_root.isEmpty() && (favorite.isEmpty() ? isBelow(path, m_root) : favorite == m_root || isBelow(favorite, m_root)))
+        return m_root;
+    return favorite.isEmpty() ? QFileInfo(path).path() : favorite;
+}
+
+void FolderTree::showFolder(const QString &path) {
+    const QFileInfo folder(QDir::cleanPath(path));
+    if (path.isEmpty() || !folder.isDir())
+        return;
+    const bool active = m_active;
+    setRoot(folder.absoluteFilePath());
+    m_places.visited(m_root);
+    emit folderRequested();
+    if (active)
+        reveal();
+}
+
+void FolderTree::pick() {
+    if (m_picker)
+        m_picker->openFolder(m_root);
+}
+
+bool FolderTree::isFavorite(const QString &folder) const { return m_places.isFavorite(folder); }
+
+void FolderTree::setFavorite(const QString &folder, bool favorite) { m_places.setFavorite(folder, favorite); }
+
+QVariantList FolderTree::places() const {
+    constexpr int mostRecent = 5;
+    const QStringList favorites = m_places.favorites();
+    QStringList recent = m_places.recent();
+    if (!m_root.isEmpty()) {
+        recent.removeAll(m_root);
+        recent.prepend(m_root);
+    }
+    recent.removeIf([&](const QString &folder) { return favorites.contains(folder); });
+    recent = recent.mid(0, mostRecent);
+
+    QHash<QString, int> uses;
+    for (const QString &folder : favorites + recent)
+        ++uses[nameOf(folder)];
+    QVariantList rows;
+    const auto add = [&](const QString &heading, const QStringList &folders) {
+        if (folders.isEmpty())
+            return;
+        rows << QVariantMap{{"heading", true}, {"name", heading}};
+        for (const QString &folder : folders) {
+            const QString name = nameOf(folder);
+            rows << QVariantMap{{"name", name}, {"path", folder}, {"inside", uses[name] > 1 ? withTilde(QFileInfo(folder).path()) : QString()}};
+        }
+    };
+    add(tr("Favorites"), favorites);
+    add(tr("Recent"), recent);
+    return rows;
 }
 
 void FolderTree::setRoot(const QString &root) {
