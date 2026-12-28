@@ -9,7 +9,7 @@ Rectangle {
     height: 32
     radius: 16
     color: theme.codeBlock
-    border.color: Qt.alpha(theme.foreground, 0.12)
+    border.color: theme.codeBorder
 
     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.ArrowCursor }
     Row {

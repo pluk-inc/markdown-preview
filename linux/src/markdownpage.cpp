@@ -307,7 +307,7 @@ void MarkdownPage::giveStyle() {
     style.token_hover = color(accent, .4);
     style.code_background = color(Theme::mixed(paper, written, dark ? .08 : .05));
     style.code_block = color(m_theme->codeBlock());
-    style.code_border = color(Theme::mixed(paper, ink, dark ? .11 : .075));
+    style.code_border = color(m_theme->codeBorder());
     style.find = color(named("yellow"), .35);
     style.find_active = color(named("orange"), .6);
     style.highlight = color(named("yellow"), .35);
