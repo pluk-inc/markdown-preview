@@ -18,6 +18,7 @@
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <memory>
 #include <unistd.h>
 
 #include "backend.h"
@@ -263,10 +264,15 @@ class MarkdownPreviewTests : public QObject {
 
 private slots:
     void initTestCase() {
-        QVERIFY(m_config.isValid());
-        qputenv("XDG_CONFIG_HOME", m_config.path().toUtf8());
-        qputenv("XDG_CACHE_HOME", m_config.path().toUtf8());
+        QVERIFY(m_cache.isValid());
+        qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8());
         QQuickStyle::setStyle("Material");
+    }
+
+    void init() {
+        m_config = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_config->isValid());
+        qputenv("XDG_CONFIG_HOME", m_config->path().toUtf8());
     }
 
     void treeShowsFoldersAndMarkdown() {
@@ -1836,7 +1842,8 @@ private slots:
     }
 
 private:
-    QTemporaryDir m_config;
+    QTemporaryDir m_cache;
+    std::unique_ptr<QTemporaryDir> m_config;
 };
 
 QTEST_MAIN(MarkdownPreviewTests)
