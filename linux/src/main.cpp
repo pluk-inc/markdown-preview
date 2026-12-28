@@ -28,7 +28,7 @@ int main(int argc, char *argv[]) {
     app.setApplicationVersion("0.1.0");
 
     app.setDesktopFileName("markdown-preview");
-    app.setWindowIcon(QIcon::fromTheme("markdown-preview", QIcon(":/markdown-preview.svg")));
+    app.setWindowIcon(QIcon(":/markdown-preview.svg"));
 
     QQuickStyle::setStyle("Material");
 
