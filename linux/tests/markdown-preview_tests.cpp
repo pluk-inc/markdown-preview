@@ -1849,6 +1849,11 @@ private slots:
         tabs.open(dir.filePath("d.md"), {}, true);
         QCOMPARE(tabs.count(), count);
         QCOMPARE(tabs.current()->backend()->path(), dir.filePath("d.md"));
+        Tabs missing;
+        missing.openUrls({QUrl::fromLocalFile(dir.filePath("none.md")), QUrl::fromLocalFile(dir.filePath("a.md")), QUrl::fromLocalFile(dir.filePath("b.md"))});
+        QCOMPARE(missing.count(), 2);
+        QCOMPARE(missing.at(0)->backend()->path(), dir.filePath("a.md"));
+        QVERIFY(missing.current() == missing.at(0) && !missing.current()->backend()->error().isEmpty());
         tabs.close(tabs.currentIndex());
         tabs.activate(0);
 

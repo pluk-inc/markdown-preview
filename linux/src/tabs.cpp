@@ -29,7 +29,7 @@ Tabs::Tabs(FilePicker *picker, QObject *parent) : QAbstractListModel(parent), m_
     select(make(0));
     if (m_picker) {
         connect(m_picker, &FilePicker::openSelected, this, [this](const QUrl &url) {
-            if (m_picksFor && !asks())
+            if (m_tabs.contains(m_picksFor.data()) && !asks())
                 select(m_picksFor);
             openUrl(url, Where::InFront);
         });
@@ -203,13 +203,21 @@ void Tabs::openUrl(const QUrl &url, Where where) {
 }
 
 void Tabs::openUrls(const QList<QUrl> &urls) {
+    if (urls.isEmpty())
+        return;
     QString failed;
     m_current->backend()->setError({});
-    for (qsizetype i = 0; i < urls.size(); ++i) {
-        openUrl(urls[i > 0 ? urls.size() - i : 0], i > 0 ? Where::Behind : Where::InFront);
+    const auto next = [&](const QUrl &url, Where where) {
+        openUrl(url, where);
         if (failed.isEmpty())
             failed = m_current->backend()->error();
-    }
+    };
+    qsizetype first = 0;
+    do
+        next(urls.value(first), Where::InFront);
+    while (++first < urls.size() && m_current->backend()->path().isEmpty());
+    for (qsizetype i = urls.size() - 1; i >= first; --i)
+        next(urls[i], Where::Behind);
     if (!failed.isEmpty())
         m_current->backend()->setError(failed);
 }
