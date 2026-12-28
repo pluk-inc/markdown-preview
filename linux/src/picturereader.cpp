@@ -11,7 +11,7 @@ namespace {
 
 constexpr int largestSide = 8192;
 constexpr qint64 largestMoving = 4096 * 4096;
-constexpr int framesAhead = 4, mostFrames = 10000;
+constexpr int mostNested = 3, framesAhead = 4, mostFrames = 10000;
 constexpr qint64 mostDrawn = 32 << 20;
 
 QByteArray dataBytes(const QByteArray &address) {
@@ -22,28 +22,28 @@ QByteArray dataBytes(const QByteArray &address) {
     return address.left(comma).trimmed().toLower().endsWith(";base64") ? QByteArray::fromBase64(plain) : plain;
 }
 
-bool isRaster(const QString &address) {
+bool readsFiles(const QByteArray &svg, int depth = 0) {
     const QLatin1String mark("base64,");
-    const qsizetype at = address.lastIndexOf(mark);
-    if (!address.startsWith(QLatin1String("data:")) || at < 0)
-        return false;
-    QByteArray bytes = QByteArray::fromBase64(QStringView(address).mid(at + mark.size()).toLatin1());
-    QBuffer buffer(&bytes);
-    buffer.open(QIODevice::ReadOnly);
-    const QByteArray format = QImageReader::imageFormat(&buffer);
-    return !format.isEmpty() && !format.startsWith("svg");
-}
-
-bool readsFiles(const QByteArray &svg) {
     QXmlStreamReader xml(svg);
     while (!xml.atEnd()) {
         if (xml.readNext() != QXmlStreamReader::StartElement || xml.name() != QLatin1String("image"))
             continue;
-        for (const auto &attribute : xml.attributes())
-            if (attribute.name() == QLatin1String("href") && !isRaster(attribute.value().toString()))
+        for (const auto &attribute : xml.attributes()) {
+            if (attribute.name() != QLatin1String("href"))
+                continue;
+            const QString address = attribute.value().toString();
+            const qsizetype at = address.lastIndexOf(mark);
+            if (!address.startsWith(QLatin1String("data:")) || at < 0)
                 return true;
+            QByteArray bytes = QByteArray::fromBase64(QStringView(address).mid(at + mark.size()).toLatin1());
+            QBuffer buffer(&bytes);
+            buffer.open(QIODevice::ReadOnly);
+            const QByteArray format = QImageReader::imageFormat(&buffer);
+            if (format.isEmpty() || (format.startsWith("svg") && (depth == mostNested || readsFiles(bytes, depth + 1))))
+                return true;
+        }
     }
-    return false;
+    return xml.hasError();
 }
 
 }

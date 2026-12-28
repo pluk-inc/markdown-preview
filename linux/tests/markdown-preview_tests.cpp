@@ -377,6 +377,9 @@ private slots:
                           {"/there", response({}, "HTTP/1.1 302 Found\r\nLocation: /blue.png")},
                           {"/blue.png", response(png({60, 60}, Qt::blue))},
                           {"/file", response({}, "HTTP/1.1 302 Found\r\nLocation: " + QUrl::fromLocalFile(dir.filePath("secret.png")).toEncoded())},
+                          {"/badge", response("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><image width='60' height='60' href='data:image/svg+xml;base64,"
+                                              + QByteArray("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='#123456'/></svg>").toBase64()
+                                              + "'/></svg>")},
                           {"/nested", response("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
                                                "<image width='60' height='60' xlink:href='data:image/png;base64,"
                                                + ("<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='60' height='60'>"
@@ -389,13 +392,14 @@ private slots:
         App app(dir.path());
         QVERIFY(app.window && app.page);
         QByteArray text;
-        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/nested", "/none.png"})
+        for (const char *path : {"/red.png", "/there", "/file", "/drawing", "/nested", "/badge", "/none.png"})
             text += "![](" + server.at(path) + ")\n";
         text += "\n![](data:image/png;base64," + png({60, 60}, Qt::magenta).toBase64() + ")\n\n![](a.png)\n\n";
         QVERIFY(write(dir.filePath("a.md"), text));
         app.backend.open(dir.filePath("a.md"));
         QTRY_VERIFY(app.shows(Qt::red) && app.shows(Qt::blue) && app.shows(Qt::magenta) && app.shows(Qt::cyan));
-        QTRY_COMPARE(server.requests.size(), 7);
+        QTRY_COMPARE(server.requests.size(), 8);
+        QTRY_VERIFY(app.shows(QColor("#123456")));
         QVERIFY(!app.shows(Qt::green));
         for (const QByteArray &request : std::as_const(server.requests)) {
             const QByteArray lower = request.toLower();
