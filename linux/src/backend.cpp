@@ -73,6 +73,8 @@ void Backend::setState(bool unsaved, bool changedOnDisk, bool leaving) {
 }
 
 QByteArray Backend::asSaved(const QByteArray &text) const {
+    if (!m_text.contains('\r'))
+        return text;
     const qsizetype breaks = m_text.count('\n');
     if (breaks == 0 || m_text.count("\r\n") != breaks || text.count("\r\n") == text.count('\n'))
         return text;
