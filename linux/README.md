@@ -46,8 +46,8 @@ input method.
 The row under the toolbar has the formats and the switch to the source.
 
 Nothing is written before Ctrl+S. Edits that are not saved stay in the page
-after Edit Mode ends, and the window asks before it closes or opens another
-file. A save replaces the file in one step (`QSaveFile`) and keeps its line
+after Edit Mode ends, and the window asks before it closes a tab with them.
+Another file then opens in a tab of its own. A save replaces the file in one step (`QSaveFile`) and keeps its line
 breaks and permissions. It asks first when another program changed the file.
 A file that is not UTF-8 can only be read.
 
