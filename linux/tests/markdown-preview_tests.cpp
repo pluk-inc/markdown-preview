@@ -1838,6 +1838,19 @@ private slots:
         tabs.openInFront(dir.filePath("a.md"));
         tabs.open(dir.filePath("a.md"));
         QCOMPARE(reads.count(), 0);
+        QVERIFY(write(dir.filePath("gone.md"), "Gone\n"));
+        tabs.open(dir.filePath("gone.md"), {}, true);
+        QVERIFY(QFile::remove(dir.filePath("gone.md")));
+        tabs.openInFront(dir.filePath("gone.md"));
+        QVERIFY(tabs.current()->backend()->path() == dir.filePath("gone.md") && tabs.current()->backend()->error().isEmpty());
+        tabs.close(tabs.currentIndex());
+        tabs.add();
+        const int count = tabs.count();
+        tabs.open(dir.filePath("d.md"), {}, true);
+        QCOMPARE(tabs.count(), count);
+        QCOMPARE(tabs.current()->backend()->path(), dir.filePath("d.md"));
+        tabs.close(tabs.currentIndex());
+        tabs.activate(0);
 
         click("c.md", Qt::RightButton);
         auto *menu = window->findChild<QObject *>("fileMenu");

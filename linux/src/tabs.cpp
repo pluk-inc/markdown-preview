@@ -120,9 +120,13 @@ void Tabs::move(int from, int to) {
 }
 
 Tab *Tabs::find(const QString &path) const {
-    const QString wanted = QFileInfo(path).canonicalFilePath();
+    const auto place = [](const QString &file) {
+        const QFileInfo info(file);
+        return info.exists() ? info.canonicalFilePath() : info.absoluteFilePath();
+    };
+    const QString wanted = place(path);
     for (Tab *tab : m_tabs)
-        if (!wanted.isEmpty() && QFileInfo(tab->backend()->path()).canonicalFilePath() == wanted)
+        if (!tab->backend()->path().isEmpty() && place(tab->backend()->path()) == wanted)
             return tab;
     return nullptr;
 }
@@ -156,12 +160,10 @@ void Tabs::go(const QString &path, const QString &fragment, Where where) {
             drop(before);
         return;
     }
-    if (where == Where::Behind)
-        openNew(path, fragment, currentIndex() + 1, false);
-    else if (empty || (where == Where::Here && !m_current->backend()->unsaved()))
+    if (empty || (where == Where::Here && !m_current->backend()->unsaved()))
         replace(path, fragment);
     else
-        openNew(path, fragment, currentIndex() + 1, true);
+        openNew(path, fragment, currentIndex() + 1, where != Where::Behind);
 }
 
 void Tabs::replace(const QString &path, const QString &fragment) {
@@ -203,10 +205,10 @@ void Tabs::openUrl(const QUrl &url, Where where) {
 void Tabs::openUrls(const QList<QUrl> &urls) {
     QString failed;
     m_current->backend()->setError({});
-    for (qsizetype i = urls.size() - 1; i >= 0; --i) {
-        openUrl(urls[i], i > 0 ? Where::Behind : Where::InFront);
-        if (const QString error = m_current->backend()->error(); !error.isEmpty())
-            failed = error;
+    for (qsizetype i = 0; i < urls.size(); ++i) {
+        openUrl(urls[i > 0 ? urls.size() - i : 0], i > 0 ? Where::Behind : Where::InFront);
+        if (failed.isEmpty())
+            failed = m_current->backend()->error();
     }
     if (!failed.isEmpty())
         m_current->backend()->setError(failed);
