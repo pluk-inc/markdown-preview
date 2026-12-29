@@ -82,6 +82,10 @@ parts:
       - qt6-svg-plugins
       - qt6-wayland
       - xkb-data
+    organize:
+      usr/lib/*/libproxy/*.so: usr/lib/
+    prime:
+      - -usr/lib/*/libLLVM.so*
     override-build: |
       source <(grep -E '^(_odin|sha256sums_(x86_64|aarch64))=' "$CRAFT_PART_SRC/linux/packaging/arch/PKGBUILD")
       case "$CRAFT_ARCH_BUILD_FOR" in
