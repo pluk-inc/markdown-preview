@@ -30,6 +30,9 @@ and `snap/snapcraft.yaml` at the root of this repository is the one of the Snap
 Store. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
 also publishes them (`.github/workflows/linux-release.yml`).
 
+The snap brings the Qt of Ubuntu 26.04 (6.10). In that version
+`QtSvg::DisableAnimations` crashes, so `SvgMotion::draw` avoids it before 6.12.
+
 The snap runs in a sandbox: it reads the files of your home folder that are not
 hidden, and it does not follow the Omarchy theme, so on Omarchy use the Arch
 package.

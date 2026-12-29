@@ -14,7 +14,7 @@ issues: https://github.com/pluk-inc/markdown-preview/issues
 icon: linux/share/markdown-preview.png
 adopt-info: markdown-preview
 
-base: core24
+base: core26
 grade: stable
 confinement: strict
 platforms:
@@ -25,8 +25,13 @@ apps:
   markdown-preview:
     command: usr/bin/markdown-preview
     desktop: usr/share/applications/markdown-preview.desktop
-    extensions: [kde-neon-6]
-    plugs: [home, removable-media]
+    extensions: [gpu]
+    plugs: [desktop, home, network, opengl, removable-media, wayland, x11]
+    environment:
+      QML_IMPORT_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/qml
+      QT_PLUGIN_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/plugins
+      XDG_DATA_DIRS: $SNAP/usr/share:$XDG_DATA_DIRS
+      XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
 
 parts:
   markdown-preview:
@@ -49,10 +54,32 @@ parts:
       - libthai-dev
       - libunibreak-dev
       - pkg-config
+      - qt6-base-dev
+      - qt6-declarative-dev
+      - qt6-svg-dev
     stage-packages:
+      - libcairo2
+      - libfontconfig1
+      - libfreetype6
       - libfribidi0
+      - libharfbuzz0b
+      - libqt6dbus6
+      - libqt6network6
+      - libqt6quickcontrols2-6
+      - libqt6svg6
+      - libqt6xml6
       - libthai0
-      - libunibreak5
+      - libunibreak6
+      - qml6-module-qtcore
+      - qml6-module-qtquick-controls
+      - qml6-module-qtquick-layouts
+      - qml6-module-qtquick-shapes
+      - qml6-module-qtquick-templates
+      - qml6-module-qtquick-window
+      - qt6-image-formats-plugins
+      - qt6-svg-plugins
+      - qt6-wayland
+      - xkb-data
     override-build: |
       source <(grep -E '^(_odin|sha256sums_(x86_64|aarch64))=' "$CRAFT_PART_SRC/linux/packaging/arch/PKGBUILD")
       case "$CRAFT_ARCH_BUILD_FOR" in

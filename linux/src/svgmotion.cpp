@@ -326,7 +326,11 @@ int SvgMotion::inLoop(int frame) const {
 
 QImage SvgMotion::draw(const QByteArray &drawing, QSize size) {
     QSvgRenderer renderer;
+#if QT_VERSION < QT_VERSION_CHECK(6, 12, 0)
+    renderer.setAnimationEnabled(false);
+#else
     renderer.setOptions(QtSvg::DisableAnimations);
+#endif
     if (!renderer.load(drawing))
         return {};
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
