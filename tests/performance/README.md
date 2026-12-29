@@ -1,7 +1,9 @@
 # Performance regression checks
 
-The **Performance → performance regression** GitHub check compares each PR with
-its merge base on the same `macos-15` runner. Pushes to `main` compare with the
+The **Performance → performance regression** GitHub check compares a PR with
+its merge base on the same `macos-15` runner. It runs only for a PR that changes
+what it builds: `md-preview/`, the helper sources of the Swift tests, or the
+benchmark itself. It does not measure the native renderer; `markdown-core/bench/` does. Pushes to `main` compare with the
 previous commit from the push event; manual runs compare with the parent commit.
 The job publishes a table of **confirmed improvements and regressions only** in
 the Actions summary and PR comment. A count summarizes all checked metrics and

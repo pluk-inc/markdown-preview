@@ -266,7 +266,9 @@ and the same links as the About pane of the Mac app.
 
 The tests need two monospace families. `.github/workflows/linux-app.yml` builds
 and tests the app in a clean Arch container, where a compiler warning is an
-error.
+error. It keeps `libmdcore.a` in a cache by the hash of the core's source, and
+touches the fetched library, because `build.sh` builds again when a source
+file is newer than the library.
 
 ## Shortcuts
 

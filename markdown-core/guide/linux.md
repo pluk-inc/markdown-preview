@@ -134,7 +134,8 @@ keeps its own reference. Null is the font of the system.
 
 `markdown-core/test.sh` works on Linux with the system packages that
 `.github/workflows/core-linux.yml` installs; that job runs it on amd64 and
-arm64. A test that depends on a font of the Mac has its part in
+arm64, and `.github/workflows/core-macos.yml` runs it on a Mac, with the tests
+of paper. A test that depends on a font of the Mac has its part in
 `when ODIN_OS == .Darwin` or in a `*_darwin_test.odin` file with
 `#+build darwin`.
 

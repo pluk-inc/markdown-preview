@@ -2,12 +2,20 @@ name: Performance
 
 on:
   pull_request:
-    paths-ignore:
-      - server/share-worker/**
+    paths:
+      - md-preview/**
+      - tests/performance/**
+      - tests/swift-tests/Sources/**
+      - scripts/bench/**
+      - .github/workflows/performance.yml
   push:
     branches: [main]
-    paths-ignore:
-      - server/share-worker/**
+    paths:
+      - md-preview/**
+      - tests/performance/**
+      - tests/swift-tests/Sources/**
+      - scripts/bench/**
+      - .github/workflows/performance.yml
   workflow_dispatch:
 
 permissions:

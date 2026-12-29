@@ -5,27 +5,34 @@ on:
     paths:
       - markdown-core/**
       - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
       - .github/workflows/core-linux.yml
   push:
     branches: [main]
     paths:
       - markdown-core/**
       - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
       - .github/workflows/core-linux.yml
+
+concurrency:
+  group: core-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: core test (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+    name: core ${{ matrix.check }} (${{ matrix.target.arch }})
+    runs-on: ${{ matrix.target.runner }}
     container: ubuntu:26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
+        check: [test, pictures]
+        target:
           - arch: amd64
             runner: ubuntu-24.04
             sha256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
@@ -49,22 +56,24 @@ jobs:
 
       - name: Install Odin
         run: |
-          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-${{ matrix.arch }}-$ODIN.tar.gz"
-          echo "${{ matrix.sha256 }}  /tmp/odin.tar.gz" | sha256sum -c
+          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-${{ matrix.target.arch }}-$ODIN.tar.gz"
+          echo "${{ matrix.target.sha256 }}  /tmp/odin.tar.gz" | sha256sum -c
           mkdir /opt/odin
           tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1
           echo /opt/odin >> "$GITHUB_PATH"
 
       - name: Test the core
+        if: matrix.check == 'test'
         run: markdown-core/test.sh
 
       - name: Draw the samples
+        if: matrix.check == 'pictures'
         run: markdown-core/tests/frames/run.sh /tmp/frames
 
       - name: Keep the pictures that do not agree
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: frames-${{ matrix.arch }}
+          name: frames-${{ matrix.target.arch }}
           path: /tmp/frames/pictures
           if-no-files-found: ignore

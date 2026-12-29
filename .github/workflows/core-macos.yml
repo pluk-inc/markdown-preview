@@ -1,0 +1,39 @@
+name: Core on macOS
+
+on:
+  pull_request:
+    paths:
+      - markdown-core/**
+      - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - .github/workflows/core-macos.yml
+  push:
+    branches: [main]
+    paths:
+      - markdown-core/**
+      - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - .github/workflows/core-macos.yml
+
+concurrency:
+  group: core-macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: core test (macOS)
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Odin
+        run: brew install odin
+
+      - name: Test the core and its paper
+        run: markdown-core/test.sh
