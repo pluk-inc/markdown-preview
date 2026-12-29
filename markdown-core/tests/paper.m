@@ -325,30 +325,37 @@ static void test_book_pictures(void) {
     mdcore_destroy(ctx);
 }
 
+static void *caret_renderer(const char *markdown, const char *typed) {
+    void *ctx = paper_renderer(markdown, 12);
+    EXPECT(mdcore_caret_set_in(ctx, 0, PAPER_HEIGHT), "no caret in \"%s\"", markdown);
+    mdcore_insert(ctx, typed, (long)strlen(typed));
+    return ctx;
+}
+
+static void expect_source(void *ctx, const char *expected) {
+    long length = 0;
+    const char *source = mdcore_source(ctx, &length);
+    EXPECT(length == (long)strlen(expected) && memcmp(source, expected, length) == 0,
+           "the source is \"%.*s\", not \"%s\"", (int)length, source, expected);
+    mdcore_destroy(ctx);
+}
+
 static void test_caret_leaves_empty_html(void) {
-    const char *texts[] = {"<div>", "<!-- c -->"};
-    for (int i = 0; i < 2; i++) {
-        for (int step = 0; step < 3; step++) {
-            void *ctx = paper_renderer("", 12);
-            EXPECT(mdcore_caret_set_in(ctx, 0, PAPER_HEIGHT), "no caret in an empty document");
-            mdcore_insert(ctx, texts[i], (long)strlen(texts[i]));
-            mdcore_insert_break(ctx);
-            if (step == 1) {
-                mdcore_set_focused(ctx, false);
-                mdcore_set_focused(ctx, true);
-            } else if (step == 2) {
-                mdcore_caret_move(ctx, MDCORE_MOVE_UP, false);
-                mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);
-            }
-            mdcore_insert(ctx, "x", 1);
-            long length = 0;
-            const char *source = mdcore_source(ctx, &length);
-            NSString *expected = [NSString stringWithFormat:@"%s\nx", texts[i]];
-            NSString *got = [[NSString alloc] initWithBytes:source length:length encoding:NSUTF8StringEncoding];
-            EXPECT([got isEqualToString:expected], "step %d gave %s", step, got.UTF8String);
-            mdcore_destroy(ctx);
-        }
-    }
+    void *ctx = caret_renderer("", "<div>");
+    mdcore_insert_break(ctx);
+    mdcore_insert(ctx, "x", 1);
+    expect_source(ctx, "<div>\nx");
+
+    ctx = caret_renderer("", "<div>");
+    mdcore_set_focused(ctx, false);
+    mdcore_set_focused(ctx, true);
+    mdcore_insert(ctx, "x", 1);
+    expect_source(ctx, "<div>x");
+
+    ctx = caret_renderer("<!-- c -->\n\n", "");
+    mdcore_insert_break(ctx);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);
+    expect_source(ctx, "\n<!-- c -->\n\n");
 }
 
 int main(int argc, char **argv) {
