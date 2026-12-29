@@ -45,6 +45,7 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
     Q_PROPERTY(QVariantMap table READ table NOTIFY tableChanged)
+    Q_PROPERTY(bool covered MEMBER m_covered)
     Q_PROPERTY(QVariantMap search MEMBER m_search)
 
 public:
@@ -123,6 +124,21 @@ public:
 
     QVariantMap table() const;
     Q_INVOKABLE bool copyTable(qlonglong id);
+    enum TableEdit {
+        AddRowAbove = MDCORE_TABLE_ROW_ABOVE,
+        AddRowBelow = MDCORE_TABLE_ROW_BELOW,
+        DeleteRow = MDCORE_TABLE_ROW_DELETE,
+        MoveRowUp = MDCORE_TABLE_ROW_UP,
+        MoveRowDown = MDCORE_TABLE_ROW_DOWN,
+        AddColumnLeft = MDCORE_TABLE_COLUMN_LEFT,
+        AddColumnRight = MDCORE_TABLE_COLUMN_RIGHT,
+        DeleteColumn = MDCORE_TABLE_COLUMN_DELETE,
+        MoveColumnLeft = MDCORE_TABLE_COLUMN_MOVE_LEFT,
+        MoveColumnRight = MDCORE_TABLE_COLUMN_MOVE_RIGHT
+    };
+    Q_ENUM(TableEdit)
+    Q_INVOKABLE void selectTable(qlonglong id, int row, int column);
+    Q_INVOKABLE bool editTable(qlonglong id, int row, int column, int op);
 
     static QStringList headingSlugs(const QStringList &titles);
 
@@ -146,7 +162,7 @@ signals:
     void figureChanged();
     void tableChanged();
     void documentRequested(const QString &path, const QString &fragment, bool newTab);
-    void menuRequested(qreal x, qreal y);
+    void menuRequested(qreal x, qreal y, const QVariantMap &cell);
 
 protected:
     bool event(QEvent *event) override;
@@ -248,6 +264,7 @@ private:
     using ColumnEdge = std::pair<long, long>;
     long tableNear(const QPointF &pointer, mdcore_table_cell *cell) const;
     void updateTable();
+    QVariantMap cellAt(const QPointF &at) const;
     void showTable(const std::optional<mdcore_table_cell> &table);
     void releaseColumn();
     void releaseTable();
@@ -337,6 +354,7 @@ private:
     std::optional<mdcore_table_cell> m_table;
     std::optional<ColumnDrag> m_columnDrag;
     std::optional<ColumnEdge> m_columnEdge;
+    bool m_covered = false;
 
     WebPictures m_web;
     struct ImageSize {

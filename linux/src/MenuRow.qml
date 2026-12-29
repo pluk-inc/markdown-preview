@@ -50,6 +50,11 @@ MenuItem {
             name: "check"
             color: theme.accent
         }
+        Loader {
+            active: row.subMenu !== null
+            visible: active
+            sourceComponent: LineIcon { name: "right"; scale: 0.75; opacity: 0.6; flipped: line.LayoutMirroring.enabled }
+        }
         Label {
             visible: text !== ""
             text: row.key

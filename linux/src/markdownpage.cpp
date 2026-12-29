@@ -653,10 +653,11 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
     const QPointF at(m_pointer.x(), m_pointer.y() + m_y);
     if (event->button() == Qt::RightButton) {
         endPreedit();
+        const QVariantMap cell = cellAt(at);
         mdcore_select_word(core(), at.x(), at.y());
         selectionMoved();
         ask();
-        emit menuRequested(m_pointer.x(), m_pointer.y());
+        emit menuRequested(m_pointer.x(), m_pointer.y(), cell);
         return;
     }
     if (m_editing)
@@ -783,7 +784,7 @@ void MarkdownPage::updateCursor() {
     const mdcore_pointer shape = mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, &edge);
     if (shape == MDCORE_POINTER_BUSY)
         return;
-    const bool onEdge = shape == MDCORE_POINTER_COLUMN && !m_moving && m_codePoint;
+    const bool onEdge = shape == MDCORE_POINTER_COLUMN && !m_moving && !m_covered && m_codePoint;
     showColumnEdge(onEdge ? std::optional(ColumnEdge{edge.id, edge.column}) : std::nullopt);
     switch (shape) {
     case MDCORE_POINTER_TEXT:

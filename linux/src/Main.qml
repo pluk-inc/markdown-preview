@@ -173,7 +173,7 @@ ApplicationWindow {
         target: page
         function onSourceChanged() { kept.source = page.source }
         function onScrolled() { bar.wake() }
-        function onMenuRequested(x, y) { pageMenu.popup(page, x, y) }
+        function onMenuRequested(x, y, cell) { pageMenu.cell = cell; pageMenu.popup(page, x, y) }
     }
     AskBox {
         id: leaving
@@ -283,7 +283,7 @@ ApplicationWindow {
             id: tableTools
             anchors.fill: parent
             active: page.table.id !== undefined || item
-            sourceComponent: TableTools { page: win.page }
+            sourceComponent: TableTools { page: win.page; pointer: codeTools.pointer }
         }
 
         SlimScrollBar {
@@ -468,10 +468,13 @@ ApplicationWindow {
     PageMenu {
         id: pageMenu
         objectName: "pageMenu"
+        property var cell: ({})
         MenuRow { text: qsTr("Cut"); key: "Ctrl X"; visible: page.editing; enabled: page.hasSelection; onTriggered: page.cut() }
         MenuRow { text: qsTr("Copy"); key: "Ctrl C"; enabled: page.hasSelection; onTriggered: page.copy() }
         MenuRow { text: qsTr("Paste"); key: "Ctrl V"; visible: page.editing; onTriggered: page.paste() }
         MenuRow { text: qsTr("Select all"); key: "Ctrl A"; onTriggered: page.selectAll() }
+        TableMenu { objectName: "tableRowMenu"; page: win.page; cell: pageMenu.cell; offered: cell.id !== undefined }
+        TableMenu { objectName: "tableColumnMenu"; page: win.page; cell: pageMenu.cell; column: true; offered: cell.id !== undefined }
         MenuLine { }
         MenuRow { text: qsTr("Find"); key: "Ctrl F"; onTriggered: win.find.open() }
     }

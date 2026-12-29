@@ -12,6 +12,8 @@
         <file alias="Hint.qml">Hint.qml</file>
         <file alias="LineInput.qml">LineInput.qml</file>
         <file alias="LinkBox.qml">LinkBox.qml</file>
+        <file alias="TableHandle.qml">TableHandle.qml</file>
+        <file alias="TableMenu.qml">TableMenu.qml</file>
         <file alias="TableTools.qml">TableTools.qml</file>
         <file alias="TabStrip.qml">TabStrip.qml</file>
         <file alias="TextBox.qml">TextBox.qml</file>

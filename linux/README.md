@@ -125,6 +125,13 @@ stays at the top of the view on a long table. Copy takes the Markdown.
 columns: a drag gives a column another width, and stops at the width it had. A
 double click fits the column to its header. The widths are not saved.
 
+While editing, a handle (`TableHandle.qml`) shows on the top edge over the
+column under the pointer, and on the left edge beside the row. It selects the
+column or the row and opens its menu (`TableMenu.qml`): add, move, delete. The
+right-click menu on a cell has the same two menus. The core says which edits a
+cell has, and each one is one step of Undo. While a menu is open, the handles of
+other cells still show, so a click on one goes straight to its menu.
+
 ## Diagrams
 
 `DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
