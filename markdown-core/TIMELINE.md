@@ -2693,3 +2693,6 @@ not rewrite the history.
 - **2026-12-29** — The Linux jobs of the core run in that image.
 - **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
   only, not for a release pull request: the `main` below it has a build.
+- **2026-12-29** — `isFlipped` of the page and of the views around it does
+  not belong to the main actor: the performance HUD of Metal reads it on
+  another queue, and the app ended there (#981).

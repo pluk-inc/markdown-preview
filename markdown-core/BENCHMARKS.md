@@ -5637,3 +5637,16 @@ Found, and not changed here, since it is in the shared core: a character typed i
 the first block of a document parses all of it. In the long document that is
 18 ms, and 0.2 ms in any other block. It is why typing there takes 10.7 percent
 of a CPU.
+
+## The app with the performance HUD of Metal (2026-12-29)
+
+`app.py`, ten launches of each build in turns, with the HUD off, against
+`1f9a5812`. The Mac was busy (load 8), so the times have noise. No difference
+counts. The change is in the host view only, so `core.py` was left out.
+Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 528 / 589 | 514 / 588 |
+| Instructions of the app process, 6 s after the frame (millions) | 3027 / 3455 | 3003 / 3425 |
+| Memory of the app process then (MB) | 72.0 / 91.9 | 72.1 / 92.0 |
