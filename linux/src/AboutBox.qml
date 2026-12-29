@@ -14,12 +14,31 @@ ModalBox {
             source: "qrc:/markdown-preview.png"
             sourceSize { width: 72; height: 72 }
         }
-        Label {
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: 10
-            text: "Markdown Preview"
-            font.pixelSize: 17
-            font.weight: Font.DemiBold
+            spacing: 8
+
+            Label {
+                text: "Markdown Preview"
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+            Label {
+                objectName: "aboutBeta"
+                text: qsTr("Beta")
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                color: theme.accent
+                leftPadding: 7
+                rightPadding: 7
+                topPadding: 2
+                bottomPadding: 2
+                background: Rectangle {
+                    radius: Math.min(height / 2, theme.radius)
+                    color: Qt.alpha(theme.accent, 0.15)
+                }
+            }
         }
         TextEdit {
             objectName: "aboutVersion"
