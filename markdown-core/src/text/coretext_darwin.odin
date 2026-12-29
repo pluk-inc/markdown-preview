@@ -604,6 +604,25 @@ shape_ascii :: proc(s: string, font: base.Font) -> (shaped: Ascii_Shape, own_fon
 	return shaped, true
 }
 
+@(private)
+font_splits_scripts :: proc(font: base.Font) -> bool {
+	TEXT :: "н q"
+	runs := [1]Run{{start = 0, end = len(TEXT), font = font}}
+	p := paragraph_create(TEXT, runs[:])
+	defer paragraph_destroy(p)
+	line, _ := paragraph_next_line(p, 0, 1000)
+	defer line_destroy(line)
+	glyphs: Glyph_Buffer
+	defer glyph_buffer_destroy(&glyphs)
+	line_glyphs(line, &glyphs)
+	for run in glyphs.runs {
+		if !font_equal(run.font, font) {
+			return false
+		}
+	}
+	return len(glyphs.runs) > 1
+}
+
 // ---- Lines ------------------------------------------------------------------
 
 @(private)

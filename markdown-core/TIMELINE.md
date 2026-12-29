@@ -2693,3 +2693,8 @@ not rewrite the history.
 - **2026-12-29** — The Linux jobs of the core run in that image.
 - **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
   only, not for a release pull request: the `main` below it has a build.
+- **2026-12-29** — With Dutch, Turkish, Catalan, or Romanian as a preferred
+  language, a table cell with a mark before a letter of another script is
+  shaped as a whole one time and kept, because the text system splits its line there and the sum of its
+  words was up to 1 point too narrow (#972). `test.sh` runs the tests of
+  `src/text` with Dutch too.

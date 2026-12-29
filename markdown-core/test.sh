@@ -23,12 +23,25 @@ if [ "${1:-}" = --package ]; then
     if [ "$2" = extensions/syntax ]; then
         ALL=-o:speed
     fi
+    if [ "$2" = src/text ]; then
+        ALL=-keep-executable
+    fi
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     if odin test "$SRC/$2" $ALL -out:"$WORK/$(echo "$2" | tr / -)-tests" -debug \
         -extra-linker-flags:"-L$WORK -L$MATH" > "$LOG" 2>&1; then
         echo "$2: $(grep Finished "$LOG")"
-        exit 0
+        if [ "$2" != src/text ] || [ "$(uname)" != Darwin ]; then
+            exit 0
+        fi
+        DUTCH="mdcore-text-tests"
+        mv "$WORK/src-text-tests" "$WORK/$DUTCH"
+        trap 'defaults delete "$DUTCH" 2>/dev/null || true' EXIT
+        defaults write "$DUTCH" AppleLanguages -array en nl
+        if "$WORK/$DUTCH" > "$LOG" 2>&1; then
+            echo "$2, with Dutch: $(grep Finished "$LOG")"
+            exit 0
+        fi
     fi
     echo "$2: failed"
     cat "$LOG"
