@@ -16,6 +16,8 @@ void MarkdownPage::pointAtCode(qreal x, qreal y) {
 void MarkdownPage::leaveCode() {
     m_codePoint.reset();
     updateCode();
+    if (!m_columnDrag)
+        showColumnEdge({});
 }
 
 void MarkdownPage::findWideBlocks() {
@@ -30,6 +32,7 @@ void MarkdownPage::findWideBlocks() {
 
 void MarkdownPage::updateCode() {
     updateFigure();
+    updateTable();
     QVariantMap block, wide;
     if (m_codePoint && core() && m_hasDocument && !m_pressed && !(m_source && m_editing)) {
         const QPointF at(m_codePoint->x(), m_codePoint->y() + m_y);
@@ -62,6 +65,7 @@ void MarkdownPage::forgetCode() {
     m_wide.clear();
     showCode({}, {});
     releaseFigure();
+    releaseTable();
     showFigure({});
 }
 
