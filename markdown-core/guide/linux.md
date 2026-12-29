@@ -139,6 +139,15 @@ it on a Mac, with the tests of paper (`ci_scripts/`). A test that depends on a f
 `when ODIN_OS == .Darwin` or in a `*_darwin_test.odin` file with
 `#+build darwin`.
 
+The packages and the Odin compiler of that job are also in a container
+image, `.github/containers/core-linux/Dockerfile`, which the workflow
+"Core (Linux) image" builds for both machines and publishes as
+`ghcr.io/pluk-inc/markdown-preview-core-linux:<VERSION>`. The job does not
+use it yet: the package must be there, and public, first. After a change
+of the Dockerfile, raise `VERSION` in that workflow, and keep the package
+list of the job the same as that of the Dockerfile until the job uses the
+image.
+
 `tests/frames/run.sh <output folder>` draws the first screen of each sample
 and of `tests/frames/pictures.md` through the C API, and compares it with
 the pictures in that folder (at most 0.1 % of the pixels can differ much).
