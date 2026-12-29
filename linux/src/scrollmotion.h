@@ -6,6 +6,7 @@
 
 class ScrollMotion {
 public:
+    QPointF fingers(QWheelEvent *event);
     QPointF delta(QWheelEvent *event, qreal lineHeight);
 
 private:
@@ -15,6 +16,7 @@ private:
 class SmoothScroll : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QQuickItem *view READ view WRITE setView NOTIFY viewChanged)
+    Q_PROPERTY(qreal lineHeight MEMBER m_lineHeight NOTIFY lineHeightChanged)
 
 public:
     using QQuickItem::QQuickItem;
@@ -23,6 +25,7 @@ public:
 
 signals:
     void viewChanged();
+    void lineHeightChanged();
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
@@ -32,4 +35,5 @@ private:
 
     QPointer<QQuickItem> m_view;
     ScrollMotion m_motion;
+    qreal m_lineHeight = 0;
 };

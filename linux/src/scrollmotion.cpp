@@ -3,36 +3,35 @@
 #include <algorithm>
 #include <cmath>
 
-#include <QFontInfo>
 #include <QGuiApplication>
 #include <QWheelEvent>
 
 namespace {
 
 constexpr qreal touchpadSpeed = 3, wheelLines = 3;
-constexpr qreal listLineHeight = 1.6;
 
 }
 
-QPointF ScrollMotion::delta(QWheelEvent *event, qreal lineHeight) {
-    QPointF delta;
-    if (event->phase() == Qt::NoScrollPhase) {
-        delta = QPointF(event->angleDelta()) / 120 * wheelLines * lineHeight;
-    } else {
-        static const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-        const QPointF points = event->pixelDelta();
-        if (event->phase() == Qt::ScrollBegin)
-            m_ahead = {};
-        delta = points;
-        if (wayland) {
-            const QPointF ahead = m_ahead + QPointF(event->angleDelta()) / 12 - points;
-            const QPointF kept(std::clamp(ahead.x(), -.5, .5), std::clamp(ahead.y(), -.5, .5));
-            delta = points + kept - m_ahead;
-            m_ahead = kept;
-        }
-        delta *= touchpadSpeed;
+QPointF ScrollMotion::fingers(QWheelEvent *event) {
+    static const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+    const QPointF points = event->pixelDelta();
+    if (event->phase() == Qt::ScrollBegin)
+        m_ahead = {};
+    QPointF moved = points;
+    if (wayland) {
+        const QPointF ahead = m_ahead + QPointF(event->angleDelta()) / 12 - points;
+        const QPointF kept(std::clamp(ahead.x(), -.5, .5), std::clamp(ahead.y(), -.5, .5));
+        moved = points + kept - m_ahead;
+        m_ahead = kept;
     }
-    return event->modifiers() & Qt::ShiftModifier ? delta.transposed() : delta;
+    return event->modifiers() & Qt::ShiftModifier ? moved.transposed() : moved;
+}
+
+QPointF ScrollMotion::delta(QWheelEvent *event, qreal lineHeight) {
+    if (event->phase() != Qt::NoScrollPhase)
+        return fingers(event) * touchpadSpeed;
+    const QPointF turned = QPointF(event->angleDelta()) / 120 * wheelLines * lineHeight;
+    return event->modifiers() & Qt::ShiftModifier ? turned.transposed() : turned;
 }
 
 void SmoothScroll::setView(QQuickItem *view) {
@@ -53,7 +52,7 @@ void SmoothScroll::scrollBy(qreal distance) {
 
 void SmoothScroll::wheelEvent(QWheelEvent *event) {
     event->accept();
-    const QPointF delta = m_motion.delta(event, QFontInfo(QGuiApplication::font()).pixelSize() * listLineHeight);
+    const QPointF delta = m_motion.delta(event, m_lineHeight);
     if (delta.y() != 0 && std::abs(delta.x()) <= std::abs(delta.y()))
         scrollBy(-delta.y());
 }

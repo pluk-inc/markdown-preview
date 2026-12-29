@@ -54,6 +54,7 @@ ListView {
         parent: list
         anchors.fill: parent
         view: list
+        lineHeight: 13 * 1.6
     }
 
     Label {
