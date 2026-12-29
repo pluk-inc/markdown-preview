@@ -2701,6 +2701,12 @@ not rewrite the history.
 - **2026-12-29** — `isFlipped` of the page and of the views around it does
   not belong to the main actor: the performance HUD of Metal reads it on
   another queue, and the app ended there (#981).
+- **2026-12-29** — A document can have text and no block: raw HTML that
+  shows nothing, after the caret left it. The caret stops there and no
+  longer looks up a block, which ended the app (#979).
+- **2026-12-29** — A failed check of the core gives its file, line, and
+  numbers to the host (`mdcore_set_failure_handler`), and the app puts them
+  in the crash report. The report of #980 did not say what failed.
 - **2026-12-29** — The app's release notes show in the native renderer, with
   the look that the web page has: columns, pills, avatars
   (`document/release.odin`, `layout/release.odin`).

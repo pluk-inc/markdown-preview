@@ -6,9 +6,9 @@
 // each call that asks the page for something finds nothing there.
 package mdcore
 
+import "base"
 import "core:math"
 import "core:sync"
-import "base:runtime"
 import "document"
 import "layout"
 import "renderer"
@@ -25,7 +25,7 @@ PLAIN_BAND_ALPHA :: 0.07 // of the color of the text: the band behind the line o
 // See the header.
 @(export)
 mdcore_set_source_mode :: proc "c" (handle: rawptr, on: bool) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The place of the reader is a look at the source, and no frame has
