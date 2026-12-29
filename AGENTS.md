@@ -51,7 +51,7 @@ them on the push). Run them when the user asks, or before opening a PR: first
 the classes that cover your change, then the full suite once.
 
 ```bash
-swift test --package-path tests/swift-tests --parallel --filter 'EditorFormattingTests|EditorScrollAnchorTests'
+swift test --package-path tests/swift-tests --parallel --filter 'MarkdownHTMLRenderTests|MarkdownTOCTests'
 ```
 
 To look at the app without taking the user's screen, mouse, or focus, drive it
