@@ -287,6 +287,13 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
+- `ci_scripts/` is for Xcode Cloud workflows with the Build action of the
+  `md-preview` scheme, not Archive: that runs the Sentry upload phase.
+  `ci_post_clone.sh` installs Odin, and lets Xcode resolve the packages,
+  because `Package.resolved` is not in the repository. After a build that
+  works, `ci_post_xcodebuild.sh` runs the checks that the workflow names in
+  its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
+  tests) and `core` (`markdown-core/test.sh`).
 - No CI job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
   "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
   the tests of the core that work there, and "core pictures" compares
