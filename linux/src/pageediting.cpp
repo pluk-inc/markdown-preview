@@ -144,6 +144,7 @@ void MarkdownPage::caretMoved() {
 
 void MarkdownPage::edited(bool toCaret) {
     releaseFigure();
+    releaseColumn();
     updateHeadings();
     updateFind();
     if (toCaret) {

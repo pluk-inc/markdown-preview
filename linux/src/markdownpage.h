@@ -249,6 +249,7 @@ private:
     long tableNear(const QPointF &pointer, mdcore_table_cell *cell) const;
     void updateTable();
     void showTable(const std::optional<mdcore_table_cell> &table);
+    void releaseColumn();
     void releaseTable();
     void showColumnEdge(const std::optional<ColumnEdge> &edge);
     void setColumn(const mdcore_table_edge &edge, qreal width);

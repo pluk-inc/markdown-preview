@@ -1799,6 +1799,30 @@ private slots:
         QTest::mouseMove(window, scene(edge + 62, row));
         QTest::mouseRelease(window, Qt::LeftButton, {}, scene(edge + 62, row));
         QTRY_COMPARE(number("width"), table.width() + 60);
+        page->setEditing(true);
+        QTRY_VERIFY(overTable());
+        const qreal line = number("y") - page->contentY() + 12, wide = number("width");
+        qreal grip = -1;
+        for (qreal x = table.left() + 10; grip < 0 && x < page->width(); x += 2) {
+            QTest::mouseMove(window, scene(x, line));
+            QTest::qWait(1);
+            if (page->cursor().shape() == Qt::SplitHCursor)
+                grip = x + 2;
+        }
+        QVERIFY(grip > 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(grip, line));
+        QTest::mouseMove(window, scene(grip + 1, line));
+        QTest::keyClick(window, Qt::Key_X);
+        QVERIFY(page->markdown() != source);
+        QTest::mouseMove(window, scene(grip + 60, line));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(grip + 60, line));
+        QTRY_VERIFY(page->cursor().shape() != Qt::SplitHCursor);
+        QTRY_VERIFY(overTable());
+        QVERIFY(number("width") < wide + 30);
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+        page->setEditing(false);
+        QTRY_VERIFY(overTable());
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
         QTest::mouseDClick(window, Qt::LeftButton, {}, scene(edge + 60, row));
         QTest::mouseMove(window, scene(edge + 62, row));

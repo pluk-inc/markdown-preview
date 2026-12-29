@@ -55,9 +55,13 @@ bool MarkdownPage::copyTable(qlonglong id) {
     return copyText(text, length);
 }
 
-void MarkdownPage::releaseTable() {
+void MarkdownPage::releaseColumn() {
     m_columnDrag.reset();
-    m_columnEdge.reset();
+    showColumnEdge({});
+}
+
+void MarkdownPage::releaseTable() {
+    releaseColumn();
     showTable({});
 }
 
