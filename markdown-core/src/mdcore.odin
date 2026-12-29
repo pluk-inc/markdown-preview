@@ -827,8 +827,13 @@ start_runtime :: proc() {
 }
 
 @(export)
+mdcore_set_failure_handler :: proc "c" (handler: base.Failure_Handler) {
+	base.failure_handler = handler
+}
+
+@(export)
 mdcore_create :: proc "c" (surface: rawptr) -> rawptr {
-	context = runtime.default_context()
+	context = base.core_context()
 	start_runtime()
 	ctx := new(Ctx)
 	runtime.default_temp_allocator_init(&ctx.scratch, 64 * 1024, context.allocator)
@@ -863,7 +868,7 @@ release :: proc(ctx: ^Ctx) {
 // Frees the view's state. The surface stays with the host.
 @(export)
 mdcore_destroy :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if ctx == nil {
 		return
@@ -926,7 +931,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 // Takes a new style. The host calls mdcore_resize after it.
 @(export)
 mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	// Another rule for line breaks parses the document again: the lock of
 	// the source first, as for each change of it, and the rule read under
@@ -1005,7 +1010,7 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 // Takes a new text of the document. See the header.
 @(export)
 mdcore_set_markdown :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	change_source(ctx, length > 0 ? string(utf8[:length]) : "")
 }
@@ -1013,7 +1018,7 @@ mdcore_set_markdown :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) {
 // Puts a text in the place of a range of the source. See the header.
 @(export)
 mdcore_replace_text :: proc "c" (handle: rawptr, start, end: c.long, utf8: [^]u8, length: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1408,7 +1413,7 @@ format_word :: proc(ctx: ^Ctx, t: Target) -> (word: [2]int, after_text: bool) {
 // caret, or takes it away. See the header.
 @(export)
 mdcore_format_toggle :: proc "c" (handle: rawptr, format: c.int) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1477,7 +1482,7 @@ format_apply :: proc(ctx: ^Ctx, t: Target, edit: document.Edit, from_after, to_a
 // See the header.
 @(export)
 mdcore_format_heading :: proc "c" (handle: rawptr, level: c.int) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1560,7 +1565,7 @@ format_offsets :: proc(ctx: ^Ctx) -> (from, to: int) {
 
 @(export)
 mdcore_format_list :: proc "c" (handle: rawptr, style: c.int, toggle: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1588,7 +1593,7 @@ mdcore_format_list :: proc "c" (handle: rawptr, style: c.int, toggle: bool) -> b
 
 @(export)
 mdcore_format_quote :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1663,7 +1668,7 @@ caret_formats :: proc(ctx: ^Ctx, t: Target) -> document.Formats {
 // Gives the blocks of the selection a style. See the header.
 @(export)
 mdcore_format_block :: proc "c" (handle: rawptr, style: c.int, language: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1741,7 +1746,7 @@ insert_table :: proc(ctx: ^Ctx, t: Target, headings: [2]string) -> bool {
 
 @(export)
 mdcore_insert_table :: proc "c" (handle: rawptr, first: [^]u8, first_length: c.long, second: [^]u8, second_length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1757,7 +1762,7 @@ mdcore_insert_table :: proc "c" (handle: rawptr, first: [^]u8, first_length: c.l
 // `mdcore_link_selection` of the header.
 @(export)
 mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	from^, to^, length^ = -1, -1, 0
 	sync.lock(&ctx.source_lock)
@@ -1791,7 +1796,7 @@ mdcore_link_selection :: proc "c" (handle: rawptr, expand: bool, from, to: ^c.lo
 
 @(export)
 mdcore_format_link :: proc "c" (handle: rawptr, text: [^]u8, text_length: c.long, target: [^]u8, target_length: c.long, from, to: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1845,7 +1850,7 @@ Formatting :: struct {
 // See the header.
 @(export)
 mdcore_format_state :: proc "c" (handle: rawptr, state: ^Formatting) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	state^ = {}
 	// A look at the source, which the range is made from.
@@ -1947,7 +1952,7 @@ replay :: proc(ctx: ^Ctx, steps: []history.Step, group: history.Group, back: boo
 // Takes back the last change of the reader. See the header.
 @(export)
 mdcore_undo :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1959,7 +1964,7 @@ mdcore_undo :: proc "c" (handle: rawptr) -> bool {
 // Makes the change again that the last Undo took back. See the header.
 @(export)
 mdcore_redo :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1971,7 +1976,7 @@ mdcore_redo :: proc "c" (handle: rawptr) -> bool {
 // See the header.
 @(export)
 mdcore_end_undo_group :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1981,7 +1986,7 @@ mdcore_end_undo_group :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_forget_history :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -1991,7 +1996,7 @@ mdcore_forget_history :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_can_undo :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -2001,7 +2006,7 @@ mdcore_can_undo :: proc "c" (handle: rawptr) -> bool {
 // See the header.
 @(export)
 mdcore_can_redo :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -2505,7 +2510,7 @@ move_from :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, move: Move, g
 // Moves the caret. See the header.
 @(export)
 mdcore_caret_move :: proc "c" (handle: rawptr, move: Move, extend: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The source does not change under the look at it.
@@ -2616,7 +2621,7 @@ line_again :: proc(ctx: ^Ctx, down: bool, from: int, from_upstream: bool, from_y
 // See the header.
 @(export)
 mdcore_paragraph_below :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -2807,7 +2812,7 @@ caret_move :: proc(ctx: ^Ctx, move: Move, extend: bool, went: ^Move = nil, start
 // See the header.
 @(export)
 mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The source does not change under the look at it.
@@ -2876,7 +2881,7 @@ caret_put :: proc(ctx: ^Ctx, stop: Stop, at: document.Address, upstream: bool) {
 // See the header.
 @(export)
 mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -2942,7 +2947,7 @@ mdcore_caret_set_in :: proc "c" (handle: rawptr, top, bottom: f64) -> bool {
 // See the header.
 @(export)
 mdcore_caret_clear :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -2966,7 +2971,7 @@ mdcore_caret_clear :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_caret_offset :: proc "c" (handle: rawptr) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -2976,7 +2981,7 @@ mdcore_caret_offset :: proc "c" (handle: rawptr) -> c.long {
 // See the header.
 @(export)
 mdcore_caret_show :: proc "c" (handle: rawptr, shown: bool) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -2993,7 +2998,7 @@ mdcore_caret_show :: proc "c" (handle: rawptr, shown: bool) {
 // See the header.
 @(export)
 mdcore_set_focused :: proc "c" (handle: rawptr, focused: bool) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -3008,7 +3013,7 @@ mdcore_set_focused :: proc "c" (handle: rawptr, focused: bool) {
 // See the header.
 @(export)
 mdcore_caret_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3039,7 +3044,7 @@ bar_rect :: proc(ctx: ^Ctx, at: document.Address, upstream: bool, x, y, height: 
 // See the header.
 @(export)
 mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3058,7 +3063,7 @@ mdcore_selection_rect :: proc "c" (handle: rawptr, x, y, height: ^f64) -> bool {
 // See the header.
 @(export)
 mdcore_selection_bounds :: proc "c" (handle: rawptr, x, y, width, height: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3185,7 +3190,7 @@ caret_to_place :: proc(ctx: ^Ctx) {
 // selected. See the header.
 @(export)
 mdcore_insert :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	return insert(cast(^Ctx)handle, utf8, length, .Typing)
 }
 
@@ -3193,7 +3198,7 @@ mdcore_insert :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool 
 // it. See the header.
 @(export)
 mdcore_insert_marked :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	return insert(cast(^Ctx)handle, utf8, length, .Typing, false)
 }
 
@@ -3201,7 +3206,7 @@ mdcore_insert_marked :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -
 // own for Undo. See the header.
 @(export)
 mdcore_paste :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	return insert(cast(^Ctx)handle, utf8, length, .Other)
 }
 
@@ -3308,7 +3313,7 @@ cell_break :: proc(ctx: ^Ctx) {
 // See the header.
 @(export)
 mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -3336,7 +3341,7 @@ mdcore_selection_part :: proc "c" (handle: rawptr, from, to, length: ^c.long) ->
 // See the header.
 @(export)
 mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, was_length: c.long, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3392,7 +3397,7 @@ mdcore_replace_part :: proc "c" (handle: rawptr, from, to: c.long, was: [^]u8, w
 // Return at the caret. See the header.
 @(export)
 mdcore_insert_break :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3528,7 +3533,7 @@ delete_to :: proc(ctx: ^Ctx, move: Move) -> bool {
 // where a move goes. See the header.
 @(export)
 mdcore_delete :: proc "c" (handle: rawptr, move: Move) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3744,7 +3749,7 @@ caret_to_cell :: proc(ctx: ^Ctx, block, cell: int) {
 // See the header.
 @(export)
 mdcore_deleted_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// A delete writes the bytes with this lock.
@@ -3759,7 +3764,7 @@ mdcore_deleted_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 // in. See the header.
 @(export)
 mdcore_delete_lines :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3786,7 +3791,7 @@ mdcore_delete_lines :: proc "c" (handle: rawptr) -> bool {
 // header.
 @(export)
 mdcore_transpose :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3810,7 +3815,7 @@ mdcore_transpose :: proc "c" (handle: rawptr) -> bool {
 // header.
 @(export)
 mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3840,7 +3845,7 @@ mdcore_indent :: proc "c" (handle: rawptr, outdent: bool) -> bool {
 // The source of the document as it is now. See the header.
 @(export)
 mdcore_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -3859,7 +3864,7 @@ Host_Heading :: struct {
 // The headings of the document, for an outline. See the header.
 @(export)
 mdcore_outline :: proc "c" (handle: rawptr, count: ^c.long, titles: ^[^]u8) -> [^]Host_Heading {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3878,7 +3883,7 @@ mdcore_outline :: proc "c" (handle: rawptr, count: ^c.long, titles: ^[^]u8) -> [
 // See the header.
 @(export)
 mdcore_select_none :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// An edit reads the selection with this lock.
@@ -3898,7 +3903,7 @@ mdcore_select_none :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_set_page_width :: proc "c" (handle: rawptr, width: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3909,7 +3914,7 @@ mdcore_set_page_width :: proc "c" (handle: rawptr, width: f64) {
 // layout when the document, the style, or the width changed.
 @(export)
 mdcore_resize :: proc "c" (handle: rawptr, width, height, scale: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// Not in the middle of a frame, which has the old size.
@@ -3974,7 +3979,7 @@ mdcore_layout_revision :: proc "c" (handle: rawptr) -> c.long {
 // See the header.
 @(export)
 mdcore_layout_end :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -3993,7 +3998,7 @@ mdcore_layout_end :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_paper_lay_out :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4009,7 +4014,7 @@ mdcore_paper_lay_out :: proc "c" (handle: rawptr) -> bool {
 // See the header.
 @(export)
 mdcore_paper_pages :: proc "c" (handle: rawptr) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4052,7 +4057,7 @@ paper_ops :: proc(ctx: ^Ctx, page: c.long) -> (ops: []layout.Paper_Op, height: f
 // See the header.
 @(export)
 mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4087,7 +4092,7 @@ paper_ops_of :: proc(ctx: ^Ctx, page: c.long, $T: typeid) -> []T {
 // See the header.
 @(export)
 mdcore_paper_images :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Image, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4108,7 +4113,7 @@ Host_Paper_Link :: struct {
 // See the header.
 @(export)
 mdcore_paper_links :: proc "c" (handle: rawptr, page: c.long, out: [^]Host_Paper_Link, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4137,7 +4142,7 @@ mdcore_page_area :: proc "c" (handle: rawptr, top, height: ^f64) -> c.long {
 // See the header.
 @(export)
 mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	// Not with the state held: the other calls go on while this waits.
 	// The layer and its size change only under `draw_lock`.
@@ -4153,7 +4158,7 @@ mdcore_wait_for_drawable :: proc "c" (handle: rawptr) -> bool {
 // See the header.
 @(export)
 mdcore_release_drawables :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	// After the frame in progress, which can hold one.
 	sync.lock(&ctx.draw_lock)
@@ -4172,19 +4177,19 @@ drop_kept_drawable :: proc(ctx: ^Ctx) {
 
 @(export)
 mdcore_draw :: proc "c" (handle: rawptr, scroll_y: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	draw(handle, scroll_y, scroll_y, false)
 }
 
 @(export)
 mdcore_draw_toward :: proc "c" (handle: rawptr, scroll_y, target_y: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	draw(handle, scroll_y, target_y, false)
 }
 
 @(export)
 mdcore_draw_with_window :: proc "c" (handle: rawptr, scroll_y: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	draw(handle, scroll_y, scroll_y, true)
 }
 
@@ -4350,7 +4355,7 @@ Host_Task :: struct {
 
 @(export)
 mdcore_tasks :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Task, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4372,7 +4377,7 @@ mdcore_tasks :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Task, c
 
 @(export)
 mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The mark goes into the source too.
@@ -4409,7 +4414,7 @@ mdcore_set_task_checked :: proc "c" (handle: rawptr, line: c.long, checked: bool
 // See the header.
 @(export)
 mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_height: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4458,7 +4463,7 @@ mdcore_wants_figures :: proc "c" (handle: rawptr) -> bool {
 // host do.
 @(export)
 mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !renderer.has_surface(&ctx.gpu) {
 		return false
@@ -4594,7 +4599,7 @@ mdcore_draw_figures :: proc "c" (handle: rawptr) -> (gave: bool) {
 // See the header.
 @(export)
 mdcore_figures_retry_in :: proc "c" (handle: rawptr) -> f64 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.lock)
 	defer sync.unlock(&ctx.lock)
@@ -4682,7 +4687,7 @@ Host_Image_Size :: struct {
 // See the header.
 @(export)
 mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, count: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4710,14 +4715,14 @@ mdcore_set_image_sizes :: proc "c" (handle: rawptr, sizes: [^]Host_Image_Size, c
 // See the header.
 @(export)
 mdcore_set_image_pixels :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	set_image_pixels(cast(^Ctx)handle, address, length, pixels, width, height, bytes_per_row, true)
 }
 
 // See the header.
 @(export)
 mdcore_set_image_frame :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixels: [^]u8, width, height, bytes_per_row: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	set_image_pixels(cast(^Ctx)handle, address, length, pixels, width, height, bytes_per_row, false)
 }
 
@@ -4757,7 +4762,7 @@ picture_named :: proc(ctx: ^Ctx, address: [^]u8, length: c.long) -> (layout.Pict
 // See the header.
 @(export)
 mdcore_image_shown :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, pixel_width, pixel_height: ^c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -4807,7 +4812,7 @@ Host_Image :: struct {
 // See the header.
 @(export)
 mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The range of the source is read from the source.
@@ -4862,7 +4867,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 // See the header.
 @(export)
 mdcore_set_image :: proc "c" (handle: rawptr, source_start: c.long, alt: [^]u8, alt_length: c.long, address: [^]u8, address_length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -4885,7 +4890,7 @@ mdcore_set_image :: proc "c" (handle: rawptr, source_start: c.long, alt: [^]u8, 
 // See the header.
 @(export)
 mdcore_remove_image :: proc "c" (handle: rawptr, source_start: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -4915,7 +4920,7 @@ Host_Front_Value :: struct {
 // See the header.
 @(export)
 mdcore_front_value_count :: proc "c" (handle: rawptr) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	return ctx.layout_valid ? c.long(len(ctx.page.panel.values)) : 0
@@ -4924,7 +4929,7 @@ mdcore_front_value_count :: proc "c" (handle: rawptr) -> c.long {
 // See the header.
 @(export)
 mdcore_front_value_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if !ctx.layout_valid {
@@ -4937,7 +4942,7 @@ mdcore_front_value_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
 // See the header.
 @(export)
 mdcore_front_has :: proc "c" (handle: rawptr, x, y: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	_, in_panel := layout.panel_row_at(&ctx.page, f32(x), y)
@@ -4947,7 +4952,7 @@ mdcore_front_has :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 // See the header.
 @(export)
 mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Front_Value) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if !ctx.layout_valid || index < 0 || int(index) >= len(ctx.page.panel.values) {
@@ -4977,7 +4982,7 @@ mdcore_front_value_of :: proc "c" (handle: rawptr, index: c.long, out: ^Host_Fro
 // See the header.
 @(export)
 mdcore_front_text_width :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long) -> f64 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if !ctx.layout_valid {
@@ -4989,7 +4994,7 @@ mdcore_front_text_width :: proc "c" (handle: rawptr, utf8: [^]u8, length: c.long
 // See the header.
 @(export)
 mdcore_front_point :: proc "c" (handle: rawptr, x, y: f64, inside: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if !ctx.layout_valid || !layout.panel_point(&ctx.page, f32(x), y, inside) {
@@ -5004,7 +5009,7 @@ mdcore_front_point :: proc "c" (handle: rawptr, x, y: f64, inside: bool) -> bool
 @(export)
 mdcore_caret_off_edge :: proc "c" (handle: rawptr) -> bool {
 	ctx := cast(^Ctx)handle
-	context = runtime.default_context()
+	context = base.core_context()
 	hold(ctx)
 	return ctx.caret_off_edge
 }
@@ -5021,7 +5026,7 @@ Host_Front_Panel :: struct {
 // See the header.
 @(export)
 mdcore_front_panel :: proc "c" (handle: rawptr, out: ^Host_Front_Panel) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if !ctx.layout_valid || ctx.page.panel.height == 0 {
@@ -5045,7 +5050,7 @@ mdcore_front_panel :: proc "c" (handle: rawptr, out: ^Host_Front_Panel) -> bool 
 // See the header.
 @(export)
 mdcore_set_front_closed :: proc "c" (handle: rawptr, closed: bool) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if ctx.page.panel_closed == closed {
@@ -5062,7 +5067,7 @@ mdcore_set_front_closed :: proc "c" (handle: rawptr, closed: bool) {
 // See the header.
 @(export)
 mdcore_front_typing :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, height: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5103,7 +5108,7 @@ mdcore_front_typing :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, len
 // See the header.
 @(export)
 mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, length: c.long, typed: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5147,7 +5152,7 @@ mdcore_set_front_value :: proc "c" (handle: rawptr, index: c.long, utf8: [^]u8, 
 // See the header.
 @(export)
 mdcore_front_adding :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5185,7 +5190,7 @@ mdcore_front_adding :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, len
 // See the header.
 @(export)
 mdcore_front_new_key :: proc "c" (handle: rawptr, out: ^Host_Front_Value) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	place := ctx.page.panel.new_key
@@ -5222,7 +5227,7 @@ front_entry_change :: proc(ctx: ^Ctx, after: c.long, utf8: [^]u8, length: c.long
 // See the header.
 @(export)
 mdcore_add_front_entry :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5239,7 +5244,7 @@ mdcore_add_front_entry :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, 
 // See the header.
 @(export)
 mdcore_front_entry_line :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8, length: c.long, line: ^[^]u8, line_length: ^c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5259,7 +5264,7 @@ mdcore_front_entry_line :: proc "c" (handle: rawptr, after: c.long, utf8: [^]u8,
 // See the header.
 @(export)
 mdcore_forget_images :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5284,7 +5289,7 @@ mdcore_forget_images :: proc "c" (handle: rawptr) {
 // See the header.
 @(export)
 mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5353,7 +5358,7 @@ Pointer_Shape :: enum c.int {
 // view, which the lock makes safe.
 @(export)
 mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge: ^Host_Table_Edge) -> Pointer_Shape {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
 		return .Busy
@@ -5411,7 +5416,7 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge
 // See the header.
 @(export)
 mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5462,7 +5467,7 @@ code_key :: proc(id: c.long) -> layout.Code_Key {
 // See the header. It never waits, as `mdcore_pointer_shape` does not.
 @(export)
 mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Block) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
 		return -1
@@ -5494,7 +5499,7 @@ mdcore_code_block_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Code_Blo
 // See the header.
 @(export)
 mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5518,7 +5523,7 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 // See the header.
 @(export)
 mdcore_table_markdown :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5611,7 +5616,7 @@ keyed_block_number :: proc(ctx: ^Ctx, id: c.long, kind: document.Block_Kind) -> 
 // See the header.
 @(export)
 mdcore_code_language_name :: proc "c" (index: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	// The extensions say their languages when the runtime starts: a
 	// host can ask before it has a renderer.
 	start_runtime()
@@ -5627,7 +5632,7 @@ mdcore_code_language_name :: proc "c" (index: c.long, length: ^c.long) -> [^]u8 
 // See the header.
 @(export)
 mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -5655,7 +5660,7 @@ mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -
 // See the header.
 @(export)
 mdcore_code_set_language :: proc "c" (handle: rawptr, id: c.long, utf8: [^]u8, length: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -5684,7 +5689,7 @@ Host_Scrolling_Code :: struct {
 // See the header.
 @(export)
 mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Host_Scrolling_Code, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5707,7 +5712,7 @@ mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Ho
 // See the header.
 @(export)
 mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5723,7 +5728,7 @@ mdcore_code_scroll_to :: proc "c" (handle: rawptr, id: c.long, to: f64) -> bool 
 // See the header.
 @(export)
 mdcore_block_reveal_cell :: proc "c" (handle: rawptr, block, cell, from, to: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5738,7 +5743,7 @@ mdcore_block_reveal_cell :: proc "c" (handle: rawptr, block, cell, from, to: c.l
 // See the header.
 @(export)
 mdcore_code_set_wrapped :: proc "c" (handle: rawptr, id: c.long, wrapped: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5777,7 +5782,7 @@ host_table_edge :: proc(edge: layout.Table_Edge) -> Host_Table_Edge {
 // See the header.
 @(export)
 mdcore_table_edge_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Edge) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5794,7 +5799,7 @@ mdcore_table_edge_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Ed
 // See the header.
 @(export)
 mdcore_table_edge_show :: proc "c" (handle: rawptr, id, column: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5815,7 +5820,7 @@ mdcore_table_edge_show :: proc "c" (handle: rawptr, id, column: c.long) -> bool 
 // See the header.
 @(export)
 mdcore_table_set_column :: proc "c" (handle: rawptr, id, column: c.long, width: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5877,7 +5882,7 @@ host_table_cell :: proc(cell: layout.Table_Cell) -> (out: Host_Table_Cell) {
 // See the header.
 @(export)
 mdcore_table_cell_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Cell) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -5892,7 +5897,7 @@ mdcore_table_cell_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Ce
 // See the header. It never waits, as `mdcore_pointer_shape` does not.
 @(export)
 mdcore_table_cell_near :: proc "c" (handle: rawptr, x, y, row_band: f64, out: ^Host_Table_Cell) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
 		return -1
@@ -5913,7 +5918,7 @@ mdcore_table_cell_near :: proc "c" (handle: rawptr, x, y, row_band: f64, out: ^H
 // See the header.
 @(export)
 mdcore_table_select :: proc "c" (handle: rawptr, id, row, column: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -5942,7 +5947,7 @@ mdcore_table_select :: proc "c" (handle: rawptr, id, row, column: c.long) -> boo
 // See the header.
 @(export)
 mdcore_table_op :: proc "c" (handle: rawptr, id, row, column: c.long, op: document.Table_Op) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
@@ -5989,7 +5994,7 @@ folds_update :: proc(ctx: ^Ctx) {
 // See the header.
 @(export)
 mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6007,7 +6012,7 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 // See the header.
 @(export)
 mdcore_fold_toggle_block :: proc "c" (handle: rawptr, block: c.long, slide: bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6067,7 +6072,7 @@ fold_toggle_title :: proc(ctx: ^Ctx, title: int, slide: bool) {
 // See the header.
 @(export)
 mdcore_fold_at :: proc "c" (handle: rawptr, x, y: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6211,7 +6216,7 @@ fold_page_y :: proc(ctx: ^Ctx, y: f64) -> f64 {
 // See the header.
 @(export)
 mdcore_caret_hidden :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6221,7 +6226,7 @@ mdcore_caret_hidden :: proc "c" (handle: rawptr) -> bool {
 // See the header.
 @(export)
 mdcore_forget_code_views :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6241,7 +6246,7 @@ mdcore_forget_code_views :: proc "c" (handle: rawptr) {
 // See the header. It never waits, as `mdcore_pointer_shape` does not.
 @(export)
 mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
 		return -2
@@ -6263,7 +6268,7 @@ mdcore_heading_at :: proc "c" (handle: rawptr, y: f64) -> c.long {
 // See the header.
 @(export)
 mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6288,7 +6293,7 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 // See the header.
 @(export)
 mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6307,7 +6312,7 @@ mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) 
 // See the header.
 @(export)
 mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definition: ^bool) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6322,7 +6327,7 @@ mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definiti
 // See the header.
 @(export)
 mdcore_note_text :: proc "c" (handle: rawptr, number: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -6340,7 +6345,7 @@ mdcore_note_text :: proc "c" (handle: rawptr, number: c.long, length: ^c.long) -
 // See the header.
 @(export)
 mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6368,7 +6373,7 @@ mdcore_note_top :: proc "c" (handle: rawptr, number, reference: c.long, y: ^f64)
 // See the header.
 @(export)
 mdcore_find :: proc "c" (handle: rawptr, query: [^]u8, length: c.long, word_start, backwards, bounce: bool, index, total: ^c.long, top, height: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6569,7 +6574,7 @@ bounce_show :: proc(ctx: ^Ctx) {
 // See the header.
 @(export)
 mdcore_animates :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6593,7 +6598,7 @@ find_first :: proc(ctx: ^Ctx, backwards: bool) -> int {
 // See the header.
 @(export)
 mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6608,7 +6613,7 @@ mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {
 // phase 0 = mouse down, 1 = drag. x and y are points in document space.
 @(export)
 mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The caret goes with a drag, and its place is a look at the source.
@@ -6787,7 +6792,7 @@ select_between :: proc(ctx: ^Ctx, anchor, focus: document.Address) {
 // See the header.
 @(export)
 mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -6862,7 +6867,7 @@ on_character :: proc(ctx: ^Ctx, start, end: document.Address, x, y: f64) -> bool
 // See the header.
 @(export)
 mdcore_has_selection :: proc "c" (handle: rawptr) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6876,7 +6881,7 @@ mdcore_has_selection :: proc "c" (handle: rawptr) -> bool {
 
 @(export)
 mdcore_select_all :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// The caret goes to the end of the selection: a look at the source.
@@ -6916,7 +6921,7 @@ select_all_held :: proc(ctx: ^Ctx) {
 // The selected text as UTF-8. The pointer is valid until the next call.
 @(export)
 mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -6935,7 +6940,7 @@ mdcore_selection_text :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 // (`document.copy_range`). The pointer is valid until the next call.
 @(export)
 mdcore_selection_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	return source_copy(cast(^Ctx)handle, document.selection_source, length)
 }
 
@@ -6944,7 +6949,7 @@ mdcore_selection_source :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
 // call.
 @(export)
 mdcore_selection_reader_copy :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	return source_copy(cast(^Ctx)handle, document.selection_reader_copy, length)
 }
 
@@ -6991,7 +6996,7 @@ front_rows_copy :: proc(ctx: ^Ctx) {
 // See the header: an SVG drawing that the core draws itself.
 @(export)
 mdcore_svg_open :: proc "c" (bytes: [^]u8, length: c.long) -> rawptr {
-	context = runtime.default_context()
+	context = base.core_context()
 	if bytes == nil || length <= 0 {
 		return nil
 	}
@@ -7010,21 +7015,21 @@ mdcore_svg_info :: proc "c" (handle: rawptr, width, height, duration: ^f64, repe
 // See the header.
 @(export)
 mdcore_svg_draw :: proc "c" (handle: rawptr, time: f64, width, height: c.long, pixels: [^]u8, bytes_per_row: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	return svg.draw(cast(^svg.Svg)handle, time, int(width), int(height), pixels, int(bytes_per_row))
 }
 
 // See the header.
 @(export)
 mdcore_svg_state :: proc "c" (handle: rawptr, time: f64) -> u64 {
-	context = runtime.default_context()
+	context = base.core_context()
 	return svg.state(cast(^svg.Svg)handle, time)
 }
 
 // See the header.
 @(export)
 mdcore_svg_close :: proc "c" (handle: rawptr) {
-	context = runtime.default_context()
+	context = base.core_context()
 	svg.close(cast(^svg.Svg)handle)
 }
 
@@ -7040,7 +7045,7 @@ Host_Messages :: struct {
 // See the header.
 @(export)
 mdcore_set_figure_messages :: proc "c" (handle: rawptr, words: ^Host_Messages) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7079,7 +7084,7 @@ clear_alert_titles :: proc(page: ^layout.Layout) {
 
 @(export)
 mdcore_set_alert_titles :: proc "c" (handle: rawptr, pairs: [^]cstring, count: c.long) {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7130,7 +7135,7 @@ figure_lay_out :: proc(ctx: ^Ctx, block: int) {
 // See the header. It never waits, as `mdcore_code_block_at` does not.
 @(export)
 mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	if !sync.try_lock(&ctx.lock) {
 		return -1
@@ -7147,7 +7152,7 @@ mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c
 // See the header.
 @(export)
 mdcore_figure_place :: proc "c" (handle: rawptr, block: c.long, out: ^Host_Figure) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7161,7 +7166,7 @@ mdcore_figure_place :: proc "c" (handle: rawptr, block: c.long, out: ^Host_Figur
 // See the header.
 @(export)
 mdcore_figure_zoom :: proc "c" (handle: rawptr, block: c.long, factor, x, y: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7181,7 +7186,7 @@ mdcore_figure_zoom :: proc "c" (handle: rawptr, block: c.long, factor, x, y: f64
 // See the header.
 @(export)
 mdcore_figure_pan :: proc "c" (handle: rawptr, block: c.long, dx, dy: f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7200,7 +7205,7 @@ mdcore_figure_pan :: proc "c" (handle: rawptr, block: c.long, dx, dy: f64) -> bo
 // See the header.
 @(export)
 mdcore_figure_reset :: proc "c" (handle: rawptr, block: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7215,7 +7220,7 @@ mdcore_figure_reset :: proc "c" (handle: rawptr, block: c.long) -> bool {
 // See the header.
 @(export)
 mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7233,7 +7238,7 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 // See the header.
 @(export)
 mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7245,7 +7250,7 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 // See the header.
 @(export)
 mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, width, height: ^f64) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -7264,7 +7269,7 @@ mdcore_figure_picture :: proc "c" (handle: rawptr, block: c.long, cg: rawptr, wi
 // See the header.
 @(export)
 mdcore_formula_svg :: proc "c" (handle: rawptr, block, cell, from: c.long, width, height, depth: ^f64, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)

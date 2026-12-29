@@ -1,6 +1,7 @@
 package renderer
 
 import gl "../../pkg/gles"
+import "../base"
 import "base:runtime"
 import "core:sync"
 import "core:sys/posix"
@@ -132,7 +133,7 @@ shared_free :: proc(s: ^Shared) {
 
 @(private)
 shared_release :: proc "c" (image: ^Shared_Image) {
-	context = runtime.default_context()
+	context = base.core_context()
 	hidden: bool
 	{
 		sync.guard(&shared.lock)

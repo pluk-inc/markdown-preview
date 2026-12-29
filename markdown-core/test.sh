@@ -49,7 +49,7 @@ for file in md4c entity; do
 done
 ar rcs "$WORK/libmdcore_md4c.a" "$WORK/md4c.o" "$WORK/entity.o"
 
-PACKAGES="extensions/syntax pkg/diagram src/document src/layout src/text src/svg src/source src/formula src/extension src/history extensions/mermaid"
+PACKAGES="extensions/syntax pkg/diagram src/base src/document src/layout src/text src/svg src/source src/formula src/extension src/history extensions/mermaid"
 echo "${*:-$PACKAGES}" | tr ' ' '\n' | xargs -n 1 -P 4 "$SRC/test.sh" --package
 
 if [ "$(uname)" != Darwin ] || [ $# -gt 0 ]; then

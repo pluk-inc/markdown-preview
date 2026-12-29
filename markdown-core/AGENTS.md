@@ -207,6 +207,11 @@ its subject.
 - The rules of the document model and the layout are in
   `guide/document-layout.md`; the rules of the render loop and the host
   view are in `guide/render-loop.md`.
+- An entry point starts with `context = base.core_context()`, not with the
+  default context of Odin: a check that fails then tells the host first
+  (`base/failure.odin`). The app answers with `fatalError`, because Sentry
+  reads a crash message only from Swift's library. The text of a check goes
+  into crash reports, so it never holds text of the document.
 
 ## Writing Odin
 

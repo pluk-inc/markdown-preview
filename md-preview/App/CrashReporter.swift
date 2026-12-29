@@ -1,4 +1,5 @@
 import Foundation
+import MDCore
 import Sentry
 
 enum CrashReporter {
@@ -21,7 +22,12 @@ enum CrashReporter {
         }
     }
 
+    private nonisolated static let coreFailed: @convention(c) (UnsafePointer<CChar>?) -> Void = { message in
+        fatalError(message.map { String(cString: $0) } ?? "")
+    }
+
     static func start(bundle: Bundle = .main) {
+        mdcore_set_failure_handler(coreFailed)
         guard isEnabled,
               !SentrySDK.isEnabled,
               let dsn = bundle.object(forInfoDictionaryKey: "SentryDSN") as? String,
