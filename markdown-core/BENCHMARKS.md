@@ -5674,3 +5674,14 @@ the walk of the caret still stops on `bench/short.md`: no difference that
 counts. `app.py`, ten launches: no difference that counts; short / long, to the
 committed frame 574 / 559 ms (the base 571 / 575), instructions 3011 / 3432
 million (the base 3056 / 3439), memory 72.3 / 92.0 MB (the base 72.0 / 91.8).
+
+## The message of a failed check for the host (2026-12-29, #980)
+
+Base `1f9a5812`, in turns, on a Mac in use. `core.py` with each case named, as
+the walk of the caret still stops on `bench/short.md`: a copy of all of the
+long text runs 49 % fewer instructions (0.41 to 0.37 ms), for a reason not
+looked for; one other marked row is a time with the same instructions.
+`app.py`, ten launches: the instructions for the short document are marked,
+-1.4 %, with runs up to 12 % apart. Short / long, to the committed frame
+593 / 489 ms (the base 555 / 501, not marked), instructions 3002 / 3434 million
+(the base 3043 / 3459), memory 72.0 / 92.0 MB (the base 72.0 / 91.8).

@@ -2704,3 +2704,6 @@ not rewrite the history.
 - **2026-12-29** — A document can have text and no block: raw HTML that
   shows nothing, after the caret left it. The caret stops there and no
   longer looks up a block, which ended the app (#979).
+- **2026-12-29** — A failed check of the core gives its file, line, and
+  numbers to the host (`mdcore_set_failure_handler`), and the app puts them
+  in the crash report. The report of #980 did not say what failed.
