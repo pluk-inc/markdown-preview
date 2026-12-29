@@ -664,13 +664,15 @@ final class NativeRendererView: NSView {
     /// a new style empties the core's page, and a callback before that
     /// frame would read the empty page.
     private var styleIsStale = false
+    private var showsReleaseNotes = false
 
     /// The style that the core has, for a control of the host on the
     /// page that looks as the text under it (the field of a label).
     private var coreStyle: NativeRendererStyle?
 
     private func giveStyleToCore() {
-        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, width: fillsWidth ? .fillsWidth : .column)
+        let style = NativeRendererStyle(appearance: effectiveAppearance, zoom: textZoom, width: fillsWidth ? .fillsWidth : .column,
+                                        releaseNotes: showsReleaseNotes)
         style.apply(to: ctx)
         coreStyle = style
         // The scroll view paints the page color. The system makes its edge
@@ -1565,7 +1567,7 @@ final class NativeRendererView: NSView {
     /// Shows a document. `keepsScroll` is for the same document again (the
     /// text after a click on a task, a file saved by another app): the
     /// reader stays where they are.
-    func open(_ markdown: String, keepsScroll: Bool) {
+    func open(_ markdown: String, keepsScroll: Bool, releaseNotes: Bool = false) {
         // A document whose rest is still parsed gets that text first: the
         // new text must be the last one that the core takes.
         finishLoading(tellsOwner: false)
@@ -1618,6 +1620,11 @@ final class NativeRendererView: NSView {
         // Of a large new document only the first part now, so its first
         // page is there at once (`StagedOpen`); all of it right after.
         let firstPart = keepsScroll ? nil : text.withUTF8 { StagedOpen.firstPartEnd($0) } ?? nil
+        if releaseNotes != showsReleaseNotes {
+            showsReleaseNotes = releaseNotes
+            styleIsStale = true
+        }
+        mdcore_set_release_notes(ctx, releaseNotes)
         Self.give(&text, upTo: firstPart, to: ctx)
         forgetImagesOfAnotherFolder()
         // Another document: Undo has no change of it, also when its text

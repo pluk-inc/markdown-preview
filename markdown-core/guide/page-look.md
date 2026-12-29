@@ -31,6 +31,37 @@ These came from the maintainer. Do not undo one without asking.
   8 bits that the extension made (which made a group at half opacity
   one level lighter, 246 for 245).
 
+## The page of release notes
+
+The app's release notes have the look of a changelog, the same as the web
+page's (`MarkdownHTML.releaseNotesCSS`): change one, change the other
+(2026-12-29, the maintainer's choice over the look of a plain document).
+
+- The host says that a document is release notes
+  (`mdcore_set_release_notes`), and only for a file that the reader cannot
+  edit: `document.release_shape` makes one block of the items of a list, so
+  an edit has no block to go to. A file of the reader that starts with the
+  marker is a plain document in the view. Paper goes by the marker alone.
+- Such a document is always parsed in full, and has no map to its source
+  (`block_map` gives nothing): a parse of a piece has other blocks.
+- The host gives the two fonts of the page only with release notes. They
+  cost time at a launch, and no other document has them.
+- The items are a `.Table` block with one column in the document. How many
+  stand side by side is known to the layout only (`Box.across`), so the
+  document does not change with the width of the window. The row of a cell
+  is `cell_row`, never `cell / columns`.
+- What a paragraph of an item is comes from its text (`release_part`): all
+  bold and first is the title, only links is the pills. Who shipped it is
+  read by the parser, from the class in the source (`Inline.Shipped` on the
+  avatars), so notes that an older app saved have it too. The name in it is
+  medium only in `<b>`: the parser gives a `<span>` no style.
+- The room of a pill is spacing after the character before it
+  (`text.Run.after`), and the caret stands in the middle of that spacing.
+  `pill_rect` is the one place that knows it, for the drawing and the click.
+- The gap after an avatar is a part of the room of its object: CoreText adds
+  no spacing after a character with a run delegate.
+- Paper does not crop an avatar that is not square; the view does.
+
 ## Open work
 
 Text alignment (2026-12-06, `layout.block_align`):

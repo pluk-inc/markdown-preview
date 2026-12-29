@@ -217,7 +217,7 @@ nonisolated enum ReleaseNotesFormatter {
             #"<img src="\#(MarkdownHTML.htmlEscape($0.avatarURL))" alt="">"#
         }.joined()
         let names = list(shippers.map { MarkdownHTML.htmlEscape($0.name) }, locale: locale)
-        return #"<span class="mdp-rn-shipped">\#(avatars)\#(MarkdownHTML.htmlEscape(label)) <span class="mdp-rn-name">\#(names)</span></span>"#
+        return #"<span class="mdp-rn-shipped">\#(avatars)\#(MarkdownHTML.htmlEscape(label)) <b class="mdp-rn-name">\#(names)</b></span>"#
     }
 
     private static func linkPills(_ links: [String], version: String) -> String {

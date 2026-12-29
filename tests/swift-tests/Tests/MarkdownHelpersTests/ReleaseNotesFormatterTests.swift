@@ -85,8 +85,8 @@ final class ReleaseNotesFormatterTests: XCTestCase {
             604: .init(name: "<b>Bo</b>", avatarURL: "https://a/2?v=4&s=96"),
         ]
         let markdown = ReleaseNotesFormatter.document([release], authors: authors)
-        XCTAssertTrue(markdown.contains(#"<span class="mdp-rn-shipped"><img src="https://a/1?v=4&amp;s=96" alt="">Shipped by <span class="mdp-rn-name">Ana</span></span>"#))
-        XCTAssertTrue(markdown.contains(#"Shipped by <span class="mdp-rn-name">&lt;b&gt;Bo&lt;/b&gt;</span>"#))
+        XCTAssertTrue(markdown.contains(#"<span class="mdp-rn-shipped"><img src="https://a/1?v=4&amp;s=96" alt="">Shipped by <b class="mdp-rn-name">Ana</b></span>"#))
+        XCTAssertTrue(markdown.contains(#"Shipped by <b class="mdp-rn-name">&lt;b&gt;Bo&lt;/b&gt;</b>"#))
         // Issue links and items without pull requests name no one.
         XCTAssertEqual(markdown.components(separatedBy: "Shipped by").count - 1, 2)
     }

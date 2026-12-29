@@ -200,6 +200,7 @@ text_equal :: proc(a, b: ^Text, a_links, b_links: []Target) -> bool {
 @(private)
 layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 	if a.shape != b.shape ||
+	   a.release != b.release ||
 	   a.aligned != b.aligned ||
 	   a.language != b.language ||
 	   len(a.cells) != len(b.cells) ||
@@ -221,7 +222,7 @@ layout_equal :: proc(a, b: ^Block, a_links, b_links: []Target) -> bool {
 // widths of the columns other numbers.
 @(private)
 compare_rows :: proc(change: ^Change, a, b: ^Block, a_links, b_links: []Target) {
-	if a.kind != .Table || a.shape != b.shape || a.columns == 0 || a.pictured || b.pictured || !slice.equal(a.aligns[:], b.aligns[:]) {
+	if !is_table(a) || a.shape != b.shape || a.columns == 0 || a.pictured || b.pictured || !slice.equal(a.aligns[:], b.aligns[:]) {
 		return
 	}
 	head, tail := same_rows(a.cells, b.cells, a.columns, a_links, b_links)
@@ -458,12 +459,12 @@ prepare :: proc(doc: ^Document, edit: Edit, reveal: Maybe(int) = nil) -> (p: Pen
 	tables := !doc.cells_cut && doc.cells_most <= MIN_TABLE_CELLS + len(p.source)
 	// An edit that can change where the front matter ends can move that
 	// end past the piece (a closing line that goes): a parse of all.
-	if doc.count > 0 && tables && !doc.hides && !doc.defs_marked && !doc.defs_cut && len(doc.links) <= 2 * doc.links_parsed + LINKS_SLACK && !hidden_changes(doc, p.edit.start, p.edit.end, p.source, len(edit.text)) {
+	if doc.count > 0 && tables && !doc.release && !doc.hides && !doc.defs_marked && !doc.defs_cut && len(doc.links) <= 2 * doc.links_parsed + LINKS_SLACK && !hidden_changes(doc, p.edit.start, p.edit.end, p.source, len(edit.text)) {
 		if prepare_rows(doc, &p) || prepare_piece(doc, &p) {
 			return
 		}
 	}
-	p.fresh = parse_owned(p.source, reveal, doc.line_breaks)
+	p.fresh = parse_owned(p.source, reveal, doc.line_breaks, doc.release)
 	// The document takes the source from `p`.
 	p.fresh.source = nil
 	p.first, p.count, p.added, p.base, p.all = 0, doc.count, p.fresh.count, 0, true

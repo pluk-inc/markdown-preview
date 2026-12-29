@@ -21,6 +21,8 @@ nonisolated struct NativeRendererStyle {
     private let bold: NSFont
     private let heading: NSFont
     private let code: NSFont
+    private let title: NSFont?
+    private let medium: NSFont?
     private var style = mdcore_style()
     /// The color of the page, which the host paints under the text.
     let pageColor: CGColor
@@ -84,7 +86,7 @@ nonisolated struct NativeRendererStyle {
     /// the light colors of the app, not the theme's: a theme can have
     /// light text (as the web view's print stylesheet does).
     @MainActor
-    static func paper(height: CGFloat, look: PaperLook) -> NativeRendererStyle {
+    static func paper(height: CGFloat, look: PaperLook, releaseNotes: Bool) -> NativeRendererStyle {
         var zoom: CGFloat = 1
         var theme = ThemeColorsSetting()
         var face = DocumentFontSetting.current
@@ -101,7 +103,7 @@ nonisolated struct NativeRendererStyle {
         }
         return NativeRendererStyle(appearance: look.appearance, zoom: zoom,
                                    width: .paper(height: height, look: look), theme: theme, face: face,
-                                   fallback: fallback)
+                                   fallback: fallback, releaseNotes: releaseNotes)
     }
 
     /// The current reader settings, for a view with the given appearance.
@@ -109,7 +111,8 @@ nonisolated struct NativeRendererStyle {
     /// does not have, other than the reader's, are for paper.
     @MainActor
     init(appearance: NSAppearance, zoom: CGFloat, width: Width = .column,
-         theme: ThemeColorsSetting = .current, face: DocumentFontSetting = .current, fallback: String? = nil) {
+         theme: ThemeColorsSetting = .current, face: DocumentFontSetting = .current, fallback: String? = nil,
+         releaseNotes: Bool = false) {
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let scheme: ThemeColorScheme = isDark ? .dark : .light
         let layout = ReaderLayoutSetting.current.effective
@@ -125,6 +128,8 @@ nonisolated struct NativeRendererStyle {
         body = font(weight: layout.boldText ? .semibold : .regular)
         bold = font(weight: .bold)
         heading = font(weight: .semibold)
+        medium = releaseNotes ? font(weight: .medium) : nil
+        title = releaseNotes ? DocumentFontSetting.newYork.nsFont(size: size) : nil
         code = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
 
         style.body_size = size
@@ -299,6 +304,8 @@ nonisolated struct NativeRendererStyle {
         style.bold_font = UnsafeRawPointer(Unmanaged.passUnretained(bold).toOpaque())
         style.heading_font = UnsafeRawPointer(Unmanaged.passUnretained(heading).toOpaque())
         style.code_font = UnsafeRawPointer(Unmanaged.passUnretained(code).toOpaque())
+        style.title_font = title.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }
+        style.medium_font = medium.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }
         mdcore_set_style(renderer, &style)
     }
 }

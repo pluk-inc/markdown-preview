@@ -103,6 +103,21 @@ block_frame :: proc(l: ^Layout, block, cell: int) -> (frame: Block_Frame, ok: bo
 // The rectangle of a cell of a table whose row is laid out.
 @(private = "file")
 cell_frame :: proc(part: ^Part, box: Box, b: ^document.Block, cell: int) -> (rect: Page_Rect, ok: bool) {
+	if box.across > 0 {
+		row := cell_row(box, b, cell)
+		left, right, bottom := max(f32), min(f32), min(f32)
+		for line in part.lines[part.rows[row].line:row_edge(part.rows, part.decor, box, row + 1).line] {
+			if part.paras[line.para].src == &b.cells[cell] {
+				left, right = min(left, line.x), max(right, line.x + line.line.width)
+				bottom = max(bottom, line.top + line.height)
+			}
+		}
+		if right < left {
+			return
+		}
+		top := part.rows[row].top
+		return {f64(left), part.top + f64(top), f64(right - left), f64(bottom - top)}, true
+	}
 	g := table_grid(part, box, b) or_return
 	row, column := cell / b.columns, cell % b.columns
 	if row >= len(g.rows) {
@@ -141,7 +156,7 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 	// row of the cell, where those of its other cells are too.
 	first, end := line_of_byte(part, box, b, src, from), box.line_end
 	if b.kind == .Table && box.row_end > box.row_first {
-		row := int(box.row_first) + cell / max(b.columns, 1)
+		row := cell_row(box, b, cell)
 		if row >= int(box.row_end) {
 			return
 		}

@@ -183,6 +183,11 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 		// The cells of the row at the point are side by side: each line
 		// of the row is a candidate.
 		first, end := lines_near(part, box, from_top)
+		if document.release_grid(b) {
+			if link, ok = pill_link_at(l, p, first, end, x, from_top); ok {
+				return
+			}
+		}
 		for i in first ..< end {
 			if link, ok = on_line(l, p, i, x, from_top); ok {
 				return

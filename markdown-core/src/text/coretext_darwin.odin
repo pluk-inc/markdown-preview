@@ -43,6 +43,9 @@ font_release :: proc(font: base.Font) {
 }
 
 font_equal :: proc(a, b: base.Font) -> bool {
+	if a == nil || b == nil {
+		return a == b
+	}
 	return bool(CF.Equal(CF.TypeRef(rawptr(a)), CF.TypeRef(rawptr(b))))
 }
 

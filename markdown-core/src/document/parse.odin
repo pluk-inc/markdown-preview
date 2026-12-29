@@ -196,8 +196,13 @@ parse :: proc(source: string) -> Document {
 
 // Parses a Markdown source that the document keeps: memory of the
 // allocator of the context, which goes with the document.
-parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false) -> Document {
-	return parse_piece(bytes, 0, len(bytes), line_breaks, reveal = reveal, at_start = true, whole = true)
+parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false, release := false) -> (doc: Document) {
+	doc = parse_piece(bytes, 0, len(bytes), line_breaks, reveal = reveal, at_start = true, whole = true)
+	doc.release = release
+	if release {
+		release_shape(&doc)
+	}
+	return
 }
 
 // Parses a piece of the source of a document that starts where a block

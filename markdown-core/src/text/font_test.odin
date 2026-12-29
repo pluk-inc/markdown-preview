@@ -22,3 +22,13 @@ test_the_font_of_code_has_a_semibold_and_an_italic_face :: proc(t: ^testing.T) {
 		testing.expect(t, abs(text_width("let x", made) - wide) < 0.01)
 	}
 }
+
+@(test)
+test_a_missing_font_is_equal_only_to_a_missing_font :: proc(t: ^testing.T) {
+	font := font_system(.Regular, 16)
+	defer font_release(font)
+	testing.expect(t, font_equal(nil, nil))
+	testing.expect(t, !font_equal(font, nil))
+	testing.expect(t, !font_equal(nil, font))
+	testing.expect(t, font_equal(font, font))
+}

@@ -381,6 +381,9 @@ object_room :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> text.Ob
 image_room :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked = {}) -> (room: text.Object, known: bool) {
 	width, height: f32
 	width, height, known = image_size(l, look, record, asked)
+	if look.release == .Shipped {
+		return avatar_room(l, look), known
+	}
 	_, _, x_height := text.font_metrics(font(l, .Regular, look.size))
 	below := max(height / 2 - x_height / 2, 0)
 	return {width, height - below, below}, known
@@ -411,7 +414,7 @@ image_show :: proc(l: ^Layout, look: Text_Look, span: document.Span, x, baseline
 		wide = min(wide, record.most)
 	}
 	quad.kind = .Picture
-	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}, base.ALL_PIXELS})
+	append(&l.shown, base.Shown_Picture{record.id, quad, {wide, max(i32(math.round(f32(wide) * record.height / record.width)), 1)}, look.release == .Shipped ? avatar_view(record.width, record.height) : base.ALL_PIXELS})
 }
 
 // Where the top of a line of text of a paragraph with no picture is
@@ -492,7 +495,7 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 		return
 	}
 	b := &l.doc.parts[p].blocks[slot]
-	if !b.pictured {
+	if !b.pictured || b.release != .None {
 		return
 	}
 	box := part.boxes[slot]
@@ -544,6 +547,6 @@ image_box :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> (record: 
 	record = image_picture(l, span)
 	room, known = image_room(l, look, record, image_asked(l, span))
 	high = room.ascent + room.descent
-	radius = min(IMAGE_RADIUS, room.width / 2, high / 2)
+	radius = min(look.release == .Shipped ? high : IMAGE_RADIUS, room.width / 2, high / 2)
 	return
 }

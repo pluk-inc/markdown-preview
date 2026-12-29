@@ -148,6 +148,7 @@ final class NativePaperSession {
     private let images: NativeImageStore
     /// The text, until the first layout gives it to the core.
     private var markdown: String?
+    private var showsReleaseNotes = false
     /// The settings of the last call, and its work.
     private var preparation: (paper: Paper, work: Task<Void, Error>)?
     /// The pages of the last layout.
@@ -229,10 +230,13 @@ final class NativePaperSession {
         defer { laysOut = false }
         let core = Core(ctx: ctx)
         if let text = markdown {
+            let isReleaseNotes = MarkdownHTML.isReleaseNotes(text)
+            showsReleaseNotes = isReleaseNotes
             // A parse of all of the document: off the main thread.
             markdown = nil
             await Self.offMain {
                 var text = text
+                mdcore_set_release_notes(core.ctx, isReleaseNotes)
                 NativeRendererView.give(&text, to: core.ctx)
             }
         }
@@ -265,7 +269,7 @@ final class NativePaperSession {
     /// Gives the core the style and the size of the text of a paper.
     private func resize(for paper: Paper) -> NativeRendererStyle {
         let height = paper.printable.height / paper.scale
-        let style = NativeRendererStyle.paper(height: height, look: paper.look)
+        let style = NativeRendererStyle.paper(height: height, look: paper.look, releaseNotes: showsReleaseNotes)
         style.apply(to: ctx)
         // Lines and shapes on quarters of a point: a print has more
         // pixels than a screen.

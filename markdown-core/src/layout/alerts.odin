@@ -192,7 +192,8 @@ Icon :: distinct u8
 CHEVRON_TURNS :: 12
 ICON_CLOSED :: Icon(len(document.Alert_Kind))
 ICON_OPEN :: ICON_CLOSED + CHEVRON_TURNS
-ICONS :: int(ICON_OPEN) + 1
+ICON_RELEASE :: ICON_OPEN + 1
+ICONS :: int(ICON_RELEASE) + len(Release_Icon)
 
 // The number of the shape of an icon in the gray atlas
 // (`text.cache_shape`).
@@ -207,11 +208,18 @@ alert_icon :: proc(l: ^Layout, icon: Icon) -> []base.Step {
 		return steps
 	}
 	segments := make([dynamic]svg.Segment, context.temp_allocator)
-	svg.path_segments(icon < ICON_CLOSED ? ALERT_ICONS[document.Alert_Kind(icon)] : ALERT_CHEVRON, &segments)
+	path := ALERT_CHEVRON
+	switch {
+	case icon < ICON_CLOSED:
+		path = ALERT_ICONS[document.Alert_Kind(icon)]
+	case icon >= ICON_RELEASE:
+		path = RELEASE_ICONS[Release_Icon(icon - ICON_RELEASE)]
+	}
+	svg.path_segments(path, &segments)
 	steps := make([]base.Step, len(segments))
 	// A chevron is turned to the right around its middle, a quarter turn
 	// for the open one: each point (x, y) is at (1 - y, x) then.
-	turn := icon > ICON_CLOSED ? f32(icon - ICON_CLOSED) / CHEVRON_TURNS * math.PI / 2 : 0
+	turn := icon > ICON_CLOSED && icon < ICON_RELEASE ? f32(icon - ICON_CLOSED) / CHEVRON_TURNS * math.PI / 2 : 0
 	sin, cos := math.sin(turn), math.cos(turn)
 	for s, i in segments {
 		p: [6]f32

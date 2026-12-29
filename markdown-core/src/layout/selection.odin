@@ -148,7 +148,7 @@ place_y :: proc(l: ^Layout, place: Place) -> (y: f64, ok: bool) {
 	found := line_of_byte(part, box, b, src, place.byte)
 	if found < 0 {
 		// An empty cell has no line: the top of its row.
-		if row := int(box.row_first) + place.cell / max(b.columns, 1); b.columns > 0 && row < int(box.row_end) {
+		if row := cell_row(box, b, place.cell); b.columns > 0 && row < int(box.row_end) {
 			return part.top + f64(part.rows[row].top), true
 		}
 		// The text of the block is another one now: its top.
@@ -296,19 +296,23 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 					}
 				}
 			}
-			row := row_at(part.rows, box, f32(at))
+			row := release_row_at(l, part, box, row_at(part.rows, box, f32(at)), f32(at))
 			// A point at the height of a row is at the text of the cell of
 			// its column: the nearest line of that cell, and not a line of
 			// another cell of the row that is nearer in height (a cell of
 			// one line beside one of two). A point left or right of the
 			// table is at the first or the last column.
 			b := &l.doc.parts[p].blocks[slot]
-			if frame, framed := table_frame_of(part, box, b); framed && f32(at) >= part.rows[box.row_first].top && f32(at) < frame_bottom(part.decor, box) {
-				column := 0
-				for column < b.columns - 1 && x >= column_right(frame, b, column) {
-					column += 1
+			frame, framed := table_frame_of(part, box, b)
+			if (framed || box.across > 0) && f32(at) >= part.rows[box.row_first].top && f32(at) < frame_bottom(part.decor, box) {
+				column, columns := release_column_at(l, box, x), int(box.across)
+				if framed {
+					columns = b.columns
+					for column < columns - 1 && x >= column_right(frame, b, column) {
+						column += 1
+					}
 				}
-				if cell := (row - int(box.row_first)) * b.columns + column; cell < len(b.cells) {
+				if cell := (row - int(box.row_first)) * columns + column; cell < len(b.cells) {
 					scan(l, part, box, p, slot, row, x, y, &local, &b.cells[cell])
 				}
 			}
@@ -718,7 +722,7 @@ line_of_byte :: proc(part: ^Part, box: Box, b: ^document.Block, src: ^document.T
 		// In a table, the lines of the row of the cell only.
 		first, end := box.line_first, box.line_end
 		if box.row_end > box.row_first {
-			row := int(box.row_first) + document.cell_of(b, src) / max(b.columns, 1)
+			row := cell_row(box, b, document.cell_of(b, src))
 			if row < int(box.row_first) || row >= int(box.row_end) {
 				return
 			}

@@ -17,6 +17,9 @@ import "core:unicode/utf8"
 // also the marks of the styles of the text, in the order of their first
 // marks.
 block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, images: ^[dynamic]Image_Source = nil) -> (places: [dynamic]Place) {
+	if doc.release {
+		return
+	}
 	fresh, _, text, base := block_parse(doc, block, &places, pairs, false, images)
 	block_places(doc, block, &places, pairs, text[:], base)
 	if images != nil {
@@ -32,6 +35,9 @@ block_map :: proc(doc: ^Document, block: int, pairs: ^[dynamic]Pair = nil, image
 // a parse of the lines around the block, as `block_map` makes. The
 // caller deletes the result.
 block_lines :: proc(doc: ^Document, block: int) -> (lines: [dynamic]Text_Line) {
+	if doc.release {
+		return
+	}
 	places: [dynamic]Place
 	defer delete(places)
 	fresh, _, _, base := block_parse(doc, block, &places, nil, false, lines = &lines)
