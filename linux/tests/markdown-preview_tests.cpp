@@ -1727,6 +1727,99 @@ private slots:
         QCOMPARE(app.warnings, QStringList());
     }
 
+    void tablesCopyAndResize() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("language"), "da\n"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray cells = "| Name | Value |\n| --- | --- |\n| one two three four five six | **2** |\n| three | 4 |";
+        const QByteArray source = "# Title\n\nText\n\n" + cells + "\n\n" + QByteArray("End\n\n").repeated(60);
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto number = [&](const char *key) { return page->table().value(key).toReal(); };
+        const auto scene = [&](qreal x, qreal y) { return page->mapToScene(QPointF(x, y)).toPoint(); };
+        const auto overTable = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, scene(page->width() / 2 - 300, y));
+                QTest::mouseMove(window, scene(page->width() / 2 - 200, y));
+                if (!page->table().isEmpty() && y > number("y") - page->contentY() + 4)
+                    return true;
+            }
+            return false;
+        };
+
+        QVERIFY(page->table().isEmpty());
+        QTRY_VERIFY(overTable());
+        QTRY_VERIFY(part("tablePill") && part("tablePill")->isVisible());
+        auto *pill = part("tablePill");
+        const QRectF table(number("x"), number("y") - page->contentY(), number("width"), number("height"));
+        QCOMPARE(pill->y() + pill->height(), std::round(table.top()) - 8);
+        QVERIFY(std::abs(pill->x() + pill->width() - table.right()) <= 1);
+        for (qreal y = table.top() + 4; y > table.top() - 24; y -= 4)
+            QTest::mouseMove(window, scene(table.right() - 14, y));
+        QVERIFY(pill->isVisible());
+        auto *copy = part("tableCopy");
+        QTest::mouseClick(window, Qt::LeftButton, {}, copy->mapToScene(QPointF(12, 12)).toPoint());
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed().toUtf8(), cells);
+        QCOMPARE(copy->property("glyph").toString(), QString("copied"));
+        QVERIFY(!page->copyTable(-1));
+        QTest::mouseMove(window, scene(table.center().x(), page->height() - 10));
+        QTRY_VERIFY(!pill->isVisible());
+
+        const qreal row = table.top() + 12;
+        const auto edgeNear = [&](qreal from) {
+            for (qreal x = from; x < page->width(); x += 2) {
+                QTest::mouseMove(window, scene(x, row));
+                QTest::qWait(1);
+                if (page->cursor().shape() == Qt::SplitHCursor)
+                    return x + 2;
+            }
+            return -1.;
+        };
+        const qreal edge = edgeNear(table.left() + 10);
+        QVERIFY(edge > 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(edge, row));
+        QTRY_VERIFY(!pill->isVisible());
+        QTest::mouseMove(window, scene(edge + 30, row));
+        QTest::mouseMove(window, scene(edge + 60, row));
+        QCOMPARE(page->cursor().shape(), Qt::SplitHCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTRY_VERIFY(!page->table().isEmpty());
+        QTRY_COMPARE(number("width"), table.width() + 60);
+        QVERIFY(!page->hasSelection());
+
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTest::mouseMove(window, scene(edge + 40, row));
+        QTest::mouseMove(window, scene(edge + 62, row));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(edge + 62, row));
+        QTRY_COMPARE(number("width"), table.width() + 60);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+        QTest::mouseDClick(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTest::mouseMove(window, scene(edge + 62, row));
+        QTest::mouseMove(window, scene(table.left() + 14, row));
+        QTRY_VERIFY(!page->table().isEmpty() && number("width") < table.width());
+        QCOMPARE(page->markdown(), source);
+
+        page->jumpTo(number("y") + 30);
+        QTest::mouseMove(window, scene(table.left() + 20, 8));
+        QTest::mouseMove(window, scene(table.left() + 24, 10));
+        QTRY_VERIFY(!page->table().isEmpty());
+        QVERIFY(!pill->isVisible() || pill->y() == 8);
+        page->reload("Text\n");
+        QVERIFY(page->table().isEmpty());
+
+        page->setEditing(true);
+        page->apply("table");
+        QVERIFY2(page->markdown().contains("| Kolonne 1 | Kolonne 2 |"), page->markdown());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
     void closedDiagramsGiveTheirMemoryBack() {
         QTemporaryDir dir;
         App app(dir.path());

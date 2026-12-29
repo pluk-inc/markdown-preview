@@ -152,7 +152,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close(); if (diagramTools.item) diagramTools.item.close() }
+    function closeBoxes() { linkBox.close(); codeTools.close(); diagramTools.item?.close(); tableTools.item?.close() }
 
     Connections {
         target: backend
@@ -278,6 +278,12 @@ ApplicationWindow {
             anchors.fill: parent
             active: page.figure.id !== undefined || item
             sourceComponent: DiagramTools { page: win.page }
+        }
+        Loader {
+            id: tableTools
+            anchors.fill: parent
+            active: page.table.id !== undefined || item
+            sourceComponent: TableTools { page: win.page }
         }
 
         SlimScrollBar {

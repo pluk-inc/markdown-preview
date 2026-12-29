@@ -11,6 +11,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "frames.h"
@@ -43,6 +44,7 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
+    Q_PROPERTY(QVariantMap table READ table NOTIFY tableChanged)
     Q_PROPERTY(QVariantMap search MEMBER m_search)
 
 public:
@@ -119,6 +121,9 @@ public:
     Q_INVOKABLE void resetFigure(qlonglong id);
     Q_INVOKABLE bool copyFigure(qlonglong id);
 
+    QVariantMap table() const;
+    Q_INVOKABLE bool copyTable(qlonglong id);
+
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
@@ -139,6 +144,7 @@ signals:
     void headingChanged();
     void codeChanged();
     void figureChanged();
+    void tableChanged();
     void documentRequested(const QString &path, const QString &fragment, bool newTab);
     void menuRequested(qreal x, qreal y);
 
@@ -181,6 +187,7 @@ private:
     void updateFormat();
     void showSource();
     bool toggleTask(const QPointF &at);
+    bool insertTable();
     struct Place {
         int width = 0, height = 0;
         qreal left = 0, top = 0, scale = 0;
@@ -238,6 +245,17 @@ private:
     bool pressFigure(bool twice);
     bool dragFigure(const QPointF &to);
     bool dropFigure();
+    using ColumnEdge = std::pair<long, long>;
+    long tableNear(const QPointF &pointer, mdcore_table_cell *cell) const;
+    void updateTable();
+    void showTable(const std::optional<mdcore_table_cell> &table);
+    void releaseTable();
+    void showColumnEdge(const std::optional<ColumnEdge> &edge);
+    void setColumn(const mdcore_table_edge &edge, qreal width);
+    void moveColumn();
+    bool pressColumn(int presses);
+    bool dragColumn(const QPointF &to);
+    bool dropColumn();
     void wheelZooms(QWheelEvent *event);
     void zoomWaiting();
     bool pinchFigure(QNativeGestureEvent *event);
@@ -309,6 +327,15 @@ private:
         qreal steps, up;
     };
     std::optional<Wheel> m_wheelWaits;
+
+    struct ColumnDrag {
+        mdcore_table_edge edge;
+        qreal from;
+        std::optional<qreal> width;
+    };
+    std::optional<mdcore_table_cell> m_table;
+    std::optional<ColumnDrag> m_columnDrag;
+    std::optional<ColumnEdge> m_columnEdge;
 
     WebPictures m_web;
     struct ImageSize {

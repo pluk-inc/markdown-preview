@@ -357,6 +357,7 @@ void MarkdownPage::updatePolish() {
         layOut();
     else if (m_rests)
         ask();
+    moveColumn();
     update();
 }
 
@@ -671,7 +672,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
             followLink(QByteArray(link, length), true);
         return;
     }
-    if (event->button() != Qt::LeftButton || pressFigure(presses == 2))
+    if (event->button() != Qt::LeftButton || pressFigure(presses == 2) || pressColumn(presses))
         return;
     m_down = m_pointer;
     m_presses = presses;
@@ -706,7 +707,7 @@ void MarkdownPage::mousePressEvent(QMouseEvent *event) {
 void MarkdownPage::mouseDoubleClickEvent(QMouseEvent *event) { press(event, 2); }
 
 void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
-    if (dragFigure(event->position()) || !m_pressed || !core())
+    if (dragFigure(event->position()) || dragColumn(event->position()) || !m_pressed || !core())
         return;
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
@@ -722,7 +723,7 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton || dropFigure() || !m_pressed || !core())
+    if (event->button() != Qt::LeftButton || dropFigure() || dropColumn() || !m_pressed || !core())
         return;
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
@@ -758,6 +759,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
 void MarkdownPage::mouseUngrabEvent() {
     m_pressed = m_dragging = false;
     dropFigure();
+    dropColumn();
     updateMoving();
 }
 
@@ -773,9 +775,17 @@ void MarkdownPage::updateCursor() {
         setCursor(Qt::ClosedHandCursor);
         return;
     }
-    switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
-    case MDCORE_POINTER_BUSY:
-        break;
+    if (m_columnDrag) {
+        setCursor(Qt::SplitHCursor);
+        return;
+    }
+    mdcore_table_edge edge{};
+    const mdcore_pointer shape = mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, &edge);
+    if (shape == MDCORE_POINTER_BUSY)
+        return;
+    const bool onEdge = shape == MDCORE_POINTER_COLUMN && !m_moving && m_codePoint;
+    showColumnEdge(onEdge ? std::optional(ColumnEdge{edge.id, edge.column}) : std::nullopt);
+    switch (shape) {
     case MDCORE_POINTER_TEXT:
         setCursor(Qt::IBeamCursor);
         break;
@@ -783,6 +793,9 @@ void MarkdownPage::updateCursor() {
     case MDCORE_POINTER_NOTE:
     case MDCORE_POINTER_PICTURE:
         setCursor(m_editing && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier) ? Qt::IBeamCursor : Qt::PointingHandCursor);
+        break;
+    case MDCORE_POINTER_COLUMN:
+        setCursor(onEdge ? Qt::SplitHCursor : Qt::ArrowCursor);
         break;
     case MDCORE_POINTER_FIGURE:
         setCursor(m_editing ? Qt::ArrowCursor : Qt::OpenHandCursor);

@@ -116,6 +116,15 @@ border as far from that fill as the border of the block is from the page
 (`Theme::codeBlock`, `Theme::codePillBorder`). While editing, the language opens a list
 (`codelanguages.cpp`), and a name that is not in it can be typed.
 
+## Tables
+
+`TableTools.qml` shows Copy above the table under the pointer, out of the table,
+as the Mac app does: a pointer that comes down to a table finds it there, and it
+stays at the top of the view on a long table. Copy takes the Markdown.
+`src/pagetables.cpp` asks the core for the table and moves the edges of the
+columns: a drag gives a column another width, and stops at the width it had. A
+double click fits the column to its header. The widths are not saved.
+
 ## Diagrams
 
 `DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
