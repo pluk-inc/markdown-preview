@@ -18,4 +18,4 @@ The first Markdown Preview for Linux: a fast, native reader and editor for Markd
 - **Tabs.** Open several documents in one window, move their tabs, and reopen one that you closed ([#945](https://github.com/pluk-inc/markdown-preview/pull/945)).
 - **Outline, Files, and Favorite Folders.** The sidebar shows the headings of the document or the files of its folder, and switches between the folders you keep ([#937](https://github.com/pluk-inc/markdown-preview/pull/937), [#946](https://github.com/pluk-inc/markdown-preview/pull/946)).
 - **Open Markdown Files by Default.** The app asks once whether to open Markdown files, and the menu has the choice later ([#949](https://github.com/pluk-inc/markdown-preview/pull/949)).
-- **About Markdown Preview.** The menu shows the version of the app and the links of the project ([#PRNUM](https://github.com/pluk-inc/markdown-preview/pull/PRNUM)).
+- **About Markdown Preview.** The menu shows the version of the app and the links of the project ([#954](https://github.com/pluk-inc/markdown-preview/pull/954)).
