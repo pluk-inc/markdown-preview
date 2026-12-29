@@ -382,6 +382,7 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
         if (data.boolValue) {
             polish();
         } else {
+            ++m_expansion;
             stopMotion();
             leaveCode();
             m_rests = true;

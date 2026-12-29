@@ -33,7 +33,16 @@ ApplicationWindow {
             requestActivate()
         }
     }
-    function toggleFull() { full ? showNormal() : showFullScreen() }
+    function keepSize() {
+        if (visibility === Window.Windowed) {
+            kept.width = width
+            kept.height = height
+        }
+    }
+    function toggleFull() {
+        keepSize()
+        full ? showNormal() : showFullScreen()
+    }
     function copy() {
         if (hasTable && page.hasSelection)
             page.copy()
@@ -67,12 +76,7 @@ ApplicationWindow {
     Material.background: theme.background
     Material.foreground: theme.foreground
 
-    onClosing: {
-        if (visibility === Window.Windowed) {
-            kept.width = width
-            kept.height = height
-        }
-    }
+    onClosing: keepSize()
     Settings {
         id: kept
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/markdown-preview/window.conf"
