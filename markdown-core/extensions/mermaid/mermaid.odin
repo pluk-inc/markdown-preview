@@ -7,7 +7,7 @@
 // the types of the upstream are ported).
 //
 // The figure is made as the web page makes it
-// (`md-preview/Rendering/MarkdownHTML+Mermaid.swift`): the text of the
+// (`macos/md-preview/Rendering/MarkdownHTML+Mermaid.swift`): the text of the
 // page at its size, the direction of the author kept, and the colors of
 // the theme in the variables that the SVG reads, with the recipe of the
 // web page (`MarkdownHTML.diagramColorVariables`).

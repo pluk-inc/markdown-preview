@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const repo = path.resolve(here, '../../../..');
-const vendor = path.join(repo, 'md-preview/Vendor/Highlight');
+const vendor = path.join(repo, 'macos/md-preview/Vendor/Highlight');
 const build = fs.readdirSync(vendor).find((name) => name.endsWith('.min.js'));
 export const version = fs.readFileSync(path.join(vendor, fs.readdirSync(vendor).find((name) => name.endsWith('-VERSION'))), 'utf8').trim();
 export const highlighter = createRequire(import.meta.url)(path.join(vendor, build));
@@ -20,7 +20,7 @@ const ITALIC = 1, BOLD = 2, ADDED = 4, DELETED = 8;
 
 // The text of the app's style sheet, as the Swift source has it.
 export const sheet = /static let highlightThemeCSS = """\n([\s\S]*?)\n\s*"""/.exec(
-  fs.readFileSync(path.join(repo, 'md-preview/Rendering/MarkdownHTML+Highlight.swift'), 'utf8'))[1];
+  fs.readFileSync(path.join(repo, 'macos/md-preview/Rendering/MarkdownHTML+Highlight.swift'), 'utf8'))[1];
 
 // The rules of the app's style sheet: selectors of classes (a compound, or
 // an ancestor compound and a compound), and what they set.

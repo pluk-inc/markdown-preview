@@ -1,7 +1,7 @@
 // The colors of the scopes: which role a scope of a grammar has. The web
 // page gives each span of the highlighter one or more classes and colors
 // them with a style sheet (`MarkdownHTML.highlightThemeCSS` in
-// `md-preview/Rendering/MarkdownHTML+Highlight.swift`). `RULES` is that
+// `macos/md-preview/Rendering/MarkdownHTML+Highlight.swift`). `RULES` is that
 // style sheet as a table, and `style_under` reads it as a browser reads
 // the sheet. The oracle writes the rules that it read from the style
 // sheet, and the text of the sheet, to `oracle/expected/rules.json`

@@ -1,7 +1,7 @@
 # Markdown core — agent guide
 
 Read this before you change `markdown-core/` or the native renderer's host
-code in `md-preview/Features/NativeRenderer/`. It says where the work
+code in `macos/md-preview/Features/NativeRenderer/`. It says where the work
 stands, what was decided for all of the core, and the rules for all of its
 code. The decisions, the rules, and the open work of one subject are in a
 file of `guide/` (see Subjects): read the file of the subject that you
@@ -34,7 +34,7 @@ finds something that does not work.
 
 | | |
 | --- | --- |
-| Where | `markdown-core/` (the core), `md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
+| Where | `markdown-core/` (the core), `macos/md-preview/Features/NativeRenderer/` (the host view and the style), a switch in `ContentViewController.display` |
 | How a reader gets it | Settings → Advanced → "Use the classic renderer" (on for the web view; `RendererSetting`, key `MarkdownPreview.renderer`, `web` or `native`). The first launch of a build with `RendererSetting.startNativeOnce` stores `native` in every install, also over a stored `web`, one time only; a choice after that stays. With no Metal device it stores nothing, and `web` is the fallback. The call must come before the first read of `RendererSetting.current`. It is a stored value and not a native fallback, because a fallback needs a Metal check on the main thread at each launch. |
 | For one launch | `--args -MarkdownPreview.renderer native` |
 | First pull request | #665 |
@@ -272,7 +272,7 @@ release.
 ```bash
 markdown-core/test.sh                      # unit tests, no window
 markdown-core/test.sh src/text             # the tests of some packages
-xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
+xcodebuild -project macos/md-preview.xcodeproj -scheme md-preview -configuration Debug build
 ```
 
 Then look at it in the app in the background (Cua Driver, see the root
@@ -293,12 +293,12 @@ Things that cost time before:
   after a dark mode check.
 - The first launch after a build can need more than five seconds to show a
   window.
-- `tests/test-mode-transitions.py` copies the zoom functions and the zoom
+- `macos/tests/test-mode-transitions.py` copies the zoom functions and the zoom
   callback out of `ContentViewController` into a stub class. A new member
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- `ci_scripts/` is for Xcode Cloud workflows with the Build action, not
+- `macos/ci_scripts/` is for Xcode Cloud workflows with the Build action, not
   Archive: that runs the Sentry upload phase. `ci_post_clone.sh` installs
   Odin. Xcode Cloud takes the package versions from the `Package.resolved`
   of the project and never resolves them, so commit that file with each
@@ -313,8 +313,8 @@ Things that cost time before:
   build of the app is half of a run, so there are two workflows:
   - `macOS tests` builds the scheme `macos-tests`, which is only the small
     service `quick-look-web-pictures`, and runs `swift core`. It starts for
-    a pull request that changes `md-preview/`, `quick-look/`,
-    `quick-look-web-pictures/`, `markdown-core/`, `tests/`, or `samples/`
+    a pull request that changes `macos/`, `markdown-core/`, `tests/`, or
+    `samples/`
     (a newer push stops the older build).
   - `macOS app` builds the scheme `md-preview` with no checks. It starts for
     a push to `main`, so a compile fault of the app that no test compiles

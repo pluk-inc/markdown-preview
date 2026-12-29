@@ -5,14 +5,14 @@ on:
     paths:
       - markdown-core/**
       - samples/**
-      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - macos/md-preview/Rendering/MarkdownHTML+Highlight.swift
       - .github/workflows/core-linux.yml
   push:
     branches: [main]
     paths:
       - markdown-core/**
       - samples/**
-      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - macos/md-preview/Rendering/MarkdownHTML+Highlight.swift
       - .github/workflows/core-linux.yml
 
 concurrency:

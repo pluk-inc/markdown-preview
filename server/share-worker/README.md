@@ -15,11 +15,11 @@ document with the app's own stylesheet and renderers:
 - `viewer/generated/` holds the app's `MarkdownHTML` stylesheet and its code
   and math renderers, exported by the Swift test `ShareViewerKitTests`, which
   fails when they drift. Regenerate with
-  `MDP_WRITE_VIEWER_KIT=1 swift test --package-path tests/swift-tests --filter ShareViewerKitTests`.
+  `MDP_WRITE_VIEWER_KIT=1 swift test --package-path macos/tests/swift-tests --filter ShareViewerKitTests`.
 - `npm run build:viewer` (it runs before `dev`, `test`, and `deploy`)
   bundles the viewer into `public/`, which is not committed: `boot.js`, one
   stylesheet, and one script (DOMPurify, the renderers, and `main.js`), with
-  highlight.js and KaTeX from `md-preview/Vendor` next to them. They go in
+  highlight.js and KaTeX from `macos/md-preview/Vendor` next to them. They go in
   `public/s/_viewer/assets/` as `name.<content hash>.ext`, served with a
   one-year immutable `Cache-Control`, so a file keeps its name (and stays
   cached) until its content changes.

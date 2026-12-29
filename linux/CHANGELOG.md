@@ -1,7 +1,7 @@
 # Changelog of Markdown Preview for Linux
 
 The Linux app has its own version numbers and releases (tags `linux-vX.Y.Z`).
-The macOS app has its own in [`CHANGELOG.md`](../CHANGELOG.md).
+The macOS app has its own in [`macos/CHANGELOG.md`](../macos/CHANGELOG.md).
 
 ## [Unreleased] – First beta for Linux
 
