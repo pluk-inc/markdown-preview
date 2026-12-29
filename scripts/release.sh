@@ -120,7 +120,7 @@ if [[ ! -d "$PROJECT" ]]; then
     echo "  ✗ no Xcode project at $PROJECT"
     exit 1
 fi
-if ! grep -qE '^POSTHOG_PROJECT_TOKEN *= *[^ ]' "$SECRETS" 2>/dev/null; then
+if ! grep -qE '^[[:space:]]*POSTHOG_PROJECT_TOKEN[[:space:]]*=[[:space:]]*phc_[[:alnum:]]' "$SECRETS" 2>/dev/null; then
     echo "  ✗ no POSTHOG_PROJECT_TOKEN in $SECRETS"
     echo "    without it the release builds with no usage analytics and no error"
     exit 1
