@@ -29,26 +29,11 @@ GitHub builds and publishes the Linux app; the macOS app is still released from 
 
 The two secrets belong in the GitHub environment `linux-stores`. Never set them, or the variables, without being asked.
 
-Omarchy installs the same Arch package, and can also list it in its own repository, `omacom/omarchy-pkgs`. After the first release, a person opens a PR there that adds `pkgbuilds/markdown-preview/` with two files: the PKGBUILD of the release's `arch` artifact, which has the checksums, and `.omarchy/package.json`, which tells Omarchy's bot where later releases are:
-
-```json
-{
-  "source": "local",
-  "upstream": {
-    "watch": {
-      "github": "pluk-inc/markdown-preview",
-      "pattern": "linux-v(?P<version>[0-9]+(?:\\.[0-9]+)*)",
-      "allow_prerelease": true
-    }
-  }
-}
-```
-
-The bot changes only the version, so a change of dependencies needs a PR there too.
+Package by format, not by distribution: the Arch package is for Arch and what is based on it, Omarchy too, and the snap is for the rest. Add no recipe for a single distribution without being asked.
 
 Flathub: not set up. Its rules forbid a manifest that AI wrote or helped to write and a submission that AI opens, and it takes no beta as a new app. A person writes and submits it, and says which parts of the app AI wrote. Do not write that manifest.
 
-When the beta ends, remove the badge of the About box, `--prerelease` and `--release=beta` in the workflow, `allow_prerelease` in Omarchy's `package.json`, and the word in `snap/snapcraft.yaml` and the PKGBUILD.
+When the beta ends, remove the badge of the About box, `--prerelease` and `--release=beta` in the workflow, and the word in `snap/snapcraft.yaml` and the PKGBUILD.
 
 The rest of this skill is about the macOS app.
 

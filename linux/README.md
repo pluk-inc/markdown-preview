@@ -25,9 +25,9 @@ with no copy, and where the page was.
 
 ## Packages
 
-`packaging/arch/` is the recipe of the AUR and of Omarchy's package repository,
-and `snap/snapcraft.yaml` at the root of this repository is the one of the Snap
-Store. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
+`packaging/arch/` is the recipe for Arch and what is based on it, such as
+Omarchy, and `snap/snapcraft.yaml` at the root of this repository is the one for
+the rest. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
 also publishes them (`.github/workflows/linux-release.yml`).
 
 The snap brings the Qt of Ubuntu 26.04 (6.10). In that version
