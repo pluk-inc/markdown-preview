@@ -249,8 +249,6 @@ Box :: struct {
 	// The block before it had empty lines when it was laid out, which
 	// are the space above it (`space_above`).
 	after_empty:             bool,
-	// The grid of release notes, a table with no frame: how many of
-	// its cells are side by side (release.odin). 0 for each other block.
 	across:                  u8,
 	// A table on paper whose columns do not fit at their least widths:
 	// how much smaller its records are than the layout made them
@@ -997,7 +995,6 @@ Text_Look :: struct {
 	using _:     struct #raw_union {
 		// Of a text of no source: what it is.
 		unsourced: Unsourced,
-		// Of a text of release notes: which one.
 		release:   Release_Text,
 	},
 	// How wide a picture in the text can be at most, in points: the

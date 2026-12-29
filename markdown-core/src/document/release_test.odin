@@ -103,6 +103,20 @@ test_a_selection_in_release_notes_is_text :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_a_copy_of_all_items_of_release_notes_ends_with_the_last_one :: proc(t: ^testing.T) {
+	doc := parse("")
+	defer destroy(&doc)
+	doc.release = true
+	apply(&doc, edit_between(doc.source, NOTES))
+	out: [dynamic]u8
+	defer delete(out)
+	reader_copy(&doc, {block = 7}, {block = 7, cell = 1, byte = len("B\nText of b.")}, &out)
+	copied := strings.trim_space(string(out[:]))
+	testing.expect(t, strings.has_prefix(copied, "- **A**"))
+	testing.expectf(t, strings.has_suffix(copied, "- **B**\n\n  Text of b."), "the copy is %q", copied)
+}
+
+@(test)
 test_the_marker_alone_changes_no_document :: proc(t: ^testing.T) {
 	doc := parse(NOTES)
 	defer destroy(&doc)

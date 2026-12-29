@@ -192,8 +192,6 @@ Icon :: distinct u8
 CHEVRON_TURNS :: 12
 ICON_CLOSED :: Icon(len(document.Alert_Kind))
 ICON_OPEN :: ICON_CLOSED + CHEVRON_TURNS
-// The icons of the pills of release notes come after them
-// (`RELEASE_ICONS`).
 ICON_RELEASE :: ICON_OPEN + 1
 ICONS :: int(ICON_RELEASE) + len(Release_Icon)
 

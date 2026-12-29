@@ -87,6 +87,7 @@ release_items :: proc(doc: ^Document, blocks: []Block, first: int) -> (end: int)
 	for end < len(blocks) && blocks[end].list_depth > 0 {
 		end += 1
 	}
+	list_end := blocks[end - 1].source + int(blocks[end - 1].lines)
 	cells: [dynamic]Text
 	defer delete(cells)
 	source, pictured, grid := blocks[first].source, false, Release_Role.None
@@ -128,8 +129,7 @@ release_items :: proc(doc: ^Document, blocks: []Block, first: int) -> (end: int)
 		}
 		append(&cells, texts_joined(blocks[item:at]))
 	}
-	last := blocks[end - 1]
-	flush(doc, &cells, grid, source, last.source + int(last.lines), pictured)
+	flush(doc, &cells, grid, source, list_end, pictured)
 	return
 }
 

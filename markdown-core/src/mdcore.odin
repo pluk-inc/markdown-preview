@@ -1004,7 +1004,6 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	ctx.plain_valid = false
 }
 
-// See the header.
 @(export)
 mdcore_set_release_notes :: proc "c" (handle: rawptr, on: bool) {
 	context = runtime.default_context()
