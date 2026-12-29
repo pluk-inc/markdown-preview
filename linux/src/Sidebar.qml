@@ -195,6 +195,7 @@ FocusScope {
                     showMarked()
             }
             marked: sidebar.page.heading
+            onMarkedChanged: follow()
             onChosen: row => sidebar.choose(row)
             delegate: SidebarRow {
                 required property var modelData
@@ -214,6 +215,7 @@ FocusScope {
             emptyText: qsTr("No Markdown files")
             model: sidebar.files
             marked: sidebar.files.currentRow
+            Connections { target: sidebar.files; function onRevealed() { fileList.follow() } }
             onChosen: (row, newTab) => sidebar.choose(row, newTab)
             onChosenTwice: row => {
                 const entry = sidebar.files.at(row)

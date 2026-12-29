@@ -199,6 +199,7 @@ void FolderTree::reveal() {
     }
     if (m_listed != m_root || m_open.size() != open || !findCurrent())
         update();
+    emit revealed();
 }
 
 void FolderTree::list(const QString &folder, int depth, QList<Entry> &entries) const {
