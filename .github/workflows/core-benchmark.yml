@@ -54,9 +54,11 @@ jobs:
 
       - name: Measure the base and the change in turns
         run: |
-          python markdown-core/bench/linux.py --base /tmp/base --case core --runs 5 > /tmp/benchmark.md
+          RESULT=0
+          python markdown-core/bench/linux.py --base /tmp/base --case core --runs 5 --fail-on-worse > /tmp/benchmark.md || RESULT=$?
           cat /tmp/benchmark.md >> "$GITHUB_STEP_SUMMARY"
-          sed -n '/^Differences that count:/,/^$/p; /^Differences that count:/{n;n;p}' /tmp/benchmark.md
+          sed -n '/^Differences that count:/,$p' /tmp/benchmark.md | sed '/^Instructions of/,$d'
+          exit "$RESULT"
 
       - name: Keep the numbers
         if: always()

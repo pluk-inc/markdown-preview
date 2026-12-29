@@ -3,6 +3,7 @@
 
     markdown-core/bench/linux.py [--base <folder>]... [--runs 4] [--cpus 6-10]
                                  [--documents short,long] [--case type]...
+                                 [--fail-on-worse]
 
 Builds linux.cpp with the app of this checkout, and with the app of each
 --base folder (a checkout, such as a git worktree), and runs them in turns.
@@ -150,6 +151,7 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=4, help="processes for each document and build (default 4)")
     parser.add_argument("--base", action="append", default=[], type=Path, metavar="FOLDER", help="also measure the app of this checkout")
     parser.add_argument("--case", action="append", default=[], choices=(*CASES, USE, "launch"), help="only this case; launch is always there; use, for some time of use, runs only by name")
+    parser.add_argument("--fail-on-worse", action="store_true", help="with one --base: end with an error when a difference that counts is a number that grew")
     parser.add_argument("--cpus", help="run on these CPUs only, such as 6-10: for a computer with slow and fast ones")
     corpus.add_argument(parser)
     args = parser.parse_args()
@@ -184,7 +186,9 @@ def main() -> None:
                         add(samples[label][document], values)
                         if "core" in cases:
                             add(samples[label][document], run([*pin, programs[label], path], {}))
-        tables(samples, METRICS)
+        worse = tables(samples, METRICS)
+    if args.fail_on_worse and worse:
+        raise SystemExit(f"{worse} of the differences that count are a number that grew")
 
 
 if __name__ == "__main__":

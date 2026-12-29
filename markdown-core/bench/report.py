@@ -191,9 +191,11 @@ def instructions(samples: Samples, build: str, documents: list[str], metrics: li
         grid(documents, counted, lambda m: [cell(of[d].get(m.key), 1e-6) for d in documents])
 
 
-def two_builds(samples: Samples, base: str, new: str, documents: list[str], metrics: list[Metric]) -> None:
-    """Two builds beside each other, and the differences that count."""
+def two_builds(samples: Samples, base: str, new: str, documents: list[str], metrics: list[Metric]) -> int:
+    """Two builds beside each other, and the differences that count.
+    Gives how many of them are a number that grew."""
     found: list[str] = []
+    worse = 0
     # The app benchmark has one number of instructions, as a row.
     with_work = any(key.endswith(INSTRUCTIONS) for document in documents for key in samples[new][document])
     for document in documents:
@@ -206,6 +208,9 @@ def two_builds(samples: Samples, base: str, new: str, documents: list[str], metr
             work, real_work = change(work_before, work_after, VALUE if metric.kind == VALUE else COUNTED, FEWEST)
             lines.append([metric.title, cell(before), cell(after), value] + ([work] if with_work else []))
             if real or real_work:
+                grew = work_after if real_work else after
+                was = work_before if real_work else before
+                worse += statistics.median(grew) > statistics.median(was)
                 found.append(f"- {document}: {metric.title}: {cell(before)} to {cell(after)}"
                              + (f", instructions {work.removesuffix(' **')}" if work_before else "")
                              + (" (the time only, for the same work: measure it again before you believe it)"
@@ -216,18 +221,20 @@ def two_builds(samples: Samples, base: str, new: str, documents: list[str], metr
           f"{LEAST[COUNTED]:.0%} or more for instructions and memory.\n")
     print("Differences that count:\n\n" + ("\n".join(found) if found else "none") + "\n")
     instructions(samples, new, documents, metrics)
+    return worse
 
 
-def tables(samples: Samples, metrics: list[Metric]) -> None:
+def tables(samples: Samples, metrics: list[Metric]) -> int:
     """The tables for the builds and the documents of the samples, with
-    the metrics that a run gave."""
+    the metrics that a run gave. With two builds, gives how many of the
+    differences that count are a number that grew."""
     builds = list(samples)
     documents = list(samples[builds[0]])
     metrics = [m for m in metrics if any(m.key in samples[b][d] for b in builds for d in documents)]
     if len(builds) == 1:
         one_build(samples, builds[0], documents, metrics)
     elif len(builds) == 2:
-        two_builds(samples, builds[0], builds[1], documents, metrics)
+        return two_builds(samples, builds[0], builds[1], documents, metrics)
     else:
         # More than two builds, measured in one sitting: the direction.
         for document in documents:
@@ -238,3 +245,4 @@ def tables(samples: Samples, metrics: list[Metric]) -> None:
             if counted:
                 print("Instructions for the same numbers (millions):\n")
                 grid(builds, counted, lambda m: [cell(samples[b][document].get(m.key), 1e-6) for b in builds])
+    return 0

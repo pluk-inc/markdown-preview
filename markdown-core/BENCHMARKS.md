@@ -24,6 +24,13 @@ markdown-core/bench/linux.py --base ../other --cpus 6-10       # against the app
 markdown-core/bench/linux.py --base ../other --case type       # one case; --case launch is the launch alone
 ```
 
+`.github/workflows/core-benchmark.yml` runs `linux.py --base <the base of the
+pull request> --case core --runs 5 --fail-on-worse` for a pull request that
+changes `markdown-core/` or `linux/`. The check fails when a difference that
+counts is a number that grew, and the tables are in the summary of the run.
+The runner has no GPU and no instruction counts, so the frames go through
+memory and a time is judged alone.
+
 `--case use` runs only by name, about 25 seconds for each document and build: the
 share of one CPU while nothing happens, during a scroll, and during typing, and
 the memory after each of them and after tabs were opened and closed.
