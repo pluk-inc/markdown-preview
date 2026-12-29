@@ -43,7 +43,7 @@ ModalBox {
                 model: [
                     { title: qsTr("GitHub project"), address: "github.com/pluk-inc/markdown-preview" },
                     { title: qsTr("Discord community"), address: "discord.com/invite/NUtNMK7re2" },
-                    { title: "Buy Me a Coffee", address: "buymeacoffee.com/pluk" }
+                    { title: qsTr("Buy Me a Coffee"), address: "buymeacoffee.com/pluk" }
                 ]
                 delegate: AbstractButton {
                     id: row
