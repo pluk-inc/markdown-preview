@@ -98,10 +98,11 @@ of its line, as the "#" of a header is; the detail of
 `MD_BLOCK_ADMONITION` gives the type as written, where the tag is, and
 its fold mark.
 
-The sixth, `cjk-emphasis.patch`, is for bold and italic text in a script
+The sixth, `cjk-emphasis.patch`, is for bold text in a script
 with no blanks between its words. CommonMark reads "**" after
 punctuation as the end of bold text only when a blank or punctuation
 comes next, so the marks of "**注意：**文字" stay as text. With the patch,
-punctuation at a run of "*" counts as a letter when a CJK character is
-on either side of the run. Runs of "_", and text with no CJK character,
-are read as upstream reads them.
+punctuation at a run of two or more "*" counts as a letter when a CJK
+character is on either side of the run. Fullwidth and halfwidth forms are
+CJK characters here, fullwidth letters and digits too. A single "*", runs
+of "_", and text with no CJK character are read as upstream reads them.

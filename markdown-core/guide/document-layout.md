@@ -14,11 +14,14 @@ These came from the maintainer. Do not undo one without asking.
 
 ## Rules for the code
 
-- **Punctuation beside a CJK character does not stop bold or italic text.**
+- **Punctuation beside a CJK character does not stop bold text.**
   CommonMark leaves the marks of "**注意：**文字" as text,
   because no blank comes after them, and Chinese and Japanese put none
   there. The rule is in the parser (`pkg/md4c/cjk-emphasis.patch`), for
-  runs of "*" only. Text with no CJK character is read as in CommonMark.
+  runs of two or more "*" only: with a single "*", the names in
+  "所有*.md文件和*.txt文件" would lose their marks. Fullwidth letters and
+  digits count as CJK characters, as in the "CJK-friendly emphasis"
+  proposal. Text with no CJK character is read as in CommonMark.
   The classic renderer and the web editor do not have the rule.
 - The document keeps its source (`Document.source`), and each block has
   its range of it (`document.block_source`): from the start of its first

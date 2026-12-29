@@ -5653,3 +5653,26 @@ no other difference that counts in `--documents all`, the cases `open` and
 
 Not measured: `app.py` (the host did not change), and a Mac with one of the
 four languages.
+
+## Bold text that ends beside a CJK character (2026-12-30, #936)
+
+The parser looks for a CJK character at a run of two or more "*" that has
+punctuation beside it. Base `961ef6e2`, a MacBook Pro with M5 Max that had load
+from other programs, so read the instructions before the times.
+
+`core.py --documents short,long,cjk`, the cases `open`, `change`, `type`, and
+`layout`: no difference that counts. The parse, short / long / cjk: 0.089 / 5.81 /
+0.288 ms (the base 0.099 / 5.89 / 0.288), instructions +0.9 % / +0.6 % / +4.4 % (the
+last with a spread of 23 %).
+
+`app.py`, two times, since the first run marked one time: `short` to the
+committed frame, 350 to 371 ms, with the same instructions. The second run marked
+nothing.
+
+| Short / long document | Base | Change | Base, again | Change, again |
+| --- | --- | --- | --- | --- |
+| To the committed frame (ms) | 350 / 365 | 371 / 410 | 360 / 408 | 371 / 419 |
+| Instructions, 6 s after the frame (millions) | 2819 / 3288 | 2817 / 3260 | 2899 / 3323 | 2905 / 3329 |
+| Memory then (MB) | 74.2 / 94.4 | 74.8 / 94.4 | 74.2 / 94.3 | 74.4 / 94.4 |
+
+Not measured: the cases `scroll`, `end`, and `select`, which do not parse.

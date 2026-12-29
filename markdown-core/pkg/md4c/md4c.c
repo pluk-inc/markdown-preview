@@ -3375,7 +3375,7 @@ md_collect_marks(MD_CTX* ctx, const MD_LINE* lines, MD_SIZE n_lines, int table_m
                 else
                     right_level = 2;
 
-                if(ch == _T('*')  &&  left_level != 0  &&  right_level != 0  &&
+                if(ch == _T('*')  &&  tmp - off >= 2  &&  left_level != 0  &&  right_level != 0  &&
                    (left_level == 1  ||  right_level == 1)  &&
                    (ISCJKBEFORE(off)  ||  ISCJK(tmp)))
                 {

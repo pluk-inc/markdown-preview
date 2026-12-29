@@ -2673,7 +2673,7 @@ not rewrite the history.
   fonts, found that the box of inline code was too wide on Linux.
 - **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
   with no copy.
-- **2026-12-25** — Bold and italic text can end between punctuation and
+- **2026-12-25** — Bold text can end between punctuation and
   a CJK character, "**注意：**文字" (issue #559): a sixth patch of the
   md4c copy, `pkg/md4c/cjk-emphasis.patch`. The 652 examples of the
   CommonMark 0.31.2 spec give the same output of the parser as before.
