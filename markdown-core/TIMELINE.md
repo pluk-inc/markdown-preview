@@ -2687,3 +2687,6 @@ not rewrite the history.
 - **2026-12-29** — The tests of paper and of the frames build the library
   with no optimization (`MDCORE_OPTIMIZATION`): `test.sh` on a Mac goes
   from about 100 s to 30 s.
+- **2026-12-29** — A container image with the packages and the compiler of
+  the Linux jobs (`.github/containers/core-linux/`), published from `main`.
+  The jobs do not use it yet.

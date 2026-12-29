@@ -1,0 +1,55 @@
+name: Core (Linux) image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/containers/core-linux/**
+      - .github/workflows/core-linux-image.yml
+
+concurrency:
+  group: core-linux-image
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/pluk-inc/markdown-preview-core-linux
+  VERSION: "1"
+
+jobs:
+  build:
+    name: core image (${{ matrix.target }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        target: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sign in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push the image
+        run: |
+          docker build --build-arg TARGETARCH=${{ matrix.target }} \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t "$IMAGE:$VERSION-$GITHUB_RUN_ID-${{ matrix.target }}" .github/containers/core-linux
+          docker push "$IMAGE:$VERSION-$GITHUB_RUN_ID-${{ matrix.target }}"
+
+  publish:
+    name: core image
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Sign in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Join the two machines under one name
+        run: docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-$GITHUB_RUN_ID-amd64" "$IMAGE:$VERSION-$GITHUB_RUN_ID-arm64"
