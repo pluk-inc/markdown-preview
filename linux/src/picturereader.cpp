@@ -1,6 +1,11 @@
 #include "picturereader.h"
 
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QXmlStreamReader>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#endif
 #include <algorithm>
 
 namespace {
@@ -41,6 +46,14 @@ bool readsFiles(const QByteArray &svg, int depth = 0) {
     return xml.hasError();
 }
 
+}
+
+bool motionWanted() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    return QGuiApplication::styleHints()->accessibility()->motionPreference() != Qt::MotionPreference::ReducedMotion;
+#else
+    return true;
+#endif
 }
 
 PictureReader::PictureReader(const QString &path, const QByteArray &bytes) : m_bytes(bytes), m_file(path) {}

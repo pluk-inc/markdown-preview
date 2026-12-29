@@ -31,6 +31,8 @@ Item {
         right: "M9 18 l6 -6 l-6 -6",
         menu: "M4 5 h16 M4 12 h16 M4 19 h16",
         copy: "M7 8 h6 a3 3 0 0 1 3 3 v7 a3 3 0 0 1 -3 3 h-6 a3 3 0 0 1 -3 -3 v-7 a3 3 0 0 1 3 -3 z M8 8 V6 a3 3 0 0 1 3 -3 h6 a3 3 0 0 1 3 3 v9 a3 3 0 0 1 -3 3 h-1",
+        expand: "M14 4 h6 v6 M10 20 H4 v-6 M20 4 l-6 6 M4 20 l6 -6",
+        shrink: "M20 10 h-6 v-6 M4 14 h6 v6 M14 10 l6 -6 M10 14 l-6 6",
         minus: "M6 12 h12",
         plus: "M12 6 v12 M6 12 h12",
         copied: "M5 12 l4 4 L19 6",

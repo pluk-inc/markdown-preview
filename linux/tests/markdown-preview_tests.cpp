@@ -21,6 +21,7 @@
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <functional>
 #include <future>
 #include <malloc.h>
 #include <memory>
@@ -35,6 +36,7 @@
 #include "filepicker.h"
 #include "markdownpage.h"
 #include "onewindow.h"
+#include "picturecanvas.h"
 #include "svgmotion.h"
 #include "tabs.h"
 #include "theme.h"
@@ -93,6 +95,7 @@ struct App {
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
         qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
+        qmlRegisterType<PictureCanvas>("MarkdownPreview", 1, 0, "PictureCanvas");
         qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -1974,6 +1977,7 @@ private slots:
         contextAt(table.left() + 14, page->height() - 20);
         QTRY_VERIFY(context->property("opened").toBool());
         QCOMPARE(submenus(), 0);
+        QVERIFY(!window->findChild<QQuickItem *>("expandTableRow")->isVisible());
         QMetaObject::invokeMethod(context, "close");
         QTRY_VERIFY(!context->property("visible").toBool());
 
@@ -1995,6 +1999,9 @@ private slots:
         contextAt(table.left() + 14, table.center().y());
         QTRY_VERIFY(context->property("opened").toBool());
         QCOMPARE(submenus(), 0);
+        QSignalSpy expanded(page, &MarkdownPage::expandRequested);
+        QVERIFY(choose(context, "expandTableRow"));
+        QCOMPARE(expanded.count(), 1);
         QCOMPARE(page->markdown(), source);
         QCOMPARE(app.warnings, QStringList());
     }
@@ -2270,6 +2277,260 @@ private slots:
         QDBusConnection::disconnectFromBus("sender");
         daemon.terminate();
         QVERIFY(daemon.waitForFinished());
+    }
+
+    void expandsIntoOneViewer() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        QVERIFY(write(dir.filePath("red.png"), png({400, 200}, Qt::red)));
+        QVERIFY(write(dir.filePath("blue.png"), png({3000, 1500}, Qt::blue)));
+        QVERIFY(write(dir.filePath("small.png"), png({130, 40}, Qt::green)));
+        QByteArray source = "# Shapes\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n\n![Red](red.png)\n\n![](small.png)\n\n"
+                            "[![Blue](blue.png)](other.md)\n\n## Links\n\n| Name | Where |\n| --- | --- |\n| [far](#far) | [other](other.md) |\n\n## Far\n\n";
+        for (int i = 0; i < 60; ++i)
+            source += "A line of text.\n\n";
+        QVERIFY(write(dir.filePath("a.md"), source));
+        QVERIFY(write(dir.filePath("other.md"), "# Other\n"));
+        window->resize(900, 1100);
+        app.backend.open(dir.filePath("a.md"));
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto viewer = [&]() -> QQuickWindow * {
+            for (QWindow *one : QGuiApplication::topLevelWindows())
+                if (one->objectName() == "viewer" && one->isVisible())
+                    return qobject_cast<QQuickWindow *>(one);
+            return nullptr;
+        };
+        const auto click = [](QQuickWindow *in, const QString &name) {
+            auto *button = item(in->contentItem(), name);
+            QVERIFY2(button && button->isVisible(), qPrintable(name));
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(in, at);
+            QTest::mouseClick(in, Qt::LeftButton, {}, at);
+        };
+        const auto over = [&](const std::function<bool()> &found) {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, page->mapToScene(QPointF(page->width() / 2 - 300, y)).toPoint());
+                if (found())
+                    return true;
+            }
+            return false;
+        };
+        const auto overPicture = [&](qreal width) { return over([&] { return page->pointedPicture().value("width").toReal() == width; }); };
+        const auto middleOf = [](QQuickWindow *in) {
+            const QImage image = in->grabWindow();
+            return image.pixelColor(image.width() / 2, image.height() / 2 + 20);
+        };
+        const auto text = [&](const char *name) { return item(viewer()->contentItem(), name)->property("text").toString(); };
+        const auto wheel = [](QQuickWindow *in, const QPoint &at, int angle) {
+            QWheelEvent event(at, in->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, {}, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(in, &event);
+        };
+
+        QVERIFY(!viewer());
+        QTRY_VERIFY(over([&] { return !page->figure().isEmpty(); }));
+        const qlonglong diagram = page->figure().value("id").toLongLong();
+        click(window, "diagramExpand");
+        QTRY_VERIFY(viewer());
+        QPointer<QQuickWindow> first = viewer();
+        QVERIFY(QTest::qWaitForWindowActive(first));
+        QCOMPARE(first->transientParent(), window);
+        QCOMPARE(first->title(), QString("Shapes — Mermaid diagram"));
+        auto *canvas = qobject_cast<PictureCanvas *>(item(first->contentItem(), "canvas"));
+        QVERIFY(canvas && canvas->isVisible());
+        QTRY_VERIFY(!canvas->drawnSize().isEmpty());
+        QCOMPARE(item(first->contentItem(), "viewerPaper")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(canvas->percent(), 100);
+        QCOMPARE(canvas->place().center(), QPointF(canvas->width() / 2, canvas->height() / 2));
+        click(first, "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("flowchart LR\n  A[One] --> B[Two]"));
+        QCOMPARE(item(first->contentItem(), "viewerCopy")->property("glyph").toString(), QString("copied"));
+        click(first, "viewerIn");
+        QCOMPARE(text("viewerLevel"), QString("125%"));
+        QTRY_COMPARE(canvas->drawnSize(), (canvas->place().size() * first->effectiveDevicePixelRatio()).toSize());
+        QTest::keyClick(first, Qt::Key_Space);
+        QCOMPARE(canvas->percent(), 100);
+        const bool sidebar = item(window->contentItem(), "sidebar")->isVisible();
+        QTest::keyClick(first, Qt::Key_T);
+        QTest::keyClick(first, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(item(window->contentItem(), "sidebar")->isVisible(), sidebar);
+        QCOMPARE(app.tabs.count(), 1);
+        const QPoint corner = canvas->mapToScene(canvas->place().topLeft()).toPoint();
+        wheel(first, corner, 120);
+        QCOMPARE(canvas->percent(), 149);
+        QVERIFY((canvas->mapToScene(canvas->place().topLeft()) - corner).manhattanLength() < 2);
+        canvas->fit();
+        QWheelEvent scroll(corner, first->mapToGlobal(corner), QPoint(0, 8), QPoint(0, 96), Qt::NoButton, {}, Qt::ScrollUpdate, false);
+        QCoreApplication::sendEvent(first, &scroll);
+        QCOMPARE(canvas->percent(), qRound(100 * std::exp(8 * 2.5 * .01)));
+        const QPointF before = canvas->place().topLeft();
+        QTest::mousePress(first, Qt::LeftButton, {}, corner);
+        QTest::mouseMove(first, corner + QPoint(30, 10));
+        QTest::mouseRelease(first, Qt::LeftButton, {}, corner + QPoint(30, 10));
+        QCOMPARE(canvas->place().topLeft() - before, QPointF(30, 10));
+        for (int i = 0; i < 20; ++i)
+            canvas->zoom(1.25);
+        QCOMPARE(canvas->percent(), 800);
+
+        page->jumpTo(page->contentTop());
+        QTRY_VERIFY(overPicture(400));
+        click(window, "pictureExpand");
+        QTRY_COMPARE(first->title(), QString("red.png"));
+        QCOMPARE(viewer(), first.data());
+        QCOMPARE(canvas->percent(), 100);
+        QTRY_COMPARE(middleOf(first), QColor(Qt::red));
+        click(first, "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), QSize(400, 200));
+
+        QTest::keyClick(first, Qt::Key_F);
+        QTRY_COMPARE(first->visibility(), QWindow::FullScreen);
+        QTest::keyClick(first, Qt::Key_Escape);
+        QTRY_COMPARE(first->visibility(), QWindow::Windowed);
+        first->resize(700, 500);
+        QTRY_COMPARE(canvas->width(), 700.);
+        QTest::keyClick(first, Qt::Key_Escape);
+        QTRY_VERIFY(!first);
+        QVERIFY(!viewer());
+
+        QTRY_VERIFY(overPicture(400));
+        const QPoint red = page->mapToScene(QPointF(page->pointedPicture().value("x").toReal() + 100,
+                                                    page->pointedPicture().value("y").toReal() - page->contentY() + 100)).toPoint();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, red);
+        QTRY_VERIFY(viewer());
+        QCOMPARE(viewer()->size(), QSize(700, 500));
+        QVERIFY(!page->hasSelection());
+        viewer()->close();
+        QTRY_VERIFY(!viewer());
+
+        QTRY_VERIFY(overPicture(130));
+        QVERIFY(!item(window->contentItem(), "picturePill")->isVisible());
+        QSignalSpy expanded(page, &MarkdownPage::expandRequested);
+        page->expandPicture();
+        page->expandFigure(diagram);
+        QTest::qWait(300);
+        QCOMPARE(expanded.count(), 1);
+        QCOMPARE(viewer()->title(), QString("Shapes — Mermaid diagram"));
+        viewer()->resize(720, 520);
+        QTRY_COMPARE(viewer()->width(), 720);
+        QVERIFY(QTest::qWaitForWindowActive(viewer()));
+        QTest::keyClick(viewer(), Qt::Key_F);
+        QTRY_COMPARE(viewer()->visibility(), QWindow::FullScreen);
+        QTest::keyClick(viewer(), Qt::Key_Q);
+        QTRY_VERIFY(!viewer());
+        page->expandFigure(diagram);
+        QTRY_VERIFY(viewer());
+        QCOMPARE(viewer()->size(), QSize(720, 520));
+        viewer()->close();
+        QTRY_VERIFY(!viewer());
+        expanded.clear();
+        QTRY_VERIFY(overPicture(130));
+        page->expandPicture();
+        page->setVisible(false);
+        page->setVisible(true);
+        QTest::qWait(300);
+        QCOMPARE(expanded.count(), 0);
+        QTRY_VERIFY(over([&] { return page->pointedPicture().value("width").toReal() > 400; }));
+        click(window, "pictureExpand");
+        QTRY_VERIFY(viewer());
+        QVERIFY(QTest::qWaitForWindowActive(viewer()));
+        QCOMPARE(viewer()->title(), QString("blue.png"));
+        canvas = qobject_cast<PictureCanvas *>(item(viewer()->contentItem(), "canvas"));
+        QTRY_COMPARE(canvas->place().width(), canvas->width() - 48);
+        QTRY_COMPARE(middleOf(viewer()), QColor(Qt::blue));
+        QCOMPARE(app.backend.name(), QString("a.md"));
+
+        page->setZoom(1.2);
+        QTRY_VERIFY(page->goToHeading("links") && page->contentY() > page->contentTop());
+        QTRY_VERIFY(over([&] { return !page->table().isEmpty(); }));
+        click(window, "tableExpand");
+        QTRY_COMPARE(viewer()->title(), QString("Links"));
+        auto *alone = qobject_cast<MarkdownPage *>(item(viewer()->contentItem(), "tablePage"));
+        QVERIFY(alone && alone->isVisible() && !canvas->isVisible());
+        QTRY_VERIFY(alone->contentHeight() > 40);
+        QCOMPARE(alone->zoom(), 1.2);
+        click(viewer(), "viewerIn");
+        QVERIFY(alone->zoom() > 1.3);
+        QCOMPARE(page->zoom(), 1.2);
+        QTest::keyClick(viewer(), Qt::Key_0);
+        QCOMPARE(alone->zoom(), 1.2);
+        click(viewer(), "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed(), QString("| Name | Where |\n| --- | --- |\n| [far](#far) | [other](other.md) |"));
+        const auto follow = [&](Qt::KeyboardModifiers keys, int from, int to) {
+            for (int y = 20; y < 160; y += 6)
+                for (int x = from; x < to; x += 8) {
+                    QTest::mouseMove(viewer(), alone->mapToScene(QPointF(x, y)).toPoint());
+                    if (alone->cursor().shape() == Qt::PointingHandCursor) {
+                        QTest::mouseClick(viewer(), Qt::LeftButton, keys, alone->mapToScene(QPointF(x, y)).toPoint());
+                        return true;
+                    }
+                }
+            return false;
+        };
+        const qreal place = page->contentY();
+        QVERIFY(QTest::qWaitFor([&] { return follow(Qt::ControlModifier, 0, 700); }));
+        QTRY_VERIFY(page->contentY() > place + 40);
+        QVERIFY(viewer());
+        QCOMPARE(app.tabs.count(), 1);
+        QVERIFY(QTest::qWaitFor([&] { return follow({}, 100, 700); }));
+        QTRY_VERIFY(!viewer());
+        QVERIFY(write(dir.filePath("top.md"), "| [Top](#) |\n| --- |\n| c |\n\n" + QByteArray("A line of text.\n\n").repeated(80)));
+        app.backend.open(dir.filePath("top.md"));
+        QTRY_VERIFY(page->contentHeight() > 1500);
+        QTRY_VERIFY([&] {
+            for (int y = 60; y < 100 && page->table().isEmpty(); y += 5)
+                QTest::mouseMove(window, page->mapToScene(QPointF(80, y)).toPoint());
+            return !page->table().isEmpty();
+        }());
+        page->expandTable(page->table().value("id").toLongLong());
+        QTRY_VERIFY(viewer());
+        alone = qobject_cast<MarkdownPage *>(item(viewer()->contentItem(), "tablePage"));
+        page->jumpTo(page->contentTop() + 500);
+        QCOMPARE(page->contentY(), page->contentTop() + 500);
+        QVERIFY(QTest::qWaitFor([&] { return follow({}, 0, 700); }));
+        QTRY_VERIFY(!viewer());
+        QTRY_COMPARE(page->contentY(), page->contentTop());
+        app.backend.open(dir.filePath("a.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void viewerPlaysPictures() {
+        Expanded item;
+        item.picture = std::make_shared<PictureReader>(QString(), QByteArray::fromBase64(
+            "R0lGODlhAgACAIAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAAAICjF8AOw=="));
+        item.size = item.picture->size();
+        QCOMPARE(item.size, QSize(2, 2));
+        QQuickWindow window;
+        window.resize(200, 200);
+        PictureCanvas canvas(window.contentItem());
+        canvas.setSize({200, 200});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        canvas.show(item);
+        QTRY_COMPARE(canvas.drawnFrame(), 1);
+        QTRY_COMPARE(canvas.drawnFrame(), 0);
+        QTRY_COMPARE(canvas.drawnFrame(), 1);
+        canvas.setVisible(false);
+        QTest::qWait(250);
+        const int still = canvas.drawnFrame();
+        QTest::qWait(150);
+        QCOMPARE(canvas.drawnFrame(), still);
+
+        item.picture = std::make_shared<PictureReader>(QString(), QByteArray::fromBase64(
+            "R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw=="));
+        item.size = item.picture->size();
+        canvas.setVisible(true);
+        canvas.show(item);
+        const auto middle = [&] { return window.grabWindow().pixelColor(100, 100); };
+        QTRY_COMPARE(middle(), QColor(Qt::red));
+        QTRY_COMPARE(middle(), QColor(Qt::blue));
+        QTest::qWait(500);
+        QCOMPARE(canvas.drawnFrame(), 1);
+        QCOMPARE(middle(), QColor(Qt::blue));
+        canvas.zoom(2);
+        QTest::qWait(300);
+        QCOMPARE(middle(), QColor(Qt::blue));
     }
 
     void tabsHoldTheirDocuments() {

@@ -63,6 +63,12 @@ Item {
             block: tools.table.id
             onClicked: if (tools.page.copyTable(block)) showCopied()
         }
+        PillButton {
+            objectName: "tableExpand"
+            glyph: "expand"
+            name: qsTr("Expand")
+            onClicked: tools.page.expandTable(tools.table.id)
+        }
     }
 
     TableHandle {

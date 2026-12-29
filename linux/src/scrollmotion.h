@@ -6,6 +6,9 @@
 
 class ScrollMotion {
 public:
+    static constexpr qreal doubleClickZoom = 2;
+    static qreal zoomOf(qreal up);
+    qreal zoomUp(QWheelEvent *event);
     QPointF fingers(QWheelEvent *event);
     QPointF delta(QWheelEvent *event, qreal lineHeight);
 

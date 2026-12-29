@@ -8,12 +8,6 @@ extern "C" {
 #include "mdcore.h"
 }
 
-namespace {
-
-constexpr qreal doubleClickZoom = 2, wheelStep = 40, wheelZoom = .01, touchpadZoom = 2.5;
-
-}
-
 long MarkdownPage::figureAt(const QPointF &at, mdcore_figure *figure) const {
     const long found = core() && m_hasDocument && !m_showsSource ? mdcore_figure_at(core(), at.x(), at.y(), figure) : 0;
     if (found >= 0)
@@ -88,7 +82,7 @@ bool MarkdownPage::pressFigure(bool twice) {
     if (twice && figure.percent != 100)
         resetFigure(figure.block);
     else if (twice)
-        zoomFigureAt(figure.block, doubleClickZoom, at);
+        zoomFigureAt(figure.block, ScrollMotion::doubleClickZoom, at);
     return true;
 }
 
@@ -114,11 +108,7 @@ bool MarkdownPage::dropFigure() {
 
 void MarkdownPage::wheelZooms(QWheelEvent *event) {
     const qreal steps = event->angleDelta().y() / 120.0;
-    qreal up = steps * wheelStep;
-    if (event->phase() != Qt::NoScrollPhase) {
-        const QPointF moved = m_motion.fingers(event) * touchpadZoom;
-        up = event->modifiers() & Qt::ShiftModifier ? moved.x() : moved.y();
-    }
+    const qreal up = m_motion.zoomUp(event);
     if (!m_wheelWaits)
         m_wheelWaits = {event->position(), 0, 0};
     m_wheelWaits->steps += steps;
@@ -141,7 +131,7 @@ void MarkdownPage::zoomWaiting() {
     }
     stopMotion();
     if (wheel.up != 0)
-        zoomFigureAt(figure.block, std::exp(wheel.up * wheelZoom), at);
+        zoomFigureAt(figure.block, ScrollMotion::zoomOf(wheel.up), at);
 }
 
 bool MarkdownPage::pinchFigure(QNativeGestureEvent *event) {

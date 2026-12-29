@@ -96,6 +96,18 @@ void MarkdownPage::withPicture(const QByteArray &address, bool whole, std::funct
         use(std::make_shared<PictureReader>(imagePath(address), QByteArray()));
 }
 
+void MarkdownPage::sizePicture(const QByteArray &address, bool whole, std::function<void(const ImageSize &, const Reader &)> use) {
+    withPicture(address, whole, [this, address, use = std::move(use)](const Reader &reader) {
+        m_pool.start([this, address, reader, use, document = m_document] {
+            const QSize size = reader->size();
+            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, document] {
+                if (document == m_document)
+                    use(found, reader);
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
 void MarkdownPage::measurePicture(const QByteArray &address) {
     if (const QString path = imagePath(address); !path.isEmpty()) {
         m_pictures.insert(path, picture(path));
@@ -104,17 +116,10 @@ void MarkdownPage::measurePicture(const QByteArray &address) {
         m_sizes.append({address, size, reader.vector()});
         return;
     }
-    withPicture(address, false, [this, address](const Reader &reader) {
-        m_pool.start([this, address, reader, document = m_document] {
-            const QSize size = reader->size();
-            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, document] {
-                if (document != m_document)
-                    return;
-                m_sizes.append(found);
-                if (!m_sizesWait.isActive())
-                    m_sizesWait.start();
-            }, Qt::QueuedConnection);
-        });
+    sizePicture(address, false, [this](const ImageSize &found, const Reader &) {
+        m_sizes.append(found);
+        if (!m_sizesWait.isActive())
+            m_sizesWait.start();
     });
 }
 
@@ -157,11 +162,7 @@ void MarkdownPage::drawPicture(const QByteArray &address, QSize size) {
 }
 
 bool MarkdownPage::picturesMove() const {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
-    if (QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion)
-        return false;
-#endif
-    return isVisible() && window() && window()->isExposed();
+    return motionWanted() && isVisible() && window() && window()->isExposed();
 }
 
 void MarkdownPage::playPictures() {

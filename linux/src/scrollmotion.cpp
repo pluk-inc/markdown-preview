@@ -9,6 +9,7 @@
 namespace {
 
 constexpr qreal touchpadSpeed = 3, wheelLines = 3;
+constexpr qreal wheelStep = 40, wheelZoom = .01, touchpadZoom = 2.5;
 
 }
 
@@ -32,6 +33,15 @@ QPointF ScrollMotion::delta(QWheelEvent *event, qreal lineHeight) {
         return fingers(event) * touchpadSpeed;
     const QPointF turned = QPointF(event->angleDelta()) / 120 * wheelLines * lineHeight;
     return event->modifiers() & Qt::ShiftModifier ? turned.transposed() : turned;
+}
+
+qreal ScrollMotion::zoomOf(qreal up) { return std::exp(up * wheelZoom); }
+
+qreal ScrollMotion::zoomUp(QWheelEvent *event) {
+    if (event->phase() == Qt::NoScrollPhase)
+        return event->angleDelta().y() / 120.0 * wheelStep;
+    const QPointF moved = fingers(event) * touchpadZoom;
+    return event->modifiers() & Qt::ShiftModifier ? moved.x() : moved.y();
 }
 
 void SmoothScroll::setView(QQuickItem *view) {

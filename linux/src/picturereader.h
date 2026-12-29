@@ -8,6 +8,8 @@
 
 #include "svgplayer.h"
 
+bool motionWanted();
+
 class PictureReader {
 public:
     PictureReader(const QString &path, const QByteArray &bytes);
