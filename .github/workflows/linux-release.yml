@@ -46,7 +46,6 @@ jobs:
 
       - uses: actions/checkout@v7
 
-      # Only a release counts its installations: see "Usage data" in linux/README.md.
       - name: Build and test the package
         env:
           POSTHOG_PROJECT_TOKEN: ${{ github.ref_type == 'tag' && secrets.POSTHOG_PROJECT_TOKEN || '' }}

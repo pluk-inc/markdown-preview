@@ -38,7 +38,16 @@ ApplicationWindow {
         property bool source: false
         function offered() { sync(); return String(value("defaultOffered")) === "true" }
     }
-    onHasFileChanged: if (hasFile && !kept.offered()) defaultApp.look()
+    onHasFileChanged: {
+        if (hasFile && !kept.offered())
+            defaultApp.look()
+        reportUse()
+    }
+    onActiveChanged: reportUse()
+    function reportUse() {
+        if (active && hasFile)
+            usage.appBecameActive()
+    }
     Component.onCompleted: {
         sidebar.pane = kept.pane === "files" ? "files" : "outline"
         sidebar.open = kept.sidebar && !sidebarCovers
@@ -419,7 +428,10 @@ ApplicationWindow {
     PageMenu {
         id: menu
         objectName: "menu"
-        onAboutToShow: defaultApp.look()
+        onAboutToShow: {
+            defaultApp.look()
+            usage.look()
+        }
         MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: tabs.pick() }
         MenuRow { text: qsTr("New tab"); key: "Ctrl T"; onTriggered: tabs.add() }
         MenuRow { text: page.editing ? qsTr("Stop editing") : qsTr("Edit"); key: "Ctrl E"; onTriggered: win.edit() }
@@ -440,7 +452,7 @@ ApplicationWindow {
             hint: qsTr("At most once a day: the versions of the app and of Linux, and your language. Never your files.")
             marked: usage.enabled
             visible: usage.available
-            onTriggered: usage.enabled = !usage.enabled
+            onTriggered: usage.enabled = !marked
         }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
         MenuRow { objectName: "aboutRow"; text: qsTr("About Markdown Preview"); onTriggered: { about.active = true; about.item.open() } }

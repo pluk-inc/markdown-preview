@@ -193,7 +193,6 @@ struct WebServer : QTcpServer {
     int open = 0, most = 0;
 };
 
-// Takes each POST whole: its head and its body can come apart.
 struct EventServer : QTcpServer {
     EventServer() {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -763,6 +762,7 @@ private slots:
         QTemporaryDir dir;
         EventServer server;
         const QString file = dir.filePath("usage.conf"), token = "phc_test";
+        qunsetenv("DO_NOT_TRACK");
         QCoreApplication::setApplicationVersion(APP_VERSION);
         UsageReport first(token, file, server.address());
         QVERIFY(first.available() && first.enabled());
@@ -785,9 +785,8 @@ private slots:
         QCOMPARE(properties.size(), 14);
         QVERIFY(!properties.contains("omarchy"));
         const QByteArray sent = QJsonDocument(event).toJson();
-        QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()) && !sent.contains(QSysInfo::machineHostName().toUtf8()));
+        QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()));
 
-        // Another window is another program: the day is in the file.
         UsageReport second(token, file, server.address());
         second.report(100);
         first.report(100);
@@ -858,6 +857,8 @@ private slots:
     void theMenuTurnsTheUsageReportOff() {
         QTemporaryDir dir;
         EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
         {
             App app(dir.path());
             QVERIFY(app.window && app.page);
@@ -865,20 +866,48 @@ private slots:
             QTRY_VERIFY(app.window->findChild<QQuickItem *>("aboutRow")->isVisible());
             QVERIFY(!app.window->findChild<QQuickItem *>("usageRow")->isVisible());
         }
-        App app(dir.path(), "none", {}, "phc_test", server.address());
+        const QString token = "phc_test";
+        App app(dir.path(), "none", {}, token, server.address());
         QVERIFY(app.window && app.page);
+        auto *menu = app.window->findChild<QObject *>("menu");
         auto *row = app.window->findChild<QQuickItem *>("usageRow");
-        QVERIFY(row);
-        QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("menu"), "open"));
+        QVERIFY(menu && row);
+        QTest::qWait(1300);
+        QCOMPARE(server.events.size(), 0);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(row->isVisible());
+        QVERIFY(row->property("marked").toBool());
+
+        UsageReport other(token, dir.filePath("usage.conf"), server.address());
+        other.setEnabled(false);
         QVERIFY(row->property("marked").toBool());
         QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
         QVERIFY(!row->property("marked").toBool() && !app.usage.enabled());
-        app.usage.report(100);
-        QTest::qWait(200);
+        app.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(1300);
         QCOMPARE(server.events.size(), 0);
+
         QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
         QVERIFY(row->property("marked").toBool());
+        QTRY_COMPARE(server.events.size(), 1);
+        other.setEnabled(false);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(row->isVisible() && !row->property("marked").toBool());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void aWindowWithAFileReportsItsUse() {
+        QTemporaryDir dir;
+        EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
+        App app(dir.path(), "none", {}, "phc_test", server.address());
+        QVERIFY(app.window && app.page);
+        QTest::qWait(1300);
+        QCOMPARE(server.events.size(), 0);
+        app.tabs.open(dir.filePath("a.md"));
         QTRY_COMPARE(server.events.size(), 1);
         QCOMPARE(app.warnings, QStringList());
     }

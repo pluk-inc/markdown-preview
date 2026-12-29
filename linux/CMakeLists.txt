@@ -38,8 +38,6 @@ target_link_libraries(markdown-preview_core PUBLIC
 target_compile_options(markdown-preview_core PUBLIC -Wall -Wextra)
 target_compile_definitions(markdown-preview_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
 
-# A build with no token sends no usage data. A release gets it from the
-# environment or from the file `posthog-token`, which git ignores.
 set(POSTHOG_PROJECT_TOKEN "$ENV{POSTHOG_PROJECT_TOKEN}" CACHE STRING "PostHog project token of a release build")
 if(NOT POSTHOG_PROJECT_TOKEN AND EXISTS ${CMAKE_SOURCE_DIR}/posthog-token)
   file(STRINGS ${CMAKE_SOURCE_DIR}/posthog-token POSTHOG_PROJECT_TOKEN LIMIT_COUNT 1)

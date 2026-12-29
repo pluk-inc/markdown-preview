@@ -50,7 +50,7 @@ int main(int argc, char *argv[]) {
     Fonts fonts;
     DefaultApp defaultApp;
     FolderPlaces places;
-    UsageReport usage;
+    UsageReport usage(onScreen ? UsageReport::builtInToken() : QString());
     PortalFilePicker picker;
     FolderTree files(places, &picker);
     Tabs tabs(&picker);
@@ -94,10 +94,6 @@ int main(int argc, char *argv[]) {
         QObject::connect(window, &QWindow::activeChanged, oneWindow, [oneWindow, window] {
             if (window->isActive())
                 oneWindow->claim();
-        });
-        QObject::connect(window, &QWindow::activeChanged, &usage, [&usage, window] {
-            if (window->isActive())
-                usage.appBecameActive();
         });
     }
 

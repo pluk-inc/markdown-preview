@@ -31,8 +31,6 @@ using namespace std::chrono_literals;
 
 const QString unknown = QStringLiteral("unknown");
 
-// What a distribution or a desktop calls itself is free text: keep the plain
-// start of it, so that a name somebody made up cannot say much.
 QString plain(const QString &text, const char *allowed) {
     static const int most = 40;
     QString kept = text.left(most);
@@ -41,7 +39,6 @@ QString plain(const QString &text, const char *allowed) {
 }
 
 QByteArray osRelease() {
-    // In a snap, /etc is that of the base, and the system is under hostfs.
     const QStringList places{"/var/lib/snapd/hostfs/etc/os-release", "/var/lib/snapd/hostfs/usr/lib/os-release", "/etc/os-release",
                              "/usr/lib/os-release"};
     for (const QString &place : places.mid(qEnvironmentVariableIsSet("SNAP") ? 0 : 2)) {
@@ -66,7 +63,9 @@ UsageReport::System UsageReport::System::here() {
     const QLocale locale = QLocale::system();
     const QString region = QLocale::territoryToCode(locale.territory());
     system.region = region.isEmpty() ? unknown : region;
-    system.language = UsageReport::languageWithoutRegion(locale.name());
+    const bool ownScript = locale.script() != QLocale(locale.language(), locale.territory()).script();
+    system.language = UsageReport::languageWithoutRegion(
+        ownScript ? QLocale::languageToCode(locale.language()) + '_' + QLocale::scriptToCode(locale.script()) : locale.name());
     return system;
 }
 
@@ -74,11 +73,9 @@ UsageReport::UsageReport(const QString &token, const QString &file, const QUrl &
     : QObject(parent), m_token(token.trimmed()),
       m_file(file.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/markdown-preview/usage.conf" : file),
       m_address(address.isEmpty() ? QUrl(QStringLiteral("https://us.i.posthog.com/i/v0/e/")) : address) {
-    // https://consoledonottrack.com: who set it has answered already.
     const QString refused = qEnvironmentVariable("DO_NOT_TRACK");
     m_available = m_token.startsWith("phc_") && (refused.isEmpty() || refused == "0");
     m_soon.setSingleShot(true);
-    // The window comes first: the report waits until it has shown.
     m_soon.setInterval(1s);
     connect(&m_soon, &QTimer::timeout, this, [this] { report(); });
 }
@@ -90,9 +87,9 @@ qint64 UsageReport::today() { return QDateTime::currentSecsSinceEpoch() / 86400;
 bool UsageReport::enabled() const { return m_available && QSettings(m_file, QSettings::IniFormat).value("enabled", true).toBool(); }
 
 void UsageReport::setEnabled(bool enabled) {
-    if (!m_available || enabled == this->enabled())
+    if (!m_available)
         return;
-    if (!change([&](QSettings &settings) { settings.setValue("enabled", enabled); }))
+    if (enabled != this->enabled() && !change([&](QSettings &settings) { settings.setValue("enabled", enabled); }))
         return;
     emit enabledChanged();
     if (enabled)
@@ -104,13 +101,11 @@ void UsageReport::appBecameActive() {
         m_soon.start();
 }
 
-// Each window is a program of its own, so the day is in the file, and the one
-// that writes it there is the one that sends.
 void UsageReport::report(qint64 day) {
     if (!m_available || m_day == day)
         return;
     QString installation;
-    change([&](QSettings &settings) {
+    const bool saved = change([&](QSettings &settings) {
         if (!settings.value("enabled", true).toBool())
             return;
         m_day = day;
@@ -121,10 +116,12 @@ void UsageReport::report(qint64 day) {
             installation = QUuid::createUuid().toString(QUuid::WithoutBraces);
             settings.setValue("installation", installation);
         }
-        // One try in a day is enough to count the installations of a day and of
-        // a month, also when it fails.
         settings.setValue("day", day);
     });
+    if (!saved) {
+        m_day = -1;
+        return;
+    }
     const QByteArray body = event(m_token, installation, QCoreApplication::applicationVersion(), System::here());
     if (body.isEmpty())
         return;
@@ -137,10 +134,11 @@ void UsageReport::report(qint64 day) {
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
     request.setTransferTimeout(10s);
-    // The certificates of the system take a while to read: not on this thread.
     QtFuture::makeReadyVoidFuture()
         .then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); })
         .then(this, [this, request, body] {
+            if (!enabled())
+                return;
             if (!m_network)
                 m_network = new QNetworkAccessManager(this);
             QNetworkReply *reply = m_network->post(request, body);
@@ -176,8 +174,6 @@ QByteArray UsageReport::event(const QString &token, const QString &installation,
         .toJson(QJsonDocument::Compact);
 }
 
-// The ID and the VERSION_ID of os-release: "ubuntu" and "26.04". A system with
-// no versions, such as Arch, has "rolling".
 QPair<QString, QString> UsageReport::distribution(const QByteArray &osRelease) {
     QHash<QString, QString> values;
     for (const QByteArray &line : osRelease.split('\n')) {
@@ -196,14 +192,11 @@ QPair<QString, QString> UsageReport::distribution(const QByteArray &osRelease) {
     return {plain(values.value("ID").toLower(), allowed), version};
 }
 
-// "7.3.0-11-1-ARCH" is "7.3": the rest names a build of one distribution.
 QString UsageReport::kernel(const QString &version) {
     const auto match = QRegularExpression(QStringLiteral("^(\\d+\\.\\d+)")).match(version);
     return match.hasMatch() ? match.captured(1) : unknown;
 }
 
-// "de_DE.UTF-8" is "de": `locale_region` has the region. The script stays when
-// the locale names it, and always for Chinese, as the Mac has it ("zh-Hans").
 QString UsageReport::languageWithoutRegion(const QString &name) {
     static const QRegularExpression separators(QStringLiteral("[-_.@]"));
     const QStringList parts = name.split(separators, Qt::SkipEmptyParts);

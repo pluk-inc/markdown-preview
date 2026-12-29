@@ -8,9 +8,6 @@
 class QNetworkAccessManager;
 class QSettings;
 
-// Counts the installations in use, as `UsageAnalyticsReporter` does on the Mac:
-// at most one event for an installation in a UTC day, with nothing of the
-// documents in it. A build with no token sends nothing.
 class UsageReport : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available CONSTANT)
@@ -28,7 +25,8 @@ public:
     bool available() const { return m_available; }
     bool enabled() const;
     void setEnabled(bool enabled);
-    void appBecameActive();
+    Q_INVOKABLE void look() { emit enabledChanged(); }
+    Q_INVOKABLE void appBecameActive();
     void report(qint64 day = today());
 
     static QString builtInToken();
