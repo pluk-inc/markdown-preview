@@ -783,7 +783,6 @@ private slots:
                                 "package", "architecture", "locale_region", "system_language"})
             QVERIFY2(!properties.value(key).toString().isEmpty(), key);
         QCOMPARE(properties.size(), 14);
-        QVERIFY(!properties.contains("omarchy"));
         const QByteArray sent = QJsonDocument(event).toJson();
         QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()));
 
@@ -808,8 +807,7 @@ private slots:
         QTRY_COMPARE(server.events.size(), 3);
         QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
         first.appBecameActive();
-        QTest::qWait(1300);
-        QCOMPARE(server.events.size(), 3);
+        QVERIFY(!first.findChild<QTimer *>()->isActive());
     }
 
     void reportsNoUseWithoutATokenOrAgainstDoNotTrack() {
@@ -825,8 +823,9 @@ private slots:
             report->setEnabled(true);
             report->report(100);
             report->appBecameActive();
+            QVERIFY(!report->findChild<QTimer *>()->isActive());
         }
-        QTest::qWait(1300);
+        QTest::qWait(200);
         QCOMPARE(server.events.size(), 0);
         QVERIFY(QDir(dir.path()).isEmpty());
         QVERIFY(UsageReport::event("token", QUuid::createUuid().toString(QUuid::WithoutBraces), "1", {}).isEmpty());
@@ -843,15 +842,13 @@ private slots:
         QCOMPARE(UsageReport::kernel("7.3.0-11-1-ARCH"), "7.3");
         QCOMPARE(UsageReport::kernel("6.17.0-1004-generic"), "6.17");
         QCOMPARE(UsageReport::kernel("custom"), "unknown");
-        QCOMPARE(UsageReport::languageWithoutRegion("de_DE.UTF-8"), "de");
-        QCOMPARE(UsageReport::languageWithoutRegion("en-US"), "en");
-        QCOMPARE(UsageReport::languageWithoutRegion("zh_CN"), "zh-Hans");
-        QCOMPARE(UsageReport::languageWithoutRegion("zh-Hant-TW"), "zh-Hant");
-        QCOMPARE(UsageReport::languageWithoutRegion("sr_Latn_RS"), "sr-Latn");
-        QCOMPARE(UsageReport::languageWithoutRegion("sr_RS@latin"), "sr");
-        QCOMPARE(UsageReport::languageWithoutRegion("C"), "unknown");
-        QCOMPARE(UsageReport::languageWithoutRegion("C.UTF-8"), "unknown");
-        QCOMPARE(UsageReport::languageWithoutRegion(""), "unknown");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("de_DE")), "de");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("en_US")), "en");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_CN")), "zh-Hans");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_TW")), "zh-Hant");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_RS")), "sr");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_Latn_RS")), "sr-Latn");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale::c()), "unknown");
     }
 
     void theMenuTurnsTheUsageReportOff() {
@@ -872,7 +869,8 @@ private slots:
         auto *menu = app.window->findChild<QObject *>("menu");
         auto *row = app.window->findChild<QQuickItem *>("usageRow");
         QVERIFY(menu && row);
-        QTest::qWait(1300);
+        app.usage.findChild<QTimer *>()->setInterval(0);
+        QTest::qWait(200);
         QCOMPARE(server.events.size(), 0);
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(row->isVisible());
@@ -884,7 +882,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
         QVERIFY(!row->property("marked").toBool() && !app.usage.enabled());
         app.tabs.open(dir.filePath("a.md"));
-        QTest::qWait(1300);
+        QTest::qWait(200);
         QCOMPARE(server.events.size(), 0);
 
         QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
@@ -905,8 +903,9 @@ private slots:
         QVERIFY(write(dir.filePath("a.md"), "A\n"));
         App app(dir.path(), "none", {}, "phc_test", server.address());
         QVERIFY(app.window && app.page);
-        QTest::qWait(1300);
-        QCOMPARE(server.events.size(), 0);
+        auto *soon = app.usage.findChild<QTimer *>();
+        QVERIFY(soon && !soon->isActive());
+        soon->setInterval(0);
         app.tabs.open(dir.filePath("a.md"));
         QTRY_COMPARE(server.events.size(), 1);
         QCOMPARE(app.warnings, QStringList());

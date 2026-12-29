@@ -21,10 +21,6 @@
 #include <QThreadPool>
 #include <QUuid>
 
-#ifndef POSTHOG_PROJECT_TOKEN
-#define POSTHOG_PROJECT_TOKEN ""
-#endif
-
 namespace {
 
 using namespace std::chrono_literals;
@@ -32,8 +28,7 @@ using namespace std::chrono_literals;
 const QString unknown = QStringLiteral("unknown");
 
 QString plain(const QString &text, const char *allowed) {
-    static const int most = 40;
-    QString kept = text.left(most);
+    QString kept = text.left(40);
     kept.remove(QRegularExpression(QStringLiteral("[^%1]").arg(QLatin1String(allowed))));
     return kept.isEmpty() ? unknown : kept;
 }
@@ -63,9 +58,7 @@ UsageReport::System UsageReport::System::here() {
     const QLocale locale = QLocale::system();
     const QString region = QLocale::territoryToCode(locale.territory());
     system.region = region.isEmpty() ? unknown : region;
-    const bool ownScript = locale.script() != QLocale(locale.language(), locale.territory()).script();
-    system.language = UsageReport::languageWithoutRegion(
-        ownScript ? QLocale::languageToCode(locale.language()) + '_' + QLocale::scriptToCode(locale.script()) : locale.name());
+    system.language = UsageReport::languageWithoutRegion(locale);
     return system;
 }
 
@@ -75,6 +68,7 @@ UsageReport::UsageReport(const QString &token, const QString &file, const QUrl &
       m_address(address.isEmpty() ? QUrl(QStringLiteral("https://us.i.posthog.com/i/v0/e/")) : address) {
     const QString refused = qEnvironmentVariable("DO_NOT_TRACK");
     m_available = m_token.startsWith("phc_") && (refused.isEmpty() || refused == "0");
+    m_soon.setParent(this);
     m_soon.setSingleShot(true);
     m_soon.setInterval(1s);
     connect(&m_soon, &QTimer::timeout, this, [this] { report(); });
@@ -102,7 +96,7 @@ void UsageReport::appBecameActive() {
 }
 
 void UsageReport::report(qint64 day) {
-    if (!m_available || m_day == day)
+    if (m_day == day || !enabled())
         return;
     QString installation;
     const bool saved = change([&](QSettings &settings) {
@@ -129,20 +123,15 @@ void UsageReport::report(qint64 day) {
     QNetworkRequest request(m_address);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader, "MarkdownPreview");
-    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
     request.setTransferTimeout(10s);
     QtFuture::makeReadyVoidFuture()
         .then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); })
         .then(this, [this, request, body] {
             if (!enabled())
                 return;
-            if (!m_network)
-                m_network = new QNetworkAccessManager(this);
-            QNetworkReply *reply = m_network->post(request, body);
-            connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+            auto *network = new QNetworkAccessManager(this);
+            connect(network->post(request, body), &QNetworkReply::finished, network, &QObject::deleteLater);
         });
 }
 
@@ -197,18 +186,12 @@ QString UsageReport::kernel(const QString &version) {
     return match.hasMatch() ? match.captured(1) : unknown;
 }
 
-QString UsageReport::languageWithoutRegion(const QString &name) {
-    static const QRegularExpression separators(QStringLiteral("[-_.@]"));
-    const QStringList parts = name.split(separators, Qt::SkipEmptyParts);
-    if (parts.isEmpty() || parts.constFirst() == "C" || parts.constFirst() == "POSIX")
-        return unknown;
-    const QLocale locale(name.section('.', 0, 0).section('@', 0, 0));
+QString UsageReport::languageWithoutRegion(const QLocale &locale) {
     const QString language = QLocale::languageToCode(locale.language());
     if (locale.language() == QLocale::C || language.isEmpty())
         return unknown;
-    const QString script = QLocale::scriptToCode(locale.script());
-    const bool named = parts.value(1).size() == 4;
-    return (named || locale.language() == QLocale::Chinese) && !script.isEmpty() ? language + '-' + script : language;
+    const bool ownScript = locale.script() != QLocale(locale.language(), locale.territory()).script();
+    return ownScript || locale.language() == QLocale::Chinese ? language + '-' + QLocale::scriptToCode(locale.script()) : language;
 }
 
 bool UsageReport::change(const std::function<void(QSettings &)> &edit) const {

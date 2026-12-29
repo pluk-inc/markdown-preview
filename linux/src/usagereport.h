@@ -5,7 +5,7 @@
 #include <QUrl>
 #include <functional>
 
-class QNetworkAccessManager;
+class QLocale;
 class QSettings;
 
 class UsageReport : public QObject {
@@ -20,7 +20,7 @@ public:
         static System here();
     };
 
-    explicit UsageReport(const QString &token = builtInToken(), const QString &file = {}, const QUrl &address = {}, QObject *parent = nullptr);
+    explicit UsageReport(const QString &token, const QString &file = {}, const QUrl &address = {}, QObject *parent = nullptr);
 
     bool available() const { return m_available; }
     bool enabled() const;
@@ -34,7 +34,7 @@ public:
     static QByteArray event(const QString &token, const QString &installation, const QString &appVersion, const System &system);
     static QPair<QString, QString> distribution(const QByteArray &osRelease);
     static QString kernel(const QString &version);
-    static QString languageWithoutRegion(const QString &locale);
+    static QString languageWithoutRegion(const QLocale &locale);
 
 signals:
     void enabledChanged();
@@ -47,5 +47,4 @@ private:
     bool m_available = false;
     qint64 m_day = -1;
     QTimer m_soon;
-    QNetworkAccessManager *m_network = nullptr;
 };
