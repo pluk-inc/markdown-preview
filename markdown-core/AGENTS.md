@@ -253,6 +253,12 @@ release.
 - Take a new compiler flag from `odin help build` (or `check`, `test`),
   and put it in `build.sh` or `test.sh`, which hold the flags of the
   project.
+- Do not write a procedure type in a struct field that has the name of an
+  imported package (`layout: proc(nodes: []layout.CNode)`). The Homebrew
+  compiler `2026-12a` reads the field there, not the package, and stops
+  with "Illegal declaration cycle". Give the type a name outside the
+  struct, as `Flow_Variant_Layout` in
+  `pkg/diagram/diagrams/flowchart/render.odin`.
 - For a compiler or linker failure, read the first error first, and note
   `odin version` with it.
 
@@ -287,7 +293,26 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- No CI job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
+- `ci_scripts/` is for Xcode Cloud workflows with the Build action of the
+  `md-preview` scheme, not Archive: that runs the Sentry upload phase.
+  `ci_post_clone.sh` installs Odin, and lets Xcode resolve the packages,
+  because `Package.resolved` is not in the repository. It also sets the
+  language of the machine to English: the machine prefers every language,
+  and with Dutch, Turkish, Catalan, or Romanian in that list a test of
+  `text.Widths` fails (#972, an open fault of the core). After a build that
+  works, `ci_post_xcodebuild.sh` runs the checks that the workflow names in
+  its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
+  tests) and `core` (`markdown-core/test.sh`). There is one workflow,
+  `macOS`, with `swift core`: a second workflow builds the app a second
+  time and learns nothing from it. It starts for a pull request that
+  changes `md-preview/`, `quick-look/`, `quick-look-web-pictures/`,
+  `markdown-core/`, `tests/`, or `samples/` (a newer push stops the older
+  build), and by hand (Xcode: Integrate > md-preview > Start Build). The
+  folders are set in the workflow, not in the repository: for a change
+  of only the project file or `ci_scripts/`, start it by hand. The Swift
+  tests cannot run there without the build before them, so one run is
+  about 9 minutes of the 25 hours a month.
+- No GitHub job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
   "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
   the tests of the core that work there, and "core pictures" compares
   the frames of `samples/` with the pictures in `tests/frames/`. After a

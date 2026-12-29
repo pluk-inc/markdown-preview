@@ -37,28 +37,34 @@ number_option :: proc(section: shared.Config, key: string, fallback: f64) -> f64
 Flow_Variant :: struct {
 	type:       string,
 	prepare:    proc(data: rawptr, graph: ^Flow_Graph),
-	layout:     proc(
-		data: rawptr,
-		nodes: []layout.CNode,
-		edges: []layout.CEdge,
-		dir: layout.Dir,
-		opt: layout.Layered_Options,
-		tight: bool,
-	) -> layout.Compound_Result,
-	draw_group: proc(
-		data: rawptr,
-		c: layout.CNode,
-		label: shared.Label,
-		style: shared.Resolved_Style,
-		classes: string,
-		id: string,
-		dir: layout.Dir,
-		icons: Maybe(shared.Icon_Resolver),
-	) -> string,
+	layout:     Flow_Variant_Layout,
+	draw_group: Flow_Variant_Draw_Group,
 	// The part of a drawGroup group that takes its fill, as [left, top, right, bottom].
-	filled_box: proc(data: rawptr, c: layout.CNode, dir: layout.Dir) -> [4]f64,
+	filled_box: Flow_Variant_Filled_Box,
 	data:       rawptr,
 }
+
+Flow_Variant_Layout :: #type proc(
+	data: rawptr,
+	nodes: []layout.CNode,
+	edges: []layout.CEdge,
+	dir: layout.Dir,
+	opt: layout.Layered_Options,
+	tight: bool,
+) -> layout.Compound_Result
+
+Flow_Variant_Draw_Group :: #type proc(
+	data: rawptr,
+	c: layout.CNode,
+	label: shared.Label,
+	style: shared.Resolved_Style,
+	classes: string,
+	id: string,
+	dir: layout.Dir,
+	icons: Maybe(shared.Icon_Resolver),
+) -> string
+
+Flow_Variant_Filled_Box :: #type proc(data: rawptr, c: layout.CNode, dir: layout.Dir) -> [4]f64
 
 @(private = "file")
 asset_size :: proc(value: Maybe(f64), fallback: f64) -> f64 {
