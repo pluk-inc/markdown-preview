@@ -1,0 +1,199 @@
+name: Linux packages
+
+on:
+  pull_request:
+    paths:
+      - linux/CMakeLists.txt
+      - linux/packaging/**
+      - linux/share/**
+      - snap/**
+      - .github/workflows/linux-release.yml
+  push:
+    tags:
+      - linux-v*
+
+concurrency:
+  group: linux-packages-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: linux version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag, the app, the recipe, and the changelog agree
+        run: |
+          linux/packaging/version
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            linux/packaging/version --release "$GITHUB_REF_NAME" /tmp/release
+          fi
+
+  arch:
+    name: linux arch package
+    needs: check
+    runs-on: ubuntu-24.04
+    container: archlinux:base
+    timeout-minutes: 30
+    steps:
+      - name: Install the tools of a package
+        run: pacman -Syu --noconfirm --needed base-devel git namcap pacman-contrib
+
+      - uses: actions/checkout@v7
+
+      - name: Build and test the package
+        run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+          git config --global --add safe.directory "$PWD"
+          version="$(linux/packaging/version)"
+          mkdir /tmp/arch
+          cp linux/packaging/arch/PKGBUILD /tmp/arch/
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            git archive --prefix="markdown-preview-linux-v$version/" -o "/tmp/arch/markdown-preview-$version.tar.gz" HEAD
+          fi
+          chown -R builder /tmp/arch
+          cd /tmp/arch
+          export MAKEFLAGS="-j$(nproc)"
+          su builder -c 'updpkgsums && makepkg --syncdeps --noconfirm && makepkg --printsrcinfo > .SRCINFO'
+          namcap PKGBUILD ./*.pkg.tar.zst
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arch
+          path: |
+            /tmp/arch/PKGBUILD
+            /tmp/arch/.SRCINFO
+            /tmp/arch/markdown-preview-[0-9]*.pkg.tar.zst
+          include-hidden-files: true
+          if-no-files-found: error
+
+  snap:
+    name: linux snap (${{ matrix.arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the snap
+        id: build
+        uses: canonical/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snap-${{ matrix.arch }}
+          path: ${{ steps.build.outputs.snap }}
+          if-no-files-found: error
+
+      - name: Open a file in the installed snap
+        env:
+          SNAP_FILE: ${{ steps.build.outputs.snap }}
+        run: |
+          sudo snap install --dangerous "$SNAP_FILE"
+          snap connections markdown-preview
+          cp samples/full.md "$HOME/full.md"
+          picture="$HOME/snap/markdown-preview/common/page.png"
+          QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen OMARCHY_LOOK_SCREENSHOT="$picture" OMARCHY_LOOK_SIZE=1000x800 \
+            timeout 60 snap run markdown-preview "$HOME/full.md"
+          cp "$picture" page.png
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: snap-page-${{ matrix.arch }}
+          path: page.png
+          if-no-files-found: ignore
+
+  release:
+    name: linux github release
+    if: github.ref_type == 'tag'
+    needs: [arch, snap]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{arch,snap-amd64,snap-arm64}"
+          path: /tmp/packages
+          merge-multiple: true
+
+      - name: Make the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          linux/packaging/version --release "$GITHUB_REF_NAME" /tmp/release
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --prerelease \
+            --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md \
+            /tmp/packages/*.pkg.tar.zst /tmp/packages/*.snap
+
+  aur:
+    name: linux aur
+    if: github.ref_type == 'tag' && vars.LINUX_AUR == 'true'
+    needs: release
+    runs-on: ubuntu-24.04
+    environment: linux-stores
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: arch
+          path: /tmp/arch
+
+      - name: Push the recipe to the AUR
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          install -m 600 /dev/null ~/.ssh/aur
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND='ssh -i ~/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes'
+          git clone ssh://aur@aur.archlinux.org/markdown-preview.git /tmp/aur
+          cp /tmp/arch/PKGBUILD /tmp/arch/.SRCINFO /tmp/aur/
+          cd /tmp/aur
+          git add PKGBUILD .SRCINFO
+          git diff --cached --quiet && exit 0
+          git -c user.name='Pluk' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "${GITHUB_REF_NAME#linux-v}"
+          git push origin HEAD:master
+
+  snap-store:
+    name: linux snap store (${{ matrix.arch }})
+    if: github.ref_type == 'tag' && vars.LINUX_SNAP == 'true'
+    needs: release
+    runs-on: ubuntu-24.04
+    environment: linux-stores
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: snap-${{ matrix.arch }}
+          path: /tmp/snap
+
+      - name: Upload the snap to the beta channel
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          sudo snap install snapcraft --classic
+          snapcraft upload --release=beta /tmp/snap/*.snap
