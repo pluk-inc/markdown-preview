@@ -41,6 +41,8 @@ parts:
     cmake-parameters:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/usr
+    build-environment:
+      - PATH: $CRAFT_PART_BUILD/odin:$PATH
     build-packages:
       - clang
       - curl
@@ -90,7 +92,6 @@ parts:
       echo "$sum  odin.tar.gz" | sha256sum -c
       mkdir -p odin
       tar -xzf odin.tar.gz -C odin --strip-components=1
-      export PATH="$PWD/odin:$PATH"
       craftctl default
       sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/256x256/apps/markdown-preview.png|' \
         "$CRAFT_PART_INSTALL/usr/share/applications/markdown-preview.desktop"
