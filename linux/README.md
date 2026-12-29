@@ -23,6 +23,32 @@ bin/test
 waited for it, if it was the newest, if it had the right size, if it came
 with no copy, and where the page was.
 
+## Run it on a Mac
+
+OrbStack 2.3 or later shows the window of a Linux app beside the Mac windows:
+
+```bash
+linux/bin/mac                        # samples/full.md
+linux/bin/mac . README.md            # a folder in the sidebar, and a file
+linux/bin/mac --test                 # the tests of the app, with options of ctest
+```
+
+It builds the checkout that it is in, with changes that are not committed, and
+opens a new window. A window that is open keeps its old build. The first run
+makes an Ubuntu 26.04 machine (`mdp-linux-gui-ubuntu`, or `MDP_MACHINE`) and
+takes some minutes. The builds are in the machine, in
+`~/markdown-preview-builds`, one for each checkout. That folder is safe to delete.
+
+- The files are those of the Mac: a save in the window changes them.
+- The machine has no Omarchy, so the script gives it a light theme
+  (`~/.local/state/omarchy/current/theme/colors.toml`) and a stand-in for
+  `hyprctl` with a corner radius of 8. Without them the app is dark and has
+  sharp corners. Change the theme file to see other colors.
+- OrbStack's own desktop portal has no file picker and no font, so each window
+  runs on a session bus of its own with the GTK portal.
+- The GPU is a virtual one: frames are shared as on a real computer, but
+  speed and Hyprland need a test on real hardware.
+
 ## Packages
 
 `packaging/arch/` is the recipe for Arch and what is based on it, such as

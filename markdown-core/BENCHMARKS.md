@@ -5637,3 +5637,32 @@ Found, and not changed here, since it is in the shared core: a character typed i
 the first block of a document parses all of it. In the long document that is
 18 ms, and 0.2 ms in any other block. It is why typing there takes 10.7 percent
 of a CPU.
+
+## A mark before a letter of another script (2026-12-29, #972)
+
+A text with such a mark is one word that is shaped and kept, where the text
+system splits the line there. Base `1f9a5812`, a Mac with English.
+
+`core.py`, short, `--case open --documents table`: the first view +0.4 % of the
+instructions, a later view of the process +1.2 % (76.9 million), and no time
+that counts. That is about one million instructions for each view, probably the one short
+text that asks if the font splits; the table has cells of Cyrillic and Latin.
+An earlier form of the change, with the same path for a Mac with English, had
+no other difference that counts in `--documents all`, the cases `open` and
+`layout`.
+
+Not measured: `app.py` (the host did not change), and a Mac with one of the
+four languages.
+
+## The app with the performance HUD of Metal (2026-12-29)
+
+`app.py`, ten launches of each build in turns, with the HUD off, against
+`1f9a5812`. The Mac was busy (load 8), so the times have noise. No difference
+counts. The change is in the host view only, so `core.py` was left out.
+Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 528 / 589 | 514 / 588 |
+| Instructions of the app process, 6 s after the frame (millions) | 3027 / 3455 | 3003 / 3425 |
+| Memory of the app process then (MB) | 72.0 / 91.9 | 72.1 / 92.0 |
