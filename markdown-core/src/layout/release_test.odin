@@ -27,7 +27,7 @@ Intro.
 
   Text of a, which is long enough for two lines in a column of the page, so that the item beside it is lower.
 
-  <span class="mdp-rn-shipped"><img src="a.png" alt="">Shipped by <b class="mdp-rn-name">Ann</b></span>
+  <span class="mdp-rn-shipped"><img src="a.png" alt="">Shipped by <span class="mdp-rn-name">Ann</span></span>
 
   <span class="mdp-rn-links">[#1](u/pull/1) [#2](u/issues/2) [+3](u/releases/tag/v2)</span>
 

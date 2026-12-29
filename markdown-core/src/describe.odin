@@ -278,6 +278,7 @@ host_style :: proc(span: document.Span) -> (bits: c.int) {
 		.Super     = 1024,
 		.Key       = 2048,
 		.Small     = 4096,
+		.Shipped   = 0,
 	}
 	for style in span.style {
 		bits |= BITS[style]

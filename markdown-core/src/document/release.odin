@@ -18,6 +18,9 @@ Release_Role :: enum u8 {
 @(private)
 HIGHLIGHT_CLASS :: "mdp-rn-highlight"
 
+@(private)
+SHIPPED_CLASS :: "mdp-rn-shipped"
+
 is_table :: proc(b: ^Block) -> bool {
 	return b.kind == .Table && b.release == .None
 }
@@ -127,17 +130,18 @@ release_items :: proc(doc: ^Document, blocks: []Block, first: int) -> (end: int)
 		for &b in blocks[item:at] {
 			pictured ||= b.pictured
 		}
-		append(&cells, texts_joined(blocks[item:at]))
+		append(&cells, texts_joined(doc.source[:], blocks[item:at]))
 	}
 	flush(doc, &cells, grid, source, list_end, pictured)
 	return
 }
 
 @(private = "file")
-texts_joined :: proc(blocks: []Block) -> Text {
+texts_joined :: proc(source: []u8, blocks: []Block) -> Text {
 	joined: Builder
 	defer builder_destroy(&joined)
 	for &b in blocks {
+		shipped := strings.contains(string(source[b.source:][:b.lines]), SHIPPED_CLASS)
 		for t in block_texts(&b) {
 			if len(t.bytes) == 0 {
 				continue
@@ -152,6 +156,9 @@ texts_joined :: proc(blocks: []Block) -> Text {
 				moved := span
 				moved.start += base
 				moved.end += base
+				if shipped && is_object(span) {
+					moved.style += {.Shipped}
+				}
 				append(&joined.spans, moved)
 			}
 		}

@@ -30,6 +30,7 @@ Inline :: enum u8 {
 	Super,
 	Key,
 	Small,
+	Shipped,
 }
 
 Inline_Set :: bit_set[Inline;u16]

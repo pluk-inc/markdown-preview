@@ -202,20 +202,19 @@ release_part :: proc(t: ^document.Text, at: ^int) -> (part: Release_Part, ok: bo
 	end := bytes.index_byte(t.bytes[from:], '\n')
 	part = {from, end < 0 ? len(t.bytes) : from + end, .Body}
 	at^ = part.to + 1
-	bold, links, first, pictured, name := true, true, true, false, false
+	bold, links := true, true
 	for span in t.spans[document.span_index(t, from):] {
 		if span.start >= part.to {
 			break
 		}
-		pictured ||= first && document.is_object(span)
-		first = false
-		name = .Bold in span.style
+		if .Shipped in span.style {
+			part.kind = .Shipped
+			return part, true
+		}
 		bold &&= .Bold in span.style
 		links &&= .Link in span.style || strings.trim_space(string(t.bytes[max(span.start, from):min(span.end, part.to)])) == ""
 	}
-	if pictured {
-		part.kind = name ? .Shipped : .Body
-	} else if from == 0 && bold {
+	if from == 0 && bold {
 		part.kind = .Item_Title
 	} else if links {
 		part.kind = .Links
