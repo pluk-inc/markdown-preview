@@ -114,7 +114,7 @@ bool MarkdownPage::dropFigure() {
 
 void MarkdownPage::wheelZooms(QWheelEvent *event) {
     const qreal steps = event->angleDelta().y() / 120.0;
-    const QPointF moved = m_motion.delta(event, height());
+    const QPointF moved = m_motion.delta(event, lineHeight());
     const bool turned = event->modifiers() & Qt::ShiftModifier;
     const qreal up = event->phase() == Qt::NoScrollPhase ? steps * wheelStep : turned ? moved.x() : moved.y();
     if (!m_wheelWaits)

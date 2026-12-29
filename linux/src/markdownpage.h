@@ -198,6 +198,7 @@ private:
     bool setY(qreal y);
     void glideTo(qreal y);
     void stopMotion();
+    qreal lineHeight() const;
     void updateMoving();
     qreal lowest() const;
     void press(QMouseEvent *event, int presses);

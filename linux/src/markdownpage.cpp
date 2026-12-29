@@ -25,6 +25,7 @@ namespace {
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
 constexpr qreal lineStep = 64, headingRoom = 12, noteRoom = 24, findRoom = 60;
 constexpr qreal glideTime = .2;
+constexpr qreal textLine = 1.6;
 constexpr qreal dragScrollSpeed = 12;
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
@@ -297,7 +298,7 @@ void MarkdownPage::giveStyle() {
     style.heading_font = fonts[2];
     style.code_font = fonts[3];
     style.body_size = bodySize * m_zoom;
-    style.line_height = 1.6;
+    style.line_height = textLine;
     style.column_width = columnWidth * m_zoom;
     style.page_padding = pagePadding * m_zoom;
     style.zoom = m_zoom;
@@ -568,13 +569,12 @@ void MarkdownPage::glideTo(qreal y) {
 
 void MarkdownPage::stopMotion() {
     m_target.reset();
-    m_motion.stop();
     updateMoving();
 }
 
 void MarkdownPage::updateMoving() {
     const bool outside = m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height());
-    const bool moving = m_target || m_motion.moving() || outside || (core() && mdcore_animates(core()));
+    const bool moving = m_target || outside || (core() && mdcore_animates(core()));
     if (moving != m_moving) {
         m_moving = moving;
         emit movingChanged();
@@ -589,8 +589,6 @@ void MarkdownPage::advance(qreal seconds) {
         setY(*m_target + (m_glideFrom - *m_target) * left * left * left);
         if (left == 0)
             m_target.reset();
-    } else if (m_motion.moving() && !setY(m_y + m_motion.advance(seconds)) && seconds > 0) {
-        m_motion.stop();
     }
     if (m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height())) {
         const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
@@ -603,6 +601,8 @@ void MarkdownPage::advance(qreal seconds) {
         ask();
     updateMoving();
 }
+
+qreal MarkdownPage::lineHeight() const { return bodySize * m_zoom * textLine; }
 
 void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
@@ -628,8 +628,7 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
         wheelZooms(event);
         return;
     }
-    const bool touchpad = event->phase() != Qt::NoScrollPhase;
-    const QPointF delta = m_motion.delta(event, height());
+    const QPointF delta = m_motion.delta(event, lineHeight());
 
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
@@ -640,17 +639,8 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
                 ask();
         return;
     }
-    if (!touchpad) {
-        if (delta.y() != 0)
-            jumpTo(m_y - delta.y());
-        return;
-    }
     if (delta.y() != 0)
-        m_target.reset();
-    m_motion.fingers(event, -delta.y());
-    if (delta.y() != 0)
-        setY(m_y - delta.y());
-    updateMoving();
+        jumpTo(m_y - delta.y());
 }
 
 void MarkdownPage::press(QMouseEvent *event, int presses) {

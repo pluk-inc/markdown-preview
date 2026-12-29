@@ -2347,31 +2347,15 @@ private slots:
         fingers(Qt::ScrollBegin, 0, 0);
         for (int i = 0; i < 10; ++i)
             fingers(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(page->contentY(), from + 100);
-        fingers(Qt::ScrollEnd, 0, 200);
+        QCOMPARE(page->contentY(), from + 120);
+        fingers(Qt::ScrollEnd, 0, 10);
         QVERIFY(!page->moving());
-        auto flick = [&] {
-            fingers(Qt::ScrollBegin, 0, 0);
-            for (int i = 0; i < 5; ++i)
-                fingers(Qt::ScrollUpdate, -4, 10);
-            fingers(Qt::ScrollEnd, 0, 10);
-        };
-        from = page->contentY();
-        flick();
-        QVERIFY(page->moving());
-        QTRY_VERIFY(!page->moving());
-        const qreal once = page->contentY() - from;
-        QVERIFY2(qAbs(once - (50 + 1000 / 4.)) < 3, QByteArray::number(once));
-        flick();
-        QVERIFY(page->moving());
-        fingers(Qt::ScrollBegin, 0, 10);
-        QVERIFY(!page->moving());
-        fingers(Qt::ScrollEnd, 0, 200);
-        from = page->contentY();
-        flick();
-        flick();
-        QTRY_VERIFY(!page->moving());
-        QVERIFY(page->contentY() - from > once * 1.8);
+        QTest::qWait(100);
+        QCOMPARE(page->contentY(), from + 120);
+        QWheelEvent notch(QPointF(300, 300), window->mapToGlobal(QPointF(300, 300)), {}, QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &notch);
+        QCOMPARE(page->contentY(), from + 120 + 3 * 15 * 1.6);
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(!page->moving() && page->contentY() > 4000);
@@ -2482,9 +2466,10 @@ private slots:
         overList(Qt::ScrollBegin, 0, 0);
         for (int i = 0; i < 5; ++i)
             overList(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(at(), listTop + 50);
+        QCOMPARE(at(), listTop + 60);
         overList(Qt::ScrollEnd, 0, 10);
-        QTRY_VERIFY2(qAbs(at() - listTop - once) < 3, QByteArray::number(at() - listTop));
+        QTest::qWait(100);
+        QCOMPARE(at(), listTop + 60);
         QCOMPARE(page->contentY(), pageRests);
         QTest::keyClick(window, Qt::Key_J);
         QTest::keyClick(window, Qt::Key_Return);
