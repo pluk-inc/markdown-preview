@@ -118,7 +118,7 @@ ApplicationWindow {
     Item {
         id: strip
         width: parent.width
-        height: 40
+        height: 48
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
 
@@ -127,7 +127,7 @@ ApplicationWindow {
 
         RowLayout {
             anchors { fill: parent; leftMargin: 16; rightMargin: 8 }
-            spacing: 2
+            spacing: 6
 
             Label {
                 objectName: "viewerTitle"
@@ -138,19 +138,33 @@ ApplicationWindow {
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
             }
-            PillButton { objectName: "viewerOut"; glyph: "minus"; name: qsTr("Zoom out"); onClicked: viewer.zoomBy(-1) }
-            ZoomLevel {
-                objectName: "viewerLevel"
-                percent: viewer.hasTable ? Math.round(page.zoom * 100) : canvas.percent
-                onClicked: viewer.resetZoom()
+            Pill {
+                objectName: "viewerZoom"
+                x: 0
+                y: 0
+                color: theme.background
+
+                PillButton { objectName: "viewerOut"; glyph: "minus"; name: qsTr("Zoom out"); onClicked: viewer.zoomBy(-1) }
+                ZoomLevel {
+                    objectName: "viewerLevel"
+                    percent: viewer.hasTable ? Math.round(page.zoom * 100) : canvas.percent
+                    onClicked: viewer.resetZoom()
+                }
+                PillButton { objectName: "viewerIn"; glyph: "plus"; name: qsTr("Zoom in"); onClicked: viewer.zoomBy(1) }
             }
-            PillButton { objectName: "viewerIn"; glyph: "plus"; name: qsTr("Zoom in"); onClicked: viewer.zoomBy(1) }
-            CopyButton { id: copyButton; objectName: "viewerCopy"; Layout.leftMargin: 8; block: 0; onClicked: viewer.copy() }
-            PillButton {
-                objectName: "viewerFull"
-                glyph: viewer.full ? "shrink" : "expand"
-                name: viewer.full ? qsTr("Exit full screen") : qsTr("Full screen")
-                onClicked: viewer.toggleFull()
+            Pill {
+                objectName: "viewerActions"
+                x: 0
+                y: 0
+                color: theme.background
+
+                CopyButton { id: copyButton; objectName: "viewerCopy"; block: 0; onClicked: viewer.copy() }
+                PillButton {
+                    objectName: "viewerFull"
+                    glyph: viewer.full ? "shrink" : "expand"
+                    name: viewer.full ? qsTr("Exit full screen") : qsTr("Full screen")
+                    onClicked: viewer.toggleFull()
+                }
             }
         }
     }
