@@ -311,9 +311,10 @@ Things that cost time before:
     `quick-look-web-pictures/`, `markdown-core/`, `tests/`, or `samples/`
     (a newer push stops the older build).
   - `macOS app` builds the scheme `md-preview` with no checks. It starts for
-    a pull request from a `release/` branch and for a push to `main`, so a
-    compile fault of the app that no test compiles shows after the merge,
-    not on the pull request (a decision of 2026-12-29, for a shorter wait).
+    a push to `main`, so a compile fault of the app that no test compiles
+    shows after the merge, not on the pull request (a decision of
+    2026-12-29, for a shorter wait). A release pull request has no build
+    of its own: the `main` below it has one.
   The folders are set in the workflows, not in the repository. Start one by
   hand in Xcode: Integrate > md-preview > Start Build.
 - No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a

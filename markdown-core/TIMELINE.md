@@ -2683,7 +2683,7 @@ not rewrite the history.
   runs the Linux jobs on amd64 only, and `main` on arm64 too.
 - **2026-12-29** — The tests on Xcode Cloud start after the build of one
   small service (scheme `macos-tests`), not of the app; the app is built
-  for a release pull request and for `main`.
+  for each push to `main`.
 - **2026-12-29** — The tests of paper and of the frames build the library
   with no optimization (`MDCORE_OPTIMIZATION`): `test.sh` on a Mac goes
   from about 100 s to 30 s.
