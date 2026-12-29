@@ -327,6 +327,12 @@ Things that cost time before:
   grammars read whole files, and with no optimization that package set
   the time of the script (40 s against 18 s on a Mac). For each other
   package the optimized build takes longer than the time that it saves.
+- The tests of paper and `tests/frames/run.sh` build the library with no
+  optimization (`MDCORE_OPTIMIZATION=none`, which `build.sh` reads; the
+  default is `speed`): the build is then 1.5 s, not 47 s, on a Mac, and
+  they draw only a few pages. The build of the app is the one that
+  compiles the optimized library. For a time of a frame from `run.sh`,
+  set `MDCORE_OPTIMIZATION=speed`.
 
 ## Numbers
 

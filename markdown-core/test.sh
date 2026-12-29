@@ -59,7 +59,7 @@ fi
 # Paper (print and export) through the C API: the library, with a
 # renderer that has no surface, so no window and no GPU. The library
 # build needs Xcode's Metal compiler, as the app build does.
-"$SRC/build.sh" "$WORK/lib"
+MDCORE_OPTIMIZATION="${MDCORE_OPTIMIZATION:-none}" "$SRC/build.sh" "$WORK/lib"
 xcrun clang -fobjc-arc -O1 -I"$SRC/include" "$SRC/tests/paper.m" "$WORK/lib/libmdcore.a" \
     -framework Foundation -framework CoreText -framework CoreGraphics -framework QuartzCore \
     -framework Metal -framework PDFKit -o "$WORK/paper-tests"
