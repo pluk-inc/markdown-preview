@@ -253,6 +253,12 @@ release.
 - Take a new compiler flag from `odin help build` (or `check`, `test`),
   and put it in `build.sh` or `test.sh`, which hold the flags of the
   project.
+- Do not write a procedure type in a struct field that has the name of an
+  imported package (`layout: proc(nodes: []layout.CNode)`). The Homebrew
+  compiler `2026-12a` reads the field there, not the package, and stops
+  with "Illegal declaration cycle". Give the type a name outside the
+  struct, as `Flow_Variant_Layout` in
+  `pkg/diagram/diagrams/flowchart/render.odin`.
 - For a compiler or linker failure, read the first error first, and note
   `odin version` with it.
 
