@@ -2348,6 +2348,13 @@ private slots:
         QVERIFY(!page->moving());
         turnWheel(window, overPage, -120);
         QCOMPARE(page->contentY(), from + 120 + 3 * 15 * 1.6);
+        page->setZoom(1.1);
+        QTest::qWait(200);
+        const qreal zoomed = page->contentY();
+        turnWheel(window, overPage, -120);
+        QCOMPARE(page->contentY(), zoomed + 3 * 26);
+        page->setZoom(1);
+        QTest::qWait(200);
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(!page->moving() && page->contentY() > 4000);

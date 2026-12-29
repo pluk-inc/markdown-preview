@@ -602,7 +602,7 @@ void MarkdownPage::advance(qreal seconds) {
     updateMoving();
 }
 
-qreal MarkdownPage::lineHeight() const { return bodySize * m_zoom * textLine; }
+qreal MarkdownPage::lineHeight() const { return std::round(bodySize * m_zoom * textLine); }
 
 void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
