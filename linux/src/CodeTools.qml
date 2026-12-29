@@ -23,7 +23,6 @@ Item {
         else
             page.leaveCode()
     }
-    // The pill stays where it was when its block goes: the language box hangs on it and is still fading out.
     onFrameChanged: if (shows) pill.frame = frame
     onPointerChanged: {
         follow()
