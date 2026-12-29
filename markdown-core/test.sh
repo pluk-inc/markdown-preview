@@ -34,9 +34,9 @@ if [ "${1:-}" = --package ]; then
         if [ "$2" != src/text ] || [ "$(uname)" != Darwin ]; then
             exit 0
         fi
-        DUTCH="mdcore-text-tests"
+        DUTCH="mdcore-text-tests-$$"
         mv "$WORK/src-text-tests" "$WORK/$DUTCH"
-        trap 'defaults delete "$DUTCH" 2>/dev/null || true' EXIT
+        trap 'defaults delete "$DUTCH" 2>/dev/null || true; rm -f "$HOME/Library/Preferences/$DUTCH.plist"' EXIT
         defaults write "$DUTCH" AppleLanguages -array en nl
         if "$WORK/$DUTCH" > "$LOG" 2>&1; then
             echo "$2, with Dutch: $(grep Finished "$LOG")"

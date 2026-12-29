@@ -119,9 +119,11 @@ These came from the maintainer. Do not undo one without asking.
     text either: it changes the font of Han characters and the forms
     of the reader's language. `test.sh` runs the tests of `src/text`
     with Dutch too: `defaults write` sets the languages of a program
-    by the name of its file. On Linux `scripts_of` gives the marks
-    before a letter the script of that letter, so nothing is lost
-    there; a change of that needs `font_splits_scripts` on Linux too.
+    by the name of its file. On Linux `scripts_of` starts again at
+    each space: the marks at the start of a word have the script of
+    its first letter, and a mark inside a word the one of the letter
+    before it. So a word is the same alone and in a line; a change of
+    that needs `font_splits_scripts` on Linux too.
     Not the sum of the advances of the glyphs, which is another
     number. Shaped as a cell: what `widths_measure` refuses, a cell of
     more than `TABLE_CELL_MOST` bytes, each cell of a table with a
