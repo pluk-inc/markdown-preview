@@ -5667,6 +5667,14 @@ Short / long document.
 | Instructions of the app process, 6 s after the frame (millions) | 3027 / 3455 | 3003 / 3425 |
 | Memory of the app process then (MB) | 72.0 / 91.9 | 72.1 / 92.0 |
 
+## The caret in a text with no block (2026-12-29, #979)
+
+Base `1f9a5812`, in turns, on a Mac in use. `core.py` with each case named, as
+the walk of the caret still stops on `bench/short.md`: no difference that
+counts. `app.py`, ten launches: no difference that counts; short / long, to the
+committed frame 574 / 559 ms (the base 571 / 575), instructions 3011 / 3432
+million (the base 3056 / 3439), memory 72.3 / 92.0 MB (the base 72.0 / 91.8).
+
 ## The message of a failed check for the host (2026-12-29, #980)
 
 Base `1f9a5812`, in turns, on a Mac in use. `core.py` with each case named, as
