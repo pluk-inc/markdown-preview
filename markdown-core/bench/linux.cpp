@@ -1,3 +1,4 @@
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QGuiApplication>
@@ -24,6 +25,7 @@ double processCpu() { return clockMs(CLOCK_PROCESS_CPUTIME_ID); }
 
 struct Application : QGuiApplication {
     using QGuiApplication::QGuiApplication;
+    static int exec();
     bool notify(QObject *receiver, QEvent *event) override {
         if (QThread::currentThread() != thread() || std::exchange(inside, true))
             return QGuiApplication::notify(receiver, event);
@@ -64,6 +66,30 @@ double percentile(std::vector<double> values, double share) {
 }
 
 double heapMb() { return mallinfo2().uordblks / 1048576.0 + mallinfo2().hblkhd / 1048576.0; }
+
+double graphicsMb() {
+    QHash<QByteArray, double> clients;
+    for (const QString &name : QDir("/proc/self/fdinfo").entryList(QDir::Files)) {
+        QFile file("/proc/self/fdinfo/" + name);
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        QByteArray client;
+        double sum = 0;
+        for (const QByteArray &line : file.readAll().split('\n')) {
+            const QByteArrayList words = line.simplified().split(' ');
+            if (words[0] == "drm-client-id:")
+                client = words.value(1);
+            else if (words[0].startsWith("drm-resident-"))
+                sum += words.value(1).toDouble() / (words.value(2) == "MiB" ? 1 : words.value(2) == "KiB" ? 1024 : 1048576);
+        }
+        if (!client.isEmpty())
+            clients[client] = sum;
+    }
+    double all = 0;
+    for (double sum : std::as_const(clients))
+        all += sum;
+    return all;
+}
 
 double privateMb() {
     QFile file("/proc/self/smaps_rollup");
@@ -282,6 +308,28 @@ struct App {
         print(name + "_app_stall_ms", percentile(stall, .5));
         print(name + "_app_shown_ms", percentile(latency, .5));
     }
+    void scrollBy(double step) {
+        const double before = page().contentY();
+        page().jumpTo(before + step);
+        if (page().contentY() == before)
+            page().jumpTo(0);
+        page().ask();
+    }
+#if __has_include("tabs.h")
+    void openMore(const QString &path, int count) {
+        Tabs &tabs = *named<Tabs>("tabs");
+        for (int i = 0; i < count; ++i) {
+            const QString copy = path + QString::number(i) + ".md";
+            QFile::remove(copy);
+            if (!QFile::copy(path, copy))
+                qFatal("cannot copy the document");
+            tabs.openNew(copy, {}, tabs.count(), true);
+            if (tabs.current()->backend()->path() != copy)
+                qFatal("a tab did not open");
+            until([&] { return shown(); });
+        }
+    }
+#endif
     void key(int code, const QString &text, Qt::KeyboardModifiers held = Qt::NoModifier) {
         QKeyEvent press(QEvent::KeyPress, code, held, text);
         QCoreApplication::sendEvent(&page(), &press);
@@ -290,6 +338,66 @@ struct App {
     QQuickWindow *window = nullptr;
     int swaps = 0;
 };
+
+void measureUse(App &app, const QString &path) {
+    const auto memory = [&](const QByteArray &name) {
+        app.rest(1200);
+        print(name + "_private_mb", privateMb());
+        print(name + "_heap_mb", heapMb());
+        print(name + "_graphics_mb", graphicsMb());
+    };
+    const auto during = [&](const QByteArray &name, int ms, const std::function<void()> &run) {
+        const double start = wall(), cpu = processCpu();
+        const int before = app.swaps;
+        while (wall() - start < ms)
+            run();
+        print(name + "_share", 100 * (processCpu() - cpu) / (wall() - start));
+        print(name + "_frames", 1000 * (app.swaps - before) / (wall() - start));
+    };
+    const auto still = [] { App::rest(100); };
+    memory("use_open");
+    during("use_read", 2000, still);
+    during("use_scroll", 3000, [&] {
+        const int before = app.swaps;
+        app.scrollBy(12);
+        app.until([&] { return app.swaps > before; }, 1000);
+    });
+    memory("use_scrolled");
+    app.page().jumpTo(0);
+    app.page().setEditing(true);
+    during("use_caret", 2000, still);
+    double next = wall();
+    during("use_type", 3000, [&] {
+        app.key(Qt::Key_X, "x");
+        next += 100;
+        App::rest(int(std::max(0.0, next - wall())));
+    });
+    for (int i = 0; i < 60; ++i)
+        app.page().undo();
+    app.page().setEditing(false);
+    memory("use_typed");
+#if __has_include("tabs.h")
+    const auto closeMore = [&] {
+        Tabs &tabs = *app.named<Tabs>("tabs");
+        while (tabs.count() > 1)
+            tabs.close(tabs.count() - 1);
+    };
+    app.openMore(path, 5);
+    memory("use_tabs");
+    closeMore();
+    app.openMore(path, 5);
+    closeMore();
+    Application::longest = 0;
+    memory("use_closed");
+    print("use_closed_stall_ms", Application::longest);
+#endif
+    for (int i = 0; i < 20; ++i) {
+        app.window->resize(900 + i % 5 * 60, 700 + i % 4 * 40);
+        app.rest(60);
+    }
+    app.rest(3000);
+    memory("use_resized");
+}
 
 void measureApp(double entered) {
     App app;
@@ -308,6 +416,8 @@ void measureApp(double entered) {
     print("private_mb", privateMb());
     print("app_heap_mb", heapMb());
 
+    if (wanted("use"))
+        measureUse(app, path);
     if (wanted("idle")) {
         app.page().jumpTo(app.page().contentHeight());
         app.rest(3400);
@@ -319,13 +429,7 @@ void measureApp(double entered) {
         app.page().jumpTo(0);
     }
     if (wanted("scroll"))
-        app.step("scroll", 200, [&](int) {
-            const double before = app.page().contentY();
-            app.page().jumpTo(before + scrollStep);
-            if (app.page().contentY() == before)
-                app.page().jumpTo(0);
-            app.page().ask();
-        });
+        app.step("scroll", 200, [&](int) { app.scrollBy(scrollStep); });
     if (wanted("find")) {
         const QString word = QString::fromUtf8(common(app.page().markdown()));
         app.step("find", 1, [&](int) { app.page().find(word); });
@@ -403,14 +507,7 @@ void measureApp(double entered) {
         app.rest(200);
         Tabs &tabs = *app.named<Tabs>("tabs");
         const double before = privateMb(), heap = heapMb();
-        for (int i = 0; i < more; ++i) {
-            const QString copy = path + QString::number(i) + ".md";
-            QFile::copy(path, copy);
-            tabs.openNew(copy, {}, tabs.count(), true);
-            if (tabs.current()->backend()->path() != copy)
-                qFatal("a tab did not open");
-            app.until([&] { return app.shown(); });
-        }
+        app.openMore(path, more);
         app.rest(400);
         print("tab_private_mb", (privateMb() - before) / more);
         print("tab_heap_mb", (heapMb() - heap) / more);
@@ -421,23 +518,23 @@ void measureApp(double entered) {
 
 }
 
-double entered = 0;
+double entered = 0, ready = 0;
 
 void begin() {
     if (!qEnvironmentVariableIsSet("BENCH_START"))
         return;
-    const double made = wall();
+    ready = wall();
     QNetworkProxy::setApplicationProxy({QNetworkProxy::HttpProxy, "127.0.0.1", 9});
     print("launch_process_ms", entered - qEnvironmentVariable("BENCH_START").toDouble());
-    print("launch_qt_ms", made - entered);
-    QTimer::singleShot(0, qApp, [made] {
-        Application::inside = false;
-        measureApp(made);
-        fflush(stdout);
-        _Exit(0);
-    });
+    print("launch_qt_ms", ready - entered);
 }
 Q_COREAPP_STARTUP_FUNCTION(begin)
+
+int Application::exec() {
+    measureApp(ready);
+    fflush(stdout);
+    _Exit(0);
+}
 
 int main(int argc, char *argv[]) {
     entered = wall();

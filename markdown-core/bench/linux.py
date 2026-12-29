@@ -26,6 +26,21 @@ from report import COUNTED, VALUE, Metric, add, in_turns, new_samples, note, one
 
 OUT = corpus.CORE / "build" / "bench" / "linux"
 CASES = ("core", "idle", "scroll", "find", "select", "resize", "reload", "type", "sidebar", "tabs")
+USE = "use"
+SPANS = {
+    "read": "No input",
+    "scroll": "Scrolling",
+    "caret": "Edit Mode, no input",
+    "type": "Typing 10 characters a second",
+}
+MOMENTS = {
+    "open": "after the first frame",
+    "scrolled": "after 3 s of scrolling",
+    "typed": "after 3 s of typing",
+    "tabs": "with 5 more tabs",
+    "closed": "after 5 more tabs were opened and closed two times",
+    "resized": "after 20 new sizes of the window",
+}
 STEPS = {
     "scroll": "Scroll by 40 points",
     "find": "Find: a common word",
@@ -60,6 +75,11 @@ METRICS = [
     Metric("idle_frames", "One idle second at the end of the document: frames", VALUE),
     *(Metric(f"{key}_app_{part}_ms", f"{title}: {unit}") for key, title in STEPS.items()
       for part, unit in (("cpu", "all threads (CPU ms)"), ("stall", "longest stall (ms)"), ("shown", "until it shows (ms)"))),
+    *(Metric(f"use_{key}_{part}", f"{title}: {unit}", VALUE) for key, title in SPANS.items()
+      for part, unit in (("share", "CPU, percent of one"), ("frames", "frames per second"))),
+    *(Metric(f"use_{key}_{part}_mb", f"{title}, {when} (MB)", COUNTED) for key, when in MOMENTS.items()
+      for part, title in (("private", "Private memory"), ("heap", "Heap"), ("graphics", "Graphics memory"))),
+    Metric("use_closed_stall_ms", "Longest stall in the 1.2 s after the tabs closed (ms)"),
     Metric("startup_ms", "Core: first view of the process (CPU ms)"),
     Metric("parse_ms", "Core: a view with the text (CPU ms)"),
     Metric("first_view_ms", "Core: the first frame of the document (CPU ms)"),
@@ -129,7 +149,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runs", type=int, default=4, help="processes for each document and build (default 4)")
     parser.add_argument("--base", action="append", default=[], type=Path, metavar="FOLDER", help="also measure the app of this checkout")
-    parser.add_argument("--case", action="append", default=[], choices=(*CASES, "launch"), help="only this case; launch is always there")
+    parser.add_argument("--case", action="append", default=[], choices=(*CASES, USE, "launch"), help="only this case; launch is always there; use, for some time of use, runs only by name")
     parser.add_argument("--cpus", help="run on these CPUs only, such as 6-10: for a computer with slow and fast ones")
     corpus.add_argument(parser)
     args = parser.parse_args()

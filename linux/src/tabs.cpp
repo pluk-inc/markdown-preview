@@ -2,6 +2,8 @@
 
 #include <QFileInfo>
 #include <QHash>
+#include <QThreadPool>
+#include <malloc.h>
 
 #include "filepicker.h"
 
@@ -27,6 +29,11 @@ Tab::Tab(QObject *parent) : QObject(parent), m_backend(new Backend(this)), m_pag
 
 Tabs::Tabs(FilePicker *picker, QObject *parent) : QAbstractListModel(parent), m_picker(picker) {
     select(make(0));
+    m_freed.setSingleShot(true);
+    m_freed.setInterval(500);
+#ifdef __GLIBC__
+    connect(&m_freed, &QTimer::timeout, this, [] { QThreadPool::globalInstance()->start([] { malloc_trim(0); }); });
+#endif
     if (m_picker) {
         connect(m_picker, &FilePicker::openSelected, this, [this](const QUrl &url) {
             if (m_tabs.contains(m_picksFor.data()) && !asks())
@@ -282,6 +289,7 @@ void Tabs::drop(Tab *tab) {
     nameFolders();
     tab->disconnect(this);
     tab->deleteLater();
+    m_freed.start();
 }
 
 void Tabs::reopen() {

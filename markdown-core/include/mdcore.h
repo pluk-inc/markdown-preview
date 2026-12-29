@@ -171,6 +171,10 @@ typedef struct {
 // mdcore_set_style.
 void *mdcore_font_create(const char *family, double size, int weight, bool italic);
 void mdcore_font_release(void *font);
+
+// Gives back the memory that the core keeps for the thread of the call. A
+// host calls it at the end of each thread of its own that called the core.
+void mdcore_thread_end(void);
 #endif
 
 // Sets the reader style. Call mdcore_resize after it to lay the document

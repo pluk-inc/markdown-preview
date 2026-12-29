@@ -18,6 +18,7 @@
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <malloc.h>
 #include <memory>
 #include <unistd.h>
 
@@ -1636,6 +1637,30 @@ private slots:
         QVERIFY(page->codeBlock().isEmpty() && page->wideBlock().isEmpty());
         QTRY_VERIFY(overBlock("JavaScript"));
         QCOMPARE(app.warnings, QStringList());
+    }
+
+    void closedDiagramsGiveTheirMemoryBack() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QVERIFY(write(dir.filePath("first.md"), "Text.\n"));
+        app.tabs.open(dir.filePath("first.md"));
+        const auto held = [] { return mallinfo2().uordblks + mallinfo2().hblkhd; };
+        size_t before = 0;
+        for (int i = 0; i < 7; ++i) {
+            const QString path = dir.filePath(QString::number(i) + ".md");
+            QVERIFY(write(path, "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n"));
+            app.tabs.open(path, {}, true);
+            app.tabs.activate(app.tabs.count() - 1);
+            QPointer<MarkdownPage> page = app.tabs.current()->page();
+            QTRY_VERIFY(page->contentHeight() > 100 && !page->moving());
+            QTest::qWait(100);
+            app.tabs.close(app.tabs.count() - 1);
+            QTRY_VERIFY(!page);
+            if (i == 2)
+                before = held();
+        }
+        QVERIFY2(held() < before + (1 << 20), qPrintable(QString::number(held() - before)));
     }
 
     void diagramsZoomAndMove() {
