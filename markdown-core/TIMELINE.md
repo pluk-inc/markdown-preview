@@ -2681,3 +2681,6 @@ not rewrite the history.
   Mac are gone, because they waited minutes for a machine or got none.
   `test.sh` builds `extensions/syntax` with optimization. A pull request
   runs the Linux jobs on amd64 only, and `main` on arm64 too.
+- **2026-12-29** — The tests on Xcode Cloud start after the build of one
+  small service (scheme `macos-tests`), not of the app; the app is built
+  for a release pull request and for `main`.
