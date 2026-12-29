@@ -209,11 +209,20 @@ void Tabs::openUrl(const QUrl &url, Where where) {
         go(url.toLocalFile(), {}, where);
 }
 
-void Tabs::openUrls(const QList<QUrl> &urls) {
-    if (urls.isEmpty())
+void Tabs::openUrls(const QList<QUrl> &opened) {
+    if (opened.isEmpty() || asks())
         return;
     QString failed;
     m_current->backend()->setError({});
+    QList<QUrl> urls;
+    for (const QUrl &url : opened) {
+        if (QFileInfo(url.toLocalFile()).isDir())
+            emit folderRequested(url.toLocalFile());
+        else
+            urls << url;
+    }
+    if (urls.isEmpty())
+        return;
     const auto next = [&](const QUrl &url, Where where) {
         openUrl(url, where);
         if (failed.isEmpty())

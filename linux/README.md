@@ -14,7 +14,7 @@ the libraries of the core: harfbuzz, freetype, fontconfig, fribidi, libthai,
 libunibreak, cairo, and EGL.
 
 ```bash
-bin/build && build/markdown-preview ../samples/full.md
+bin/build && build/markdown-preview --new-window ../samples/full.md
 bin/test
 ```
 
@@ -73,6 +73,14 @@ size). Everything else in `Main.qml` is there once and shows
   click on a file in the sidebar has "Open in new tab", in front.
 - An empty tab is always used first.
 - A file that is open already comes to the front, and does not open twice.
+- A folder that is dropped or opened shows in the sidebar.
+- A file or a folder that another program opens goes to the window that was used
+  last, as tabs in front. `OneWindow` hands it over on the session bus, and the
+  second program ends. If no window takes it within a second, or the window
+  waits for an answer about changes, the file gets a window of its own.
+  `--new-window` always gives one, and a launch with no file does too; such a
+  window still takes the files that come later. Without it a build that you test
+  hands its files to the installed app.
 - More files on the command line or in a drop get a tab each.
 - A new tab is empty, and the picker starts in the folder of the tab before.
 - After a tab closes, the one used before it shows, as in Zed.

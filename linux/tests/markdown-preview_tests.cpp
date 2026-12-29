@@ -1,4 +1,6 @@
 #include <QFontDatabase>
+#include <QDBusConnectionInterface>
+#include <QProcess>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -19,6 +21,7 @@
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <future>
 #include <malloc.h>
 #include <memory>
 #include <unistd.h>
@@ -31,6 +34,7 @@
 #include "fonts.h"
 #include "filepicker.h"
 #include "markdownpage.h"
+#include "onewindow.h"
 #include "svgmotion.h"
 #include "tabs.h"
 #include "theme.h"
@@ -95,6 +99,7 @@ struct App {
         engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
         engine.rootContext()->setContextProperty("tabs", &tabs);
+        QObject::connect(&tabs, &Tabs::folderRequested, &files, &FolderTree::showFolder);
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().isEmpty())
             return;
@@ -1913,6 +1918,66 @@ private slots:
         page->reload("Changed\n");
         QVERIFY(page->figure().isEmpty());
         QCOMPARE(app.warnings, QStringList());
+    }
+
+    void openedFoldersShowInTheSidebar() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("notes") && write(dir.filePath("notes/in.md"), "# in") && write(dir.filePath("a.md"), "# a"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("a.md"))});
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("notes"))});
+        QCOMPARE(app.files.root(), dir.filePath("notes"));
+        QVERIFY(app.window->findChild<QQuickItem *>("sidebar")->isVisible());
+        QCOMPARE(app.tabs.count(), 1);
+        QCOMPARE(app.backend.path(), dir.filePath("a.md"));
+        QVERIFY2(app.backend.error().isEmpty(), qPrintable(app.backend.error()));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void filesGoToTheWindowThatWasUsedLast() {
+        QProcess daemon;
+        daemon.start("dbus-daemon", {"--session", "--nofork", "--print-address"});
+        QVERIFY(daemon.waitForReadyRead());
+        const QString address = QString::fromUtf8(daemon.readLine()).trimmed(), service = "sh.pluk.MarkdownPreview.test";
+        const auto bus = [&](const QString &name) { return QDBusConnection::connectToBus(address, name); };
+        const QList<QUrl> wanted{QUrl::fromLocalFile("/tmp/æ 100%.md"), QUrl::fromLocalFile("/tmp/b#1.md")};
+        const auto send = [&] {
+            auto sent = std::async(std::launch::async, [&] { return OneWindow::handOver(wanted, "token", bus("sender"), service); });
+            return QTest::qWaitFor([&] { return sent.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }) && sent.get();
+        };
+        QVERIFY(!send());
+
+        QList<QUrl> first, second;
+        QString token;
+        bool free = true;
+        OneWindow one([&](const QList<QUrl> &urls, const QString &given) { first = urls; token = given; return free; }, bus("one"), service);
+        QTRY_VERIFY(bus("sender").interface()->isServiceRegistered(service));
+        auto two = std::make_unique<OneWindow>([&](const QList<QUrl> &urls, const QString &) { second = urls; return true; }, bus("two"), service);
+        QTest::qWait(50);
+        QVERIFY(send());
+        QCOMPARE(first, wanted);
+        QCOMPARE(token, "token");
+        QVERIFY(second.isEmpty());
+        free = false;
+        QVERIFY(!send());
+        free = true;
+
+        first.clear();
+        two->claim();
+        QTest::qWait(50);
+        QVERIFY(send());
+        QCOMPARE(second, wanted);
+        QVERIFY(first.isEmpty());
+        two.reset();
+        QDBusConnection::disconnectFromBus("two");
+        QTest::qWait(50);
+        QVERIFY(send());
+        QCOMPARE(first, wanted);
+        QDBusConnection::disconnectFromBus("one");
+        QDBusConnection::disconnectFromBus("sender");
+        daemon.terminate();
+        QVERIFY(daemon.waitForFinished());
     }
 
     void tabsHoldTheirDocuments() {
