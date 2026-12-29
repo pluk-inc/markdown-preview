@@ -782,7 +782,8 @@ private slots:
         for (const char *key : {"linux_distribution", "linux_distribution_version", "kernel_version", "desktop", "display_server", "qt_version",
                                 "package", "architecture", "locale_region", "system_language"})
             QVERIFY2(!properties.value(key).toString().isEmpty(), key);
-        QCOMPARE(properties.size(), 15);
+        QCOMPARE(properties.size(), 14);
+        QVERIFY(!properties.contains("omarchy"));
         const QByteArray sent = QJsonDocument(event).toJson();
         QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()) && !sent.contains(QSysInfo::machineHostName().toUtf8()));
 

@@ -67,7 +67,6 @@ UsageReport::System UsageReport::System::here() {
     const QString region = QLocale::territoryToCode(locale.territory());
     system.region = region.isEmpty() ? unknown : region;
     system.language = UsageReport::languageWithoutRegion(locale.name());
-    system.omarchy = QFileInfo(QStringLiteral("/usr/share/omarchy")).isDir() || QFileInfo(QDir::homePath() + "/.local/share/omarchy").isDir();
     return system;
 }
 
@@ -164,7 +163,6 @@ QByteArray UsageReport::event(const QString &token, const QString &installation,
         {"display_server", system.displayServer},
         {"qt_version", system.qt},
         {"package", system.package},
-        {"omarchy", system.omarchy},
         {"architecture", system.architecture},
         {"locale_region", system.region},
         {"system_language", system.language},

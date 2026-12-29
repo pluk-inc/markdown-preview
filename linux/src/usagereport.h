@@ -19,7 +19,6 @@ class UsageReport : public QObject {
 public:
     struct System {
         QString distribution, distributionVersion, kernel, desktop, displayServer, qt, package, architecture, region, language;
-        bool omarchy = false;
 
         static System here();
     };

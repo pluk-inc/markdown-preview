@@ -232,7 +232,7 @@ the window became active, it sends: a random identifier of the installation, the
 version of the app, `platform` (`linux`), the distribution and its version
 (`ID` and `VERSION_ID` of `os-release`, or `rolling`), the kernel (`7.3`), the
 desktop (`XDG_CURRENT_DESKTOP`), the display server, the version of Qt, the
-package (`snap` or `system`), whether it is Omarchy, the architecture, the
+package (`snap` or `system`), the architecture, the
 region of the locale, and the language. Nothing of a document, no file name, and
 no host name. It turns off GeoIP and the person profile of PostHog.
 
