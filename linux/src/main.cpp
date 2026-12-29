@@ -26,7 +26,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     QStringList arguments = app.arguments().mid(1);
-    const bool ownWindow = arguments.removeAll("--new-window") > 0, onScreen = app.platformName() != "offscreen" && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
+    const bool ownWindow = arguments.removeAll("--new-window") > 0, onScreen = app.platformName() != "offscreen" && qEnvironmentVariableIsEmpty("OMARCHY_LOOK_SCREENSHOT");
     QList<QUrl> urls;
     for (const QString &argument : std::as_const(arguments))
         urls << QUrl::fromLocalFile(QDir::current().absoluteFilePath(argument));
