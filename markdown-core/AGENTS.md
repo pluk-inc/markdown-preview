@@ -302,8 +302,13 @@ Things that cost time before:
   `text.Widths` fails (#972, an open fault of the core). After a build that
   works, `ci_post_xcodebuild.sh` runs the checks that the workflow names in
   its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
-  tests) and `core` (`markdown-core/test.sh`).
-- No CI job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
+  tests) and `core` (`markdown-core/test.sh`). There is one workflow,
+  `macOS`, with `swift core`: a second workflow builds the app a second
+  time and learns nothing from it. It starts for a pull request from a
+  `release/` branch, and by hand for a change with a risk (Xcode:
+  Integrate > md-preview > Start Build). A decision of 2026-12-29, to
+  keep the build hours low: a failure at the release is quick to trace.
+- No GitHub job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
   "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
   the tests of the core that work there, and "core pictures" compares
   the frames of `samples/` with the pictures in `tests/frames/`. After a
