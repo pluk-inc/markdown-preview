@@ -2,7 +2,9 @@
 
 #include <QFileInfo>
 #include <QHash>
+#include <QScopeGuard>
 #include <QThreadPool>
+#include <algorithm>
 #include <malloc.h>
 
 #include "filepicker.h"
@@ -209,11 +211,21 @@ void Tabs::openUrl(const QUrl &url, Where where) {
         go(url.toLocalFile(), {}, where);
 }
 
-void Tabs::openUrls(const QList<QUrl> &urls) {
-    if (urls.isEmpty())
+void Tabs::openUrls(const QList<QUrl> &opened) {
+    if (opened.isEmpty() || asks())
         return;
     QString failed;
     m_current->backend()->setError({});
+    QList<QUrl> urls = opened;
+    const auto folders = std::stable_partition(urls.begin(), urls.end(), [](const QUrl &url) { return !QFileInfo(url.toLocalFile()).isDir(); });
+    const QList<QUrl> shown(folders, urls.end());
+    urls.erase(folders, urls.end());
+    const auto showFolders = qScopeGuard([&] {
+        for (const QUrl &folder : shown)
+            emit folderRequested(folder.toLocalFile());
+    });
+    if (urls.isEmpty())
+        return;
     const auto next = [&](const QUrl &url, Where where) {
         openUrl(url, where);
         if (failed.isEmpty())

@@ -17,6 +17,7 @@
 #include "fonts.h"
 #include "frames.h"
 #include "markdownpage.h"
+#include "onewindow.h"
 #include "portalfilepicker.h"
 #include "tabs.h"
 #include "theme.h"
@@ -24,6 +25,13 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
+    QStringList arguments = app.arguments().mid(1);
+    const bool ownWindow = arguments.removeAll("--new-window") > 0, onScreen = app.platformName() != "offscreen" && qEnvironmentVariableIsEmpty("OMARCHY_LOOK_SCREENSHOT");
+    QList<QUrl> urls;
+    for (const QString &argument : std::as_const(arguments))
+        urls << QUrl::fromLocalFile(QDir::current().absoluteFilePath(argument));
+    if (onScreen && !ownWindow && !urls.isEmpty() && OneWindow::handOver(urls, qEnvironmentVariable("XDG_ACTIVATION_TOKEN"), QDBusConnection::sessionBus()))
+        return 0;
     const std::future<void> warm = std::async(std::launch::async, Frames::warmUp);
     app.setApplicationName("markdown-preview");
     app.setApplicationVersion(APP_VERSION);
@@ -57,31 +65,41 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("files", &files);
     engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));
-    if (engine.rootObjects().isEmpty())
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    if (!window)
         return 1;
-    QList<QUrl> urls;
-    for (const QString &argument : app.arguments().mid(1)) {
-        const QString path = QDir::current().absoluteFilePath(argument);
-        if (QFileInfo(path).isDir())
-            files.showFolder(path);
-        else
-            urls << QUrl::fromLocalFile(path);
-    }
-    const QString favorite = app.arguments().size() < 2 ? places.lastFavorite() : QString();
+    QObject::connect(&tabs, &Tabs::folderRequested, &files, &FolderTree::showFolder);
+    const QString favorite = urls.isEmpty() ? places.lastFavorite() : QString();
     if (const QString file = favorite.isEmpty() ? QString() : places.lastFile(favorite); !file.isEmpty())
         urls << QUrl::fromLocalFile(file);
     tabs.openUrls(urls);
     if (!favorite.isEmpty() && tabs.current()->backend()->path().isEmpty())
         files.showFolder(favorite);
 
+    if (onScreen) {
+        auto *oneWindow = new OneWindow([&tabs, window](const QList<QUrl> &urls, const QString &token) {
+            if (tabs.asks())
+                return false;
+            tabs.openUrls(urls);
+            if (!token.isEmpty())
+                qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+            window->requestActivate();
+            return true;
+        }, QDBusConnection::sessionBus(), OneWindow::ownService(), window);
+        QObject::connect(window, &QWindow::activeChanged, oneWindow, [oneWindow, window] {
+            if (window->isActive())
+                oneWindow->claim();
+        });
+    }
+
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
+        if (size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
-            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
-                for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
+            QTimer::singleShot(800 + i * 300, &app, [window, key = QKeySequence(keys[i])] {
+                for (QObject *shortcut : window->findChildren<QObject *>()) {
                     QVariantList sequences = shortcut->property("sequences").toList();
                     sequences << shortcut->property("sequence");
                     const bool matches = std::any_of(sequences.cbegin(), sequences.cend(), [&](const QVariant &sequence) {
@@ -96,9 +114,8 @@ int main(int argc, char *argv[]) {
             });
         }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
-        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
-            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-            const bool saved = window && window->grabWindow().save(shot);
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [window, shot] {
+            const bool saved = window->grabWindow().save(shot);
             if (!saved)
                 qWarning("Could not save the picture to %s", qPrintable(shot));
             QCoreApplication::exit(saved ? 0 : 1);
