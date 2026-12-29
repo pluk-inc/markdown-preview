@@ -2701,3 +2701,6 @@ not rewrite the history.
 - **2026-12-29** — `isFlipped` of the page and of the views around it does
   not belong to the main actor: the performance HUD of Metal reads it on
   another queue, and the app ended there (#981).
+- **2026-12-29** — A failed check of the core gives its file, line, and
+  numbers to the host (`mdcore_set_failure_handler`), and the app puts them
+  in the crash report. The report of #980 did not say what failed.
