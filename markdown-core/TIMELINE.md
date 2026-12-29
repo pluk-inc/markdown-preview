@@ -2690,3 +2690,6 @@ not rewrite the history.
 - **2026-12-29** — A container image with the packages and the compiler of
   the Linux jobs (`.github/containers/core-linux/`), published from `main`.
   The jobs do not use it yet.
+- **2026-12-29** — The Linux jobs of the core run in that image.
+- **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
+  only, not for a release pull request: the `main` below it has a build.

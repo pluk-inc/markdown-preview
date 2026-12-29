@@ -132,21 +132,20 @@ keeps its own reference. Null is the font of the system.
 
 ## Tests
 
-`markdown-core/test.sh` works on Linux with the system packages that
-`.github/workflows/core-linux.yml` installs; that job runs it on amd64 for
+`markdown-core/test.sh` works on Linux with the system packages of the
+image of `.github/workflows/core-linux.yml`; that job runs it on amd64 for
 a pull request, and also on arm64 for `main`. The Xcode Cloud workflow runs
 it on a Mac, with the tests of paper (`ci_scripts/`). A test that depends on a font of the Mac has its part in
 `when ODIN_OS == .Darwin` or in a `*_darwin_test.odin` file with
 `#+build darwin`.
 
-The packages and the Odin compiler of that job are also in a container
-image, `.github/containers/core-linux/Dockerfile`, which the workflow
-"Core (Linux) image" builds for both machines and publishes as
-`ghcr.io/pluk-inc/markdown-preview-core-linux:<VERSION>`. The job does not
-use it yet: the package must be there, and public, first. After a change
-of the Dockerfile, raise `VERSION` in that workflow, and keep the package
-list of the job the same as that of the Dockerfile until the job uses the
-image.
+The packages and the Odin compiler of that job are in a container image,
+`.github/containers/core-linux/Dockerfile`, which the workflow "Core
+(Linux) image" builds for both machines and publishes from `main` as
+`ghcr.io/pluk-inc/markdown-preview-core-linux:<VERSION>`. To change a
+package or the compiler: change the Dockerfile and raise `VERSION` in that
+workflow, merge, and then change the image tag in `core-linux.yml` in a
+second pull request, because the new image is there only after the merge.
 
 `tests/frames/run.sh <output folder>` draws the first screen of each sample
 and of `tests/frames/pictures.md` through the C API, and compares it with
