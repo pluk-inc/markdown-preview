@@ -1976,6 +1976,19 @@ private slots:
         QMetaObject::invokeMethod(context, "close");
         QTRY_VERIFY(!context->property("visible").toBool());
 
+        QTRY_VERIFY(!app.backend.unsaved());
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QMetaObject::invokeMethod(row, "open");
+        QTRY_VERIFY(row->property("opened").toBool());
+        const QByteArray other = QByteArray(source).replace("| c | d |\n", "| new | row |\n| c | d |\n");
+        QVERIFY(write(path, other));
+        QTRY_COMPARE(page->markdown(), other);
+        QTRY_VERIFY(!context->property("visible").toBool() && !row->property("visible").toBool());
+        QVERIFY(write(path, source));
+        QTRY_COMPARE(page->markdown(), source);
+        QTRY_VERIFY(find());
+
         page->setEditing(false);
         QVERIFY(!page->editTable(page->table().value("id").toLongLong(), 1, 0, MarkdownPage::DeleteRow));
         contextAt(table.left() + 14, table.center().y());

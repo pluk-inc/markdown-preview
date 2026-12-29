@@ -152,7 +152,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close(); diagramTools.item?.close(); tableTools.item?.close() }
+    function closeBoxes() { linkBox.close(); codeTools.close(); diagramTools.item?.close(); tableTools.item?.close(); pageMenu.close() }
 
     Connections {
         target: backend
