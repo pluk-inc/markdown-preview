@@ -1854,6 +1854,151 @@ private slots:
         QCOMPARE(app.warnings, QStringList());
     }
 
+    void tablesEditRowsAndColumns() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray source = "Text\n\n| Aaaaaaaa | Bbbbbbbb |\n| --- | --- |\n| c | d |\n| e | f |\n\nEnd\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 100);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto number = [&](const char *key) { return page->table().value(key).toReal(); };
+        const auto shows = [&](const QString &name) { return part(name) && part(name)->isVisible(); };
+        const auto move = [&](qreal x, qreal y) {
+            QTest::mouseMove(window, page->mapToScene(QPointF(x + 1, y)).toPoint());
+            QTest::mouseMove(window, page->mapToScene(QPointF(x, y)).toPoint());
+        };
+        const auto middle = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width() / 2, of->height() / 2)).toPoint(); };
+        QRectF table;
+        const auto find = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                move(page->width() / 2 - 300, y);
+                if (!page->table().isEmpty() && y > number("y") - page->contentY() + 4) {
+                    table = QRectF(number("x"), number("y") - page->contentY(), number("width"), number("height"));
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto choose = [&](QObject *menu, const QString &name) {
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i));
+                if (row && row->objectName() == name) {
+                    QTest::mouseMove(window, middle(row));
+                    QTest::mouseClick(window, Qt::LeftButton, {}, middle(row));
+                    return row->isEnabled();
+                }
+            }
+            return false;
+        };
+
+        QTRY_VERIFY(find());
+        move(table.left() + 40, table.top() + 3);
+        QVERIFY(shows("tablePill") && !shows("columnHandle") && !shows("rowHandle"));
+        page->setEditing(true);
+        QTRY_VERIFY(find());
+        move(table.left() + 40, table.center().y());
+        QVERIFY(!shows("columnHandle") && !shows("rowHandle"));
+        move(table.left() + 40, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle"));
+        QVERIFY(!shows("rowHandle"));
+        auto *menu = window->findChild<QObject *>("tableMenu");
+        QTest::mouseMove(window, middle(part("columnHandle")));
+        QTRY_VERIFY(shows("columnHandle"));
+        QCOMPARE(part("columnHandle")->y(), std::round(table.top() - 7));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(page->hasSelection() && shows("openHandle") && !shows("columnHandle"));
+        move(table.right() - 30, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle") && shows("openHandle"));
+        QTest::mouseMove(window, middle(part("columnHandle")));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool() && menu->property("cell").toMap().value("column").toInt() == 1);
+        QTest::qWait(150);
+        QVERIFY(menu->property("opened").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("openHandle")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        move(table.left() + 40, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool() && menu->property("cell").toMap().value("column").toInt() == 0);
+        move(table.left() + 40, table.top() + 3);
+        QVERIFY(!choose(menu, "tableMoveBefore"));
+        QVERIFY(choose(menu, "tableMoveAfter"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY2(page->markdown().contains("| Bbbbbbbb | Aaaaaaaa |") && page->markdown().contains("| d | c |"), page->markdown());
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+
+        QTRY_VERIFY(find());
+        move(table.left() + 4, table.bottom() - 14);
+        QTRY_VERIFY(shows("rowHandle"));
+        QTest::mouseMove(window, middle(part("rowHandle")) - QPoint(5, 0));
+        QTRY_VERIFY(shows("rowHandle"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("rowHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(choose(menu, "tableDelete"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(page->markdown(), QByteArray(source).replace("| e | f |\n", ""));
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+
+        QTRY_VERIFY(find());
+        auto *context = window->findChild<QObject *>("pageMenu");
+        const auto contextAt = [&](qreal x, qreal y) { QTest::mouseClick(window, Qt::RightButton, {}, page->mapToScene(QPointF(x, y)).toPoint()); };
+        const auto submenus = [&] {
+            int count = 0;
+            for (int i = 0; i < context->property("count").toInt(); ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(context, "itemAt", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i));
+                count += row->isVisible() && row->property("subMenu").value<QObject *>();
+            }
+            return count;
+        };
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 2);
+        auto *row = window->findChild<QObject *>("tableRowMenu");
+        QMetaObject::invokeMethod(row, "open");
+        QTRY_VERIFY(row->property("opened").toBool());
+        QVERIFY(choose(row, "tableAddAfter"));
+        QCOMPARE(page->markdown(), QByteArray(source).replace("| c | d |\n", "| c | d |\n|  |  |\n"));
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+        QTRY_VERIFY(!context->property("visible").toBool());
+        contextAt(table.left() + 14, page->height() - 20);
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 0);
+        QMetaObject::invokeMethod(context, "close");
+        QTRY_VERIFY(!context->property("visible").toBool());
+
+        QTRY_VERIFY(!app.backend.unsaved());
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QMetaObject::invokeMethod(row, "open");
+        QTRY_VERIFY(row->property("opened").toBool());
+        const QByteArray other = QByteArray(source).replace("| c | d |\n", "| new | row |\n| c | d |\n");
+        QVERIFY(write(path, other));
+        QTRY_COMPARE(page->markdown(), other);
+        QTRY_VERIFY(!context->property("visible").toBool() && !row->property("visible").toBool());
+        QVERIFY(write(path, source));
+        QTRY_COMPARE(page->markdown(), source);
+        QTRY_VERIFY(find());
+
+        page->setEditing(false);
+        QVERIFY(!page->editTable(page->table().value("id").toLongLong(), 1, 0, MarkdownPage::DeleteRow));
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 0);
+        QCOMPARE(page->markdown(), source);
+        QCOMPARE(app.warnings, QStringList());
+    }
+
     void closedDiagramsGiveTheirMemoryBack() {
         QTemporaryDir dir;
         App app(dir.path());

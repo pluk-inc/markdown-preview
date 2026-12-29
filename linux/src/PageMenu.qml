@@ -6,6 +6,7 @@ Menu {
 
     readonly property bool shown: opened || enter && enter.running
     property int mostWidth: 10000
+    property bool offered: true
     readonly property int rowRadius: Math.min(5, theme.radius)
 
     function drop(button) {
@@ -17,6 +18,7 @@ Menu {
         popup(button, Qt.application.layoutDirection === Qt.RightToLeft ? button.width - width : 0, button.height + 3)
     }
 
+    delegate: MenuRow { visible: subMenu?.offered ?? true }
     padding: 4
     verticalPadding: padding
     implicitWidth: {

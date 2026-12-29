@@ -9,7 +9,11 @@ extern "C" {
 
 namespace {
 
-constexpr qreal approach = 48, approachStep = 12, pillRoom = 72, startSnap = 4;
+constexpr qreal approach = 48, approachStep = 12, pillRoom = 72, startSnap = 4, rowBand = 24, handleReach = 12;
+
+QVariantMap cellOf(const mdcore_table_cell &cell) {
+    return {{"id", qlonglong(cell.id)}, {"row", int(cell.row)}, {"column", int(cell.column)}, {"allowed", int(cell.allowed)}};
+}
 
 }
 
@@ -20,8 +24,15 @@ long MarkdownPage::tableNear(const QPointF &pointer, mdcore_table_cell *cell) co
         if (at.y() < top && at.y() >= top - approach && at.x() >= std::min(left, right - pillRoom) && at.x() <= std::max(right, left + pillRoom))
             at.setX(std::clamp(at.x(), left + 1, std::max(left + 1, right - 1)));
     }
-    for (qreal below = 0; below <= approach; below += approachStep)
-        if (const long found = mdcore_table_cell_near(core(), at.x(), at.y() + below, 0, cell))
+    const auto look = [&](qreal right, qreal below) {
+        return mdcore_table_cell_near(core(), at.x() + right, at.y() + below, m_editing ? rowBand : 0, cell);
+    };
+    if (const long found = look(0, 0))
+        return found;
+    if (const long found = m_editing ? look(handleReach, 0) : 0)
+        return found;
+    for (qreal below = approachStep; below <= approach; below += approachStep)
+        if (const long found = look(0, below))
             return found;
     return 0;
 }
@@ -36,7 +47,9 @@ void MarkdownPage::updateTable() {
 }
 
 void MarkdownPage::showTable(const std::optional<mdcore_table_cell> &table) {
-    const auto parts = [](const mdcore_table_cell &one) { return std::tie(one.id, one.frame_x, one.frame_y, one.frame_width, one.frame_height); };
+    const auto parts = [](const mdcore_table_cell &one) {
+        return std::tie(one.id, one.row, one.column, one.allowed, one.x, one.width, one.y, one.height, one.frame_x, one.frame_y, one.frame_width, one.frame_height);
+    };
     if (table.has_value() == m_table.has_value() && (!table || parts(*table) == parts(*m_table)))
         return;
     m_table = table;
@@ -46,7 +59,43 @@ void MarkdownPage::showTable(const std::optional<mdcore_table_cell> &table) {
 QVariantMap MarkdownPage::table() const {
     if (!m_table)
         return {};
-    return {{"id", qlonglong(m_table->id)}, {"x", m_table->frame_x}, {"y", m_table->frame_y}, {"width", m_table->frame_width}, {"height", m_table->frame_height}};
+    QVariantMap table = cellOf(*m_table);
+    table.insert({{"x", m_table->frame_x}, {"y", m_table->frame_y}, {"width", m_table->frame_width}, {"height", m_table->frame_height},
+                  {"columnX", m_table->x}, {"columnWidth", m_table->width}, {"rowY", m_table->y}, {"rowHeight", m_table->height}});
+    return table;
+}
+
+QVariantMap MarkdownPage::cellAt(const QPointF &at) const {
+    mdcore_table_cell cell{};
+    return canEdit() && mdcore_table_cell_at(core(), at.x(), at.y(), &cell) ? cellOf(cell) : QVariantMap{};
+}
+
+void MarkdownPage::refreshTable() {
+    endPreedit();
+    updateTable();
+}
+
+bool MarkdownPage::selectTable(qlonglong id, int row, int column) {
+    forceActiveFocus();
+    if (!canEdit())
+        return false;
+    endPreedit();
+    if (!mdcore_table_select(core(), id, row, column))
+        return false;
+    updateArea();
+    selectionMoved();
+    ask();
+    return true;
+}
+
+bool MarkdownPage::editTable(qlonglong id, int row, int column, int op) {
+    if (!canEdit() || op < AddRowAbove || op > MoveColumnRight)
+        return false;
+    endPreedit();
+    if (!mdcore_table_op(core(), id, std::max(row, 0), std::max(column, 0), mdcore_table_op_kind(op)))
+        return false;
+    edited();
+    return true;
 }
 
 bool MarkdownPage::copyTable(qlonglong id) {
