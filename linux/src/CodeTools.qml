@@ -12,7 +12,7 @@ Item {
     readonly property bool scrolls: page.wideBlock.id !== undefined
     readonly property var block: shows ? page.codeBlock : none
     readonly property var wide: scrolls ? page.wideBlock : none
-    readonly property rect frame: shows ? Qt.rect(block.x, block.y - page.contentY, block.width, block.height) : Qt.rect(0, 0, 0, 0)
+    readonly property rect frame: Qt.rect(block.x, block.y - page.contentY, block.width, block.height)
 
     function close() { languages.close(); copy.copied = undefined }
     function follow() {

@@ -1601,12 +1601,13 @@ private slots:
         QVERIFY(overBlock("JavaScript"));
         click(part("codeLanguage"));
         QTRY_VERIFY(box->property("opened").toBool());
-        const auto edge = [&] { return part("codePill")->x() + part("codePill")->width(); };
+        auto *pill = part("codePill");
+        const auto edge = [&] { return pill->x() + pill->width(); };
         const qreal right = edge();
         const QPoint away = page->mapToScene(QPointF(page->width() / 2, page->height() - 4)).toPoint();
         QTest::mouseMove(window, away);
         QTest::mousePress(window, Qt::LeftButton, {}, away);
-        QTRY_VERIFY(!part("codePill")->isVisible());
+        QTRY_VERIFY(!pill->isVisible());
         QVERIFY2(qAbs(edge() - right) <= 1, "the language box fades out where it was");
         QTest::mouseRelease(window, Qt::LeftButton, {}, away);
         QTRY_VERIFY(!box->property("visible").toBool());
