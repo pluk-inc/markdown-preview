@@ -1,0 +1,26 @@
+name: Feature request
+description: Something that you want the app to do
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS
+        - Linux
+        - macOS and Linux
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you want to do
+      description: The problem that you have now, and what the app can do for it.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Examples, or another app that does it well.
