@@ -50,6 +50,6 @@ set_tests_properties(markdown-preview_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFO
 include(GNUInstallDirs)
 install(TARGETS markdown-preview RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/markdown-preview.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/markdown-preview.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES share/markdown-preview.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 install(FILES licenses/lucide.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview)
 install(FILES ../LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview)

@@ -115,7 +115,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+N"; enabled: win.find.active && win.letters; onActivated: win.find.go(true) }
     Shortcut {
         sequence: "Escape"
-        enabled: (win.find.active || sidebar.keyed || page.editing || win.sidebarOver) && !help.opened && !menu.opened && !pageMenu.opened
+        enabled: win.find.active || sidebar.keyed || page.editing || win.sidebarOver
         onActivated: win.stepBack()
     }
     Shortcut { sequence: "Alt+W"; enabled: win.find.active; onActivated: win.find.wordStart = !win.find.wordStart }
@@ -456,6 +456,7 @@ ApplicationWindow {
         MenuLine { }
         MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: { backend.dismissError(); defaultApp.take() } }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
+        MenuRow { objectName: "aboutRow"; text: qsTr("About Markdown Preview"); onTriggered: { about.active = true; about.item.open() } }
         MenuRow { text: qsTr("Quit"); key: "Ctrl Q"; onTriggered: win.close() }
     }
     PageMenu {
@@ -469,19 +470,15 @@ ApplicationWindow {
         MenuRow { text: qsTr("Find"); key: "Ctrl F"; onTriggered: win.find.open() }
     }
 
-    Popup {
+    Loader {
+        id: about
+        active: false
+        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem }
+    }
+    ModalBox {
         id: help
         objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.25 : 0.5) }
-        focus: true
-        padding: 20
-        background: Rectangle {
-            color: theme.background
-            border.color: Qt.alpha(theme.foreground, 0.18)
-            radius: theme.radius
-        }
+        radius: theme.radius
 
         GridLayout {
             columns: 2
