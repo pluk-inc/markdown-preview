@@ -2701,3 +2701,6 @@ not rewrite the history.
 - **2026-12-29** — `isFlipped` of the page and of the views around it does
   not belong to the main actor: the performance HUD of Metal reads it on
   another queue, and the app ended there (#981).
+- **2026-12-29** — A document can have text and no block: raw HTML that
+  shows nothing, after the caret left it. The caret stops there and no
+  longer looks up a block, which ended the app (#979).
