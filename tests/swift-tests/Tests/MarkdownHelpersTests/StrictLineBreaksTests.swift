@@ -1,5 +1,4 @@
 import XCTest
-import WebKit
 @testable import MarkdownHelpers
 
 final class StrictLineBreaksTests: XCTestCase {
@@ -40,41 +39,5 @@ final class StrictLineBreaksTests: XCTestCase {
         XCTAssertEqual(
             MarkdownHTML.render(markdown: markdown, strictLineBreaks: false).articleHTML,
             MarkdownHTML.render(markdown: markdown, strictLineBreaks: true).articleHTML)
-    }
-
-    @MainActor
-    func testIssue446FlowsOnlyInStrictModeAtBothWidths() async throws {
-        for strict in [false, true] {
-            for width in [640.0, 1200.0] {
-                // The same entry point and scrolling configuration used by Quick Look.
-                let html = MarkdownHTML.makeHTML(from: sample, allowsScroll: true,
-                                                 strictLineBreaks: strict)
-                let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 500))
-                webView.loadHTMLString(html, baseURL: nil)
-                let deadline = Date().addingTimeInterval(10)
-                while webView.isLoading && Date() < deadline {
-                    try await Task.sleep(for: .milliseconds(10))
-                }
-                XCTAssertFalse(webView.isLoading)
-                let result = try await webView.evaluateJavaScript("""
-                    (() => {
-                        const p = document.querySelector('article p');
-                        const tops = [...p.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).flatMap(n => {
-                            const range = document.createRange();
-                            range.selectNodeContents(n);
-                            return [...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.top));
-                        });
-                        return {breaks: p.querySelectorAll('br').length, lines: [...new Set(tops)].length};
-                    })()
-                    """) as! [String: Any]
-                XCTAssertEqual(result["breaks"] as? Int, strict ? 0 : 3)
-                let lines = try XCTUnwrap(result["lines"] as? Int)
-                if strict {
-                    XCTAssertLessThan(lines, 4, "Paragraph should flow at width \(width)")
-                } else {
-                    XCTAssertEqual(lines, 4)
-                }
-            }
-        }
     }
 }

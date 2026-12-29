@@ -468,7 +468,7 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 	// `select_to` holds the view.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
-	if from < 0 || to < from || int(to) > len(ctx.doc.source) {
+	if from < 0 || to < 0 || int(max(from, to)) > len(ctx.doc.source) {
 		return false
 	}
 	if ctx.plain_on {

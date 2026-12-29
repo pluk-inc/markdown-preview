@@ -10,6 +10,12 @@ nonisolated struct CodeLanguageOption: Identifiable, Equatable {
     let aliases: String
     /// The symbol of the system that is its picture; nil: `glyph`.
     var symbol: String? = nil
+
+    var displayName: String {
+        id == CodeLanguageCatalog.plainTextID
+            ? NSLocalizedString("Plain Text", comment: "Code language picker option for unhighlighted text")
+            : name
+    }
 }
 
 nonisolated enum CodeLanguageCatalog {
@@ -72,7 +78,7 @@ nonisolated enum CodeLanguageCatalog {
     /// "js"): of the language with that id, or else of one that has the
     /// word as another name. nil for a word that no language has.
     static func name(of word: String, in languages: [CodeLanguageOption] = all) -> String? {
-        option(of: word, in: languages)?.name
+        option(of: word, in: languages)?.displayName
     }
 
     /// The language of a word of a fence: the one with that id, or else
@@ -93,7 +99,10 @@ nonisolated enum CodeLanguageCatalog {
     static func matching(_ query: String, in languages: [CodeLanguageOption] = all) -> [CodeLanguageOption] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return languages }
-        return languages.filter { "\($0.name) \($0.id) \($0.aliases)".localizedStandardContains(query) }
+        return languages.filter {
+            "\($0.name) \($0.id) \($0.aliases)".localizedStandardContains(query)
+                || $0.displayName.localizedStandardContains(query)
+        }
     }
 
     static func options(for ids: [String], in languages: [CodeLanguageOption] = all) -> [CodeLanguageOption] {
@@ -113,7 +122,9 @@ nonisolated enum CodeLanguageCatalog {
         // White space names no language (`matching` gives all for it).
         guard !exact.isEmpty else { return nil }
         let matches = matching(query, in: languages)
-        return matches.first { $0.id == exact || $0.name.lowercased() == exact } ?? matches.first
+        return matches.first {
+            $0.id == exact || $0.name.lowercased() == exact || $0.displayName.lowercased() == exact
+        } ?? matches.first
     }
 
     /// The last languages that the reader took, of one list: a language

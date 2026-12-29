@@ -136,6 +136,8 @@ The committed DSN is a public client key. Release archives upload the app dSYM w
 
 Release builds can submit at most one anonymous `app became active` event per installation per UTC day when Markdown Preview becomes active. The event contains a random installation identifier, app version, macOS version, processor architecture, locale country or region, system language (the first language in System Settings, without its region, such as `de` or `zh-Hans`), the renderer in use (`web` or `native`, at the time of the event, whether it comes from Settings or from a launch argument), and the flag that prevents PostHog from creating a person profile. It is used to count daily and monthly active installations, understand basic platform compatibility, choose which languages to translate the app into, and measure how many active installations use the native renderer, so that we know when it can replace the web renderer. It does not contain document contents, file names or paths, actions, screens, precise location, personal information, or advertising identifiers. Users can disable it from Settings > Privacy.
 
+The Linux app sends the same event from its released packages, with the Linux distribution and its version in place of the macOS version: see "Usage data" in [`linux/README.md`](linux/README.md). There, "Share anonymous usage data" in the menu turns it off.
+
 The PostHog project token is injected from the gitignored `Secrets.xcconfig`. Copy `Secrets.xcconfig.example` to `Secrets.xcconfig` and set `POSTHOG_PROJECT_TOKEN` before making a release build. If the token is absent, or for a Debug build, analytics remains disabled. Every event disables GeoIP enrichment, and the PostHog project must also be configured to discard IP data in Project Settings > General.
 
 ### Share links
@@ -149,13 +151,15 @@ md-preview/         Main app target (AppKit, WKWebView)
 quick-look/         Quick Look extension (.appex)
 quick-look-web-pictures/  Service of the extension that loads web images for a native preview
 scripts/            Release & rollback automation
-Version.xcconfig    Marketing & build version (single source of truth)
+Version.xcconfig    Marketing & build version of the macOS app (single source of truth)
 appcast.xml         Sparkle update feed
 ```
 
 ## Releasing
 
 Releases are driven by [Amore](http://amore.computer/) — it handles building, code signing, notarization, DMG creation, S3 upload, and Sparkle appcast publishing in one shot.
+
+The macOS and the Linux app have their own versions and changelogs: `Version.xcconfig` with `CHANGELOG.md`, and `linux/CMakeLists.txt` with [`linux/CHANGELOG.md`](linux/CHANGELOG.md). The steps here are for macOS.
 
 To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, and add the matching `CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
 

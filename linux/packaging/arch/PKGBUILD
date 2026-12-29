@@ -1,0 +1,46 @@
+# Maintainer: Pluk <https://github.com/pluk-inc>
+pkgname=markdown-preview
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Fast, native reader and editor for Markdown files, made for Omarchy (beta)'
+arch=(x86_64 aarch64)
+url='https://github.com/pluk-inc/markdown-preview'
+license=(MIT OFL-1.1)
+depends=(cairo fontconfig freetype2 fribidi glibc harfbuzz libgcc libglvnd libstdc++ libthai libunibreak
+         qt6-base qt6-declarative qt6-imageformats qt6-svg qt6-wayland ttf-font xdg-desktop-portal xdg-utils)
+makedepends=(cmake)
+checkdepends=(ttf-dejavu ttf-liberation)
+_odin=dev-2026-11
+_folder="$pkgname-linux-v$pkgver"
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/linux-v$pkgver.tar.gz")
+source_x86_64=("https://github.com/odin-lang/Odin/releases/download/$_odin/odin-linux-amd64-$_odin.tar.gz")
+source_aarch64=("https://github.com/odin-lang/Odin/releases/download/$_odin/odin-linux-arm64-$_odin.tar.gz")
+noextract=("odin-linux-amd64-$_odin.tar.gz" "odin-linux-arm64-$_odin.tar.gz")
+sha256sums=('SKIP')
+sha256sums_x86_64=('65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618')
+sha256sums_aarch64=('5bdba22447ea46a99765235e401c2ad83930f967f987aab1531ed76c3aa7ea3b')
+
+prepare() {
+  mkdir -p odin
+  bsdtar -xf odin-linux-*-"$_odin".tar.gz -C odin --strip-components=1
+}
+
+build() {
+  export PATH="$srcdir/odin:$PATH"
+  cmake -S "$_folder/linux" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  cd "$_folder/markdown-core"
+  local licenses="$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 extensions/syntax/LICENSE "$licenses/syntax.txt"
+  install -Dm644 pkg/diagram/LICENSE "$licenses/diagram.txt"
+  install -Dm644 pkg/md4c/LICENSE.md "$licenses/md4c.md"
+  install -Dm644 -t "$licenses" pkg/ratex/licenses/*
+}

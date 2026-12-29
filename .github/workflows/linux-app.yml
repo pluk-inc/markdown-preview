@@ -1,0 +1,67 @@
+name: Linux app
+
+on:
+  pull_request:
+    paths:
+      - linux/**
+      - markdown-core/**
+      - .github/workflows/linux-app.yml
+  push:
+    branches: [main]
+    paths:
+      - linux/**
+      - markdown-core/**
+      - .github/workflows/linux-app.yml
+
+concurrency:
+  group: linux-app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: linux app test
+    runs-on: ubuntu-24.04
+    container: archlinux:base
+    timeout-minutes: 20
+    env:
+      ODIN: dev-2026-11
+      ODIN_SHA256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries and the fonts
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake gcc make pkgconf \
+            cairo fontconfig freetype2 fribidi harfbuzz libglvnd libthai libunibreak \
+            qt6-base qt6-declarative qt6-imageformats qt6-svg \
+            ttf-dejavu ttf-liberation
+
+      - name: Install Odin
+        run: |
+          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-amd64-$ODIN.tar.gz"
+          echo "$ODIN_SHA256  /tmp/odin.tar.gz" | sha256sum -c
+          mkdir /opt/odin
+          tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1
+          echo /opt/odin >> "$GITHUB_PATH"
+
+      - name: Fetch the core that an earlier run built from the same source
+        id: core
+        uses: actions/cache@v5
+        with:
+          path: |
+            linux/build/core/libmdcore.a
+            linux/build/core/libmdcore.stamp
+          key: linux-app-core-${{ env.ODIN }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
+
+      - name: Mark the fetched core as newer than the checkout
+        if: steps.core.outputs.cache-hit == 'true'
+        run: touch linux/build/core/libmdcore.a
+
+      - name: Build and test the app
+        run: linux/bin/test
+        env:
+          CXXFLAGS: -Werror

@@ -1,0 +1,70 @@
+import QtQuick
+import QtQuick.Controls
+import MarkdownPreview
+
+ListView {
+    id: list
+
+    property int marked: -1
+    property bool keyed: false
+    property string emptyText
+    signal chosen(int row, bool newTab)
+    signal chosenTwice(int row)
+    signal menuRequested(int row)
+
+    clip: true
+    topMargin: 0
+    bottomMargin: 6
+    boundsBehavior: Flickable.StopAtBounds
+    acceptedButtons: Qt.NoButton
+    keyNavigationEnabled: false
+    highlightFollowsCurrentItem: false
+    reuseItems: true
+    currentIndex: -1
+
+    function move(step) {
+        if (count === 0)
+            return
+        const from = currentIndex >= 0 ? currentIndex : Math.max(0, marked) - (marked < 0 ? step : 0)
+        currentIndex = Math.max(0, Math.min(count - 1, from + step))
+        positionViewAtIndex(currentIndex, ListView.Contain)
+    }
+    function follow() {
+        currentIndex = marked
+        if (marked >= 0)
+            positionViewAtIndex(marked, ListView.Contain)
+    }
+    function showMarked() {
+        if (!visible || marked < 0)
+            return
+        currentIndex = marked
+        positionViewAtIndex(marked, ListView.Center)
+    }
+    onVisibleChanged: showMarked()
+
+    ScrollBar.vertical: SlimScrollBar { id: bar }
+    onContentYChanged: bar.wake()
+    HoverHandler {
+        property point last
+        onPointChanged: if (point.position !== last) { last = point.position; bar.pointerAt(last.x, list.width) }
+        onHoveredChanged: if (!hovered) bar.near = false
+    }
+
+    SmoothScroll {
+        parent: list
+        anchors.fill: parent
+        view: list
+        lineHeight: 13 * 1.6
+    }
+
+    Label {
+        parent: list
+        anchors.centerIn: parent
+        width: parent.width - 32
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        visible: list.count === 0
+        text: list.emptyText
+        opacity: 0.55
+    }
+}

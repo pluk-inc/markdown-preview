@@ -1,0 +1,58 @@
+name: Core on Linux
+
+on:
+  pull_request:
+    paths:
+      - markdown-core/**
+      - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - .github/workflows/core-linux.yml
+  push:
+    branches: [main]
+    paths:
+      - markdown-core/**
+      - samples/**
+      - md-preview/Rendering/MarkdownHTML+Highlight.swift
+      - .github/workflows/core-linux.yml
+
+concurrency:
+  group: core-linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  test:
+    name: core ${{ matrix.check }} (${{ matrix.target }})
+    runs-on: ${{ matrix.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container:
+      image: ghcr.io/pluk-inc/markdown-preview-core-linux:1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [test, pictures]
+        target: ${{ fromJSON(github.event_name == 'push' && '["amd64", "arm64"]' || '["amd64"]') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test the core
+        if: matrix.check == 'test'
+        run: markdown-core/test.sh
+
+      - name: Draw the samples
+        if: matrix.check == 'pictures'
+        run: markdown-core/tests/frames/run.sh /tmp/frames
+
+      - name: Keep the pictures that do not agree
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: frames-${{ matrix.target }}
+          path: /tmp/frames/pictures
+          if-no-files-found: ignore

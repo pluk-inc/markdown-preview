@@ -1,0 +1,102 @@
+name: markdown-preview
+title: Markdown Preview
+summary: Fast, native reader and editor for Markdown files
+description: |
+  Open a Markdown file and read it as a page, with tables, callouts, footnotes,
+  math, Mermaid diagrams, and colored code. The page follows the file when
+  another program changes it, and Edit Mode edits it in place.
+
+  This is a beta: please report what does not work.
+license: MIT AND OFL-1.1
+website: https://github.com/pluk-inc/markdown-preview
+source-code: https://github.com/pluk-inc/markdown-preview
+issues: https://github.com/pluk-inc/markdown-preview/issues
+icon: linux/share/markdown-preview.png
+adopt-info: markdown-preview
+
+base: core26
+grade: stable
+confinement: strict
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  markdown-preview:
+    command: usr/bin/markdown-preview
+    desktop: usr/share/applications/markdown-preview.desktop
+    extensions: [gpu]
+    plugs: [desktop, home, network, opengl, removable-media, wayland, x11]
+    environment:
+      QML_IMPORT_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/qml
+      QT_PLUGIN_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/plugins
+      XDG_DATA_DIRS: $SNAP/usr/share:$XDG_DATA_DIRS
+      XKB_CONFIG_ROOT: $SNAP/usr/share/X11/xkb
+
+parts:
+  markdown-preview:
+    plugin: cmake
+    source: .
+    source-subdir: linux
+    cmake-parameters:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/usr
+    build-environment:
+      - PATH: $CRAFT_PART_BUILD/odin:$PATH
+    build-packages:
+      - clang
+      - curl
+      - libcairo2-dev
+      - libegl-dev
+      - libfontconfig-dev
+      - libfreetype-dev
+      - libfribidi-dev
+      - libgles-dev
+      - libharfbuzz-dev
+      - libthai-dev
+      - libunibreak-dev
+      - pkg-config
+      - qt6-base-dev
+      - qt6-declarative-dev
+      - qt6-svg-dev
+    stage-packages:
+      - libcairo2
+      - libfontconfig1
+      - libfreetype6
+      - libfribidi0
+      - libharfbuzz0b
+      - libqt6dbus6
+      - libqt6network6
+      - libqt6quickcontrols2-6
+      - libqt6svg6
+      - libqt6xml6
+      - libthai0
+      - libunibreak6
+      - qml6-module-qtcore
+      - qml6-module-qtquick-controls
+      - qml6-module-qtquick-layouts
+      - qml6-module-qtquick-shapes
+      - qml6-module-qtquick-templates
+      - qml6-module-qtquick-window
+      - qt6-image-formats-plugins
+      - qt6-svg-plugins
+      - qt6-wayland
+      - xkb-data
+    organize:
+      usr/lib/*/libproxy/*.so: usr/lib/
+    prime:
+      - -usr/lib/*/libLLVM.so*
+    override-build: |
+      source <(grep -E '^(_odin|sha256sums_(x86_64|aarch64))=' "$CRAFT_PART_SRC/linux/packaging/arch/PKGBUILD")
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        amd64) sum="${sha256sums_x86_64[0]}" ;;
+        arm64) sum="${sha256sums_aarch64[0]}" ;;
+      esac
+      curl -fsSL -o odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$_odin/odin-linux-$CRAFT_ARCH_BUILD_FOR-$_odin.tar.gz"
+      echo "$sum  odin.tar.gz" | sha256sum -c
+      mkdir -p odin
+      tar -xzf odin.tar.gz -C odin --strip-components=1
+      craftctl default
+      sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/256x256/apps/markdown-preview.png|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/markdown-preview.desktop"
+      craftctl set version="$("$CRAFT_PART_SRC/linux/packaging/version")"

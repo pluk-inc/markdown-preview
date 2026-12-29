@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Markdown Preview
+Comment=Read Markdown files
+Exec=markdown-preview %F
+Icon=markdown-preview
+Terminal=false
+Categories=Utility;
+MimeType=text/markdown;
+StartupWMClass=markdown-preview

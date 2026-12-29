@@ -4,6 +4,8 @@ A macOS app (AppKit, sandboxed, macOS 15 and later) that shows and edits
 Markdown files, with a Quick Look extension. Sparkle updates it; Amore
 distributes the releases.
 
+A Linux app on the same core is in `linux/`: read `linux/README.md` for it.
+
 ## Keep this guide small
 
 Every session reads this file in full, so each line costs context in every
@@ -49,8 +51,16 @@ them on the push). Run them when the user asks, or before opening a PR: first
 the classes that cover your change, then the full suite once.
 
 ```bash
-swift test --package-path tests/swift-tests --parallel --filter 'EditorFormattingTests|EditorScrollAnchorTests'
+swift test --package-path tests/swift-tests --parallel --filter 'MarkdownHTMLRenderTests|MarkdownTOCTests'
 ```
+
+Before you write a test, find the tests that cover the same behaviour: search
+for the function or the behaviour in `tests/swift-tests/Tests`, in the
+`*_test.odin` files of `markdown-core/`, and in `linux/tests`. Add your case to
+one of them, or change the one that your work made stale. Write a new test
+only for behaviour that no test covers, and remove a test that another one
+makes redundant. Every test runs on every push, and the maintainer waits for
+all of them before the next push.
 
 To look at the app without taking the user's screen, mouse, or focus, drive it
 with Cua Driver (`brew install --cask cuadriver`; the `cua-driver` MCP server,
@@ -130,7 +140,9 @@ Load the `release-process` skill. The rules and traps to know before that:
   it is there before handoff.
 - `scripts/release.sh` publishes. Run it only when the user asks for the
   release itself, not for a release PR.
-- The version is in `Version.xcconfig` for both targets.
+- The version of the macOS app is in `Version.xcconfig` for both targets. The
+  Linux app has its own version, changelog, and tags (`linux-v*`), and
+  `scripts/release.sh` does not release it.
 - The GitHub repository is `pluk-inc/markdown-preview`. An older remote can
   redirect from `pluk-inc/md-preview.app`.
 - The Sparkle tools (`sign_update`, `generate_keys`, `generate_appcast`) are in

@@ -82,13 +82,13 @@ the package `extensions/syntax`, with 38 languages.
 Two packages have a part for each platform, in files with the platform in
 the name. Everything else is the same on every platform.
 
-| Package | Shared | Apple systems |
-| --- | --- | --- |
-| `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) |
-| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels) | `metal_darwin.odin`, `shaders/quad.metal` (Metal) |
+| Package | Shared | Apple systems | Linux |
+| --- | --- | --- | --- |
+| `text` | `text.odin`, `atlas.odin`, `line.odin`, `widths.odin` (widths with no shaping), `spaces.odin`, `shape.odin` (the pixels of a shape from its outline, for formulas) | `coretext_darwin.odin` (CoreText) | `fonts_linux.odin`, `paragraph_linux.odin`, `line_linux.odin`, `glyphs_linux.odin` (HarfBuzz, Fontconfig, Cairo) |
+| `renderer` | `renderer.odin` (what a backend must have), `pictures.odin` (which pictures keep their pixels), `frame.odin` (what a frame draws), `paper.odin`, `paper_svg.odin` (print and export) | `metal_darwin.odin`, `shaders/quad.metal` (Metal), `paper_darwin.odin` | `gl_linux.odin`, `shaders/quad.vert`, `shaders/quad.frag` (OpenGL ES 3), `paper_linux.odin` |
 
-`text/shape_darwin.odin` is of the same kind: it draws the path of a
-shape.
+`text/shape_darwin.odin`, `svg/draw_darwin.odin`, and `svg/draw_linux.odin`
+are of the same kind: they draw the path of a shape, and an SVG.
 
 A formula of math ("$…$", "$$…$$", a fenced block of the language
 `math`) is one object of the text of its block, as an image is. Its
@@ -123,6 +123,9 @@ needs the Odin compiler and Xcode's C and Metal compilers:
 ```bash
 brew install odin
 ```
+
+On Linux `build.sh` builds the library for the machine that it runs on;
+`guide/linux.md` has what it needs.
 
 To build the library by hand:
 
@@ -253,7 +256,8 @@ row of a table whose left edge is scrolled out of the view.
 Alerts and callouts are in ("> [!NOTE]", "> [!faq]- Title"), as the web
 renderer reads them: GitHub's five kinds and the other kinds of Obsidian
 with their other names (a type that is none of them looks like a note),
-a title after the tag (with no title, the type, "Faq"), and a fold mark.
+a title after the tag, and a fold mark. Without an authored title, the app
+localizes built-in types and capitalizes the name of custom types.
 An alert is a card, the one of code, around all of its blocks, with the
 icon and the color of its kind before its title, light and dark. A
 callout with a fold mark folds in Read mode: a chevron after its title,

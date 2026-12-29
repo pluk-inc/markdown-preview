@@ -16,6 +16,28 @@ markdown-core/bench/launch_parts.py <base.app> <change.app>  # the parts of a la
 markdown-core/bench/corpus.py                       # makes the documents and lists them
 ```
 
+**On Linux**, `linux.py` measures the Qt app and the core in it:
+
+```bash
+markdown-core/bench/linux.py                                   # this checkout, about a minute and a half
+markdown-core/bench/linux.py --base ../other --cpus 6-10       # against the app of another checkout, in turns
+markdown-core/bench/linux.py --base ../other --case type       # one case; --case launch is the launch alone
+```
+
+`--case use` runs only by name, about 25 seconds for each document and build: the
+share of one CPU while nothing happens, during a scroll, and during typing, and
+the memory after each of them and after tabs were opened and closed.
+
+It builds `linux.cpp` with the sources of the app and runs the real `main`
+in a headless `sway`, so no window comes on the desktop and frames still go
+through the GPU. With no `sway` it runs offscreen, where frames go through
+memory. A step has three numbers: the CPU time of all threads, the longest
+time that the thread of the window was busy with one event, and the time until
+the frame is given to the compositor. There are no instructions, so judge a
+time from runs in turns, and give `--cpus` on a computer with slow and fast
+CPUs. Pictures of the web do not load. The `core` case is the core alone, in
+CPU time of its thread.
+
 **Judge a change from two builds in one sitting.** Each program takes
 the base and the change, runs them in turns (base, change, change, base,
 and so on), and prints the median of each number with how far the runs
@@ -218,6 +240,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-07 | each block knows its containers in order (`Shape.nest`, `opens`, `closes`), and a quote has one bar (see the section) | 556 / 625 to the drawn frame, 569 / 646 to the committed one (the base 555 / 620 and 565 / 641; not marked, the Mac had load) | 52.7 / 72.5 (the base 52.7 / 72.4); highest 145 / 165 (the base too) | 500 / 565 (the base 499 / 567) | 12.5 / 11.1 (the base 11.5 / 11.3; instructions -0.9 % / +0.0 %); the parse 0.13 / 7.41 (the base 0.11 / 7.14; instructions +0.8 % / +1.2 %, marked for `long`) | none | 0.38 / 0.33 (the base 0.41 / 0.40; instructions -0.3 % / -1.4 %) | 5.81 / 14.4 at the first frame (the base too) |
 | 2026-12-07 | alerts and callouts in the native page: a card with the icon, the color, and the title of their kind (see the section) | 512 / 527 to the drawn frame, 522 / 548 to the committed one (the base 542 / 511 and 551 / 532; not marked, the Mac had load) | 52.9 / 72.7 (the base 52.9 / 72.6); highest 145 / 165 (the base too) | 494 / 554 (the base 509 / 509; not marked) | 12.7 / 12.3 (the base 13.4 / 12.6; instructions -0.5 % / +1.1 %); the parse 0.13 / 7.80 (the base 0.12 / 7.69; instructions +0.9 % / +0.6 %) | none | 0.27 / 0.25 (the base 0.18 / 0.22; instructions -0.7 % / -1.7 %) | 5.80 / 14.4 at the first frame (the base too) |
 | 2026-12-08 | the panel of front matter in the font of code with a token for each item, a value that a reader changes in place, and a drag that selects rows of the panel (see the section) | 575 / 615 to the drawn frame, 583 / 635 to the committed one (the base 645 / 628 and 652 / 647; not marked, the Mac had load) | 58.5 / 78.4 (the base 58.7 / 78.6); highest 152 / 172 (the base too) | 508 / 527 (the base 516 / 533; not marked) | 10.5 / 11.8 (the base 10.6 / 11.1; instructions -1.0 % / -0.5 %); the parse 0.11 / 7.50 (the base 0.11 / 7.56; instructions -0.3 % / -0.1 %) | 1.5 / 1.5 with new glyphs (the base 0.5 / 0.5; not marked, the Mac had load) | 0.38 / 0.38 (the base 0.25 / 0.16; instructions -1.5 % / -0.7 %, the Mac had load) | 5.78 / 14.4 at the first frame (the base 5.77 / 14.3) |
+| 2026-12-12 | Localized callout titles and generated table headings (#828, M1 Pro, 16 GB) | 488 / 503 drawn, 498 / 528 committed (base 494 / 501 and 505 / 527) | 70.2 / 90.5 (base 70.4 / 90.7), peak 76.7 / 97.0 (base 77.0 / 97.2) | 498 / 533 at 6 s (base 497 / 527) | 13.1 / 13.3 (base 13.0 / 13.2) | 6.36 / 1150 for full layout in CPU ms (base 5.34 / 1163) | 0.407 / 0.386 (base 0.414 / 0.387) | 7.28 / 20.1 (same as base) |
 | 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
 | 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
 
@@ -5412,6 +5435,111 @@ the base too, showed the document `pictures` with its places empty, so
 that run is left out. A signed Debug build draws its images and the
 diagrams of another document.
 
+## Localized callout titles and generated table headings (2026-12-12, #828)
+
+Measured on a MacBookPro18,1 (Apple M1 Pro, 16 GiB), macOS 27.2.1,
+Xcode 27.2, and Odin 709b1cf. The base is `main` at `e96a377d`. The
+change is `b8e2b405` with the review follow-up for the editor's test
+bundle. The two programs ran in sequence and alternated the builds.
+The documents are the standard `short` and `long` corpus. These runs
+measure the normal native rendering and editing workload. They do
+not time inserting a table or updating a callout title separately.
+
+`core.py --base e96a377 --runs 4 --documents short,long`:
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: layout of the first view and its frame, fonts and glyphs new (ms) | 13.0 ±5% | 13.1 ±3% | +0.8% time, -0.9% instructions |
+| `long`: layout of the first view and its frame, fonts and glyphs new (ms) | 13.2 ±6% | 13.3 ±2% | +0.9% time, +0.2% instructions |
+| `long`: same in a later view of the process (ms) | 5.40 ±1% | 4.91 ±5% | -9.2% time (marked), -0.4% instructions |
+| `long`: all of the document laid out, by frames through it (CPU ms) | 1163 ±14% | 1150 ±15% | -1.1% time, -0.0% instructions |
+| `long`: heap with all of the document laid out (MB) | 20.1 | 20.1 | +0.0% |
+
+The Mac had a starting load of 5.4. The only marked core change was
+the timing of a later view of `long`, with instructions within 0.4%.
+The program reported no marked change in instructions or heap.
+
+`app.py --runs 10 --documents short,long <base.app> <change.app>`:
+Release arm64 builds with separate bundle identifiers. Both benchmark
+copies used ad hoc signatures, with extensions, updates, and telemetry
+disabled for the measurement.
+
+| | Base | The change | Difference |
+| --- | --- | --- | --- |
+| `short`: launch to the first document frame, committed (ms) | 505 ±8% | 498 ±8% | -1.4% |
+| `short`: CPU of the app process, 6 s after the frame (ms) | 497 ±17% | 498 ±30% | +0.3% |
+| `short`: instructions of the app process then (millions) | 2665 ±11% | 2650 ±22% | -0.6% |
+| `short`: memory of the app process then (MB) | 70.4 ±14% | 70.2 ±19% | -0.2% |
+| `long`: launch to the first document frame, committed (ms) | 527 ±8% | 528 ±8% | +0.3% |
+| `long`: CPU of the app process, 6 s after the frame (ms) | 527 ±2% | 533 ±4% | +1.1% |
+| `long`: instructions of the app process then (millions) | 3049 ±1% | 3051 ±1% | +0.1% |
+| `long`: memory of the app process then (MB) | 90.7 ±1% | 90.5 ±1% | -0.2% |
+
+The program marked no app measurement. The launch times overlap, and
+the median instruction counts are within 0.6% on both documents.
+
+### Full layout comparison for #828 (2026-12-24)
+
+`core.py --base e96a377d --runs 4 --documents all` ran each document
+four times per build, alternating the base and `9e1c9326`. The same
+M1 Pro ran macOS 27.3.1 with a starting load of 11.9. Both cached
+builds used Xcode 27.2 and Odin 709b1cf. The corpus has no callouts,
+so these measurements cover general layout cost. They do not measure
+the lookup of a translated title.
+
+| Document | First view, base (ms) | First view, change (ms) | Full layout, base (CPU ms) | Full layout, change (CPU ms) | Full layout instructions (Δ) |
+| --- | --- | --- | --- | --- | --- |
+| `short` | 14.9 ±18% | 14.7 ±7% | 5.46 ±12% | 5.90 ±3% | -0.2% |
+| `long` | 14.3 ±85% | 14.0 ±6% | 967 ±29% | 986 ±28% | +0.2% |
+| `prose` | 16.9 ±29% | 15.5 ±3% | 665 ±8% | 624 ±8% | +0.0% |
+| `cjk` | 166 ±39% | 198 ±96% | 327 ±14% | 317 ±5% | +0.0% |
+| `table` | 14.4 ±6% | 13.9 ±1% | 92.3 ±12% | 102 ±4% | +0.1% |
+| `paragraph` | 25.5 ±29% | 26.2 ±5% | 7.73 ±5% | 7.37 ±12% | -0.4% |
+| `real` | 11.7 ±10% | 11.8 ±2% | 157 ±3% | 154 ±3% | -0.2% |
+| `front` | 15.8 ±8% | 15.5 ±4% | 7.92 ±9% | 7.60 ±7% | -0.8% |
+| `notes` | 18.0 ±4% | 18.5 ±3% | 307 ±4% | 310 ±4% | +0.1% |
+| `pictures` | 16.0 ±18% | 15.2 ±17% | 34.1 ±4% | 30.2 ±2% | +0.1% |
+| `diagrams` | 17.4 ±16% | 14.5 ±6% | 42.2 ±9% | 42.9 ±9% | +0.0% |
+
+The full run marked no difference in instructions or heap. It flagged a
+slower caret step in `short` and faster Find and full layout in
+`pictures`. None of these differences remained marked with
+`core.py --base e96a377d --careful --documents short,pictures` (ten
+runs per build, starting load 2.9). Full layout of `pictures` took
+31.4 vs 31.3 CPU ms on that repeat. The repeat marked only a faster
+Find in `short` (-12.3%) and fewer startup instructions in `pictures`
+(-3.3%).
+
+### Default callout titles for #828 (2026-12-25)
+
+The document has 1,000 callouts. Repeat `NOTE`, `TIP`, `IMPORTANT`,
+`WARNING`, `CAUTION` in order 200 times. Each block has a line such as
+`> [!WARNING]` with no authored title, then `> Body 4.` (numbered 1 to
+1,000) and a blank line. In a local copy of `bench.m`, `open_view` passed
+the app's 27 French tag and title pairs to `mdcore_set_alert_titles`
+before loading the document on the PR build. The base used its built-in
+titles. The timed layout starts after the first view.
+
+`core.py --case layout --careful` alternated ten runs per build on the
+same M1 Pro with macOS 27.3.1, Xcode 27.3 and Odin 709b1cf (load 15.6).
+Both builds used the same cached Metal library from unchanged shader source.
+
+| Metric | Base `869e03d4` | PR `314d2d16` (French) | Difference |
+| --- | --- | --- | --- |
+| Full layout (CPU ms) | 31.2 ±15% | 31.9 ±7% | +2.4% time, +5.5% instructions (marked) |
+| Whole run including setup (CPU ms) | 74.3 ±13% | 75.3 ±5% | +1.4% time, +4.3% instructions (marked) |
+| Heap after layout (MB) | 5.22 | 5.24 ±3% | +0.4% |
+
+Only the instruction counts were marked in this comparison.
+A second run added a control with the same lookup and English titles
+on the PR build (ten runs each, load 4.9). The extra work appeared when
+the displayed text changed.
+
+| Full layout | Base | PR (English) | PR (French) |
+| --- | --- | --- | --- |
+| CPU ms | 31.1 ±8% | 30.9 ±10% | 31.8 ±5% |
+| Instructions (millions) | 222 ±2% | 221 ±2% | 229 ±2% |
+
 ## Right-to-left layout in the native renderer (2026-12-24)
 
 Per-paragraph RTL detection, container/marker mirroring, per-cell table
@@ -5442,3 +5570,86 @@ are within 0.7 % of the base, but for a step of the caret in `cjk`
 
 Not measured: `app.py`. The host did not change, and the instructions of
 the core are the same.
+
+## A frame on Linux (2026-12-22)
+
+`mdcore_draw` for 300 steps of a scroll of 7 points in `samples/full.md`,
+in a virtual machine (Ubuntu 26.04, arm64, 6 cores) with no GPU: Mesa draws
+on the processor. With the copy of the pixels to the memory of the host.
+
+| Size | Median | 95 % |
+| --- | --- | --- |
+| 1920 by 1080, scale 1 | 1.12 ms | 1.82 ms |
+| 3840 by 2160, scale 2 | 3.42 ms | 5.47 ms |
+
+On the Mac the same samples have the same pixels as before the change,
+byte for byte (13 frames).
+`core.py` on the Mac, short and long, the cases `type` and `scroll`: the
+instructions are within 1 % of the base. One time was marked (long, the
+frame after a jump to the top, 3.7 to 6.4 ms) with the same instructions
+(+0.1 %), so it is noise of the computer.
+
+Not measured: a real GPU, a real screen, and the work of a host to show
+the frame.
+
+## A shared frame on Linux (2026-12-23)
+
+A scroll of `samples/full.md` at a constant speed in the Linux app, in a full
+screen of 3024 by 1872 at 120 Hz: MacBook Pro M3 Pro, Asahi Linux, Hyprland,
+GTK 4.24 with its Vulkan renderer. Base `710037b`, which copies each frame to
+memory. Three runs each.
+
+| | Base | Shared buffer |
+| --- | --- | --- |
+| Refreshes with no new frame | 36 to 46 % | 0.1 to 0.7 % |
+| One paint of GTK | 11 ms | 2.3 ms |
+
+In a small window the missed refreshes went from 4.5 to 0.2 %.
+
+Not measured: a scroll by hand with a touchpad or a wheel, another GPU, and the
+clean-up of the code after these runs, which did not change how a frame is
+drawn.
+
+## Some time of use on Linux, and the memory of closed tabs (2026-12-28)
+
+`linux.py --case use` with two runs of each build in turns: MacBook Pro M3 Pro,
+Asahi Linux, a window of 900 by 800 at scale 2 in a headless sway. The base is
+`a201ec3`. Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| No input: CPU, percent of one | 0.28 / 0.27 | 0.28 / 0.32 |
+| Scrolling at 125 frames per second | 4.7 / 4.4 | 4.2 / 4.0 |
+| Typing 10 characters a second | 2.0 / 10.7 | 1.6 / 10.8 |
+| Private memory after the first frame (MB) | 80 / 91 | 80 / 91 |
+| Private memory after 5 more tabs were opened and closed two times (MB) | 118 / 243 | 92 / 113 |
+
+The heap after the tabs closed was the same (58 / 71 MB): the pages were free,
+and glibc kept them. The app now gives them back.
+
+A diagram kept 4 MB of the heap for each closed tab. The layout of a diagram
+reads `TZ` with `os.lookup_env`, which makes an arena for the thread, and Odin
+frees it only at the end of a thread that Odin started. Each page of the Linux
+app has a thread of its own, which now ends with `mdcore_thread_end`. Four
+closed tabs kept 16.2 MB of the heap before, and 0.1 MB after.
+
+Found, and not changed here, since it is in the shared core: a character typed in
+the first block of a document parses all of it. In the long document that is
+18 ms, and 0.2 ms in any other block. It is why typing there takes 10.7 percent
+of a CPU.
+
+## A mark before a letter of another script (2026-12-29, #972)
+
+A text with such a mark is one word that is shaped and kept, where the text
+system splits the line there. Base `1f9a5812`, a Mac with English.
+
+`core.py`, short, `--case open --documents table`: the first view +0.4 % of the
+instructions, a later view of the process +1.2 % (76.9 million), and no time
+that counts. That is about one million instructions for each view, probably the one short
+text that asks if the font splits; the table has cells of Cyrillic and Latin.
+An earlier form of the change, with the same path for a Mac with English, had
+no other difference that counts in `--documents all`, the cases `open` and
+`layout`.
+
+Not measured: `app.py` (the host did not change), and a Mac with one of the
+four languages.

@@ -3,6 +3,40 @@ name: release-process
 description: Prepare complete release PRs, publish, tag, and roll back Markdown Preview releases — branch/PR naming, exactly what scripts/release.sh and scripts/rollback-release.sh do (including that release.sh publishes live), and the already-wired Amore distribution config (codesign identity, notary profile, EdDSA key). Use when the user asks to create a release PR, release, ship, cut a version, bump the version, tag a release, roll back or unpublish a release, or asks about this project's Amore-specific config (codesign identity, notary keychain profile, EdDSA key, custom domain).
 ---
 
+## Two apps, two versions
+
+The macOS app and the Linux app have their own version numbers, changelogs, tags, and GitHub releases, and one is released without the other.
+
+| | macOS | Linux |
+| --- | --- | --- |
+| Version | `Version.xcconfig` | `project(… VERSION X.Y.Z)` in `linux/CMakeLists.txt` |
+| Changelog | `CHANGELOG.md` | `linux/CHANGELOG.md` |
+| Tag | `vX.Y.Z` | `linux-vX.Y.Z` |
+| Branch and PR title | `release/X.Y.Z`, `Release X.Y.Z (N)` | `release/linux-X.Y.Z`, `Release Linux X.Y.Z` |
+| Published with | `scripts/release.sh` | the steps below |
+
+A change belongs in the changelog of each app whose readers notice it, in words for that app; a change in `markdown-core/` is often in both. The macOS app shows only releases whose tag starts with `v` in What's New, so never tag a Linux release `vX.Y.Z`.
+
+To prepare a Linux release PR, start from latest `main`, set X.Y.Z in `linux/CMakeLists.txt` and as `pkgver` in `linux/packaging/arch/PKGBUILD`, and give the entry in `linux/CHANGELOG.md` the heading `## [X.Y.Z] – date – title` (the first release renames `[Unreleased]`). Change nothing else, and check that the version, the heading, and the PR title agree.
+
+GitHub builds and publishes the Linux app; the macOS app is still released from a Mac. To publish Linux X.Y.Z, when that is requested and its release PR is merged, tag that commit `linux-vX.Y.Z` and push the tag. **Pushing the tag publishes.** `.github/workflows/linux-release.yml` then:
+
+1. stops if the tag, `linux/CMakeLists.txt`, the PKGBUILD, and the changelog do not agree;
+2. builds and tests the Arch package, and builds the snap for x86_64 and aarch64 and opens a file in each;
+3. makes the GitHub release with the changelog entry as its body, `Linux X.Y.Z – <title>` as its name, and the packages attached. It is never the latest release of the repository, which stays the macOS one, and it is a pre-release while the app is a beta (the About box shows it);
+4. pushes the recipe to the AUR if the repository variable `LINUX_AUR` is `true`, with the secret `AUR_SSH_KEY`;
+5. uploads the snaps to the beta channel if `LINUX_SNAP` is `true`, with the secret `SNAPCRAFT_STORE_CREDENTIALS`.
+
+The two secrets belong in the GitHub environment `linux-stores`. Never set them, or the variables, without being asked.
+
+Package by format, not by distribution: the Arch package is for Arch and what is based on it, Omarchy too, and the snap is for the rest. Add no recipe for a single distribution without being asked.
+
+Flathub: not set up. Its rules forbid a manifest that AI wrote or helped to write and a submission that AI opens, and it takes no beta as a new app. A person writes and submits it, and says which parts of the app AI wrote. Do not write that manifest.
+
+When the beta ends, remove the badge of the About box, `--prerelease` and `--release=beta` in the workflow, and the word in `snap/snapcraft.yaml` and the PKGBUILD.
+
+The rest of this skill is about the macOS app.
+
 ## Release pipeline
 
 ### Branch and PR naming

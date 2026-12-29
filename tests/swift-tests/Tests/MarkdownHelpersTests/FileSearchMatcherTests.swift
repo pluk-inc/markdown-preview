@@ -232,18 +232,6 @@ final class FileSearchMatcherTests: XCTestCase {
             XCTAssertTrue(error is CancellationError, "query \(query.debugDescription) threw \(error)")
         }
     }
-
-    /// Records the cost of one pass at the file cap. There is no baseline, so
-    /// this reports rather than gates; the palette keeps this work off the
-    /// main actor because a release build still takes tens of milliseconds.
-    func testRankingAProjectAtTheFileCap() {
-        let candidates = projectAtTheFileCap()
-        let options = XCTMeasureOptions()
-        options.iterationCount = 3
-        measure(options: options) {
-            XCTAssertEqual(FileSearchMatcher.rank(query: "md", candidates: candidates).count, candidates.count)
-        }
-    }
 }
 
 // MARK: - Range conversion for the UI

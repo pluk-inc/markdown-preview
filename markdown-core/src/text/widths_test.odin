@@ -14,7 +14,11 @@ widths_fonts :: proc() -> [dynamic]base.Font {
 	system := font_system(.Regular, 15)
 	defer font_release(system)
 	append(&fonts, font_sized(system, 15), font_sized(system, 15, true), font_sized(system, 22), font_system(.Bold, 15), font_system(.Semibold, 15), font_system(.Mono, 13.5))
-	for name in ([]cstring{"Helvetica", "TimesNewRomanPSMT", "Georgia", "Menlo-Regular", "AvenirNext-Regular", "Charter-Roman", "Palatino-Roman", "Futura-Medium", "GillSans", "Baskerville", "Didot", "Zapfino"}) {
+	names := []cstring{"Noto Serif", "DejaVu Sans", "DejaVu Serif", "Noto Sans Mono", "Liberation Sans", "Liberation Serif", "Ubuntu Sans", "Noto Sans Display", "Cantarell", "Adwaita Sans", "FreeSans", "Noto Sans CJK JP"}
+	when ODIN_OS == .Darwin {
+		names = {"Helvetica", "TimesNewRomanPSMT", "Georgia", "Menlo-Regular", "AvenirNext-Regular", "Charter-Roman", "Palatino-Roman", "Futura-Medium", "GillSans", "Baskerville", "Didot", "Zapfino"}
+	}
+	for name in names {
 		if font := font_named(name, 15); font != nil {
 			append(&fonts, font)
 		}
@@ -115,16 +119,20 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 		testing.expect(t, summed, s)
 		testing.expect(t, abs(sum - f64(text_width(s, font))) < 0.001, s)
 	}
-	testing.expect(t, int(':' - WIDTHS_FIRST) in w.contextual)
+	when ODIN_OS == .Darwin {
+		testing.expect(t, int(':' - WIDTHS_FIRST) in w.contextual)
+	}
 	testing.expect_value(t, len(w.words), 0)
-	// Two of them side by side have no sum: a word that is shaped one
-	// time.
-	_, _, ok = widths_sum(w, "a::b", {last = -1}, -1, nil)
-	testing.expect(t, !ok)
-	shaped: f64
-	shaped, ok = widths_measure(w, "x a::b y a::b")
-	testing.expect(t, ok && abs(shaped - f64(text_width("x a::b y a::b", font))) < 0.001)
-	testing.expect_value(t, len(w.words), 1)
+	when ODIN_OS == .Darwin {
+		// Two of them side by side have no sum: a word that is shaped one
+		// time.
+		_, _, ok = widths_sum(w, "a::b", {last = -1}, -1, nil)
+		testing.expect(t, !ok)
+		shaped: f64
+		shaped, ok = widths_measure(w, "x a::b y a::b")
+		testing.expect(t, ok && abs(shaped - f64(text_width("x a::b y a::b", font))) < 0.001)
+		testing.expect_value(t, len(w.words), 1)
+	}
 	// The numbers of each byte give the same sum.
 	whole, _ := widths_measure(w, "AVA")
 	each: [3]Advance
@@ -163,7 +171,7 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 // placed by the glyphs beside them.
 @(test)
 test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t: ^testing.T) {
-	WORDS := []string{"a", "To", "Wave", "AV", "12:30", "To:", "V:V", "10:45:07", "über", "señor", "naïve", "Привет", "мир", "ТОЛСТОЙ", "βήτα", "日本語", "中文", "한국어", "🙂", "✅", "👨‍👩‍👧‍👦", "é", "x²", "→", "“quoted”", "…", "—", "office", "fi", "ﬁ", "ไทย", "1,234.50", "a/b"}
+	WORDS := []string{"a", "To", "Wave", "AV", "12:30", "To:", "V:V", "10:45:07", "über", "señor", "naïve", "Привет", "мир", "ТОЛСТОЙ", "βήτα", "日本語", "中文", "한국어", "🙂", "✅", "👨‍👩‍👧‍👦", "é", "x²", "→", "“quoted”", "“Привет”", "“βήτα”", "(To)", "\"AV\"", "«Apple»", "“12", "(Հայերեն)", "“ქართული”", "…", "—", "office", "fi", "ﬁ", "ไทย", "1,234.50", "a/b"}
 	fonts := widths_fonts()
 	defer release(fonts)
 	state := rand.create(23)
@@ -173,6 +181,7 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 		if hand_writing(font) {
 			continue
 		}
+		splits := font_splits_scripts(font)
 		w := widths_create(font)
 		defer widths_destroy(w)
 		for _ in 0 ..< 300 {
@@ -186,7 +195,10 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 			s := strings.to_string(b)
 			each := make([]Advance, len(s), context.temp_allocator)
 			width, ok := widths_measure(w, s, each)
-			testing.expect(t, ok, s)
+			if !ok {
+				testing.expect(t, splits && len(s) > WORD_BYTES_MOST && script_turns_after_mark(s), s)
+				continue
+			}
 			shaped := f64(text_width(s, font))
 			texts += 1
 			most = max(most, abs(width - shaped))
@@ -199,9 +211,19 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 		}
 		words += len(w.words)
 		// Not more words than the list has, for 300 texts.
-		testing.expect(t, len(w.words) <= len(WORDS))
+		testing.expect(t, splits || len(w.words) <= len(WORDS))
 	}
 	testing.expect(t, texts > 4000 && words > 300, fmt.tprintf("%d texts, %d words, %v points at most", texts, words, most))
+}
+
+@(test)
+test_which_texts_have_a_mark_before_a_letter_of_another_script :: proc(t: ^testing.T) {
+	for s in ([]string{"Привет “quoted”", "quoted “Привет”", "βήτα (To)", "мир 12:30 — “To”", "Привет“quoted”", "日本語 “quoted”", "мир 1C"}) {
+		testing.expect(t, script_turns_after_mark(s), s)
+	}
+	for s in ([]string{"", "“quoted”", "Привет quoted", "Привет “мир”", "über “quoted”", "“Привет” 12:30", "“Привет” quoted"}) {
+		testing.expect(t, !script_turns_after_mark(s), s)
+	}
 }
 
 // A contextual character (the ":" of the font of the system) between
@@ -239,7 +261,9 @@ test_a_contextual_character_has_a_number_between_each_two_characters :: proc(t: 
 			}
 		}
 		// Only a text with two of them side by side has no sum.
-		testing.expect(t, len(w.between) > 100 && len(w.between) <= 14 * 14 + 400)
+		when ODIN_OS == .Darwin {
+			testing.expect(t, len(w.between) > 100 && len(w.between) <= 14 * 14 + 400)
+		}
 	}
 	// 13 by 13 texts of a face have a ":" beside the one in the middle
 	// at one side or at the two.

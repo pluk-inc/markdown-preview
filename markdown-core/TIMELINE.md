@@ -2631,6 +2631,11 @@ not rewrite the history.
   what it must do for them, also from which threads the two come. The reason:
   a second backend (the web, later OpenGL) had to copy all of it. No
   change of what the app does.
+- **2026-12-12** — #828 localizes generated table headings and built-in
+  callout titles through the app’s string catalog. The two editors share
+  the same table headings, and the core selects the first header after
+  insertion. Authored callout titles and custom tag names keep their
+  prior rendering.
 - **2026-12-24** — Right-to-left (RTL) layout support in the native
   renderer (`text.reads_left`, `Para.rtl`). First-strong-character
   detection moved from `source` into `text` (skipping neutrals,
@@ -2650,7 +2655,50 @@ not rewrite the history.
   state of a line (`text/line.odin`), the spaces of word spacing, and the
   box of a shape are shared code, for a second text backend. No change of
   what the app does.
+- **2026-12-22** — A text backend for Linux (HarfBuzz, FreeType,
+  Fontconfig, Cairo), after a measured comparison with Pango
+  (`guide/linux.md`). `test.sh` runs on Linux too, and its packages side
+  by side; a CI job runs it on amd64 and arm64. A chart with numbers near
+  10^-205 had other grid lines on Linux, because `math.pow` is the one of
+  the system: powers of ten are parsed from their text now.
+- **2026-12-22** — SVG on Linux, with Cairo. It draws all 3293 fixtures
+  of the diagrams, in 0.3 ms each.
+- **2026-12-22** — Formulas and the layout on Linux: the math library is
+  built for it too, and the unit tests of every package pass there.
+- **2026-12-22** — The library builds on Linux: a renderer with OpenGL ES
+  (`renderer/gl_linux.odin`), and paper with Cairo. What a frame draws
+  and the steps of paper are shared code now (`renderer/frame.odin`,
+  `renderer/paper.odin`). CI draws the samples and compares them with
+  pictures in the repository. The comparison with the Mac, with the same
+  fonts, found that the box of inline code was too wide on Linux.
+- **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
+  with no copy.
 - **2026-12-25** — Bold and italic text can end between punctuation and
   a CJK character, "**注意：**文字" (issue #559): a sixth patch of the
   md4c copy, `pkg/md4c/cjk-emphasis.patch`. The 652 examples of the
   CommonMark 0.31.2 spec give the same output of the parser as before.
+- **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
+  style (`mdcore_font_create`), for the Qt app in `linux/`. A range for
+  `mdcore_select_range` can go backwards, for a Shift-click before the caret.
+- **2026-12-29** — The tests of the core on a Mac run on Xcode Cloud, with
+  the Swift tests and at the same time (`ci_scripts/`); the GitHub jobs on a
+  Mac are gone, because they waited minutes for a machine or got none.
+  `test.sh` builds `extensions/syntax` with optimization. A pull request
+  runs the Linux jobs on amd64 only, and `main` on arm64 too.
+- **2026-12-29** — The tests on Xcode Cloud start after the build of one
+  small service (scheme `macos-tests`), not of the app; the app is built
+  for a release pull request and for `main`.
+- **2026-12-29** — The tests of paper and of the frames build the library
+  with no optimization (`MDCORE_OPTIMIZATION`): `test.sh` on a Mac goes
+  from about 100 s to 30 s.
+- **2026-12-29** — A container image with the packages and the compiler of
+  the Linux jobs (`.github/containers/core-linux/`), published from `main`.
+  The jobs do not use it yet.
+- **2026-12-29** — The Linux jobs of the core run in that image.
+- **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
+  only, not for a release pull request: the `main` below it has a build.
+- **2026-12-29** — With Dutch, Turkish, Catalan, or Romanian as a preferred
+  language, a table cell with a mark before a letter of another script is
+  shaped as a whole one time and kept, because the text system splits its line there and the sum of its
+  words was up to 1 point too narrow (#972). `test.sh` runs the tests of
+  `src/text` with Dutch too.
