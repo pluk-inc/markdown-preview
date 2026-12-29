@@ -813,10 +813,9 @@ private slots:
         first.appBecameActive();
         QVERIFY(!first.findChild<QTimer *>()->isActive());
 
-        qint64 now = 103;
-        const auto clock = [&now] { return now; };
+        int asked = 0;
+        const auto clock = [&asked] { return ++asked <= 2 ? 103 : 104; };
         second.report(clock);
-        now = 104;
         QTest::qWait(200);
         QCOMPARE(server.events.size(), 3);
         second.report(clock);
