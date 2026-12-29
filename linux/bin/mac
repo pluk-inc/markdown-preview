@@ -23,6 +23,8 @@ fi
 export LC_ALL=C.UTF-8 DO_NOT_TRACK=1
 state="$HOME/.local/state/markdown-preview-mac"
 mkdir -p "$state/hyprland"
+exec 9> "$state/lock"
+flock 9
 
 packages="$(awk '/^    (build|stage)-packages:/ {on = 1; next} /^    [^ ]/ {on = 0} on {print $2}' "$root/../snap/snapcraft.yaml" | tr '\n' ' ')
   build-essential cmake dbus-user-session fonts-adwaita-sans fonts-dejavu fonts-liberation libegl-mesa0 libgl1-mesa-dri
@@ -44,6 +46,7 @@ if [ ! -d "$state/$_odin" ]; then
   mv "$state/odin" "$state/$_odin"
   rm "$state/odin.tar.gz"
 fi
+exec 9>&-
 
 export PATH="$state/$_odin:$PATH" MDP_BUILD="$HOME/markdown-preview-builds/$(echo "$root" | cksum | cut -d' ' -f1)"
 mkdir -p "$MDP_BUILD"
