@@ -177,7 +177,8 @@ and the same links as the About pane of the Mac app.
 - The page has whole pixels of the screen, or text blurs at 125 and 150 %.
 - Qt rounds the movement of a touchpad to whole points. On Wayland the angle
   is the same movement in twelfths of a point, so `ScrollMotion` takes the
-  rest from it. Its speeds and its friction are those of GTK 4.
+  rest from it. Its speeds are those of Zed on Linux, and as there the page
+  stops when the fingers lift.
 - Programs save in steps, or put a new file in the place of the old one, and
   a theme or a font changes through a symlink. So the folders are watched
   too, a watch is set again after each change, and a file that is gone keeps

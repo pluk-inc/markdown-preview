@@ -44,6 +44,11 @@ bool write(const QString &path, const QByteArray &contents) {
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
+void turnWheel(QWindow *window, const QPointF &at, int angle, Qt::KeyboardModifiers keys = {}) {
+    QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(window, &event);
+}
+
 int lines(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
@@ -1771,10 +1776,7 @@ private slots:
             }
             return false;
         };
-        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) {
-            QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(window, &event);
-        };
+        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) { turnWheel(window, at, angle, keys); };
         const auto gesture = [&](Qt::NativeGestureType type, const QPoint &at, qreal value = 0) {
             QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), 2, at, at, window->mapToGlobal(at), value, {});
             QCoreApplication::sendEvent(window, &event);
@@ -2084,11 +2086,7 @@ private slots:
         };
         const bool mirrored = direction == Qt::RightToLeft;
         QTRY_VERIFY(shows(0) && !shows(19));
-        const auto turn = [&](int by) {
-            const QPointF at(mirrored ? 100 : list->width() - 100, 15);
-            QWheelEvent event(at, app.window->mapToGlobal(at), {}, QPoint(0, by), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(app.window, &event);
-        };
+        const auto turn = [&](int by) { turnWheel(app.window, QPointF(mirrored ? 100 : list->width() - 100, 15), by); };
         for (int i = 0; i < 60; ++i)
             turn(-120);
         QTRY_VERIFY(shows(19) && !shows(0));
@@ -2413,43 +2411,28 @@ private slots:
         QTest::mouseMove(window, QPoint(window->width() / 2, 200));
         QTRY_COMPARE(track->width(), 3.);
 
-        ulong time = 1000;
-        auto fingers = [&](Qt::ScrollPhase phase, int y, ulong later) {
-            time += later;
-            QWheelEvent event(QPointF(300, 300), window->mapToGlobal(QPointF(300, 300)), QPoint(0, y), QPoint(0, y * 12),
+        const auto fingers = [&](const QPointF &at, Qt::ScrollPhase phase, int y) {
+            QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, y), QPoint(0, y * 12),
                               Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
-            event.setTimestamp(time);
             QCoreApplication::sendEvent(window, &event);
         };
-        qreal from = page->contentY();
-        fingers(Qt::ScrollBegin, 0, 0);
+        const QPointF overPage(300, 300), overList(100, 300);
+        const qreal from = page->contentY();
+        fingers(overPage, Qt::ScrollBegin, 0);
         for (int i = 0; i < 10; ++i)
-            fingers(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(page->contentY(), from + 100);
-        fingers(Qt::ScrollEnd, 0, 200);
+            fingers(overPage, Qt::ScrollUpdate, -4);
+        QCOMPARE(page->contentY(), from + 120);
+        fingers(overPage, Qt::ScrollEnd, 0);
         QVERIFY(!page->moving());
-        auto flick = [&] {
-            fingers(Qt::ScrollBegin, 0, 0);
-            for (int i = 0; i < 5; ++i)
-                fingers(Qt::ScrollUpdate, -4, 10);
-            fingers(Qt::ScrollEnd, 0, 10);
-        };
-        from = page->contentY();
-        flick();
-        QVERIFY(page->moving());
-        QTRY_VERIFY(!page->moving());
-        const qreal once = page->contentY() - from;
-        QVERIFY2(qAbs(once - (50 + 1000 / 4.)) < 3, QByteArray::number(once));
-        flick();
-        QVERIFY(page->moving());
-        fingers(Qt::ScrollBegin, 0, 10);
-        QVERIFY(!page->moving());
-        fingers(Qt::ScrollEnd, 0, 200);
-        from = page->contentY();
-        flick();
-        flick();
-        QTRY_VERIFY(!page->moving());
-        QVERIFY(page->contentY() - from > once * 1.8);
+        turnWheel(window, overPage, -120);
+        QCOMPARE(page->contentY(), from + 120 + 3 * 15 * 1.6);
+        page->setZoom(1.1);
+        QTest::qWait(200);
+        const qreal zoomed = page->contentY();
+        turnWheel(window, overPage, -120);
+        QCOMPARE(page->contentY(), zoomed + 3 * 26);
+        page->setZoom(1);
+        QTest::qWait(200);
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(!page->moving() && page->contentY() > 4000);
@@ -2550,19 +2533,15 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QTest::qWait(50);
         const qreal listTop = at(), pageRests = page->contentY();
-        const auto overList = [&](Qt::ScrollPhase phase, int y, ulong later) {
-            time += later;
-            QWheelEvent event(QPointF(100, 300), window->mapToGlobal(QPointF(100, 300)), QPoint(0, y), QPoint(0, y * 12),
-                              Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
-            event.setTimestamp(time);
-            QCoreApplication::sendEvent(window, &event);
-        };
-        overList(Qt::ScrollBegin, 0, 0);
+        fingers(overList, Qt::ScrollBegin, 0);
         for (int i = 0; i < 5; ++i)
-            overList(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(at(), listTop + 50);
-        overList(Qt::ScrollEnd, 0, 10);
-        QTRY_VERIFY2(qAbs(at() - listTop - once) < 3, QByteArray::number(at() - listTop));
+            fingers(overList, Qt::ScrollUpdate, -4);
+        QCOMPARE(at(), listTop + 60);
+        fingers(overList, Qt::ScrollEnd, 0);
+        QTest::qWait(100);
+        QCOMPARE(at(), listTop + 60);
+        turnWheel(window, overList, -120);
+        QCOMPARE(at(), listTop + 60 + 3 * 13 * 1.6);
         QCOMPARE(page->contentY(), pageRests);
         QTest::keyClick(window, Qt::Key_J);
         QTest::keyClick(window, Qt::Key_Return);

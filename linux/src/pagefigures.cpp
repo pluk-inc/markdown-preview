@@ -10,7 +10,7 @@ extern "C" {
 
 namespace {
 
-constexpr qreal doubleClickZoom = 2, wheelStep = 40, wheelZoom = .01;
+constexpr qreal doubleClickZoom = 2, wheelStep = 40, wheelZoom = .01, touchpadZoom = 2.5;
 
 }
 
@@ -114,9 +114,11 @@ bool MarkdownPage::dropFigure() {
 
 void MarkdownPage::wheelZooms(QWheelEvent *event) {
     const qreal steps = event->angleDelta().y() / 120.0;
-    const QPointF moved = m_motion.delta(event, height());
-    const bool turned = event->modifiers() & Qt::ShiftModifier;
-    const qreal up = event->phase() == Qt::NoScrollPhase ? steps * wheelStep : turned ? moved.x() : moved.y();
+    qreal up = steps * wheelStep;
+    if (event->phase() != Qt::NoScrollPhase) {
+        const QPointF moved = m_motion.fingers(event) * touchpadZoom;
+        up = event->modifiers() & Qt::ShiftModifier ? moved.x() : moved.y();
+    }
     if (!m_wheelWaits)
         m_wheelWaits = {event->position(), 0, 0};
     m_wheelWaits->steps += steps;

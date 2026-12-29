@@ -23,7 +23,6 @@ ListView {
     currentIndex: -1
 
     function move(step) {
-        motion.stop()
         if (count === 0)
             return
         const from = currentIndex >= 0 ? currentIndex : Math.max(0, marked) - (marked < 0 ? step : 0)
@@ -52,14 +51,10 @@ ListView {
     }
 
     SmoothScroll {
-        id: motion
         parent: list
         anchors.fill: parent
         view: list
-        FrameAnimation {
-            running: motion.moving
-            onTriggered: motion.advance(frameTime)
-        }
+        lineHeight: 13 * 1.6
     }
 
     Label {
