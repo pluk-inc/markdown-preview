@@ -3,9 +3,9 @@
 The Linux app has its own version numbers and releases (tags `linux-vX.Y.Z`).
 The macOS app has its own in [`CHANGELOG.md`](../CHANGELOG.md).
 
-## [Unreleased] – First release for Linux
+## [Unreleased] – First beta for Linux
 
-The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, made for Omarchy.
+The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, made for Omarchy. It is a beta: please [report what does not work](https://github.com/pluk-inc/markdown-preview/issues).
 
 ### Added
 

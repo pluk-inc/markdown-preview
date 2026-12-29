@@ -19,7 +19,7 @@ A change belongs in the changelog of each app whose readers notice it, in words 
 
 To prepare a Linux release PR, start from latest `main`, set X.Y.Z in `linux/CMakeLists.txt`, and give the entry in `linux/CHANGELOG.md` the heading `## [X.Y.Z] – date – title` (the first release renames `[Unreleased]`). Change nothing else, and check that the version, the heading, and the PR title agree.
 
-To publish Linux X.Y.Z, when that is requested and its release PR is merged: check that both files have X.Y.Z, tag that commit `linux-vX.Y.Z`, push the tag, and make the GitHub release with the changelog entry as its body and `Linux X.Y.Z – <title>` as its name. Pass `--latest=false`, so that the latest release of the repository stays the macOS one. The packages (AUR first) build from the source archive of the tag.
+To publish Linux X.Y.Z, when that is requested and its release PR is merged: check that both files have X.Y.Z, tag that commit `linux-vX.Y.Z`, push the tag, and make the GitHub release with the changelog entry as its body and `Linux X.Y.Z – <title>` as its name. Pass `--latest=false`, so that the latest release of the repository stays the macOS one, and `--prerelease` while the app is a beta (the About box shows it). The packages (AUR first) build from the source archive of the tag.
 
 The rest of this skill is about the macOS app.
 

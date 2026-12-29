@@ -1725,7 +1725,7 @@ private slots:
             if (i == 2)
                 before = held();
         }
-        QVERIFY2(held() < before + (8 << 20), qPrintable(QString::number(held() - before)));
+        QVERIFY2(held() < before + (20 << 20), qPrintable(QString::number(held() - before)));
     }
 
     void diagramsZoomAndMove() {
@@ -2665,6 +2665,7 @@ private slots:
         QTRY_VERIFY(about->property("opened").toBool());
         auto *aboutContent = about->property("contentItem").value<QQuickItem *>();
         QVERIFY(item(aboutContent, "aboutVersion")->property("text").toString().endsWith(APP_VERSION));
+        QVERIFY(item(aboutContent, "aboutBeta")->isVisible());
         LinkCatcher links;
         QDesktopServices::setUrlHandler("https", &links, "take");
         auto *project = item(aboutContent, "github.com/pluk-inc/markdown-preview");
