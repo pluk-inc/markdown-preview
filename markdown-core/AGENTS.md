@@ -311,7 +311,7 @@ Things that cost time before:
   folders are set in the workflow, not in the repository: for a change
   of only the project file or `ci_scripts/`, start it by hand. The Swift
   tests cannot run there without the build before them. The two checks
-  run at the same time, and the log has one after the other.
+  run at the same time, and the log has each one when it ends.
 - No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a
   job often waited 7 to 20 minutes for one, or got none. On Linux, "core
   test" runs the tests of the core that work there, and "core pictures"

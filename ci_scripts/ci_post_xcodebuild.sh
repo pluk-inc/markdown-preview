@@ -39,18 +39,19 @@ done
 LOGS="$(mktemp -d)"
 STARTED=""
 for check in ${MDP_CHECKS:-}; do
-    ( set -e; "run_$check" ) > "$LOGS/$check.log" 2>&1 &
-    STARTED="$STARTED $check:$!"
+    (
+        ( set -e; "run_$check" ) > "$LOGS/$check.log" 2>&1 &
+        STATUS=0
+        wait "$!" || STATUS=$?
+        echo "== $check: exit $STATUS"
+        cat "$LOGS/$check.log"
+        exit "$STATUS"
+    ) &
+    STARTED="$STARTED $!"
 done
 
 RESULT=0
-for entry in $STARTED; do
-    STATUS=0
-    wait "${entry##*:}" || STATUS=$?
-    echo "== ${entry%%:*}: exit $STATUS"
-    cat "$LOGS/${entry%%:*}.log"
-    if [ "$STATUS" != 0 ]; then
-        RESULT=$STATUS
-    fi
+for check in $STARTED; do
+    wait "$check" || RESULT=$?
 done
 exit "$RESULT"

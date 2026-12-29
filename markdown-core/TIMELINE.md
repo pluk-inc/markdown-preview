@@ -2676,3 +2676,8 @@ not rewrite the history.
 - **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
   style (`mdcore_font_create`), for the Qt app in `linux/`. A range for
   `mdcore_select_range` can go backwards, for a Shift-click before the caret.
+- **2026-12-29** — The tests of the core on a Mac run on Xcode Cloud, with
+  the Swift tests and at the same time (`ci_scripts/`); the GitHub jobs on a
+  Mac are gone, because they waited minutes for a machine or got none.
+  `test.sh` builds `extensions/syntax` with optimization. A pull request
+  runs the Linux jobs on amd64 only, and `main` on arm64 too.
