@@ -417,12 +417,12 @@ default_style :: proc() -> base.Style {
 
 @(private)
 style_same_fonts :: proc(a, b: base.Style) -> bool {
-	return text.font_equal(a.body_font, b.body_font) && text.font_equal(a.bold_font, b.bold_font) && text.font_equal(a.heading_font, b.heading_font) && text.font_equal(a.code_font, b.code_font)
+	return text.font_equal(a.body_font, b.body_font) && text.font_equal(a.bold_font, b.bold_font) && text.font_equal(a.heading_font, b.heading_font) && text.font_equal(a.code_font, b.code_font) && text.font_equal(a.title_font, b.title_font) && text.font_equal(a.medium_font, b.medium_font)
 }
 
 @(private)
 style_release :: proc(style: ^base.Style) {
-	for font in ([4]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font}) {
+	for font in ([6]base.Font{style.body_font, style.bold_font, style.heading_font, style.code_font, style.title_font, style.medium_font}) {
 		text.font_release(font)
 	}
 }
@@ -940,7 +940,7 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 		document.destroy(&parsed)
 	}
 	if reparse {
-		parsed = document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks)
+		parsed = document.parse_owned(slice.clone(ctx.doc.source), ctx.doc.reveal, breaks, ctx.doc.release)
 	}
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -983,6 +983,8 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	}
 	fresh.bold_font = text.font_retain(fresh.bold_font != nil ? fresh.bold_font : fresh.body_font)
 	fresh.heading_font = text.font_retain(fresh.heading_font != nil ? fresh.heading_font : fresh.bold_font)
+	fresh.title_font = text.font_retain(fresh.title_font != nil ? fresh.title_font : fresh.heading_font)
+	fresh.medium_font = text.font_retain(fresh.medium_font != nil ? fresh.medium_font : fresh.heading_font)
 	layout.begin(&ctx.page, nil, fresh, 0)
 	// A figure has the fonts and the colors of the style: each is made
 	// again for other ones, and its pixels too. For another zoom alone it
@@ -1000,6 +1002,21 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	ctx.style = fresh
 	ctx.layout_valid = false
 	ctx.plain_valid = false
+}
+
+// See the header.
+@(export)
+mdcore_set_release_notes :: proc "c" (handle: rawptr, on: bool) {
+	context = runtime.default_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	if ctx.doc.release == on {
+		return
+	}
+	change_source_held(ctx, "")
+	hold(ctx)
+	ctx.doc.release = on
 }
 
 // Takes a new text of the document. See the header.

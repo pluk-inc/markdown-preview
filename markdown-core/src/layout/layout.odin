@@ -95,6 +95,8 @@ Font_Kind :: enum {
 	Mono_Semibold,
 	Mono_Italic,
 	Mono_Semibold_Italic,
+	Title,
+	Medium,
 }
 
 @(private)
@@ -247,6 +249,9 @@ Box :: struct {
 	// The block before it had empty lines when it was laid out, which
 	// are the space above it (`space_above`).
 	after_empty:             bool,
+	// The grid of release notes, a table with no frame: how many of
+	// its cells are side by side (release.odin). 0 for each other block.
+	across:                  u8,
 	// A table on paper whose columns do not fit at their least widths:
 	// how much smaller its records are than the layout made them
 	// (`paper_table`). 0 for each other block.
@@ -816,6 +821,10 @@ sized_font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> ^Sized_Font {
 		face = l.style.heading_font
 	case .Mono, .Mono_Semibold, .Mono_Italic, .Mono_Semibold_Italic:
 		face = l.style.code_font
+	case .Title:
+		face = l.style.title_font
+	case .Medium:
+		face = l.style.medium_font
 	}
 	italic := kind == .Italic || kind == .Bold_Italic || kind == .Mono_Italic || kind == .Mono_Semibold_Italic
 	sized := text.font_sized(face, size, italic, kind == .Mono_Semibold || kind == .Mono_Semibold_Italic)
@@ -936,11 +945,17 @@ span_color :: proc(l: ^Layout, para: ^Para, style: document.Inline_Set, done: bo
 	if .Mark in style {
 		return l.style.secondary
 	}
+	if release_of(para) == .Links {
+		return release_muted(l)
+	}
 	if .Link in style || .Note in style {
 		return l.style.link
 	}
 	if para.tint > 0 {
 		return alert_color(l, document.Alert_Kind(para.tint - 1))
+	}
+	if kind := release_of(para); kind == .Date || kind == .Body {
+		return release_muted(l)
 	}
 	if done && !para.quote {
 		return done_color(l)
@@ -979,8 +994,12 @@ Text_Look :: struct {
 	heading:     bool, // the base weight is semibold
 	mono:        bool, // a line of a code block
 	quote:       bool,
-	// Of a text of no source: what it is.
-	unsourced:   Unsourced,
+	using _:     struct #raw_union {
+		// Of a text of no source: what it is.
+		unsourced: Unsourced,
+		// Of a text of release notes: which one.
+		release:   Release_Text,
+	},
 	// How wide a picture in the text can be at most, in points: the
 	// room of the text. 0: the column.
 	limit:       f32,
@@ -1050,6 +1069,8 @@ shape_para :: proc(l: ^Layout, part: int, para: ^Para) {
 				code_font_runs(l, para, code_runs, &runs)
 			}
 		}
+	} else if is_pills(para) {
+		pill_runs(l, para.src, from, to, para.look, &runs)
 	} else {
 		text_runs(l, para.src, from, to, para.look, &runs)
 	}
@@ -1109,7 +1130,7 @@ place_para :: proc(l: ^Layout, index: int, x, y, width: f32, align := base.Align
 			height = max(height, math.ceil(line.ascent + line.descent))
 		}
 		append(&l.work.lines, Line{para = i32(index), height = height, line = line, x = lx, top = y})
-		if para.src != nil {
+		if para.src != nil && !is_pills(para) {
 			// The decorations of the text are where they are in a line
 			// with no picture whose text stands on the same line.
 			decorate_line(l, para, line, lx, text_top(l, para, line, y, height), line_baseline(y, height, line.ascent, line.descent))
@@ -1416,7 +1437,7 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 	// The groups are in text order, as the runs: the first one that does
 	// not end before the run.
 	gi := 0
-	for span in t.spans[first:] {
+	for span, i in t.spans[first:] {
 		if span.end <= from {
 			continue
 		}
@@ -1444,16 +1465,23 @@ text_runs :: proc(l: ^Layout, t: ^document.Text, from, to: int, look: Text_Look,
 			if group >= 0 && .Mark in style {
 				style = {.Code}
 			}
-			r := text.Run{start = at - from, end = next - from, font = span_font(l, style, look.size, look.heading)}
+			r := text.Run{start = at - from, end = next - from, font = release_font(l, look, style)}
 			// The reader's spacing, of all text but code (as the web page:
 			// no spacing in `pre` and `code`), in parts of the size of body
 			// text also in a heading: the web page sets it on `body`, and a
 			// heading has the length that `body` makes of it.
 			if !look.mono && .Code not_in style {
 				r.letter, r.word = f32(l.style.letter_spacing) * l.m.body, f32(l.style.word_spacing) * l.m.body
+				if look.release == .Title {
+					r.letter -= 0.02 * look.size
+				}
 			}
 			if document.is_object(span) {
-				r.object = object_room(l, look, span)
+				room := object_room(l, look, span)
+				if look.release == .Shipped {
+					room.width += avatar_after(t, first + i, look)
+				}
+				r.object = room
 			}
 			// The room after a group, and before one where text comes
 			// before it.
@@ -1733,6 +1761,12 @@ mix :: proc(a, b: base.Color, t: f32) -> base.Color {
 	return {lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t), lerp(a.a, b.a, t)}
 }
 
+@(private)
+estimate_lines :: proc(length: int, size, width: f32) -> f32 {
+	CHAR :: 0.5
+	return max(math.ceil(f32(length) * CHAR * size / width), 1)
+}
+
 // The side of a task's check box, in points.
 task_box_size :: proc(m: base.Metrics) -> f32 {
 	return math.round(m.body * TASK_BOX)
@@ -1875,9 +1909,10 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	if block_hidden(l, block, b) {
 		return f32(b.empties) * empty_height(l)
 	}
+	if b.release != .None {
+		return estimate_release(l, block, b)
+	}
 	first := block == 0
-	// The mean width of a character, in sizes of its font.
-	CHAR :: 0.5
 	MONO_CHAR :: 0.6
 	x, right := nest_x(l, b)
 	width := max(l.column - x - right, ROOM_LEAST)
@@ -1886,8 +1921,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	switch b.kind {
 	case .Paragraph, .Heading:
 		line := text_line_height(l, b)
-		lines := math.ceil(f32(len(b.text.bytes)) * CHAR * size / width)
-		height = max(lines, 1) * line
+		height = estimate_lines(len(b.text.bytes), size, width) * line
 		// And what its pictures are higher than a line.
 		height += estimate_images(l, b, {size = size, line_height = line, limit = width})
 		if b.card {
@@ -2264,6 +2298,9 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// The first block of the document has no space above it.
 			follows_empty := after_empty(l, block)
 			l.gap = index > 0 || slot > 0 ? space_above(l, follows_empty, b, heading_size, is_figure) : 0
+			if b.release != .None {
+				l.gap = release_gap(l, block, b)
+			}
 			// The cards of the alerts that start at the block: the space
 			// of a large block above each, and their padding above it.
 			// After empty lines, those lines are the space above the card,
@@ -2339,6 +2376,10 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 				quote       = quoted(b),
 				limit       = width,
 			}
+			if b.release != .None {
+				l.y = place_release_text(l, b, x, l.y, width)
+				break
+			}
 			if b.card {
 				// The text in the card of a code block, in its font:
 				// the card around all of the lines, with its padding.
@@ -2413,6 +2454,10 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			push_decor(l, x, l.y, width, 1, l.style.rule)
 			l.y += 1
 		case .Table:
+			if document.release_grid(b) {
+				place_release_grid(l, block, b, x, width)
+				break
+			}
 			// All of a table that the caller wants to its end.
 			finished = place_table(l, b, x, width, slot <= until_slot ? max(f32) : until)
 		}

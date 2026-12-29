@@ -414,6 +414,7 @@ Block :: struct {
 	// The block is such a block of HTML as its source: each line of it
 	// as it is, in the font of code. Return in it is a line break.
 	html_source: bool,
+	release:     Release_Role,
 	// How many bytes of the source the lines of the block have, from
 	// `source`: to the start of the line after its last one (the
 	// parser says; the closing fence of code and the line under a
@@ -533,6 +534,7 @@ Document :: struct {
 	// one. The same number of bytes in the text either way. Each parse of
 	// a piece of the document takes it from the document.
 	line_breaks: bool,
+	release:     bool,
 	// An offset of the source whose marks show as text: each element
 	// that has the offset in it or at one of its ends (bold text, code,
 	// a link) has its two marks in the text of its block, as text of

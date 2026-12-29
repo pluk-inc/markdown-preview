@@ -64,7 +64,7 @@ There is no announcement to prepare. After an update, the update capsule says "U
 
 Give each release a short title after the date in its heading: `## [0.0.71] – 2026-11-10 – Sharper tables, steadier search`. Two to five words of plain description, sentence case, no period, about the release's biggest changes. `release.sh` uses it as the GitHub release name, and the app shows it as the release's title; without one, the release is named `Markdown Preview X.Y.Z` and the app makes a title from the first item titles. Propose the title with the changelog entry and let the user confirm it.
 
-A release published with `--draft` or `--skip-github` has no GitHub release, so it is missing from the notes; when What's New finds no release for the running version, it opens every release instead. The code is in `md-preview/Features/Updates/` (`ReleaseNotes.swift`, `ReleaseNotesFormatter.swift`, `ReleaseNotesPolicy.swift`, and the `.updated` step of the capsule) and the page style in `MarkdownHTML.releaseNotesCSS`.
+A release published with `--draft` or `--skip-github` has no GitHub release, so it is missing from the notes; when What's New finds no release for the running version, it opens every release instead. The code is in `md-preview/Features/Updates/` (`ReleaseNotes.swift`, `ReleaseNotesFormatter.swift`, `ReleaseNotesPolicy.swift`, and the `.updated` step of the capsule) and the page style in `markdown-core/src/layout/release.odin` and, for the classic renderer, `MarkdownHTML.releaseNotesCSS`.
 
 ### How `scripts/release.sh` actually works
 Read this before running it — the script ships the update, it doesn't just prepare a PR.

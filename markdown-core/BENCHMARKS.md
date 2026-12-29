@@ -5653,3 +5653,17 @@ no other difference that counts in `--documents all`, the cases `open` and
 
 Not measured: `app.py` (the host did not change), and a Mac with one of the
 four languages.
+
+## Release notes in the native renderer (2026-12-29)
+
+`core.py --base 11522e90 --documents short,long,table` with the cases open,
+layout, scroll, type, select, and describe, four runs of each build in turns,
+on a computer with other work (load 9), so the instructions are the measure:
+all of them are between -2.3% and +1.8% of the base, and the heap between
+-0.9% and +0.1%. A document that is not release notes pays a few comparisons
+of one byte.
+
+`core.py` with no `--case` stops at its walk of the caret, in the base too:
+"text typed after Up from a list mark is not where the caret is".
+
+Not measured: `app.py`. The host makes the two new fonts only for release notes.

@@ -2698,3 +2698,6 @@ not rewrite the history.
   shaped as a whole one time and kept, because the text system splits its line there and the sum of its
   words was up to 1 point too narrow (#972). `test.sh` runs the tests of
   `src/text` with Dutch too.
+- **2026-12-29** — The app's release notes show in the native renderer, with
+  the look that the web page has: columns, pills, avatars
+  (`document/release.odin`, `layout/release.odin`).
