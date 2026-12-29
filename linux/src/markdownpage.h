@@ -137,7 +137,8 @@ public:
         MoveColumnRight = MDCORE_TABLE_COLUMN_MOVE_RIGHT
     };
     Q_ENUM(TableEdit)
-    Q_INVOKABLE void selectTable(qlonglong id, int row, int column);
+    Q_INVOKABLE void refreshTable();
+    Q_INVOKABLE bool selectTable(qlonglong id, int row, int column);
     Q_INVOKABLE bool editTable(qlonglong id, int row, int column, int op);
 
     static QStringList headingSlugs(const QStringList &titles);

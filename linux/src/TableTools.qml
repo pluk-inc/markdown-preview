@@ -27,6 +27,7 @@ Item {
                && (column ? menu.cell.column === table.column : menu.cell.row === table.row)
     }
     function openMenu(column) {
+        page.refreshTable()
         const cell = table
         if (menu.visible) {
             next = { cell: cell, column: column }
@@ -38,8 +39,8 @@ Item {
     function showMenu(cell, column) {
         menu.column = column
         menu.cell = cell
-        page.selectTable(cell.id, column ? -1 : cell.row, column ? cell.column : -1)
-        menu.drop(openHandle)
+        if (page.selectTable(cell.id, column ? -1 : cell.row, column ? cell.column : -1))
+            menu.drop(openHandle)
     }
 
     Binding {

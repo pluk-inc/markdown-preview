@@ -70,16 +70,22 @@ QVariantMap MarkdownPage::cellAt(const QPointF &at) const {
     return canEdit() && mdcore_table_cell_at(core(), at.x(), at.y(), &cell) ? cellOf(cell) : QVariantMap{};
 }
 
-void MarkdownPage::selectTable(qlonglong id, int row, int column) {
+void MarkdownPage::refreshTable() {
+    endPreedit();
+    updateTable();
+}
+
+bool MarkdownPage::selectTable(qlonglong id, int row, int column) {
     forceActiveFocus();
     if (!canEdit())
-        return;
+        return false;
     endPreedit();
     if (!mdcore_table_select(core(), id, row, column))
-        return;
+        return false;
     updateArea();
     selectionMoved();
     ask();
+    return true;
 }
 
 bool MarkdownPage::editTable(qlonglong id, int row, int column, int op) {

@@ -1967,8 +1967,9 @@ private slots:
         QMetaObject::invokeMethod(row, "open");
         QTRY_VERIFY(row->property("opened").toBool());
         QVERIFY(choose(row, "tableAddAfter"));
-        QCOMPARE(page->markdown().count("\n|"), source.count("\n|") + 1);
+        QCOMPARE(page->markdown(), QByteArray(source).replace("| c | d |\n", "| c | d |\n|  |  |\n"));
         page->undo();
+        QCOMPARE(page->markdown(), source);
         QTRY_VERIFY(!context->property("visible").toBool());
         contextAt(table.left() + 14, page->height() - 20);
         QTRY_VERIFY(context->property("opened").toBool());
