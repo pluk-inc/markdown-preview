@@ -67,7 +67,7 @@ QVariantMap MarkdownPage::table() const {
 
 QVariantMap MarkdownPage::cellAt(const QPointF &at) const {
     mdcore_table_cell cell{};
-    return canEdit() && mdcore_table_cell_at(core(), at.x(), at.y(), &cell) ? cellOf(cell) : QVariantMap{};
+    return core() && m_hasDocument && !m_showsSource && mdcore_table_cell_at(core(), at.x(), at.y(), &cell) ? cellOf(cell) : QVariantMap{};
 }
 
 void MarkdownPage::refreshTable() {

@@ -25,7 +25,9 @@
         <file alias="ModalBox.qml">ModalBox.qml</file>
         <file alias="MenuLine.qml">MenuLine.qml</file>
         <file alias="MenuRow.qml">MenuRow.qml</file>
+        <file alias="PageLayer.qml">PageLayer.qml</file>
         <file alias="PageMenu.qml">PageMenu.qml</file>
+        <file alias="PictureTools.qml">PictureTools.qml</file>
         <file alias="Pill.qml">Pill.qml</file>
         <file alias="PillButton.qml">PillButton.qml</file>
         <file alias="PageButton.qml">PageButton.qml</file>
@@ -33,6 +35,8 @@
         <file alias="SmoothList.qml">SmoothList.qml</file>
         <file alias="SidebarRow.qml">SidebarRow.qml</file>
         <file alias="SlimScrollBar.qml">SlimScrollBar.qml</file>
+        <file alias="Viewer.qml">Viewer.qml</file>
+        <file alias="ZoomLevel.qml">ZoomLevel.qml</file>
         <file alias="WordButton.qml">WordButton.qml</file>
         <file alias="markdown-preview.png">../share/markdown-preview.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>

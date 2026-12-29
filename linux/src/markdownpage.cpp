@@ -299,8 +299,10 @@ void MarkdownPage::giveStyle() {
     style.code_font = fonts[3];
     style.body_size = bodySize * m_zoom;
     style.line_height = textLine;
-    style.column_width = columnWidth * m_zoom;
+    style.column_width = m_fillsWidth ? 0 : columnWidth * m_zoom;
     style.page_padding = pagePadding * m_zoom;
+    if (m_fillsWidth)
+        style.page_top = style.page_padding;
     style.zoom = m_zoom;
     style.dark = dark;
     style.text = color(ink);
@@ -673,7 +675,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
             followLink(QByteArray(link, length), true);
         return;
     }
-    if (event->button() != Qt::LeftButton || pressFigure(presses == 2) || pressColumn(presses))
+    if (event->button() != Qt::LeftButton || pressFigure(presses == 2) || pressColumn(presses) || (presses == 2 && pressPicture(at)))
         return;
     m_down = m_pointer;
     m_presses = presses;
@@ -994,7 +996,10 @@ void MarkdownPage::followLink(const QByteArray &href, bool newTab) {
         return;
     const QString fragment = url.fragment(QUrl::FullyDecoded);
     if (url.path().isEmpty()) {
-        goToHeading(fragment);
+        if (m_partOf.isEmpty())
+            goToHeading(fragment);
+        else
+            emit documentRequested(m_partOf, fragment, newTab);
         return;
     }
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));

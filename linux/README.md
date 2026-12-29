@@ -5,8 +5,8 @@ A Qt Quick window around the Markdown core of this repository
 follows a change of the file, and takes its colors from the Omarchy theme. It is
 a beta: the About box, the changelog, and the GitHub release say so.
 
-Not here yet: settings, animated PNG pictures and SVG pictures that CSS animates
-(they show and do not move), and a diagram in a window of its own.
+Not here yet: settings, and animated PNG pictures and SVG pictures that CSS
+animates (they show and do not move).
 
 ## Build
 
@@ -118,7 +118,7 @@ border as far from that fill as the border of the block is from the page
 
 ## Tables
 
-`TableTools.qml` shows Copy above the table under the pointer, out of the table,
+`TableTools.qml` shows Copy and Expand above the table under the pointer, out of the table,
 as the Mac app does: a pointer that comes down to a table finds it there, and it
 stays at the top of the view on a long table. Copy takes the Markdown.
 `src/pagetables.cpp` asks the core for the table and moves the edges of the
@@ -134,13 +134,45 @@ other cells still show, so a click on one goes straight to its menu.
 
 ## Diagrams
 
-`DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
+`DiagramTools.qml` shows the zoom, Copy, and Expand on the diagram under the pointer, and
 `src/pagefigures.cpp` moves it as the Mac app does. Ctrl+wheel and a touchpad
 pinch zoom at the pointer, from 25 to 800 %, and leave the text size alone. A
 pinch that starts beside a diagram does nothing. While reading, a drag moves the
 drawing, and a double click makes it twice as large, or 100 % again. The wheel
 alone scrolls the page. Copy takes the source of the diagram.
 The pills have the color of the page, as the frame of a diagram has.
+
+## The viewer
+
+Expand opens a table, a picture, or a diagram alone and large, in one window for
+all three (`Viewer.qml`): the next one takes the place of the one before. It is
+in the pill of each, a double click on a picture does the same while reading,
+and the right-click menu has it for a table. A picture that is a link still
+follows its link, and its pill has Expand. A picture smaller than 96 by 64
+points has no pill.
+
+- It is a window and not a layer over the page, as on the Mac: on Hyprland the
+  document is often in a tile of half the screen, and a layer could not be
+  larger than that. It is a dialog of the document window, so Hyprland floats it
+  in the middle and the tiles stay where they are.
+- It does not grow from its place in the page as on the Mac: on Wayland a
+  program does not know where its windows are.
+- It opens at the size it was closed with, the first time at 16:9 in 90 % of the
+  screen. Escape leaves full screen first, and then closes it.
+- It has no close button of its own: the desktop draws the window frame, and with
+  `hyprbars` on Hyprland there would be two. Q and Ctrl+W also close it.
+- A table is a second `MarkdownPage` with only the Markdown of that table, at
+  the full width (`fillsWidth`). It starts at the text size of the document, and
+  a zoom in it changes only that window. Its links resolve against the document
+  it came from (`partOf`); one that opens in front also closes the viewer, which
+  would cover it.
+- A picture and a diagram are in `PictureCanvas`: smaller when they do not fit,
+  and else at their own size. The wheel and a pinch zoom at the pointer, a drag
+  moves, and a double click makes it twice as large or fits it again.
+- `Drawing` records a diagram once with Cairo. Each zoom draws the part in view
+  again on a thread, and the frame before it is stretched until then. So the
+  viewer keeps its diagram, with the ink and the paper it had, when the document or the theme
+  changes.
 
 ## Pictures
 
@@ -198,6 +230,9 @@ and the same links as the About pane of the Mac app.
 
 ## Things that are easy to break
 
+- The keys of the document window also work in a window that belongs to it, so
+  the viewer takes each key before them (`Keys.onShortcutOverride`) and has no
+  `Shortcut` of its own.
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
   connection, and `abort` then leaves the connection open.
 - An item that is hidden keeps the keys, so `Main.qml` gives them to the page
@@ -272,6 +307,10 @@ they are text, and the keys with Ctrl do the same.
 | F10 | Menu |
 | F1, or ? | Show or hide the shortcuts |
 | Ctrl+Q, or Q | Quit |
+
+In the viewer: Escape, Q, or Ctrl+W closes it, F or F11 is full screen, + − 0
+zoom, Space fits a picture or a diagram again, and Ctrl+C copies. A table scrolls
+with the keys of the page.
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
 so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the

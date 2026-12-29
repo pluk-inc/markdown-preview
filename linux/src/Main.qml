@@ -152,7 +152,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close(); diagramTools.item?.close(); tableTools.item?.close(); pageMenu.close() }
+    function closeBoxes() { linkBox.close(); pageLayer.close(); diagramTools.item?.close(); tableTools.item?.close(); pageMenu.close() }
 
     Connections {
         target: backend
@@ -172,8 +172,16 @@ ApplicationWindow {
     Connections {
         target: page
         function onSourceChanged() { kept.source = page.source }
-        function onScrolled() { bar.wake() }
-        function onMenuRequested(x, y, cell) { pageMenu.cell = cell; pageMenu.popup(page, x, y) }
+        function onScrolled() { pageLayer.wake() }
+        function onExpandRequested(item) {
+            viewer.active = true
+            viewer.item.present(item, backend.path)
+        }
+        function onMenuRequested(x, y, cell) {
+            pageMenu.cell = cell
+            pageMenu.editsTable = page.editing && cell.id !== undefined
+            pageMenu.popup(page, x, y)
+        }
     }
     AskBox {
         id: leaving
@@ -243,36 +251,12 @@ ApplicationWindow {
         anchors.rightMargin: win.rightToLeft ? win.sidebarRoom : 0
         clip: true
     }
-    Item {
+    PageLayer {
+        id: pageLayer
         parent: win.page
         anchors.fill: parent
+        page: win.page
 
-        FrameAnimation {
-            running: page.moving
-            onTriggered: page.advance(frameTime)
-        }
-
-        HoverHandler {
-            property point last
-            onPointChanged: {
-                if (point.position === last)
-                    return
-                last = point.position
-                bar.pointerAt(last.x, page.width)
-                codeTools.pointer = last
-            }
-            onHoveredChanged: {
-                if (!hovered)
-                    bar.near = false
-                codeTools.over = hovered
-            }
-        }
-        CodeTools {
-            id: codeTools
-            objectName: "codeTools"
-            anchors.fill: parent
-            page: win.page
-        }
         Loader {
             id: diagramTools
             anchors.fill: parent
@@ -283,23 +267,12 @@ ApplicationWindow {
             id: tableTools
             anchors.fill: parent
             active: page.table.id !== undefined || item
-            sourceComponent: TableTools { page: win.page; pointer: codeTools.pointer }
+            sourceComponent: TableTools { page: win.page; pointer: pageLayer.pointer }
         }
-
-        SlimScrollBar {
-            id: bar
-            objectName: "scrollBar"
-            anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
-            size: page.contentHeight > 0 ? Math.min(1, page.height / page.contentHeight) : 1
-            onPositionChanged: if (pressed) page.jumpTo(page.contentTop + position * page.contentHeight)
-
-            Binding {
-                target: bar
-                property: "position"
-                value: page.contentHeight > 0 ? (page.contentY - page.contentTop) / page.contentHeight : 0
-                when: !bar.pressed
-                restoreMode: Binding.RestoreNone
-            }
+        Loader {
+            anchors.fill: parent
+            active: page.picture.width !== undefined || item
+            sourceComponent: PictureTools { page: win.page }
         }
     }
     readonly property int tabRoom: strip.visible ? strip.height : 0
@@ -469,16 +442,31 @@ ApplicationWindow {
         id: pageMenu
         objectName: "pageMenu"
         property var cell: ({})
+        property bool editsTable: false
         MenuRow { text: qsTr("Cut"); key: "Ctrl X"; visible: page.editing; enabled: page.hasSelection; onTriggered: page.cut() }
         MenuRow { text: qsTr("Copy"); key: "Ctrl C"; enabled: page.hasSelection; onTriggered: page.copy() }
         MenuRow { text: qsTr("Paste"); key: "Ctrl V"; visible: page.editing; onTriggered: page.paste() }
         MenuRow { text: qsTr("Select all"); key: "Ctrl A"; onTriggered: page.selectAll() }
-        TableMenu { objectName: "tableRowMenu"; page: win.page; cell: pageMenu.cell; offered: cell.id !== undefined }
-        TableMenu { objectName: "tableColumnMenu"; page: win.page; cell: pageMenu.cell; column: true; offered: cell.id !== undefined }
+        TableMenu { objectName: "tableRowMenu"; page: win.page; cell: pageMenu.cell; offered: pageMenu.editsTable }
+        TableMenu { objectName: "tableColumnMenu"; page: win.page; cell: pageMenu.cell; column: true; offered: pageMenu.editsTable }
+        MenuRow { objectName: "expandTableRow"; text: qsTr("Expand table"); visible: pageMenu.cell.id !== undefined; onTriggered: page.expandTable(pageMenu.cell.id) }
         MenuLine { }
         MenuRow { text: qsTr("Find"); key: "Ctrl F"; onTriggered: win.find.open() }
     }
 
+    Loader {
+        id: viewer
+        active: false
+        sourceComponent: Viewer {
+            transientParent: win
+            onClosing: Qt.callLater(() => viewer.active = false)
+            onDocumentRequested: (path, fragment, newTab) => {
+                tabs.open(path, fragment, newTab)
+                if (!newTab)
+                    close()
+            }
+        }
+    }
     Loader {
         id: about
         active: false

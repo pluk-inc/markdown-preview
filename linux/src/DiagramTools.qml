@@ -27,22 +27,11 @@ Item {
             name: qsTr("Zoom out")
             onClicked: tools.page.zoomFigure(tools.figure.id, 0.8)
         }
-        PillButton {
-            id: level
+        ZoomLevel {
             objectName: "diagramLevel"
             width: 44
-            name: qsTr("Reset zoom")
-            text: tools.figure.percent + "%"
-            Accessible.description: text
+            percent: tools.figure.percent
             onClicked: tools.page.resetFigure(tools.figure.id)
-            contentItem: Label {
-                text: level.text
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 11
-                font.features: ({ tnum: 1 })
-                color: theme.foreground
-            }
         }
         PillButton {
             objectName: "diagramIn"
@@ -63,6 +52,12 @@ Item {
             objectName: "diagramCopy"
             block: tools.figure.id
             onClicked: if (tools.page.copyFigure(block)) showCopied()
+        }
+        PillButton {
+            objectName: "diagramExpand"
+            glyph: "expand"
+            name: qsTr("Expand")
+            onClicked: tools.page.expandFigure(tools.figure.id)
         }
     }
 }

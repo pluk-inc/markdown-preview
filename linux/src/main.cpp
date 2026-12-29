@@ -18,6 +18,7 @@
 #include "frames.h"
 #include "markdownpage.h"
 #include "onewindow.h"
+#include "picturecanvas.h"
 #include "portalfilepicker.h"
 #include "tabs.h"
 #include "theme.h"
@@ -53,6 +54,7 @@ int main(int argc, char *argv[]) {
     Tabs tabs(&picker);
     qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
     qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
+    qmlRegisterType<PictureCanvas>("MarkdownPreview", 1, 0, "PictureCanvas");
     qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
     qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
 
