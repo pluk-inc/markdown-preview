@@ -72,6 +72,7 @@ Read this before running it — the script ships the update, it doesn't just pre
 **Preflight** (checked in this order, before anything is changed):
 - the working tree must be **clean** — commit everything, including the `CHANGELOG.md` entry, before running the script;
 - a `## [X.Y.Z]` entry must already exist in `CHANGELOG.md` for the version being released (the script only validates and extracts it — it never writes the entry itself; that's the `changelog-maintenance` skill's job, see below);
+- the Xcode project and a `Secrets.xcconfig` with a `POSTHOG_PROJECT_TOKEN` must be there: git ignores that file and the build includes it only if it exists, so a release without it would have no usage analytics and no error;
 - `amore` must be logged in (`amore whoami`);
 - unless `--skip-github` or `--draft`, the `gh` CLI must be installed and authenticated, and an `origin` remote must exist — if there's no `origin`, the script falls back to `--skip-github` on its own with a warning.
 

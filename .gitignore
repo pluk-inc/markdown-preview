@@ -35,6 +35,7 @@ playground.xcworkspace
 .swiftpm/
 *.swiftpm/
 Package.resolved
+!md-preview.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 Secrets.xcconfig
 
 .build/
