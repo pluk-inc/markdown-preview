@@ -3,9 +3,7 @@ name: Performance
 on:
   pull_request:
     paths:
-      - md-preview/Rendering/**
-      - md-preview/Features/Editor/**
-      - md-preview/Vendor/**
+      - md-preview/**
       - tests/performance/**
       - tests/swift-tests/Sources/**
       - scripts/bench/**
@@ -13,9 +11,7 @@ on:
   push:
     branches: [main]
     paths:
-      - md-preview/Rendering/**
-      - md-preview/Features/Editor/**
-      - md-preview/Vendor/**
+      - md-preview/**
       - tests/performance/**
       - tests/swift-tests/Sources/**
       - scripts/bench/**

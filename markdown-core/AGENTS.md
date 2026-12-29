@@ -287,8 +287,9 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- No CI job builds the Xcode app or tests the core on a Mac. The job
-  "core test" runs the tests of the core that work on Linux, and compares
+- No CI job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
+  "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
+  the tests of the core that work there, and "core pictures" compares
   the frames of `samples/` with the pictures in `tests/frames/`. After a
   change of the look of the page, or of a sample, make them again
   (`guide/linux.md`).
