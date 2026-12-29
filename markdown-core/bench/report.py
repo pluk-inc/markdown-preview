@@ -191,11 +191,12 @@ def instructions(samples: Samples, build: str, documents: list[str], metrics: li
         grid(documents, counted, lambda m: [cell(of[d].get(m.key), 1e-6) for d in documents])
 
 
-def two_builds(samples: Samples, base: str, new: str, documents: list[str], metrics: list[Metric]) -> int:
+def two_builds(samples: Samples, base: str, new: str, documents: list[str], metrics: list[Metric]) -> set[tuple[str, str]]:
     """Two builds beside each other, and the differences that count.
-    Gives how many of them are a number that grew."""
+    Gives those of them that are a number that grew, each as the document
+    and the key of the metric."""
     found: list[str] = []
-    worse = 0
+    worse: set[tuple[str, str]] = set()
     # The app benchmark has one number of instructions, as a row.
     with_work = any(key.endswith(INSTRUCTIONS) for document in documents for key in samples[new][document])
     for document in documents:
@@ -210,7 +211,8 @@ def two_builds(samples: Samples, base: str, new: str, documents: list[str], metr
             if real or real_work:
                 grew = work_after if real_work else after
                 was = work_before if real_work else before
-                worse += statistics.median(grew) > statistics.median(was)
+                if statistics.median(grew) > statistics.median(was):
+                    worse.add((document, metric.key))
                 found.append(f"- {document}: {metric.title}: {cell(before)} to {cell(after)}"
                              + (f", instructions {work.removesuffix(' **')}" if work_before else "")
                              + (" (the time only, for the same work: measure it again before you believe it)"
@@ -224,10 +226,10 @@ def two_builds(samples: Samples, base: str, new: str, documents: list[str], metr
     return worse
 
 
-def tables(samples: Samples, metrics: list[Metric]) -> int:
+def tables(samples: Samples, metrics: list[Metric]) -> set[tuple[str, str]]:
     """The tables for the builds and the documents of the samples, with
-    the metrics that a run gave. With two builds, gives how many of the
-    differences that count are a number that grew."""
+    the metrics that a run gave. With two builds, gives the differences
+    that count and are a number that grew."""
     builds = list(samples)
     documents = list(samples[builds[0]])
     metrics = [m for m in metrics if any(m.key in samples[b][d] for b in builds for d in documents)]
@@ -245,4 +247,4 @@ def tables(samples: Samples, metrics: list[Metric]) -> int:
             if counted:
                 print("Instructions for the same numbers (millions):\n")
                 grid(builds, counted, lambda m: [cell(samples[b][document].get(m.key), 1e-6) for b in builds])
-    return 0
+    return set()

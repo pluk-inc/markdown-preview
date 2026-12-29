@@ -151,7 +151,7 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=4, help="processes for each document and build (default 4)")
     parser.add_argument("--base", action="append", default=[], type=Path, metavar="FOLDER", help="also measure the app of this checkout")
     parser.add_argument("--case", action="append", default=[], choices=(*CASES, USE, "launch"), help="only this case; launch is always there; use, for some time of use, runs only by name")
-    parser.add_argument("--fail-on-worse", action="store_true", help="with one --base: end with an error when a difference that counts is a number that grew")
+    parser.add_argument("--fail-on-worse", action="store_true", help="with one --base: end with an error when a difference that counts is a number that grew, also when all is measured again")
     parser.add_argument("--cpus", help="run on these CPUs only, such as 6-10: for a computer with slow and fast ones")
     corpus.add_argument(parser)
     args = parser.parse_args()
@@ -171,28 +171,35 @@ def main() -> None:
         place = Path(name)
         programs = {label: build(folder) for label, folder in folders.items()}
         with display(place) as shown:
-            samples = new_samples(list(programs), [name for name, _ in documents])
-            for turn in range(-1, args.runs):
-                note(f"run {turn + 1} of {args.runs}" if turn >= 0 else "one run to fill the caches")
-                for document, path in documents:
-                    for number, label in in_turns(list(enumerate(programs)), turn):
-                        files = place / f"{number}-{document}-{turn}"
-                        files.mkdir()
-                        copy = shutil.copy(path, files / "document.md")
-                        if (path.parent / "pictures").exists():
-                            (files / "pictures").symlink_to(path.parent / "pictures")
-                        (place / f"config{number}" / "markdown-preview" / "window.conf").unlink(missing_ok=True)
-                        values = run([*pin, programs[label], copy], shown | {
-                            "BENCH_START": str(time.monotonic() * 1e3), "BENCH_CASES": ",".join(cases if turn >= 0 else ["launch"]),
-                            "XDG_CONFIG_HOME": str(place / f"config{number}"), "XDG_CACHE_HOME": str(place / f"cache{number}")})
-                        if turn < 0:
-                            continue
-                        add(samples[label][document], values)
-                        if "core" in cases:
-                            add(samples[label][document], run([*pin, programs[label], path], {}))
-        worse = tables(samples, METRICS)
+            def measure(sitting: int) -> set[tuple[str, str]]:
+                samples = new_samples(list(programs), [name for name, _ in documents])
+                for turn in range(-1, args.runs):
+                    note(f"run {turn + 1} of {args.runs}" if turn >= 0 else "one run to fill the caches")
+                    for document, path in documents:
+                        for number, label in in_turns(list(enumerate(programs)), turn):
+                            files = place / f"{sitting}-{number}-{document}-{turn}"
+                            files.mkdir()
+                            copy = shutil.copy(path, files / "document.md")
+                            if (path.parent / "pictures").exists():
+                                (files / "pictures").symlink_to(path.parent / "pictures")
+                            (place / f"config{number}" / "markdown-preview" / "window.conf").unlink(missing_ok=True)
+                            values = run([*pin, programs[label], copy], shown | {
+                                "BENCH_START": str(time.monotonic() * 1e3), "BENCH_CASES": ",".join(cases if turn >= 0 else ["launch"]),
+                                "XDG_CONFIG_HOME": str(place / f"config{number}"), "XDG_CACHE_HOME": str(place / f"cache{number}")})
+                            if turn < 0:
+                                continue
+                            add(samples[label][document], values)
+                            if "core" in cases:
+                                add(samples[label][document], run([*pin, programs[label], path], {}))
+                return tables(samples, METRICS)
+
+            worse = measure(0)
+            if args.fail_on_worse and worse:
+                note("a number grew: all of it again, to see if it grows again")
+                print("## Measured again, because a number grew\n")
+                worse &= measure(1)
     if args.fail_on_worse and worse:
-        raise SystemExit(f"{worse} of the differences that count are a number that grew")
+        raise SystemExit(f"{len(worse)} of the differences that count are a number that grew, in two measures")
 
 
 if __name__ == "__main__":

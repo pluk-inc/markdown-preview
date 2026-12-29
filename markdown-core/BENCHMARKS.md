@@ -26,8 +26,11 @@ markdown-core/bench/linux.py --base ../other --case type       # one case; --cas
 
 `.github/workflows/core-benchmark.yml` runs `linux.py --base <the base of the
 pull request> --case core --runs 5 --fail-on-worse` for a pull request that
-changes `markdown-core/` or `linux/`. The check fails when a difference that
-counts is a number that grew, and the tables are in the summary of the run.
+changes `markdown-core/` or `linux/`. When a difference that counts is a
+number that grew, the script measures all of it again, and the check fails
+only if the same number grew in the two measures: on a shared runner one
+measure showed 11% more launch time for a change that touched no code of
+the app. The tables are in the summary of the run.
 The runner has no GPU and no instruction counts, so the frames go through
 memory and a time is judged alone.
 
