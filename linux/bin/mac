@@ -25,8 +25,8 @@ state="$HOME/.local/state/markdown-preview-mac"
 mkdir -p "$state/hyprland"
 
 packages="$(awk '/^    (build|stage)-packages:/ {on = 1; next} /^    [^ ]/ {on = 0} on {print $2}' "$root/../snap/snapcraft.yaml" | tr '\n' ' ')
-  build-essential cmake dbus-user-session fonts-dejavu fonts-inter fonts-liberation libegl-mesa0 libgl1-mesa-dri
-  mesa-vulkan-drivers qml6-module-qtquick qml6-module-qtqml-workerscript xdg-desktop-portal xdg-utils"
+  build-essential cmake dbus-user-session fonts-adwaita-sans fonts-dejavu fonts-liberation libegl-mesa0 libgl1-mesa-dri
+  mesa-vulkan-drivers qml6-module-qtquick qml6-module-qtqml-workerscript xdg-desktop-portal-gtk xdg-utils"
 if [ "$(cat "$state/packages" 2>/dev/null)" != "$packages" ]; then
   sudo apt-get update -q
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $packages
@@ -34,20 +34,23 @@ if [ "$(cat "$state/packages" 2>/dev/null)" != "$packages" ]; then
 fi
 
 source "$root/packaging/arch/PKGBUILD"
-if [ ! -x "$state/$_odin/odin" ]; then
+if [ ! -d "$state/$_odin" ]; then
   archive="source_$(uname -m)" sum="sha256sums_$(uname -m)"
   curl -fsSL -o "$state/odin.tar.gz" "${!archive}"
   echo "${!sum}  $state/odin.tar.gz" | sha256sum -c
-  mkdir -p "$state/$_odin"
-  tar -xzf "$state/odin.tar.gz" -C "$state/$_odin" --strip-components=1
+  rm -rf "$state/odin"
+  mkdir "$state/odin"
+  tar -xzf "$state/odin.tar.gz" -C "$state/odin" --strip-components=1
+  mv "$state/odin" "$state/$_odin"
   rm "$state/odin.tar.gz"
 fi
 
 export PATH="$state/$_odin:$PATH" MDP_BUILD="$HOME/markdown-preview-builds/$(echo "$root" | cksum | cut -d' ' -f1)"
+mkdir -p "$MDP_BUILD"
 if [ "${1:-}" = --test ]; then
-  exec "$root/bin/test" "${@:2}"
+  exec flock "$MDP_BUILD.lock" "$root/bin/test" "${@:2}"
 fi
-"$root/bin/build" --target markdown-preview
+flock "$MDP_BUILD.lock" "$root/bin/build" --target markdown-preview
 
 theme="$HOME/.local/state/omarchy/current/theme/colors.toml"
 if [ ! -e "$theme" ]; then
@@ -68,17 +71,12 @@ magenta = "#8250df"
 cyan = "#1b7c83"
 THEME
 fi
-fonts="$HOME/.config/fontconfig/fonts.conf"
-if [ ! -e "$fonts" ]; then
-  mkdir -p "$(dirname "$fonts")"
-  echo '<fontconfig><alias binding="same"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias></fontconfig>' > "$fonts"
-fi
 printf '%s\n' '#!/bin/sh' "echo '{\"int\":8}'" > "$state/hyprland/hyprctl"
 chmod +x "$state/hyprland/hyprctl"
 
 export PATH="$state/hyprland:$PATH" HYPRLAND_INSTANCE_SIGNATURE=mac
 log="$MDP_BUILD/app.log"
-setsid nohup "$MDP_BUILD/markdown-preview" --new-window "$@" > "$log" 2>&1 < /dev/null &
+setsid nohup dbus-run-session -- "$MDP_BUILD/markdown-preview" --new-window "$@" > "$log" 2>&1 < /dev/null &
 sleep 2
 kill -0 $! 2>/dev/null || { cat "$log" >&2; exit 1; }
-echo "running: pid $!, log $log"
+echo "running, log: $log"

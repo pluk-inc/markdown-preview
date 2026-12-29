@@ -41,9 +41,11 @@ takes some minutes. The builds are in the machine, in
 
 - The files are those of the Mac: a save in the window changes them.
 - The machine has no Omarchy, so the script gives it a light theme
-  (`~/.local/state/omarchy/current/theme/colors.toml`), the Inter font, and a
-  stand-in for `hyprctl` with a corner radius of 8. Without them the app is
-  dark and has sharp corners. Change the theme file to see other colors.
+  (`~/.local/state/omarchy/current/theme/colors.toml`) and a stand-in for
+  `hyprctl` with a corner radius of 8. Without them the app is dark and has
+  sharp corners. Change the theme file to see other colors.
+- OrbStack's own desktop portal has no file picker and no font, so each window
+  runs on a session bus of its own with the GTK portal.
 - The GPU is a virtual one: frames are shared as on a real computer, but
   speed and Hyprland need a test on real hardware.
 
