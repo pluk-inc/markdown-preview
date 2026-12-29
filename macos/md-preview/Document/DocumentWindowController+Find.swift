@@ -42,7 +42,7 @@ extension DocumentWindowController {
         // Empty queries (e.g. user cleared the field) bypass the debounce so
         // the highlight teardown happens immediately.
         let query = sender.stringValue
-        guard query != lastFindQuery else { return }
+        guard query != lastFindQuery || query != findQuery else { return }
         findQuery = query
         pendingFindWork?.cancel()
         if query.isEmpty {
