@@ -1656,7 +1656,7 @@ private slots:
         app.tabs.open(dir.filePath("first.md"));
         const auto held = [] { return mallinfo2().uordblks + mallinfo2().hblkhd; };
         size_t before = 0;
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 13; ++i) {
             const QString path = dir.filePath(QString::number(i) + ".md");
             QVERIFY(write(path, "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n"));
             app.tabs.open(path, {}, true);
