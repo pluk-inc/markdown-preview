@@ -11,8 +11,10 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
+#include "expanded.h"
 #include "frames.h"
 #include "fonts.h"
 #include "picturereader.h"
@@ -43,6 +45,11 @@ class MarkdownPage : public QQuickItem {
     Q_PROPERTY(QVariantMap codeBlock READ codeBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap wideBlock READ wideBlock NOTIFY codeChanged)
     Q_PROPERTY(QVariantMap figure READ figure NOTIFY figureChanged)
+    Q_PROPERTY(QVariantMap table READ table NOTIFY tableChanged)
+    Q_PROPERTY(bool covered MEMBER m_covered)
+    Q_PROPERTY(QVariantMap picture READ pointedPicture NOTIFY pictureChanged)
+    Q_PROPERTY(bool fillsWidth MEMBER m_fillsWidth)
+    Q_PROPERTY(QString partOf MEMBER m_partOf)
     Q_PROPERTY(QVariantMap search MEMBER m_search)
 
 public:
@@ -119,6 +126,29 @@ public:
     Q_INVOKABLE void resetFigure(qlonglong id);
     Q_INVOKABLE bool copyFigure(qlonglong id);
 
+    QVariantMap table() const;
+    Q_INVOKABLE bool copyTable(qlonglong id);
+    enum TableEdit {
+        AddRowAbove = MDCORE_TABLE_ROW_ABOVE,
+        AddRowBelow = MDCORE_TABLE_ROW_BELOW,
+        DeleteRow = MDCORE_TABLE_ROW_DELETE,
+        MoveRowUp = MDCORE_TABLE_ROW_UP,
+        MoveRowDown = MDCORE_TABLE_ROW_DOWN,
+        AddColumnLeft = MDCORE_TABLE_COLUMN_LEFT,
+        AddColumnRight = MDCORE_TABLE_COLUMN_RIGHT,
+        DeleteColumn = MDCORE_TABLE_COLUMN_DELETE,
+        MoveColumnLeft = MDCORE_TABLE_COLUMN_MOVE_LEFT,
+        MoveColumnRight = MDCORE_TABLE_COLUMN_MOVE_RIGHT
+    };
+    Q_ENUM(TableEdit)
+    Q_INVOKABLE void refreshTable();
+    Q_INVOKABLE bool selectTable(qlonglong id, int row, int column);
+    Q_INVOKABLE bool editTable(qlonglong id, int row, int column, int op);
+    QVariantMap pointedPicture() const;
+    Q_INVOKABLE void expandTable(qlonglong id);
+    Q_INVOKABLE void expandFigure(qlonglong id);
+    Q_INVOKABLE void expandPicture();
+
     static QStringList headingSlugs(const QStringList &titles);
 
 signals:
@@ -139,8 +169,11 @@ signals:
     void headingChanged();
     void codeChanged();
     void figureChanged();
+    void tableChanged();
+    void pictureChanged();
+    void expandRequested(const Expanded &item);
     void documentRequested(const QString &path, const QString &fragment, bool newTab);
-    void menuRequested(qreal x, qreal y);
+    void menuRequested(qreal x, qreal y, const QVariantMap &cell);
 
 protected:
     bool event(QEvent *event) override;
@@ -181,6 +214,7 @@ private:
     void updateFormat();
     void showSource();
     bool toggleTask(const QPointF &at);
+    bool insertTable();
     struct Place {
         int width = 0, height = 0;
         qreal left = 0, top = 0, scale = 0;
@@ -198,6 +232,7 @@ private:
     bool setY(qreal y);
     void glideTo(qreal y);
     void stopMotion();
+    qreal lineHeight() const;
     void updateMoving();
     qreal lowest() const;
     void press(QMouseEvent *event, int presses);
@@ -215,8 +250,14 @@ private:
     void watchExposure(QQuickWindow *window);
     void answerImages();
     using Reader = std::shared_ptr<PictureReader>;
+    struct ImageSize {
+        QByteArray address;
+        QSize size;
+        bool vector;
+    };
     void withPicture(const QByteArray &address, bool whole, std::function<void(const Reader &)> use);
     void readPicture(const QByteArray &address, QSize size, int frame, const Reader &reader, std::function<void(const PictureFrame &, const Reader &)> use);
+    void sizePicture(const QByteArray &address, bool whole, std::function<void(const ImageSize &, const Reader &)> use);
     void measurePicture(const QByteArray &address);
     void drawPicture(const QByteArray &address, QSize size);
     void giveSizes();
@@ -231,12 +272,36 @@ private:
     long figureAt(const QPointF &at, mdcore_figure *figure) const;
     void updateFigure();
     void showFigure(const std::optional<mdcore_figure> &figure);
+    struct PagePicture {
+        QRectF frame;
+        QByteArray address;
+        QString alt;
+        bool operator==(const PagePicture &other) const { return frame == other.frame && address == other.address && alt == other.alt; }
+    };
+    std::optional<PagePicture> pictureAt(const QPointF &at) const;
+    void updatePicture();
+    void expand(const PagePicture &picture);
+    bool pressPicture(const QPointF &at);
+    QString sectionAt(qreal y) const;
     static bool copyText(const char *text, long length);
     void releaseFigure();
     void zoomFigureAt(long id, qreal factor, const QPointF &at);
     bool pressFigure(bool twice);
     bool dragFigure(const QPointF &to);
     bool dropFigure();
+    using ColumnEdge = std::pair<long, long>;
+    long tableNear(const QPointF &pointer, mdcore_table_cell *cell) const;
+    void updateTable();
+    QVariantMap cellAt(const QPointF &at) const;
+    void showTable(const std::optional<mdcore_table_cell> &table);
+    void releaseColumn();
+    void releaseTable();
+    void showColumnEdge(const std::optional<ColumnEdge> &edge);
+    void setColumn(const mdcore_table_edge &edge, qreal width);
+    void moveColumn();
+    bool pressColumn(int presses);
+    bool dragColumn(const QPointF &to);
+    bool dropColumn();
     void wheelZooms(QWheelEvent *event);
     void zoomWaiting();
     bool pinchFigure(QNativeGestureEvent *event);
@@ -301,6 +366,10 @@ private:
         qreal up = 0;
     };
     std::optional<mdcore_figure> m_figure;
+    std::optional<PagePicture> m_picture;
+    bool m_fillsWidth = false;
+    quint64 m_expansion = 0;
+    QString m_partOf;
     std::optional<Drag> m_figureDrag;
     std::optional<Pinch> m_pinch;
     struct Wheel {
@@ -309,12 +378,17 @@ private:
     };
     std::optional<Wheel> m_wheelWaits;
 
-    WebPictures m_web;
-    struct ImageSize {
-        QByteArray address;
-        QSize size;
-        bool vector;
+    struct ColumnDrag {
+        mdcore_table_edge edge;
+        qreal from;
+        std::optional<qreal> width;
     };
+    std::optional<mdcore_table_cell> m_table;
+    std::optional<ColumnDrag> m_columnDrag;
+    std::optional<ColumnEdge> m_columnEdge;
+    bool m_covered = false;
+
+    WebPictures m_web;
     QList<ImageSize> m_sizes;
     QTimer m_sizesWait, m_nextPicture{this};
     struct Animation {

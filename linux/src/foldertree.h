@@ -52,6 +52,7 @@ signals:
     void folderRequested();
     void currentChanged();
     void currentRowChanged();
+    void revealed();
     void activeChanged();
 
 private:

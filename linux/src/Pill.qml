@@ -10,8 +10,8 @@ Rectangle {
 
     x: Math.round(frame.x + frame.width - width - beside - 6.5)
     y: Math.round(Math.min(Math.max(frame.y, 0) + 6.5, frame.y + frame.height - height - 6.5)) + below
-    width: row.width + 8
-    height: 32
+    implicitWidth: row.width + 8
+    implicitHeight: 32
     radius: 16
     color: theme.codeBlock
     border.color: theme.codeBorder

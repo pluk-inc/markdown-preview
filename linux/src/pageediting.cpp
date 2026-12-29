@@ -15,7 +15,7 @@ constexpr int mostLinesOfPage = 400;
 
 const QHash<QString, int> styles{{"bold", MDCORE_FORMAT_BOLD}, {"italic", MDCORE_FORMAT_ITALIC}, {"strike", MDCORE_FORMAT_STRIKE}, {"code", MDCORE_FORMAT_CODE}};
 const QHash<QString, int> lists{{"bullet", MDCORE_LIST_BULLET}, {"ordered", MDCORE_LIST_ORDERED}, {"task", MDCORE_LIST_TASK}};
-const QHash<QString, int> blocks{{"plain", MDCORE_BLOCK_NONE}, {"fence", MDCORE_BLOCK_PLAIN}, {"table", MDCORE_BLOCK_TABLE}};
+const QHash<QString, int> blocks{{"plain", MDCORE_BLOCK_NONE}, {"fence", MDCORE_BLOCK_PLAIN}};
 
 }
 
@@ -59,6 +59,7 @@ void MarkdownPage::showSource() {
         return;
     endPreedit();
     stopMotion();
+    releaseColumn();
     m_showsSource = shows;
     mdcore_set_source_mode(core(), shows);
     updateArea();
@@ -144,6 +145,7 @@ void MarkdownPage::caretMoved() {
 
 void MarkdownPage::edited(bool toCaret) {
     releaseFigure();
+    releaseColumn();
     updateHeadings();
     updateFind();
     if (toCaret) {
@@ -358,6 +360,11 @@ bool MarkdownPage::toggleTask(const QPointF &at) {
     return false;
 }
 
+bool MarkdownPage::insertTable() {
+    const QByteArray first = tr("Column %1").arg(1).toUtf8(), second = tr("Column %1").arg(2).toUtf8();
+    return mdcore_insert_table(core(), first.constData(), first.size(), second.constData(), second.size());
+}
+
 void MarkdownPage::apply(const QString &command) {
     if (!canEdit())
         return;
@@ -369,6 +376,8 @@ void MarkdownPage::apply(const QString &command) {
         done = mdcore_format_toggle(core(), styles[command]);
     else if (lists.contains(command))
         done = mdcore_format_list(core(), lists[command], true);
+    else if (command == "table")
+        done = insertTable();
     else if (blocks.contains(command))
         done = mdcore_format_block(core(), blocks[command], "", 0);
     else if (command == "quote")

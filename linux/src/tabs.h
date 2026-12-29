@@ -49,6 +49,7 @@ public:
     int currentIndex() const { return int(m_tabs.indexOf(m_current)); }
     Tab *at(int index) const { return m_tabs.value(index); }
 
+    bool asks() const { return m_current->backend()->leaving(); }
     Q_INVOKABLE void open(const QString &path, const QString &fragment = {}, bool newTab = false);
     Q_INVOKABLE void openInFront(const QString &path);
     Q_INVOKABLE void keep(const QString &path);
@@ -66,6 +67,7 @@ signals:
     void countChanged();
     void currentChanged();
     void closeRequested();
+    void folderRequested(const QString &path);
 
 private:
     struct Closed {
@@ -90,7 +92,6 @@ private:
     void nameFolders();
     Tab *find(const QString &path) const;
     Tab *recent(const Tab *besides) const;
-    bool asks() const { return m_current->backend()->leaving(); }
 
     FilePicker *m_picker;
     QList<Tab *> m_tabs;
@@ -98,6 +99,7 @@ private:
     QPointer<Tab> m_picksFor;
     std::optional<Replaced> m_replaced;
     QList<Closed> m_closed;
+    QTimer m_freed;
     QList<Tab *> m_givenUp;
     bool m_closesAll = false;
     quint64 m_uses = 0;

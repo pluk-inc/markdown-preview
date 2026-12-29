@@ -25,6 +25,7 @@ namespace {
 constexpr qreal bodySize = 15, columnWidth = 820, pagePadding = 40;
 constexpr qreal lineStep = 64, headingRoom = 12, noteRoom = 24, findRoom = 60;
 constexpr qreal glideTime = .2;
+constexpr qreal textLine = 1.6;
 constexpr qreal dragScrollSpeed = 12;
 constexpr std::chrono::milliseconds frameWait{8}, sizeWait{100};
 
@@ -297,9 +298,11 @@ void MarkdownPage::giveStyle() {
     style.heading_font = fonts[2];
     style.code_font = fonts[3];
     style.body_size = bodySize * m_zoom;
-    style.line_height = 1.6;
-    style.column_width = columnWidth * m_zoom;
+    style.line_height = textLine;
+    style.column_width = m_fillsWidth ? 0 : columnWidth * m_zoom;
     style.page_padding = pagePadding * m_zoom;
+    if (m_fillsWidth)
+        style.page_top = style.page_padding;
     style.zoom = m_zoom;
     style.dark = dark;
     style.text = color(ink);
@@ -356,6 +359,7 @@ void MarkdownPage::updatePolish() {
         layOut();
     else if (m_rests)
         ask();
+    moveColumn();
     update();
 }
 
@@ -378,6 +382,7 @@ void MarkdownPage::itemChange(ItemChange change, const ItemChangeData &data) {
         if (data.boolValue) {
             polish();
         } else {
+            ++m_expansion;
             stopMotion();
             leaveCode();
             m_rests = true;
@@ -568,13 +573,12 @@ void MarkdownPage::glideTo(qreal y) {
 
 void MarkdownPage::stopMotion() {
     m_target.reset();
-    m_motion.stop();
     updateMoving();
 }
 
 void MarkdownPage::updateMoving() {
     const bool outside = m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height());
-    const bool moving = m_target || m_motion.moving() || outside || (core() && mdcore_animates(core()));
+    const bool moving = m_target || outside || (core() && mdcore_animates(core()));
     if (moving != m_moving) {
         m_moving = moving;
         emit movingChanged();
@@ -589,8 +593,6 @@ void MarkdownPage::advance(qreal seconds) {
         setY(*m_target + (m_glideFrom - *m_target) * left * left * left);
         if (left == 0)
             m_target.reset();
-    } else if (m_motion.moving() && !setY(m_y + m_motion.advance(seconds)) && seconds > 0) {
-        m_motion.stop();
     }
     if (m_dragging && (m_pointer.y() < 0 || m_pointer.y() > height())) {
         const qreal past = m_pointer.y() < 0 ? m_pointer.y() : m_pointer.y() - height();
@@ -603,6 +605,8 @@ void MarkdownPage::advance(qreal seconds) {
         ask();
     updateMoving();
 }
+
+qreal MarkdownPage::lineHeight() const { return std::round(bodySize * m_zoom * textLine); }
 
 void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
@@ -628,8 +632,7 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
         wheelZooms(event);
         return;
     }
-    const bool touchpad = event->phase() != Qt::NoScrollPhase;
-    const QPointF delta = m_motion.delta(event, height());
+    const QPointF delta = m_motion.delta(event, lineHeight());
 
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         const QPointF at(event->position().x(), event->position().y() + m_y);
@@ -640,17 +643,8 @@ void MarkdownPage::wheelEvent(QWheelEvent *event) {
                 ask();
         return;
     }
-    if (!touchpad) {
-        if (delta.y() != 0)
-            jumpTo(m_y - delta.y());
-        return;
-    }
     if (delta.y() != 0)
-        m_target.reset();
-    m_motion.fingers(event, -delta.y());
-    if (delta.y() != 0)
-        setY(m_y - delta.y());
-    updateMoving();
+        jumpTo(m_y - delta.y());
 }
 
 void MarkdownPage::press(QMouseEvent *event, int presses) {
@@ -662,10 +656,11 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
     const QPointF at(m_pointer.x(), m_pointer.y() + m_y);
     if (event->button() == Qt::RightButton) {
         endPreedit();
+        const QVariantMap cell = cellAt(at);
         mdcore_select_word(core(), at.x(), at.y());
         selectionMoved();
         ask();
-        emit menuRequested(m_pointer.x(), m_pointer.y());
+        emit menuRequested(m_pointer.x(), m_pointer.y(), cell);
         return;
     }
     if (m_editing)
@@ -681,7 +676,7 @@ void MarkdownPage::press(QMouseEvent *event, int presses) {
             followLink(QByteArray(link, length), true);
         return;
     }
-    if (event->button() != Qt::LeftButton || pressFigure(presses == 2))
+    if (event->button() != Qt::LeftButton || pressFigure(presses == 2) || pressColumn(presses) || (presses == 2 && pressPicture(at)))
         return;
     m_down = m_pointer;
     m_presses = presses;
@@ -716,7 +711,7 @@ void MarkdownPage::mousePressEvent(QMouseEvent *event) {
 void MarkdownPage::mouseDoubleClickEvent(QMouseEvent *event) { press(event, 2); }
 
 void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
-    if (dragFigure(event->position()) || !m_pressed || !core())
+    if (dragFigure(event->position()) || dragColumn(event->position()) || !m_pressed || !core())
         return;
     m_pointer = event->position();
     if (!m_dragging && (m_pointer - m_down).manhattanLength() < 3)
@@ -732,7 +727,7 @@ void MarkdownPage::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton || dropFigure() || !m_pressed || !core())
+    if (event->button() != Qt::LeftButton || dropFigure() || dropColumn() || !m_pressed || !core())
         return;
     const bool dragged = m_dragging;
     m_pressed = m_dragging = false;
@@ -768,6 +763,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
 void MarkdownPage::mouseUngrabEvent() {
     m_pressed = m_dragging = false;
     dropFigure();
+    dropColumn();
     updateMoving();
 }
 
@@ -783,9 +779,17 @@ void MarkdownPage::updateCursor() {
         setCursor(Qt::ClosedHandCursor);
         return;
     }
-    switch (mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, nullptr)) {
-    case MDCORE_POINTER_BUSY:
-        break;
+    if (m_columnDrag) {
+        setCursor(Qt::SplitHCursor);
+        return;
+    }
+    mdcore_table_edge edge{};
+    const mdcore_pointer shape = mdcore_pointer_shape(core(), m_pointer.x(), m_pointer.y() + m_y, nullptr, &edge);
+    if (shape == MDCORE_POINTER_BUSY)
+        return;
+    const bool onEdge = shape == MDCORE_POINTER_COLUMN && !m_moving && !m_covered && m_codePoint;
+    showColumnEdge(onEdge ? std::optional(ColumnEdge{edge.id, edge.column}) : std::nullopt);
+    switch (shape) {
     case MDCORE_POINTER_TEXT:
         setCursor(Qt::IBeamCursor);
         break;
@@ -793,6 +797,9 @@ void MarkdownPage::updateCursor() {
     case MDCORE_POINTER_NOTE:
     case MDCORE_POINTER_PICTURE:
         setCursor(m_editing && !(QGuiApplication::keyboardModifiers() & Qt::ControlModifier) ? Qt::IBeamCursor : Qt::PointingHandCursor);
+        break;
+    case MDCORE_POINTER_COLUMN:
+        setCursor(onEdge ? Qt::SplitHCursor : Qt::ArrowCursor);
         break;
     case MDCORE_POINTER_FIGURE:
         setCursor(m_editing ? Qt::ArrowCursor : Qt::OpenHandCursor);
@@ -990,7 +997,10 @@ void MarkdownPage::followLink(const QByteArray &href, bool newTab) {
         return;
     const QString fragment = url.fragment(QUrl::FullyDecoded);
     if (url.path().isEmpty()) {
-        goToHeading(fragment);
+        if (m_partOf.isEmpty())
+            goToHeading(fragment);
+        else
+            emit documentRequested(m_partOf, fragment.isEmpty() ? "top" : fragment, newTab);
         return;
     }
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));

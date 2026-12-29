@@ -253,6 +253,12 @@ release.
 - Take a new compiler flag from `odin help build` (or `check`, `test`),
   and put it in `build.sh` or `test.sh`, which hold the flags of the
   project.
+- Do not write a procedure type in a struct field that has the name of an
+  imported package (`layout: proc(nodes: []layout.CNode)`). The Homebrew
+  compiler `2026-12a` reads the field there, not the package, and stops
+  with "Illegal declaration cycle". Give the type a name outside the
+  struct, as `Flow_Variant_Layout` in
+  `pkg/diagram/diagrams/flowchart/render.odin`.
 - For a compiler or linker failure, read the first error first, and note
   `odin version` with it.
 
@@ -287,11 +293,47 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- No CI job builds the Xcode app or tests the core on a Mac. The job
-  "core test" runs the tests of the core that work on Linux, and compares
-  the frames of `samples/` with the pictures in `tests/frames/`. After a
-  change of the look of the page, or of a sample, make them again
-  (`guide/linux.md`).
+- `ci_scripts/` is for Xcode Cloud workflows with the Build action, not
+  Archive: that runs the Sentry upload phase. `ci_post_clone.sh` installs
+  Odin, and lets Xcode resolve the packages, because `Package.resolved` is
+  not in the repository. It also sets the language of the machine to
+  English: the machine prefers every language, and with Dutch, Turkish,
+  Catalan, or Romanian in that list a font keeps more words, which a test
+  of `layout/tables_test.odin` counts (`guide/tables.md`). After a build that works, `ci_post_xcodebuild.sh`
+  runs the checks that the workflow names in its `MDP_CHECKS` variable:
+  `swift` (the Swift tests and the two Python tests) and `core`
+  (`markdown-core/test.sh`), at the same time; the log has each one when it
+  ends. Xcode Cloud cannot run a script with no build before it, and the
+  build of the app is half of a run, so there are two workflows:
+  - `macOS tests` builds the scheme `macos-tests`, which is only the small
+    service `quick-look-web-pictures`, and runs `swift core`. It starts for
+    a pull request that changes `md-preview/`, `quick-look/`,
+    `quick-look-web-pictures/`, `markdown-core/`, `tests/`, or `samples/`
+    (a newer push stops the older build).
+  - `macOS app` builds the scheme `md-preview` with no checks. It starts for
+    a push to `main`, so a compile fault of the app that no test compiles
+    shows after the merge, not on the pull request (a decision of
+    2026-12-29, for a shorter wait). A release pull request has no build
+    of its own: the `main` below it has one.
+  The folders are set in the workflows, not in the repository. Start one by
+  hand in Xcode: Integrate > md-preview > Start Build.
+- No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a
+  job often waited 7 to 20 minutes for one, or got none. On Linux, "core
+  test" runs the tests of the core that work there, and "core pictures"
+  compares the frames of `samples/` with the pictures in `tests/frames/`.
+  After a change of the look of the page, or of a sample, make them again
+  (`guide/linux.md`). A pull request runs them on amd64 only; arm64 runs
+  after the merge, on `main`.
+- `test.sh` builds the tests of `extensions/syntax` with `-o:speed`: the
+  grammars read whole files, and with no optimization that package set
+  the time of the script (40 s against 18 s on a Mac). For each other
+  package the optimized build takes longer than the time that it saves.
+- The tests of paper and `tests/frames/run.sh` build the library with no
+  optimization (`MDCORE_OPTIMIZATION=none`, which `build.sh` reads; the
+  default is `speed`): the build is then 1.5 s, not 47 s, on a Mac, and
+  they draw only a few pages. The build of the app is the one that
+  compiles the optimized library. For a time of a frame from `run.sh`,
+  set `MDCORE_OPTIMIZATION=speed`.
 
 ## Numbers
 

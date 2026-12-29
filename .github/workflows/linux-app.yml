@@ -48,6 +48,19 @@ jobs:
           tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1
           echo /opt/odin >> "$GITHUB_PATH"
 
+      - name: Fetch the core that an earlier run built from the same source
+        id: core
+        uses: actions/cache@v5
+        with:
+          path: |
+            linux/build/core/libmdcore.a
+            linux/build/core/libmdcore.stamp
+          key: linux-app-core-${{ env.ODIN }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
+
+      - name: Mark the fetched core as newer than the checkout
+        if: steps.core.outputs.cache-hit == 'true'
+        run: touch linux/build/core/libmdcore.a
+
       - name: Build and test the app
         run: linux/bin/test
         env:

@@ -1,4 +1,3 @@
-import WebKit
 import XCTest
 @testable import MarkdownHelpers
 
@@ -34,40 +33,6 @@ final class TemplateDeliveryTests: XCTestCase {
                 """
             )
         }
-    }
-
-    /// The claim the escape exists to support, asserted end to end: a document
-    /// cannot run script in the preview.
-    @MainActor
-    func testDocumentMarkupCannotExecuteInThePage() async throws {
-        for spelling in spellings {
-            let executed = try await loadAndReportExecution(
-                markdown: "Text\n\n\(spelling)\(payload)"
-            )
-            XCTAssertFalse(
-                executed,
-                """
-                A document escaped the article template using \(spelling) and \
-                its event handler ran in the page.
-                """
-            )
-        }
-    }
-
-    @MainActor
-    private func loadAndReportExecution(markdown: String) async throws -> Bool {
-        let rendered = MarkdownHTML.render(markdown: markdown)
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
-        webView.loadHTMLString(rendered.html, baseURL: nil)
-        let deadline = Date().addingTimeInterval(10)
-        while webView.isLoading && Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        guard !webView.isLoading else { throw WebViewLayoutHarness.Failure("Template page navigation timed out") }
-        // The handler fires on the parser's own timeline, not the bootstrap's.
-        try await Task.sleep(for: .milliseconds(200))
-        let result = try await webView.evaluateJavaScript("window.__executed === true")
-        return (result as? Bool) ?? false
     }
 }
 

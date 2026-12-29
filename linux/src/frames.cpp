@@ -112,7 +112,7 @@ void Frames::run() {
     for (;;) {
         m_asked.wait(lock, [this] { return m_stops || m_doneNumber < m_number; });
         if (m_stops)
-            return;
+            break;
         const double y = m_y, target = m_target, height = m_height;
         const quint64 number = m_number;
         lock.unlock();
@@ -138,6 +138,8 @@ void Frames::run() {
         m_done();
         lock.lock();
     }
+    lock.unlock();
+    mdcore_thread_end();
 }
 
 void Frames::readTasks(double top, double bottom, std::vector<mdcore_task> *tasks) {

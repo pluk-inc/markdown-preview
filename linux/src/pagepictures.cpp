@@ -105,6 +105,18 @@ void MarkdownPage::withPicture(const QByteArray &address, bool whole, std::funct
         use(std::make_shared<PictureReader>(imagePath(address), QByteArray()));
 }
 
+void MarkdownPage::sizePicture(const QByteArray &address, bool whole, std::function<void(const ImageSize &, const Reader &)> use) {
+    withPicture(address, whole, [this, address, use = std::move(use)](const Reader &reader) {
+        m_pool.start([this, address, reader, use, document = m_document] {
+            const QSize size = reader->size();
+            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, document] {
+                if (document == m_document)
+                    use(found, reader);
+            }, Qt::QueuedConnection);
+        });
+    });
+}
+
 void MarkdownPage::measurePicture(const QByteArray &address) {
     const QString path = imagePath(address);
     Picture entry = path.isEmpty() ? Picture{} : picture(path);
@@ -116,17 +128,12 @@ void MarkdownPage::measurePicture(const QByteArray &address) {
         m_sizes.append({address, size, reader.vector()});
         return;
     }
-    withPicture(address, false, [this, address, generation = entry.generation](const Reader &reader) {
-        m_pool.start([this, address, reader, generation] {
-            const QSize size = reader->size();
-            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, generation] {
-                if (generation != m_pictures.value(found.address).generation)
-                    return;
-                m_sizes.append(found);
-                if (!m_sizesWait.isActive())
-                    m_sizesWait.start();
-            }, Qt::QueuedConnection);
-        });
+    sizePicture(address, false, [this, generation = entry.generation](const ImageSize &found, const Reader &) {
+        if (generation != m_pictures.value(found.address).generation)
+            return;
+        m_sizes.append(found);
+        if (!m_sizesWait.isActive())
+            m_sizesWait.start();
     });
 }
 
@@ -169,11 +176,7 @@ void MarkdownPage::drawPicture(const QByteArray &address, QSize size) {
 }
 
 bool MarkdownPage::picturesMove() const {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
-    if (QGuiApplication::styleHints()->accessibility()->motionPreference() == Qt::MotionPreference::ReducedMotion)
-        return false;
-#endif
-    return isVisible() && window() && window()->isExposed();
+    return motionWanted() && isVisible() && window() && window()->isExposed();
 }
 
 void MarkdownPage::playPictures() {

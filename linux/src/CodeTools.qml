@@ -12,6 +12,7 @@ Item {
     readonly property bool scrolls: page.wideBlock.id !== undefined
     readonly property var block: shows ? page.codeBlock : none
     readonly property var wide: scrolls ? page.wideBlock : none
+    readonly property rect frame: Qt.rect(block.x, block.y - page.contentY, block.width, block.height)
 
     function close() { languages.close(); copy.copied = undefined }
     function follow() {
@@ -22,6 +23,7 @@ Item {
         else
             page.leaveCode()
     }
+    onFrameChanged: if (shows) pill.frame = frame
     onPointerChanged: {
         follow()
         if (scrolls)
@@ -36,7 +38,6 @@ Item {
         border.color: theme.codePillBorder
 
         visible: tools.shows
-        frame: Qt.rect(tools.block.x, tools.block.y - tools.page.contentY, tools.block.width, tools.block.height)
 
         PillButton {
             objectName: "codeLanguage"

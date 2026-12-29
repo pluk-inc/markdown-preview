@@ -595,6 +595,11 @@ line_index_for_x :: proc(line: Line, x: f32) -> int {
 }
 
 @(private)
+font_splits_scripts :: proc(font: base.Font) -> bool {
+	return false
+}
+
+@(private)
 shape_ascii :: proc(s: string, font: base.Font) -> (shaped: Ascii_Shape, own_font: bool) {
 	runs := [1]Run{{start = 0, end = len(s), font = font}}
 	p := paragraph_create(s, runs[:])

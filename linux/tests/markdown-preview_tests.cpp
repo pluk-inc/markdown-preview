@@ -1,4 +1,7 @@
 #include <QFontDatabase>
+#include <QDBusConnectionInterface>
+#include <QProcess>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -18,6 +21,9 @@
 #include <QInputMethodEvent>
 #include <QStyleHints>
 #include <QtTest>
+#include <functional>
+#include <future>
+#include <malloc.h>
 #include <memory>
 #include <unistd.h>
 
@@ -29,17 +35,29 @@
 #include "fonts.h"
 #include "filepicker.h"
 #include "markdownpage.h"
+#include "onewindow.h"
+#include "picturecanvas.h"
 #include "svgmotion.h"
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "usagereport.h"
 #include "webpictures.h"
 
 namespace {
 
+std::function<qint64()> on(qint64 day) {
+    return [day] { return day; };
+}
+
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+void turnWheel(QWindow *window, const QPointF &at, int angle, Qt::KeyboardModifiers keys = {}) {
+    QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(window, &event);
 }
 
 int lines(const QString &path) {
@@ -57,6 +75,14 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     return nullptr;
 }
 
+class LinkCatcher : public QObject {
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void take(const QUrl &url) { taken = url; }
+    QUrl taken;
+};
+
 struct Picker : FilePicker {
     void open(const QString &where) override { folder = where; }
     void openFolder(const QString &where) override {
@@ -68,12 +94,14 @@ struct Picker : FilePicker {
 };
 
 struct App {
-    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {})
-        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf") {
+    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {}, const QString &token = {}, const QUrl &usageAddress = {})
+        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf"),
+          usage(token, dir + "/usage.conf", usageAddress) {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
         qmlRegisterType<SmoothScroll>("MarkdownPreview", 1, 0, "SmoothScroll");
+        qmlRegisterType<PictureCanvas>("MarkdownPreview", 1, 0, "PictureCanvas");
         qmlRegisterUncreatableType<Theme>("MarkdownPreview", 1, 0, "Theme", "The window has one");
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -84,7 +112,9 @@ struct App {
         engine.rootContext()->setContextProperty("fonts", &fonts);
         engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
+        engine.rootContext()->setContextProperty("usage", &usage);
         engine.rootContext()->setContextProperty("tabs", &tabs);
+        QObject::connect(&tabs, &Tabs::folderRequested, &files, &FolderTree::showFolder);
         engine.load(QUrl("qrc:/Main.qml"));
         if (engine.rootObjects().isEmpty())
             return;
@@ -113,6 +143,7 @@ struct App {
     Fonts fonts;
     DefaultApp defaultApp;
     FolderPlaces places;
+    UsageReport usage;
     FolderTree files{places, &picker};
     QStringList warnings;
     QQmlApplicationEngine engine;
@@ -164,6 +195,32 @@ struct WebServer : QTcpServer {
     QHash<QByteArray, int> asked;
     QList<QByteArray> requests;
     int open = 0, most = 0;
+};
+
+struct EventServer : QTcpServer {
+    EventServer() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                QByteArray all = socket->property("all").toByteArray() + socket->readAll();
+                socket->setProperty("all", all);
+                const qsizetype end = all.indexOf("\r\n\r\n");
+                static const QRegularExpression length("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption);
+                if (end < 0 || all.size() - end - 4 < length.match(QString::fromLatin1(all.left(end))).captured(1).toInt())
+                    return;
+                heads << all.left(end);
+                events << QJsonDocument::fromJson(all.mid(end + 4)).object();
+                socket->write(response("{\"status\":1}"));
+                socket->disconnectFromHost();
+            });
+        });
+        listen(QHostAddress::LocalHost);
+    }
+    QUrl address() const { return QUrl("http://127.0.0.1:" + QString::number(serverPort()) + "/i/v0/e/"); }
+
+    QList<QByteArray> heads;
+    QList<QJsonObject> events;
 };
 
 QString fakeHyprctl(const QString &directory) {
@@ -330,6 +387,62 @@ private slots:
         tree.setCurrent(dir.filePath("other/z.md"));
         QCOMPARE(tree.rootName(), QString("other"));
         QCOMPARE(names(tree), QStringList({"z.md"}));
+    }
+
+    void foldersOpenInPlace() {
+        QTemporaryDir dir;
+        for (int folder = 0; folder < 8; ++folder) {
+            QVERIFY(QDir(dir.path()).mkpath(QString("root/f%1").arg(folder)));
+            for (int file = 0; file < 30; ++file)
+                QVERIFY(write(dir.filePath(QString("root/f%1/%2.md").arg(folder).arg(file)), "# x"));
+        }
+        for (int file = 0; file < 30; ++file)
+            QVERIFY(write(dir.filePath(QString("root/m%1.md").arg(file)), "# m"));
+        QVERIFY(write(dir.filePath("root/b.md"), "# b") && write(dir.filePath("root/a.md"), "# a"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.tabs.open(dir.filePath("root/b.md"));
+        auto *sidebar = app.window->findChild<QQuickItem *>("sidebar");
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "show", Q_ARG(QVariant, "files")));
+        auto *list = item(sidebar, "files");
+        QTRY_COMPARE(app.files.currentRow(), 9);
+        QTest::qWait(50);
+        const auto place = [&](int row) {
+            QQuickItem *shown = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, shown), Q_ARG(int, row));
+            return shown ? shown->mapToItem(list, QPointF()).y() : -1000.0;
+        };
+        const auto toggle = [&](int row, bool twice = false) {
+            const qreal before = place(row);
+            QVERIFY(before >= 0 && before < list->height() - 28);
+            const QPoint at = list->mapToScene(QPointF(80, before + 14)).toPoint();
+            QTest::mouseClick(app.window, Qt::LeftButton, {}, at);
+            for (int i = 0; i < 6; ++i) {
+                QVERIFY2(place(row) == before, qPrintable(QString("row %1 went from %2 to %3").arg(row).arg(before).arg(place(row))));
+                QTest::qWait(25);
+            }
+            QCOMPARE(list->property("currentIndex").toInt(), row);
+            if (twice)
+                QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+        };
+        toggle(2);
+        QCOMPARE(app.files.currentRow(), 39);
+        toggle(1);
+        toggle(0);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, 60), Q_ARG(int, 1)));
+        QTest::qWait(50);
+        toggle(62);
+        toggle(62, true);
+        toggle(62);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+        QTest::qWait(50);
+        QCOMPARE(place(app.files.currentRow()), -1000.0);
+        app.files.setFavorite(dir.filePath("root/f2"), true);
+        QTest::qWait(50);
+        QCOMPARE(place(0), 0.0);
+        app.tabs.open(dir.filePath("root/a.md"));
+        QTRY_VERIFY(place(app.files.currentRow()) >= 0 && place(app.files.currentRow()) <= list->height() - 28);
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void favoritesKeepTheWholeFolder() {
@@ -647,6 +760,170 @@ private slots:
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n\nMore\n"));
         QTRY_VERIFY(app.shows(Qt::blue));
         QVERIFY(!app.shows(Qt::red));
+    }
+
+    void reportsUseOnceADay() {
+        QTemporaryDir dir;
+        EventServer server;
+        const QString file = dir.filePath("usage.conf"), token = "phc_test";
+        qunsetenv("DO_NOT_TRACK");
+        QCoreApplication::setApplicationVersion(APP_VERSION);
+        UsageReport first(token, file, server.address());
+        QVERIFY(first.available() && first.enabled());
+        first.report(on(100));
+        QTRY_COMPARE(server.events.size(), 1);
+        const QJsonObject event = server.events.constFirst(), properties = event.value("properties").toObject();
+        QVERIFY(server.heads.constFirst().startsWith("POST /i/v0/e/ "));
+        QVERIFY(!server.heads.constFirst().toLower().contains("cookie"));
+        QCOMPARE(event.value("api_key").toString(), token);
+        QCOMPARE(event.value("event").toString(), "app became active");
+        const QString installation = event.value("distinct_id").toString();
+        QVERIFY(!QUuid::fromString(installation).isNull());
+        QCOMPARE(properties.value("$geoip_disable"), QJsonValue(true));
+        QCOMPARE(properties.value("$process_person_profile"), QJsonValue(false));
+        QCOMPARE(properties.value("platform").toString(), "linux");
+        QCOMPARE(properties.value("app_version").toString(), APP_VERSION);
+        for (const char *key : {"linux_distribution", "linux_distribution_version", "kernel_version", "desktop", "display_server", "qt_version",
+                                "package", "architecture", "locale_region", "system_language"})
+            QVERIFY2(!properties.value(key).toString().isEmpty(), key);
+        QCOMPARE(properties.size(), 14);
+        const QByteArray sent = QJsonDocument(event).toJson();
+        QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()));
+
+        UsageReport second(token, file, server.address());
+        second.report(on(100));
+        first.report(on(100));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 1);
+        second.report(on(101));
+        QTRY_COMPARE(server.events.size(), 2);
+        QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
+
+        QSignalSpy changed(&second, &UsageReport::enabledChanged);
+        second.setEnabled(false);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!first.enabled());
+        first.report(on(102));
+        second.report(on(102));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 2);
+        first.setEnabled(true);
+        QTRY_COMPARE(server.events.size(), 3);
+        QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
+        first.appBecameActive();
+        QVERIFY(!first.findChild<QTimer *>()->isActive());
+
+        int asked = 0;
+        const auto clock = [&asked] { return ++asked <= 2 ? 103 : 104; };
+        second.report(clock);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 3);
+        second.report(clock);
+        QTRY_COMPARE(server.events.size(), 4);
+        first.report(clock);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 4);
+    }
+
+    void reportsNoUseWithoutATokenOrAgainstDoNotTrack() {
+        QTemporaryDir dir;
+        EventServer server;
+        UsageReport none({}, dir.filePath("none.conf"), server.address());
+        UsageReport wrong("token", dir.filePath("wrong.conf"), server.address());
+        qputenv("DO_NOT_TRACK", "1");
+        UsageReport refused("phc_test", dir.filePath("refused.conf"), server.address());
+        qunsetenv("DO_NOT_TRACK");
+        for (UsageReport *report : {&none, &wrong, &refused}) {
+            QVERIFY(!report->available() && !report->enabled());
+            report->setEnabled(true);
+            report->report(on(100));
+            report->appBecameActive();
+            QVERIFY(!report->findChild<QTimer *>()->isActive());
+        }
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+        QVERIFY(QDir(dir.path()).isEmpty());
+        QVERIFY(UsageReport::event("token", QUuid::createUuid().toString(QUuid::WithoutBraces), "1", {}).isEmpty());
+        QVERIFY(UsageReport::event("phc_test", "me", "1", {}).isEmpty());
+    }
+
+    void namesTheSystemWithoutItsDetails() {
+        using Names = QPair<QString, QString>;
+        QCOMPARE(UsageReport::distribution("NAME=\"Arch Linux\"\nID=arch\nBUILD_ID=rolling\n"), Names("arch", "rolling"));
+        QCOMPARE(UsageReport::distribution("# a comment\nID=ubuntu\nVERSION_ID=\"26.04\"\nVERSION=\"26.04 LTS\"\n"), Names("ubuntu", "26.04"));
+        QCOMPARE(UsageReport::distribution("ID='fedora'\nVERSION_ID=45\n"), Names("fedora", "45"));
+        QCOMPARE(UsageReport::distribution("ID=\"My Own; Linux\"\n"), Names("myownlinux", "unknown"));
+        QCOMPARE(UsageReport::distribution({}), Names("unknown", "unknown"));
+        QCOMPARE(UsageReport::kernel("7.3.0-11-1-ARCH"), "7.3");
+        QCOMPARE(UsageReport::kernel("6.17.0-1004-generic"), "6.17");
+        QCOMPARE(UsageReport::kernel("custom"), "unknown");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("de_DE")), "de");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("en_US")), "en");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_CN")), "zh-Hans");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_TW")), "zh-Hant");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_RS")), "sr");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_Latn_RS")), "sr-Latn");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale::c()), "unknown");
+    }
+
+    void theMenuTurnsTheUsageReportOff() {
+        QTemporaryDir dir;
+        EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
+        {
+            App app(dir.path());
+            QVERIFY(app.window && app.page);
+            QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("menu"), "open"));
+            QTRY_VERIFY(app.window->findChild<QQuickItem *>("aboutRow")->isVisible());
+            QVERIFY(!app.window->findChild<QQuickItem *>("usageRow")->isVisible());
+        }
+        const QString token = "phc_test";
+        App app(dir.path(), "none", {}, token, server.address());
+        QVERIFY(app.window && app.page);
+        auto *menu = app.window->findChild<QObject *>("menu");
+        auto *row = app.window->findChild<QQuickItem *>("usageRow");
+        QVERIFY(menu && row);
+        app.usage.findChild<QTimer *>()->setInterval(0);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(row->isVisible());
+        QVERIFY(row->property("marked").toBool());
+
+        UsageReport other(token, dir.filePath("usage.conf"), server.address());
+        other.setEnabled(false);
+        QVERIFY(row->property("marked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
+        QVERIFY(!row->property("marked").toBool() && !app.usage.enabled());
+        app.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
+        QVERIFY(row->property("marked").toBool());
+        QTRY_COMPARE(server.events.size(), 1);
+        other.setEnabled(false);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(row->isVisible() && !row->property("marked").toBool());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void aWindowWithAFileReportsItsUse() {
+        QTemporaryDir dir;
+        EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
+        App app(dir.path(), "none", {}, "phc_test", server.address());
+        QVERIFY(app.window && app.page);
+        auto *soon = app.usage.findChild<QTimer *>();
+        QVERIFY(soon && !soon->isActive());
+        soon->setInterval(0);
+        app.tabs.open(dir.filePath("a.md"));
+        QTRY_COMPARE(server.events.size(), 1);
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void showsPicturesFromTheWeb() {
@@ -1597,6 +1874,19 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!box->property("visible").toBool());
         QVERIFY(page->editing());
+        QVERIFY(overBlock("JavaScript"));
+        click(part("codeLanguage"));
+        QTRY_VERIFY(box->property("opened").toBool());
+        auto *pill = part("codePill");
+        const auto corner = [&] { return QPointF(pill->x() + pill->width(), pill->y()); };
+        const QPointF before = corner();
+        const QPoint away = page->mapToScene(QPointF(page->width() / 2, page->height() - 4)).toPoint();
+        QTest::mouseMove(window, away);
+        QTest::mousePress(window, Qt::LeftButton, {}, away);
+        QTRY_VERIFY(!pill->isVisible());
+        QVERIFY2((corner() - before).manhattanLength() <= 1, "the language box fades out where it was");
+        QTest::mouseRelease(window, Qt::LeftButton, {}, away);
+        QTRY_VERIFY(!box->property("visible").toBool());
         const auto choose = [&](const QByteArray &typed) {
             QVERIFY(overBlock("JavaScript") || overBlock("Rust"));
             click(part("codeLanguage"));
@@ -1638,6 +1928,306 @@ private slots:
         QCOMPARE(app.warnings, QStringList());
     }
 
+    void tablesCopyAndResize() {
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("language"), "da\n"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray cells = "| Name | Value |\n| --- | --- |\n| one two three four five six | **2** |\n| three | 4 |";
+        const QByteArray source = "# Title\n\nText\n\n" + cells + "\n\n" + QByteArray("End\n\n").repeated(60);
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto number = [&](const char *key) { return page->table().value(key).toReal(); };
+        const auto scene = [&](qreal x, qreal y) { return page->mapToScene(QPointF(x, y)).toPoint(); };
+        const auto overTable = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, scene(page->width() / 2 - 300, y));
+                QTest::mouseMove(window, scene(page->width() / 2 - 200, y));
+                if (!page->table().isEmpty() && y > number("y") - page->contentY() + 4)
+                    return true;
+            }
+            return false;
+        };
+
+        QVERIFY(page->table().isEmpty());
+        QTRY_VERIFY(overTable());
+        QTRY_VERIFY(part("tablePill") && part("tablePill")->isVisible());
+        auto *pill = part("tablePill");
+        const QRectF table(number("x"), number("y") - page->contentY(), number("width"), number("height"));
+        QCOMPARE(pill->y() + pill->height(), std::round(table.top()) - 8);
+        QVERIFY(std::abs(pill->x() + pill->width() - table.right()) <= 1);
+        for (qreal y = table.top() + 4; y > table.top() - 24; y -= 4)
+            QTest::mouseMove(window, scene(table.right() - 14, y));
+        QVERIFY(pill->isVisible());
+        auto *copy = part("tableCopy");
+        QTest::mouseClick(window, Qt::LeftButton, {}, copy->mapToScene(QPointF(12, 12)).toPoint());
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed().toUtf8(), cells);
+        QCOMPARE(copy->property("glyph").toString(), QString("copied"));
+        QVERIFY(!page->copyTable(-1));
+        QTest::mouseMove(window, scene(table.center().x(), page->height() - 10));
+        QTRY_VERIFY(!pill->isVisible());
+
+        const qreal row = table.top() + 12;
+        const auto edgeNear = [&](qreal from) {
+            for (qreal x = from; x < page->width(); x += 2) {
+                QTest::mouseMove(window, scene(x, row));
+                QTest::qWait(1);
+                if (page->cursor().shape() == Qt::SplitHCursor)
+                    return x + 2;
+            }
+            return -1.;
+        };
+        const qreal edge = edgeNear(table.left() + 10);
+        QVERIFY(edge > 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(edge, row));
+        QTRY_VERIFY(!pill->isVisible());
+        QTest::mouseMove(window, scene(edge + 30, row));
+        QTest::mouseMove(window, scene(edge + 60, row));
+        QCOMPARE(page->cursor().shape(), Qt::SplitHCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTRY_VERIFY(!page->table().isEmpty());
+        QTRY_COMPARE(number("width"), table.width() + 60);
+        QVERIFY(!page->hasSelection());
+
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTest::mouseMove(window, scene(edge + 40, row));
+        QTest::mouseMove(window, scene(edge + 62, row));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(edge + 62, row));
+        QTRY_COMPARE(number("width"), table.width() + 60);
+        page->setEditing(true);
+        QTRY_VERIFY(overTable());
+        const qreal line = number("y") - page->contentY() + 12, wide = number("width");
+        qreal grip = -1;
+        for (qreal x = table.left() + 10; grip < 0 && x < page->width(); x += 2) {
+            QTest::mouseMove(window, scene(x, line));
+            QTest::qWait(1);
+            if (page->cursor().shape() == Qt::SplitHCursor)
+                grip = x + 2;
+        }
+        QVERIFY(grip > 0);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(grip, line));
+        QTest::mouseMove(window, scene(grip + 1, line));
+        QTest::keyClick(window, Qt::Key_X);
+        QVERIFY(page->markdown() != source);
+        QTest::mouseMove(window, scene(grip + 60, line));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(grip + 60, line));
+        QTRY_VERIFY(page->cursor().shape() != Qt::SplitHCursor);
+        QTRY_VERIFY(overTable());
+        QVERIFY(number("width") < wide + 30);
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+        QTRY_VERIFY(overTable());
+        QTest::mouseMove(window, scene(grip, line));
+        QTRY_COMPARE(page->cursor().shape(), Qt::SplitHCursor);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(grip, line));
+        page->setSource(true);
+        QTest::mouseMove(window, scene(grip + 20, line));
+        QTRY_VERIFY(page->cursor().shape() != Qt::SplitHCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(grip + 20, line));
+        page->setSource(false);
+        QTRY_VERIFY(overTable());
+        page->setEditing(false);
+        QTRY_VERIFY(overTable());
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);
+        QTest::mouseDClick(window, Qt::LeftButton, {}, scene(edge + 60, row));
+        QTest::mouseMove(window, scene(edge + 62, row));
+        QTest::mouseMove(window, scene(table.left() + 14, row));
+        QTRY_VERIFY(!page->table().isEmpty() && number("width") < table.width());
+        QCOMPARE(page->markdown(), source);
+
+        page->jumpTo(number("y") + 30);
+        QTest::mouseMove(window, scene(table.left() + 20, 8));
+        QTest::mouseMove(window, scene(table.left() + 24, 10));
+        QTRY_VERIFY(!page->table().isEmpty());
+        QVERIFY(!pill->isVisible() || pill->y() == 8);
+        page->reload("Text\n");
+        QVERIFY(page->table().isEmpty());
+
+        page->setEditing(true);
+        page->apply("table");
+        QVERIFY2(page->markdown().contains("| Kolonne 1 | Kolonne 2 |"), page->markdown());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void tablesEditRowsAndColumns() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        const QByteArray source = "Text\n\n| Aaaaaaaa | Bbbbbbbb |\n| --- | --- |\n| c | d |\n| e | f |\n\nEnd\n";
+        const QString path = dir.filePath("a.md");
+        QVERIFY(write(path, source));
+        app.backend.open(path);
+        QTRY_VERIFY(page->contentHeight() > 100);
+        const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
+        const auto number = [&](const char *key) { return page->table().value(key).toReal(); };
+        const auto shows = [&](const QString &name) { return part(name) && part(name)->isVisible(); };
+        const auto move = [&](qreal x, qreal y) {
+            QTest::mouseMove(window, page->mapToScene(QPointF(x + 1, y)).toPoint());
+            QTest::mouseMove(window, page->mapToScene(QPointF(x, y)).toPoint());
+        };
+        const auto middle = [](QQuickItem *of) { return of->mapToScene(QPointF(of->width() / 2, of->height() / 2)).toPoint(); };
+        QRectF table;
+        const auto find = [&] {
+            for (int y = 4; y < page->height(); y += 6) {
+                move(page->width() / 2 - 300, y);
+                if (!page->table().isEmpty() && y > number("y") - page->contentY() + 4) {
+                    table = QRectF(number("x"), number("y") - page->contentY(), number("width"), number("height"));
+                    return true;
+                }
+            }
+            return false;
+        };
+        const auto choose = [&](QObject *menu, const QString &name) {
+            for (int i = 0; i < menu->property("count").toInt(); ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i));
+                if (row && row->objectName() == name) {
+                    QTest::mouseMove(window, middle(row));
+                    QTest::mouseClick(window, Qt::LeftButton, {}, middle(row));
+                    return row->isEnabled();
+                }
+            }
+            return false;
+        };
+
+        QTRY_VERIFY(find());
+        move(table.left() + 40, table.top() + 3);
+        QVERIFY(shows("tablePill") && !shows("columnHandle") && !shows("rowHandle"));
+        page->setEditing(true);
+        QTRY_VERIFY(find());
+        move(table.left() + 40, table.center().y());
+        QVERIFY(!shows("columnHandle") && !shows("rowHandle"));
+        move(table.left() + 40, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle"));
+        QVERIFY(!shows("rowHandle"));
+        auto *menu = window->findChild<QObject *>("tableMenu");
+        QTest::mouseMove(window, middle(part("columnHandle")));
+        QTRY_VERIFY(shows("columnHandle"));
+        QCOMPARE(part("columnHandle")->y(), std::round(table.top() - 7));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(page->hasSelection() && shows("openHandle") && !shows("columnHandle"));
+        move(table.right() - 30, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle") && shows("openHandle"));
+        QTest::mouseMove(window, middle(part("columnHandle")));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool() && menu->property("cell").toMap().value("column").toInt() == 1);
+        QTest::qWait(150);
+        QVERIFY(menu->property("opened").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("openHandle")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        move(table.left() + 40, table.top() + 3);
+        QTRY_VERIFY(shows("columnHandle"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("columnHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool() && menu->property("cell").toMap().value("column").toInt() == 0);
+        move(table.left() + 40, table.top() + 3);
+        QVERIFY(!choose(menu, "tableMoveBefore"));
+        QVERIFY(choose(menu, "tableMoveAfter"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY2(page->markdown().contains("| Bbbbbbbb | Aaaaaaaa |") && page->markdown().contains("| d | c |"), page->markdown());
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+
+        QTRY_VERIFY(find());
+        move(table.left() + 4, table.bottom() - 14);
+        QTRY_VERIFY(shows("rowHandle"));
+        QTest::mouseMove(window, middle(part("rowHandle")) - QPoint(5, 0));
+        QTRY_VERIFY(shows("rowHandle"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, middle(part("rowHandle")));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(choose(menu, "tableDelete"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QCOMPARE(page->markdown(), QByteArray(source).replace("| e | f |\n", ""));
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+
+        QTRY_VERIFY(find());
+        auto *context = window->findChild<QObject *>("pageMenu");
+        const auto contextAt = [&](qreal x, qreal y) { QTest::mouseClick(window, Qt::RightButton, {}, page->mapToScene(QPointF(x, y)).toPoint()); };
+        const auto submenus = [&] {
+            int count = 0;
+            for (int i = 0; i < context->property("count").toInt(); ++i) {
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(context, "itemAt", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, i));
+                count += row->isVisible() && row->property("subMenu").value<QObject *>();
+            }
+            return count;
+        };
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 2);
+        auto *row = window->findChild<QObject *>("tableRowMenu");
+        QMetaObject::invokeMethod(row, "open");
+        QTRY_VERIFY(row->property("opened").toBool());
+        QVERIFY(choose(row, "tableAddAfter"));
+        QCOMPARE(page->markdown(), QByteArray(source).replace("| c | d |\n", "| c | d |\n|  |  |\n"));
+        page->undo();
+        QCOMPARE(page->markdown(), source);
+        QTRY_VERIFY(!context->property("visible").toBool());
+        contextAt(table.left() + 14, page->height() - 20);
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 0);
+        QVERIFY(!window->findChild<QQuickItem *>("expandTableRow")->isVisible());
+        QMetaObject::invokeMethod(context, "close");
+        QTRY_VERIFY(!context->property("visible").toBool());
+
+        QTRY_VERIFY(!app.backend.unsaved());
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QMetaObject::invokeMethod(row, "open");
+        QTRY_VERIFY(row->property("opened").toBool());
+        const QByteArray other = QByteArray(source).replace("| c | d |\n", "| new | row |\n| c | d |\n");
+        QVERIFY(write(path, other));
+        QTRY_COMPARE(page->markdown(), other);
+        QTRY_VERIFY(!context->property("visible").toBool() && !row->property("visible").toBool());
+        QVERIFY(write(path, source));
+        QTRY_COMPARE(page->markdown(), source);
+        QTRY_VERIFY(find());
+
+        page->setEditing(false);
+        QVERIFY(!page->editTable(page->table().value("id").toLongLong(), 1, 0, MarkdownPage::DeleteRow));
+        contextAt(table.left() + 14, table.center().y());
+        QTRY_VERIFY(context->property("opened").toBool());
+        QCOMPARE(submenus(), 0);
+        QSignalSpy expanded(page, &MarkdownPage::expandRequested);
+        QVERIFY(choose(context, "expandTableRow"));
+        QCOMPARE(expanded.count(), 1);
+        QCOMPARE(page->markdown(), source);
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void closedDiagramsGiveTheirMemoryBack() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        QVERIFY(write(dir.filePath("first.md"), "Text.\n"));
+        app.tabs.open(dir.filePath("first.md"));
+        const auto held = [] { return mallinfo2().uordblks + mallinfo2().hblkhd; };
+        size_t before = 0;
+        for (int i = 0; i < 13; ++i) {
+            const QString path = dir.filePath(QString::number(i) + ".md");
+            QVERIFY(write(path, "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n"));
+            app.tabs.open(path, {}, true);
+            app.tabs.activate(app.tabs.count() - 1);
+            QPointer<MarkdownPage> page = app.tabs.current()->page();
+            QTRY_VERIFY(page->contentHeight() > 100 && !page->moving());
+            QTest::qWait(100);
+            app.tabs.close(app.tabs.count() - 1);
+            QTRY_VERIFY(!page);
+            if (i == 2)
+                before = held();
+        }
+        QVERIFY2(held() < before + (20 << 20), qPrintable(QString::number(held() - before)));
+    }
+
     void diagramsZoomAndMove() {
         QTemporaryDir dir;
         App app(dir.path());
@@ -1668,10 +2258,7 @@ private slots:
             }
             return false;
         };
-        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) {
-            QWheelEvent event(at, window->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, keys, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(window, &event);
-        };
+        const auto wheel = [&](const QPoint &at, int angle, Qt::KeyboardModifiers keys) { turnWheel(window, at, angle, keys); };
         const auto gesture = [&](Qt::NativeGestureType type, const QPoint &at, qreal value = 0) {
             QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), 2, at, at, window->mapToGlobal(at), value, {});
             QCoreApplication::sendEvent(window, &event);
@@ -1823,6 +2410,327 @@ private slots:
         page->reload("Changed\n");
         QVERIFY(page->figure().isEmpty());
         QCOMPARE(app.warnings, QStringList());
+    }
+
+    void openedFoldersShowInTheSidebar() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("notes") && write(dir.filePath("notes/in.md"), "# in") && write(dir.filePath("a.md"), "# a"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("a.md"))});
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("notes"))});
+        QCOMPARE(app.files.root(), dir.filePath("notes"));
+        QVERIFY(app.window->findChild<QQuickItem *>("sidebar")->isVisible());
+        QCOMPARE(app.tabs.count(), 1);
+        QCOMPARE(app.backend.path(), dir.filePath("a.md"));
+        QVERIFY2(app.backend.error().isEmpty(), qPrintable(app.backend.error()));
+        QVERIFY(QDir(dir.path()).mkpath("other") && write(dir.filePath("other/b.md"), "# b"));
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("notes")), QUrl::fromLocalFile(dir.filePath("other/b.md"))});
+        QCOMPARE(app.tabs.current()->backend()->path(), dir.filePath("other/b.md"));
+        QCOMPARE(app.files.root(), dir.filePath("notes"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void filesGoToTheWindowThatWasUsedLast() {
+        QProcess daemon;
+        daemon.start("dbus-daemon", {"--session", "--nofork", "--print-address"});
+        QVERIFY(daemon.waitForReadyRead());
+        const QString address = QString::fromUtf8(daemon.readLine()).trimmed(), service = "sh.pluk.MarkdownPreview.test";
+        const auto bus = [&](const QString &name) { return QDBusConnection::connectToBus(address, name); };
+        const QList<QUrl> wanted{QUrl::fromLocalFile("/tmp/æ 100%.md"), QUrl::fromLocalFile("/tmp/b#1.md")};
+        const auto send = [&] {
+            auto sent = std::async(std::launch::async, [&] { return OneWindow::handOver(wanted, "token", bus("sender"), service); });
+            return QTest::qWaitFor([&] { return sent.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }) && sent.get();
+        };
+        QVERIFY(!send());
+
+        QList<QUrl> first, second;
+        QString token;
+        bool free = true;
+        OneWindow one([&](const QList<QUrl> &urls, const QString &given) { first = urls; token = given; return free; }, bus("one"), service);
+        const auto owner = [&] { return bus("sender").interface()->serviceOwner(service).value(); };
+        QTRY_COMPARE(owner(), bus("one").baseService());
+        auto two = std::make_unique<OneWindow>([&](const QList<QUrl> &urls, const QString &) { second = urls; return true; }, bus("two"), service);
+        QTest::qWait(50);
+        QVERIFY(send());
+        QCOMPARE(first, wanted);
+        QCOMPARE(token, "token");
+        QVERIFY(second.isEmpty());
+        free = false;
+        QVERIFY(!send());
+        free = true;
+
+        first.clear();
+        two->claim();
+        QTRY_COMPARE(owner(), bus("two").baseService());
+        QVERIFY(send());
+        QCOMPARE(second, wanted);
+        QVERIFY(first.isEmpty());
+        two.reset();
+        QDBusConnection::disconnectFromBus("two");
+        QTRY_COMPARE(owner(), bus("one").baseService());
+        QVERIFY(send());
+        QCOMPARE(first, wanted);
+        QDBusConnection::disconnectFromBus("one");
+        QDBusConnection::disconnectFromBus("sender");
+        daemon.terminate();
+        QVERIFY(daemon.waitForFinished());
+    }
+
+    void expandsIntoOneViewer() {
+        QTemporaryDir dir;
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        auto *window = app.window;
+        auto *page = app.page;
+        QVERIFY(write(dir.filePath("red.png"), png({400, 200}, Qt::red)));
+        QVERIFY(write(dir.filePath("blue.png"), png({3000, 1500}, Qt::blue)));
+        QVERIFY(write(dir.filePath("small.png"), png({130, 40}, Qt::green)));
+        QByteArray source = "# Shapes\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n\n![Red](red.png)\n\n![](small.png)\n\n"
+                            "[![Blue](blue.png)](other.md)\n\n## Links\n\n| Name | Where |\n| --- | --- |\n| [far](#far) | [other](other.md) |\n\n## Far\n\n";
+        for (int i = 0; i < 60; ++i)
+            source += "A line of text.\n\n";
+        QVERIFY(write(dir.filePath("a.md"), source));
+        QVERIFY(write(dir.filePath("other.md"), "# Other\n"));
+        window->resize(900, 1100);
+        app.backend.open(dir.filePath("a.md"));
+        QTRY_VERIFY(page->contentHeight() > 1000);
+        const auto viewer = [&]() -> QQuickWindow * {
+            for (QWindow *one : QGuiApplication::topLevelWindows())
+                if (one->objectName() == "viewer" && one->isVisible())
+                    return qobject_cast<QQuickWindow *>(one);
+            return nullptr;
+        };
+        const auto click = [](QQuickWindow *in, const QString &name) {
+            auto *button = item(in->contentItem(), name);
+            QVERIFY2(button && button->isVisible(), qPrintable(name));
+            const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(in, at);
+            QTest::mouseClick(in, Qt::LeftButton, {}, at);
+        };
+        const auto over = [&](const std::function<bool()> &found) {
+            for (int y = 4; y < page->height(); y += 6) {
+                QTest::mouseMove(window, page->mapToScene(QPointF(page->width() / 2 - 300, y)).toPoint());
+                if (found())
+                    return true;
+            }
+            return false;
+        };
+        const auto overPicture = [&](qreal width) { return over([&] { return page->pointedPicture().value("width").toReal() == width; }); };
+        const auto middleOf = [](QQuickWindow *in) {
+            const QImage image = in->grabWindow();
+            return image.pixelColor(image.width() / 2, image.height() / 2 + 20);
+        };
+        const auto text = [&](const char *name) { return item(viewer()->contentItem(), name)->property("text").toString(); };
+        const auto wheel = [](QQuickWindow *in, const QPoint &at, int angle) {
+            QWheelEvent event(at, in->mapToGlobal(at), {}, QPoint(0, angle), Qt::NoButton, {}, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(in, &event);
+        };
+
+        QVERIFY(!viewer());
+        QTRY_VERIFY(over([&] { return !page->figure().isEmpty(); }));
+        const qlonglong diagram = page->figure().value("id").toLongLong();
+        click(window, "diagramExpand");
+        QTRY_VERIFY(viewer());
+        QPointer<QQuickWindow> first = viewer();
+        QVERIFY(QTest::qWaitForWindowActive(first));
+        QCOMPARE(first->transientParent(), window);
+        QCOMPARE(first->title(), QString("Shapes — Mermaid diagram"));
+        auto *canvas = qobject_cast<PictureCanvas *>(item(first->contentItem(), "canvas"));
+        QVERIFY(canvas && canvas->isVisible());
+        QTRY_VERIFY(!canvas->drawnSize().isEmpty());
+        QCOMPARE(item(first->contentItem(), "viewerPaper")->property("color").value<QColor>(), app.theme.background());
+        QCOMPARE(canvas->percent(), 100);
+        QCOMPARE(canvas->place().center(), QPointF(canvas->width() / 2, canvas->height() / 2));
+        click(first, "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("flowchart LR\n  A[One] --> B[Two]"));
+        QCOMPARE(item(first->contentItem(), "viewerCopy")->property("glyph").toString(), QString("copied"));
+        click(first, "viewerIn");
+        QCOMPARE(text("viewerLevel"), QString("125%"));
+        QTRY_COMPARE(canvas->drawnSize(), (canvas->place().size() * first->effectiveDevicePixelRatio()).toSize());
+        QTest::keyClick(first, Qt::Key_Space);
+        QCOMPARE(canvas->percent(), 100);
+        const bool sidebar = item(window->contentItem(), "sidebar")->isVisible();
+        QTest::keyClick(first, Qt::Key_T);
+        QTest::keyClick(first, Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(item(window->contentItem(), "sidebar")->isVisible(), sidebar);
+        QCOMPARE(app.tabs.count(), 1);
+        const QPoint corner = canvas->mapToScene(canvas->place().topLeft()).toPoint();
+        wheel(first, corner, 120);
+        QCOMPARE(canvas->percent(), 149);
+        QVERIFY((canvas->mapToScene(canvas->place().topLeft()) - corner).manhattanLength() < 2);
+        canvas->fit();
+        QWheelEvent scroll(corner, first->mapToGlobal(corner), QPoint(0, 8), QPoint(0, 96), Qt::NoButton, {}, Qt::ScrollUpdate, false);
+        QCoreApplication::sendEvent(first, &scroll);
+        QCOMPARE(canvas->percent(), qRound(100 * std::exp(8 * 2.5 * .01)));
+        const QPointF before = canvas->place().topLeft();
+        QTest::mousePress(first, Qt::LeftButton, {}, corner);
+        QTest::mouseMove(first, corner + QPoint(30, 10));
+        QTest::mouseRelease(first, Qt::LeftButton, {}, corner + QPoint(30, 10));
+        QCOMPARE(canvas->place().topLeft() - before, QPointF(30, 10));
+        for (int i = 0; i < 20; ++i)
+            canvas->zoom(1.25);
+        QCOMPARE(canvas->percent(), 800);
+
+        page->jumpTo(page->contentTop());
+        QTRY_VERIFY(overPicture(400));
+        click(window, "pictureExpand");
+        QTRY_COMPARE(first->title(), QString("red.png"));
+        QCOMPARE(viewer(), first.data());
+        QCOMPARE(canvas->percent(), 100);
+        QTRY_COMPARE(middleOf(first), QColor(Qt::red));
+        click(first, "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->image().size(), QSize(400, 200));
+
+        QTest::keyClick(first, Qt::Key_F);
+        QTRY_COMPARE(first->visibility(), QWindow::FullScreen);
+        QTest::keyClick(first, Qt::Key_Escape);
+        QTRY_COMPARE(first->visibility(), QWindow::Windowed);
+        first->resize(700, 500);
+        QTRY_COMPARE(canvas->width(), 700.);
+        QTest::keyClick(first, Qt::Key_Escape);
+        QTRY_VERIFY(!first);
+        QVERIFY(!viewer());
+
+        QTRY_VERIFY(overPicture(400));
+        const QPoint red = page->mapToScene(QPointF(page->pointedPicture().value("x").toReal() + 100,
+                                                    page->pointedPicture().value("y").toReal() - page->contentY() + 100)).toPoint();
+        QTest::mouseDClick(window, Qt::LeftButton, {}, red);
+        QTRY_VERIFY(viewer());
+        QCOMPARE(viewer()->size(), QSize(700, 500));
+        QVERIFY(!page->hasSelection());
+        viewer()->close();
+        QTRY_VERIFY(!viewer());
+
+        QTRY_VERIFY(overPicture(130));
+        QVERIFY(!item(window->contentItem(), "picturePill")->isVisible());
+        QSignalSpy expanded(page, &MarkdownPage::expandRequested);
+        page->expandPicture();
+        page->expandFigure(diagram);
+        QTest::qWait(300);
+        QCOMPARE(expanded.count(), 1);
+        QCOMPARE(viewer()->title(), QString("Shapes — Mermaid diagram"));
+        viewer()->resize(720, 520);
+        QTRY_COMPARE(viewer()->width(), 720);
+        QVERIFY(QTest::qWaitForWindowActive(viewer()));
+        QTest::keyClick(viewer(), Qt::Key_F);
+        QTRY_COMPARE(viewer()->visibility(), QWindow::FullScreen);
+        QTest::keyClick(viewer(), Qt::Key_Q);
+        QTRY_VERIFY(!viewer());
+        page->expandFigure(diagram);
+        QTRY_VERIFY(viewer());
+        QCOMPARE(viewer()->size(), QSize(720, 520));
+        viewer()->close();
+        QTRY_VERIFY(!viewer());
+        expanded.clear();
+        QTRY_VERIFY(overPicture(130));
+        page->expandPicture();
+        page->setVisible(false);
+        page->setVisible(true);
+        QTest::qWait(300);
+        QCOMPARE(expanded.count(), 0);
+        QTRY_VERIFY(over([&] { return page->pointedPicture().value("width").toReal() > 400; }));
+        click(window, "pictureExpand");
+        QTRY_VERIFY(viewer());
+        QVERIFY(QTest::qWaitForWindowActive(viewer()));
+        QCOMPARE(viewer()->title(), QString("blue.png"));
+        canvas = qobject_cast<PictureCanvas *>(item(viewer()->contentItem(), "canvas"));
+        QTRY_COMPARE(canvas->place().width(), canvas->width() - 48);
+        QTRY_COMPARE(middleOf(viewer()), QColor(Qt::blue));
+        QCOMPARE(app.backend.name(), QString("a.md"));
+
+        const qreal unzoomed = page->contentHeight();
+        page->setZoom(1.2);
+        QTRY_VERIFY(page->contentHeight() > unzoomed);
+        QTRY_VERIFY(page->goToHeading("links") && page->contentY() > page->contentTop());
+        QTRY_VERIFY(over([&] { return !page->table().isEmpty(); }));
+        click(window, "tableExpand");
+        QTRY_COMPARE(viewer()->title(), QString("Links"));
+        auto *alone = qobject_cast<MarkdownPage *>(item(viewer()->contentItem(), "tablePage"));
+        QVERIFY(alone && alone->isVisible() && !canvas->isVisible());
+        QTRY_VERIFY(alone->contentHeight() > 40);
+        QCOMPARE(alone->zoom(), 1.2);
+        click(viewer(), "viewerIn");
+        QVERIFY(alone->zoom() > 1.3);
+        QCOMPARE(page->zoom(), 1.2);
+        QTest::keyClick(viewer(), Qt::Key_0);
+        QCOMPARE(alone->zoom(), 1.2);
+        click(viewer(), "viewerCopy");
+        QCOMPARE(QGuiApplication::clipboard()->text().trimmed(), QString("| Name | Where |\n| --- | --- |\n| [far](#far) | [other](other.md) |"));
+        const auto follow = [&](Qt::KeyboardModifiers keys, int from, int to) {
+            for (int y = 20; y < 160; y += 6)
+                for (int x = from; x < to; x += 8) {
+                    QTest::mouseMove(viewer(), alone->mapToScene(QPointF(x, y)).toPoint());
+                    if (alone->cursor().shape() == Qt::PointingHandCursor) {
+                        QTest::mouseClick(viewer(), Qt::LeftButton, keys, alone->mapToScene(QPointF(x, y)).toPoint());
+                        return true;
+                    }
+                }
+            return false;
+        };
+        const qreal place = page->contentY();
+        QVERIFY(QTest::qWaitFor([&] { return follow(Qt::ControlModifier, 0, 700); }));
+        QTRY_VERIFY(page->contentY() > place + 40);
+        QVERIFY(viewer());
+        QCOMPARE(app.tabs.count(), 1);
+        QVERIFY(QTest::qWaitFor([&] { return follow({}, 100, 700); }));
+        QTRY_VERIFY(!viewer());
+        QVERIFY(write(dir.filePath("top.md"), "| [Top](#) |\n| --- |\n| c |\n\n" + QByteArray("A line of text.\n\n").repeated(80)));
+        app.backend.open(dir.filePath("top.md"));
+        QTRY_VERIFY(page->contentHeight() > 1500);
+        QTRY_VERIFY([&] {
+            for (int y = 60; y < 100 && page->table().isEmpty(); y += 5)
+                QTest::mouseMove(window, page->mapToScene(QPointF(80, y)).toPoint());
+            return !page->table().isEmpty();
+        }());
+        page->expandTable(page->table().value("id").toLongLong());
+        QTRY_VERIFY(viewer());
+        alone = qobject_cast<MarkdownPage *>(item(viewer()->contentItem(), "tablePage"));
+        page->jumpTo(page->contentTop() + 500);
+        QCOMPARE(page->contentY(), page->contentTop() + 500);
+        QVERIFY(QTest::qWaitFor([&] { return follow({}, 0, 700); }));
+        QTRY_VERIFY(!viewer());
+        QTRY_COMPARE(page->contentY(), page->contentTop());
+        app.backend.open(dir.filePath("a.md"));
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void viewerPlaysPictures() {
+        Expanded item;
+        item.picture = std::make_shared<PictureReader>(QString(), QByteArray::fromBase64(
+            "R0lGODlhAgACAIAAAP8AAAAA/yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAAAICjF8AOw=="));
+        item.size = item.picture->size();
+        QCOMPARE(item.size, QSize(2, 2));
+        QQuickWindow window;
+        window.resize(200, 200);
+        PictureCanvas canvas(window.contentItem());
+        canvas.setSize({200, 200});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        canvas.show(item);
+        QTRY_COMPARE(canvas.drawnFrame(), 1);
+        QTRY_COMPARE(canvas.drawnFrame(), 0);
+        QTRY_COMPARE(canvas.drawnFrame(), 1);
+        canvas.setVisible(false);
+        QTest::qWait(250);
+        const int still = canvas.drawnFrame();
+        QTest::qWait(150);
+        QCOMPARE(canvas.drawnFrame(), still);
+
+        item.picture = std::make_shared<PictureReader>(QString(), QByteArray::fromBase64(
+            "R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw=="));
+        item.size = item.picture->size();
+        canvas.setVisible(true);
+        canvas.show(item);
+        const auto middle = [&] { return window.grabWindow().pixelColor(100, 100); };
+        QTRY_COMPARE(middle(), QColor(Qt::red));
+        QTRY_COMPARE(middle(), QColor(Qt::blue));
+        QTest::qWait(500);
+        QCOMPARE(canvas.drawnFrame(), 1);
+        QCOMPARE(middle(), QColor(Qt::blue));
+        canvas.zoom(2);
+        QTest::qWait(300);
+        QCOMPARE(middle(), QColor(Qt::blue));
     }
 
     void tabsHoldTheirDocuments() {
@@ -1981,11 +2889,7 @@ private slots:
         };
         const bool mirrored = direction == Qt::RightToLeft;
         QTRY_VERIFY(shows(0) && !shows(19));
-        const auto turn = [&](int by) {
-            const QPointF at(mirrored ? 100 : list->width() - 100, 15);
-            QWheelEvent event(at, app.window->mapToGlobal(at), {}, QPoint(0, by), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(app.window, &event);
-        };
+        const auto turn = [&](int by) { turnWheel(app.window, QPointF(mirrored ? 100 : list->width() - 100, 15), by); };
         for (int i = 0; i < 60; ++i)
             turn(-120);
         QTRY_VERIFY(shows(19) && !shows(0));
@@ -2310,43 +3214,28 @@ private slots:
         QTest::mouseMove(window, QPoint(window->width() / 2, 200));
         QTRY_COMPARE(track->width(), 3.);
 
-        ulong time = 1000;
-        auto fingers = [&](Qt::ScrollPhase phase, int y, ulong later) {
-            time += later;
-            QWheelEvent event(QPointF(300, 300), window->mapToGlobal(QPointF(300, 300)), QPoint(0, y), QPoint(0, y * 12),
+        const auto fingers = [&](const QPointF &at, Qt::ScrollPhase phase, int y) {
+            QWheelEvent event(at, window->mapToGlobal(at), QPoint(0, y), QPoint(0, y * 12),
                               Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
-            event.setTimestamp(time);
             QCoreApplication::sendEvent(window, &event);
         };
-        qreal from = page->contentY();
-        fingers(Qt::ScrollBegin, 0, 0);
+        const QPointF overPage(300, 300), overList(100, 300);
+        const qreal from = page->contentY();
+        fingers(overPage, Qt::ScrollBegin, 0);
         for (int i = 0; i < 10; ++i)
-            fingers(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(page->contentY(), from + 100);
-        fingers(Qt::ScrollEnd, 0, 200);
+            fingers(overPage, Qt::ScrollUpdate, -4);
+        QCOMPARE(page->contentY(), from + 120);
+        fingers(overPage, Qt::ScrollEnd, 0);
         QVERIFY(!page->moving());
-        auto flick = [&] {
-            fingers(Qt::ScrollBegin, 0, 0);
-            for (int i = 0; i < 5; ++i)
-                fingers(Qt::ScrollUpdate, -4, 10);
-            fingers(Qt::ScrollEnd, 0, 10);
-        };
-        from = page->contentY();
-        flick();
-        QVERIFY(page->moving());
-        QTRY_VERIFY(!page->moving());
-        const qreal once = page->contentY() - from;
-        QVERIFY2(qAbs(once - (50 + 1000 / 4.)) < 3, QByteArray::number(once));
-        flick();
-        QVERIFY(page->moving());
-        fingers(Qt::ScrollBegin, 0, 10);
-        QVERIFY(!page->moving());
-        fingers(Qt::ScrollEnd, 0, 200);
-        from = page->contentY();
-        flick();
-        flick();
-        QTRY_VERIFY(!page->moving());
-        QVERIFY(page->contentY() - from > once * 1.8);
+        turnWheel(window, overPage, -120);
+        QCOMPARE(page->contentY(), from + 120 + 3 * 15 * 1.6);
+        page->setZoom(1.1);
+        QTest::qWait(200);
+        const qreal zoomed = page->contentY();
+        turnWheel(window, overPage, -120);
+        QCOMPARE(page->contentY(), zoomed + 3 * 26);
+        page->setZoom(1);
+        QTest::qWait(200);
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(!page->moving() && page->contentY() > 4000);
@@ -2447,19 +3336,15 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QTest::qWait(50);
         const qreal listTop = at(), pageRests = page->contentY();
-        const auto overList = [&](Qt::ScrollPhase phase, int y, ulong later) {
-            time += later;
-            QWheelEvent event(QPointF(100, 300), window->mapToGlobal(QPointF(100, 300)), QPoint(0, y), QPoint(0, y * 12),
-                              Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem);
-            event.setTimestamp(time);
-            QCoreApplication::sendEvent(window, &event);
-        };
-        overList(Qt::ScrollBegin, 0, 0);
+        fingers(overList, Qt::ScrollBegin, 0);
         for (int i = 0; i < 5; ++i)
-            overList(Qt::ScrollUpdate, -4, 10);
-        QCOMPARE(at(), listTop + 50);
-        overList(Qt::ScrollEnd, 0, 10);
-        QTRY_VERIFY2(qAbs(at() - listTop - once) < 3, QByteArray::number(at() - listTop));
+            fingers(overList, Qt::ScrollUpdate, -4);
+        QCOMPARE(at(), listTop + 60);
+        fingers(overList, Qt::ScrollEnd, 0);
+        QTest::qWait(100);
+        QCOMPARE(at(), listTop + 60);
+        turnWheel(window, overList, -120);
+        QCOMPARE(at(), listTop + 60 + 3 * 13 * 1.6);
         QCOMPARE(page->contentY(), pageRests);
         QTest::keyClick(window, Qt::Key_J);
         QTest::keyClick(window, Qt::Key_Return);
@@ -2566,6 +3451,38 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        QCoreApplication::setApplicationVersion(APP_VERSION);
+        QVERIFY(!window->findChild<QObject *>("about"));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("aboutRow"), "triggered"));
+        auto *about = window->findChild<QObject *>("about");
+        QVERIFY(about);
+        QTRY_VERIFY(about->property("opened").toBool());
+        auto *aboutContent = about->property("contentItem").value<QQuickItem *>();
+        QVERIFY(item(aboutContent, "aboutVersion")->property("text").toString().endsWith(APP_VERSION));
+        QVERIFY(item(aboutContent, "aboutBeta")->isVisible());
+        LinkCatcher links;
+        QDesktopServices::setUrlHandler("https", &links, "take");
+        auto *project = item(aboutContent, "github.com/pluk-inc/markdown-preview");
+        QVERIFY(project);
+        QTest::mouseClick(window, Qt::LeftButton, {}, project->mapToScene(QPointF(project->width() / 2, project->height() / 2)).toPoint());
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(links.taken, QUrl("https://github.com/pluk-inc/markdown-preview"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!about->property("visible").toBool());
+
+        page->setProperty("editing", true);
+        page->forceActiveFocus();
+        for (const char *name : {"about", "help", "menu", "pageMenu"}) {
+            auto *popup = window->findChild<QObject *>(name);
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QVERIFY2(page->property("editing").toBool(), name);
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!page->property("editing").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

@@ -20,12 +20,28 @@ if [ "${1:-}" = --package ]; then
     if [ "$2" = pkg/diagram ]; then
         ALL=-all-packages
     fi
+    if [ "$2" = extensions/syntax ]; then
+        ALL=-o:speed
+    fi
+    if [ "$2" = src/text ]; then
+        ALL=-keep-executable
+    fi
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     if odin test "$SRC/$2" $ALL -out:"$WORK/$(echo "$2" | tr / -)-tests" -debug \
         -extra-linker-flags:"-L$WORK -L$MATH" > "$LOG" 2>&1; then
         echo "$2: $(grep Finished "$LOG")"
-        exit 0
+        if [ "$2" != src/text ] || [ "$(uname)" != Darwin ]; then
+            exit 0
+        fi
+        DUTCH="mdcore-text-tests-$$"
+        mv "$WORK/src-text-tests" "$WORK/$DUTCH"
+        trap 'defaults delete "$DUTCH" 2>/dev/null || true; rm -f "$HOME/Library/Preferences/$DUTCH.plist"' EXIT
+        defaults write "$DUTCH" AppleLanguages -array en nl
+        if "$WORK/$DUTCH" > "$LOG" 2>&1; then
+            echo "$2, with Dutch: $(grep Finished "$LOG")"
+            exit 0
+        fi
     fi
     echo "$2: failed"
     cat "$LOG"
@@ -53,8 +69,10 @@ if [ "$(uname)" != Darwin ] || [ $# -gt 0 ]; then
     exit 0
 fi
 
-# Paper and picture replacement through the C API.
-"$SRC/build.sh" "$WORK/lib"
+# Paper (print and export) and picture replacement through the C API: the
+# library, with a renderer that has no surface, so no window and no GPU.
+# The library build needs Xcode's Metal compiler, as the app build does.
+MDCORE_OPTIMIZATION="${MDCORE_OPTIMIZATION:-none}" "$SRC/build.sh" "$WORK/lib"
 xcrun clang -fobjc-arc -O1 -I"$SRC/include" "$SRC/tests/paper.m" "$WORK/lib/libmdcore.a" \
     -framework Foundation -framework CoreText -framework CoreGraphics -framework QuartzCore \
     -framework Metal -framework PDFKit -o "$WORK/paper-tests"

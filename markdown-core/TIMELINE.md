@@ -2704,3 +2704,25 @@ not rewrite the history.
 - **2026-12-28** — The core drops late pixels until the host supplies the
   image size. Export stops waiting for image sizes before cleaning up
   outstanding reads. The Mac retries interrupted watch registration once.
+- **2026-12-29** — The tests of the core on a Mac run on Xcode Cloud, with
+  the Swift tests and at the same time (`ci_scripts/`); the GitHub jobs on a
+  Mac are gone, because they waited minutes for a machine or got none.
+  `test.sh` builds `extensions/syntax` with optimization. A pull request
+  runs the Linux jobs on amd64 only, and `main` on arm64 too.
+- **2026-12-29** — The tests on Xcode Cloud start after the build of one
+  small service (scheme `macos-tests`), not of the app; the app is built
+  for a release pull request and for `main`.
+- **2026-12-29** — The tests of paper and of the frames build the library
+  with no optimization (`MDCORE_OPTIMIZATION`): `test.sh` on a Mac goes
+  from about 100 s to 30 s.
+- **2026-12-29** — A container image with the packages and the compiler of
+  the Linux jobs (`.github/containers/core-linux/`), published from `main`.
+  The jobs do not use it yet.
+- **2026-12-29** — The Linux jobs of the core run in that image.
+- **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
+  only, not for a release pull request: the `main` below it has a build.
+- **2026-12-29** — With Dutch, Turkish, Catalan, or Romanian as a preferred
+  language, a table cell with a mark before a letter of another script is
+  shaped as a whole one time and kept, because the text system splits its line there and the sum of its
+  words was up to 1 point too narrow (#972). `test.sh` runs the tests of
+  `src/text` with Dutch too.

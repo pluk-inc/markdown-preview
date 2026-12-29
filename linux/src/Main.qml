@@ -38,7 +38,16 @@ ApplicationWindow {
         property bool source: false
         function offered() { sync(); return String(value("defaultOffered")) === "true" }
     }
-    onHasFileChanged: if (hasFile && !kept.offered()) defaultApp.look()
+    onHasFileChanged: {
+        if (hasFile && !kept.offered())
+            defaultApp.look()
+        reportUse()
+    }
+    onActiveChanged: reportUse()
+    function reportUse() {
+        if (active && hasFile)
+            usage.appBecameActive()
+    }
     Component.onCompleted: {
         sidebar.pane = kept.pane === "files" ? "files" : "outline"
         sidebar.open = kept.sidebar && !sidebarCovers
@@ -115,7 +124,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+N"; enabled: win.find.active && win.letters; onActivated: win.find.go(true) }
     Shortcut {
         sequence: "Escape"
-        enabled: (win.find.active || sidebar.keyed || page.editing || win.sidebarOver) && !help.opened && !menu.opened && !pageMenu.opened
+        enabled: win.find.active || sidebar.keyed || page.editing || win.sidebarOver
         onActivated: win.stepBack()
     }
     Shortcut { sequence: "Alt+W"; enabled: win.find.active; onActivated: win.find.wordStart = !win.find.wordStart }
@@ -152,7 +161,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+C"; enabled: !win.find.typing; onActivated: page.copy() }
     Shortcut { sequence: "Ctrl+A"; enabled: !win.find.typing; onActivated: page.selectAll() }
 
-    function closeBoxes() { linkBox.close(); codeTools.close(); if (diagramTools.item) diagramTools.item.close() }
+    function closeBoxes() { linkBox.close(); pageLayer.close(); diagramTools.item?.close(); tableTools.item?.close(); pageMenu.close() }
 
     Connections {
         target: backend
@@ -172,8 +181,16 @@ ApplicationWindow {
     Connections {
         target: page
         function onSourceChanged() { kept.source = page.source }
-        function onScrolled() { bar.wake() }
-        function onMenuRequested(x, y) { pageMenu.popup(page, x, y) }
+        function onScrolled() { pageLayer.wake() }
+        function onExpandRequested(item) {
+            viewer.active = true
+            viewer.item.present(item, backend.path)
+        }
+        function onMenuRequested(x, y, cell) {
+            pageMenu.cell = cell
+            pageMenu.editsTable = page.editing && cell.id !== undefined
+            pageMenu.popup(page, x, y)
+        }
     }
     AskBox {
         id: leaving
@@ -243,57 +260,28 @@ ApplicationWindow {
         anchors.rightMargin: win.rightToLeft ? win.sidebarRoom : 0
         clip: true
     }
-    Item {
+    PageLayer {
+        id: pageLayer
         parent: win.page
         anchors.fill: parent
+        page: win.page
 
-        FrameAnimation {
-            running: page.moving
-            onTriggered: page.advance(frameTime)
-        }
-
-        HoverHandler {
-            property point last
-            onPointChanged: {
-                if (point.position === last)
-                    return
-                last = point.position
-                bar.pointerAt(last.x, page.width)
-                codeTools.pointer = last
-            }
-            onHoveredChanged: {
-                if (!hovered)
-                    bar.near = false
-                codeTools.over = hovered
-            }
-        }
-        CodeTools {
-            id: codeTools
-            objectName: "codeTools"
-            anchors.fill: parent
-            page: win.page
-        }
         Loader {
             id: diagramTools
             anchors.fill: parent
             active: page.figure.id !== undefined || item
             sourceComponent: DiagramTools { page: win.page }
         }
-
-        SlimScrollBar {
-            id: bar
-            objectName: "scrollBar"
-            anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
-            size: page.contentHeight > 0 ? Math.min(1, page.height / page.contentHeight) : 1
-            onPositionChanged: if (pressed) page.jumpTo(page.contentTop + position * page.contentHeight)
-
-            Binding {
-                target: bar
-                property: "position"
-                value: page.contentHeight > 0 ? (page.contentY - page.contentTop) / page.contentHeight : 0
-                when: !bar.pressed
-                restoreMode: Binding.RestoreNone
-            }
+        Loader {
+            id: tableTools
+            anchors.fill: parent
+            active: page.table.id !== undefined || item
+            sourceComponent: TableTools { page: win.page; pointer: pageLayer.pointer }
+        }
+        Loader {
+            anchors.fill: parent
+            active: page.picture.width !== undefined || item
+            sourceComponent: PictureTools { page: win.page }
         }
     }
     readonly property int tabRoom: strip.visible ? strip.height : 0
@@ -440,7 +428,10 @@ ApplicationWindow {
     PageMenu {
         id: menu
         objectName: "menu"
-        onAboutToShow: defaultApp.look()
+        onAboutToShow: {
+            defaultApp.look()
+            usage.look()
+        }
         MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: tabs.pick() }
         MenuRow { text: qsTr("New tab"); key: "Ctrl T"; onTriggered: tabs.add() }
         MenuRow { text: page.editing ? qsTr("Stop editing") : qsTr("Edit"); key: "Ctrl E"; onTriggered: win.edit() }
@@ -455,33 +446,56 @@ ApplicationWindow {
         MenuRow { text: qsTr("Normal size"); key: "Ctrl 0"; enabled: page.zoom !== 1; onTriggered: page.zoom = 1 }
         MenuLine { }
         MenuRow { objectName: "defaultRow"; text: qsTr("Make default for Markdown files"); visible: defaultApp.available; onTriggered: { backend.dismissError(); defaultApp.take() } }
+        MenuRow {
+            objectName: "usageRow"
+            text: qsTr("Share anonymous usage data")
+            hint: qsTr("At most once a day: the versions of the app and of Linux, and your language. Never your files.")
+            marked: usage.enabled
+            visible: usage.available
+            onTriggered: usage.enabled = !marked
+        }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
+        MenuRow { objectName: "aboutRow"; text: qsTr("About Markdown Preview"); onTriggered: { about.active = true; about.item.open() } }
         MenuRow { text: qsTr("Quit"); key: "Ctrl Q"; onTriggered: win.close() }
     }
     PageMenu {
         id: pageMenu
         objectName: "pageMenu"
+        property var cell: ({})
+        property bool editsTable: false
         MenuRow { text: qsTr("Cut"); key: "Ctrl X"; visible: page.editing; enabled: page.hasSelection; onTriggered: page.cut() }
         MenuRow { text: qsTr("Copy"); key: "Ctrl C"; enabled: page.hasSelection; onTriggered: page.copy() }
         MenuRow { text: qsTr("Paste"); key: "Ctrl V"; visible: page.editing; onTriggered: page.paste() }
         MenuRow { text: qsTr("Select all"); key: "Ctrl A"; onTriggered: page.selectAll() }
+        TableMenu { objectName: "tableRowMenu"; page: win.page; cell: pageMenu.cell; offered: pageMenu.editsTable }
+        TableMenu { objectName: "tableColumnMenu"; page: win.page; cell: pageMenu.cell; column: true; offered: pageMenu.editsTable }
+        MenuRow { objectName: "expandTableRow"; text: qsTr("Expand table"); visible: pageMenu.cell.id !== undefined; onTriggered: page.expandTable(pageMenu.cell.id) }
         MenuLine { }
         MenuRow { text: qsTr("Find"); key: "Ctrl F"; onTriggered: win.find.open() }
     }
 
-    Popup {
+    Loader {
+        id: viewer
+        active: false
+        sourceComponent: Viewer {
+            transientParent: win
+            onClosing: Qt.callLater(() => viewer.active = false)
+            onDocumentRequested: (path, fragment, newTab) => {
+                tabs.open(path, fragment, newTab)
+                if (!newTab)
+                    close()
+            }
+        }
+    }
+    Loader {
+        id: about
+        active: false
+        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem }
+    }
+    ModalBox {
         id: help
         objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, theme.light ? 0.25 : 0.5) }
-        focus: true
-        padding: 20
-        background: Rectangle {
-            color: theme.background
-            border.color: Qt.alpha(theme.foreground, 0.18)
-            radius: theme.radius
-        }
+        radius: theme.radius
 
         GridLayout {
             columns: 2

@@ -2,10 +2,11 @@
 
 A Qt Quick window around the Markdown core of this repository
 (`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
-follows a change of the file, and takes its colors from the Omarchy theme.
+follows a change of the file, and takes its colors from the Omarchy theme. It is
+a beta: the About box, the changelog, and the GitHub release say so.
 
-Not here yet: settings, animated PNG pictures and SVG pictures that CSS animates
-(they show and do not move), and a diagram in a window of its own.
+Not here yet: settings, and animated PNG pictures and SVG pictures that CSS
+animates (they show and do not move).
 
 ## Build
 
@@ -14,13 +15,27 @@ the libraries of the core: harfbuzz, freetype, fontconfig, fribidi, libthai,
 libunibreak, cairo, and EGL.
 
 ```bash
-bin/build && build/markdown-preview ../samples/full.md
+bin/build && build/markdown-preview --new-window ../samples/full.md
 bin/test
 ```
 
 `-DCMAKE_CXX_FLAGS=-DFRAME_TIMES` prints for each frame how long the window
 waited for it, if it was the newest, if it had the right size, if it came
 with no copy, and where the page was.
+
+## Packages
+
+`packaging/arch/` is the recipe for Arch and what is based on it, such as
+Omarchy, and `snap/snapcraft.yaml` at the root of this repository is the one for
+the rest. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
+also publishes them (`.github/workflows/linux-release.yml`).
+
+The snap brings the Qt of Ubuntu 26.04 (6.10). In that version
+`QtSvg::DisableAnimations` crashes, so `SvgMotion::draw` avoids it before 6.12.
+
+The snap runs in a sandbox: it reads the files of your home folder that are not
+hidden, and it does not follow the Omarchy theme, so on Omarchy use the Arch
+package.
 
 ## How a frame gets to the screen
 
@@ -73,6 +88,14 @@ size). Everything else in `Main.qml` is there once and shows
   click on a file in the sidebar has "Open in new tab", in front.
 - An empty tab is always used first.
 - A file that is open already comes to the front, and does not open twice.
+- A folder that is dropped or opened shows in the sidebar.
+- A file or a folder that another program opens goes to the window that was used
+  last, as tabs in front. `OneWindow` hands it over on the session bus, and the
+  second program ends. If no window takes it within three seconds, or the window
+  waits for an answer about changes, the file gets a window of its own.
+  `--new-window` always gives one, and a launch with no file does too; such a
+  window still takes the files that come later. Without it a build that you test
+  hands its files to the installed app.
 - More files on the command line or in a drop get a tab each.
 - A new tab is empty, and the picker starts in the folder of the tab before.
 - After a tab closes, the one used before it shows, as in Zed.
@@ -93,15 +116,63 @@ border as far from that fill as the border of the block is from the page
 (`Theme::codeBlock`, `Theme::codePillBorder`). While editing, the language opens a list
 (`codelanguages.cpp`), and a name that is not in it can be typed.
 
+## Tables
+
+`TableTools.qml` shows Copy and Expand above the table under the pointer, out of the table,
+as the Mac app does: a pointer that comes down to a table finds it there, and it
+stays at the top of the view on a long table. Copy takes the Markdown.
+`src/pagetables.cpp` asks the core for the table and moves the edges of the
+columns: a drag gives a column another width, and stops at the width it had. A
+double click fits the column to its header. The widths are not saved.
+
+While editing, a handle (`TableHandle.qml`) shows on the top edge over the
+column under the pointer, and on the left edge beside the row. It selects the
+column or the row and opens its menu (`TableMenu.qml`): add, move, delete. The
+right-click menu on a cell has the same two menus. The core says which edits a
+cell has, and each one is one step of Undo. While a menu is open, the handles of
+other cells still show, so a click on one goes straight to its menu.
+
 ## Diagrams
 
-`DiagramTools.qml` shows the zoom and Copy on the diagram under the pointer, and
+`DiagramTools.qml` shows the zoom, Copy, and Expand on the diagram under the pointer, and
 `src/pagefigures.cpp` moves it as the Mac app does. Ctrl+wheel and a touchpad
 pinch zoom at the pointer, from 25 to 800 %, and leave the text size alone. A
 pinch that starts beside a diagram does nothing. While reading, a drag moves the
 drawing, and a double click makes it twice as large, or 100 % again. The wheel
 alone scrolls the page. Copy takes the source of the diagram.
 The pills have the color of the page, as the frame of a diagram has.
+
+## The viewer
+
+Expand opens a table, a picture, or a diagram alone and large, in one window for
+all three (`Viewer.qml`): the next one takes the place of the one before. It is
+in the pill of each, a double click on a picture does the same while reading,
+and the right-click menu has it for a table. A picture that is a link still
+follows its link, and its pill has Expand. A picture smaller than 96 by 64
+points has no pill.
+
+- It is a window and not a layer over the page, as on the Mac: on Hyprland the
+  document is often in a tile of half the screen, and a layer could not be
+  larger than that. It is a dialog of the document window, so Hyprland floats it
+  in the middle and the tiles stay where they are.
+- It does not grow from its place in the page as on the Mac: on Wayland a
+  program does not know where its windows are.
+- It opens at the size it was closed with, the first time at 16:9 in 90 % of the
+  screen. Escape leaves full screen first, and then closes it.
+- It has no close button of its own: the desktop draws the window frame, and with
+  `hyprbars` on Hyprland there would be two. Q and Ctrl+W also close it.
+- A table is a second `MarkdownPage` with only the Markdown of that table, at
+  the full width (`fillsWidth`). It starts at the text size of the document, and
+  a zoom in it changes only that window. Its links resolve against the document
+  it came from (`partOf`); one that opens in front also closes the viewer, which
+  would cover it.
+- A picture and a diagram are in `PictureCanvas`: smaller when they do not fit,
+  and else at their own size. The wheel and a pinch zoom at the pointer, a drag
+  moves, and a double click makes it twice as large or fits it again.
+- `Drawing` records a diagram once with Cairo. Each zoom draws the part in view
+  again on a thread, and the frame before it is stretched until then. So the
+  viewer keeps its diagram, with the ink and the paper it had, when the document or the theme
+  changes.
 
 ## Pictures
 
@@ -152,14 +223,65 @@ after the first file, whether to take over, and never does so by itself. The
 menu has the same choice later. `DefaultApp` reads and changes it with
 `xdg-mime`.
 
+## Usage data
+
+`UsageReport` (`src/usagereport.cpp`) counts the installations in use, as
+`UsageAnalyticsReporter` does on the Mac, with the same event (`app became
+active`) in the same PostHog project. At most once in a UTC day, a second after
+a window with a file became active, it sends: a random identifier of the installation, the
+version of the app, `platform` (`linux`), the distribution and its version
+(`ID` and `VERSION_ID` of `os-release`, or `rolling`), the kernel (`7.3`), the
+desktop (`XDG_CURRENT_DESKTOP`), the display server, the version of Qt, the
+package (`snap` or `system`), the architecture, the
+region of the locale, and the language. Nothing of a document, no file name, and
+no host name. It turns off GeoIP and the person profile of PostHog.
+
+- "Share anonymous usage data" in the menu turns it off, and `DO_NOT_TRACK=1`
+  in the environment does too. The row shows only in a build that can send.
+  An empty window has no menu, so it sends nothing.
+- Another window can change the choice, so the menu reads it again when it
+  opens, and the row sets what it does not show: a row that is out of date
+  never turns the report on. An event that waits for the certificates is
+  dropped when the choice is off by then.
+- An event is sent only after its day is saved, or each window would send one.
+  The day is read under the lock of the file, and an event that still waits when
+  the day ends is dropped, or that window could send a second one for the new day.
+- The names of the distribution and of the desktop are free text, so only 40
+  plain characters of them are sent. In a snap, `/etc/os-release` is that of
+  the base, and the one of the system is under `/var/lib/snapd/hostfs`.
+- It sends by a plain POST with Qt, as the Mac does, and with no PostHog
+  library. The certificates of the system are read on a thread first.
+- The choice, the identifier, and the day of the last event are in
+  `markdown-preview/usage.conf` in the config folder. Each window is a program
+  of its own, so the one that writes the day there is the one that sends.
+- A build has no token and sends nothing, unless `POSTHOG_PROJECT_TOKEN` is in
+  the environment of the first `cmake`, or in the file `linux/posthog-token`,
+  which git ignores. Never put the token in a tracked file.
+  `linux-release.yml` gives it to the packages of a tag, from the secret
+  `POSTHOG_PROJECT_TOKEN`. A package that somebody builds from the AUR recipe
+  has none.
+- The tests and a screenshot run (`OMARCHY_LOOK_SCREENSHOT`) send nothing.
+
+## The About box
+
+The menu opens it. It shows the version, which is the one in `CMakeLists.txt`,
+and the same links as the About pane of the Mac app.
+
 ## Things that are easy to break
 
+- The keys of the document window also work in a window that belongs to it, so
+  the viewer takes each key before them (`Keys.onShortcutOverride`) and has no
+  `Shortcut` of its own.
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its
   connection, and `abort` then leaves the connection open.
 - An item that is hidden keeps the keys, so `Main.qml` gives them to the page
   when the tab changes.
 - The outline gets the headings only while it shows: 15,000 of them take 90 ms
   at each change of the tab.
+- A thread of the app that calls the core ends with `mdcore_thread_end`, or 4 MB
+  stay for each closed tab that had a diagram.
+- glibc keeps the memory of closed tabs for the app, so `Tabs` gives it back to
+  the system half a second after the last one closed.
 - The core answers no question while it draws, so the heading of the page and
   the code block under the pointer are looked up after a frame.
 - The last headings of a page cannot come to its top, so a jump marks its
@@ -167,7 +289,8 @@ menu has the same choice later. `DefaultApp` reads and changes it with
 - The page has whole pixels of the screen, or text blurs at 125 and 150 %.
 - Qt rounds the movement of a touchpad to whole points. On Wayland the angle
   is the same movement in twelfths of a point, so `ScrollMotion` takes the
-  rest from it. Its speeds and its friction are those of GTK 4.
+  rest from it. Its speeds are those of Zed on Linux, and as there the page
+  stops when the fingers lift.
 - Programs save in steps, or put a new file in the place of the old one, and
   a theme or a font changes through a symlink. So the folders are watched
   too, a watch is set again after each change, and a file that is gone keeps
@@ -182,7 +305,9 @@ menu has the same choice later. `DefaultApp` reads and changes it with
 
 The tests need two monospace families. `.github/workflows/linux-app.yml` builds
 and tests the app in a clean Arch container, where a compiler warning is an
-error.
+error. It keeps `libmdcore.a` in a cache by the hash of the core's source, and
+touches the fetched library, because `build.sh` builds again when a source
+file is newer than the library.
 
 ## Shortcuts
 
@@ -223,6 +348,10 @@ they are text, and the keys with Ctrl do the same.
 | F10 | Menu |
 | F1, or ? | Show or hide the shortcuts |
 | Ctrl+Q, or Q | Quit |
+
+In the viewer: Escape, Q, or Ctrl+W closes it, F or F11 is full screen, + − 0
+zoom, Space fits a picture or a diagram again, and Ctrl+C copies. A table scrolls
+with the keys of the page.
 
 The icons in `src/LineIcon.qml` are from [Lucide](https://lucide.dev) 1.96.0, at 60 %
 so that their lines are 1.2 px (`licenses/lucide.txt`). Those of the
