@@ -298,8 +298,8 @@ Things that cost time before:
   Odin, and lets Xcode resolve the packages, because `Package.resolved` is
   not in the repository. It also sets the language of the machine to
   English: the machine prefers every language, and with Dutch, Turkish,
-  Catalan, or Romanian in that list a test of `text.Widths` fails (#972, an
-  open fault of the core). After a build that works, `ci_post_xcodebuild.sh`
+  Catalan, or Romanian in that list a font keeps more words, which a test
+  of `layout/tables_test.odin` counts (`guide/tables.md`). After a build that works, `ci_post_xcodebuild.sh`
   runs the checks that the workflow names in its `MDP_CHECKS` variable:
   `swift` (the Swift tests and the two Python tests) and `core`
   (`markdown-core/test.sh`), at the same time; the log has each one when it

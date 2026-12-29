@@ -107,14 +107,23 @@ These came from the maintainer. Do not undo one without asking.
     to the words that a font keeps: a table with more words of the
     third kind than `WORDS_MOST` shapes a word again after the words
     of the font were cleared.
-    Open fault (#972): when Dutch, Turkish, Catalan, or Romanian is a
-    preferred language of the Mac, the text system splits a line
-    between a Cyrillic or Greek word and the Latin text after it, and
-    a quote mark at that place loses its kerning with the next
-    letter. The shaped text is then up to 1 point wider than the sum
-    (`Привет “quoted”`: 6.650 for the mark, not 5.625). To see it:
-    `defaults write <name of the test program> AppleLanguages -array
-    en nl`, and run the tests of `src/text`.
+    With Dutch, Turkish, Catalan, or Romanian as a preferred language
+    of the Mac, the text system splits a line in the font of the
+    system before the first letter of another script, and a mark
+    before that letter loses its kerning (`Привет “quoted”` is 1
+    point wider). Such a text is then one `Word` with its spaces,
+    shaped as a whole and kept (`font_splits_scripts`, which asks for
+    one pair, Cyrillic and Latin; #972). Not a width of the word in its context: a line of
+    Greek and Latin splits only when something else in it needs it (a
+    "—", a ":", an "fi", a Cyrillic letter). Not a language on the
+    text either: it changes the font of Han characters and the forms
+    of the reader's language. `test.sh` runs the tests of `src/text`
+    with Dutch too: `defaults write` sets the languages of a program
+    by the name of its file. On Linux `scripts_of` starts again at
+    each space: the marks at the start of a word have the script of
+    its first letter, and a mark inside a word the one of the letter
+    before it. So a word is the same alone and in a line; a change of
+    that needs `font_splits_scripts` on Linux too.
     Not the sum of the advances of the glyphs, which is another
     number. Shaped as a cell: what `widths_measure` refuses, a cell of
     more than `TABLE_CELL_MOST` bytes, each cell of a table with a

@@ -171,7 +171,7 @@ test_what_has_no_width_with_no_shaping :: proc(t: ^testing.T) {
 // placed by the glyphs beside them.
 @(test)
 test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t: ^testing.T) {
-	WORDS := []string{"a", "To", "Wave", "AV", "12:30", "To:", "V:V", "10:45:07", "über", "señor", "naïve", "Привет", "мир", "ТОЛСТОЙ", "βήτα", "日本語", "中文", "한국어", "🙂", "✅", "👨‍👩‍👧‍👦", "é", "x²", "→", "“quoted”", "…", "—", "office", "fi", "ﬁ", "ไทย", "1,234.50", "a/b"}
+	WORDS := []string{"a", "To", "Wave", "AV", "12:30", "To:", "V:V", "10:45:07", "über", "señor", "naïve", "Привет", "мир", "ТОЛСТОЙ", "βήτα", "日本語", "中文", "한국어", "🙂", "✅", "👨‍👩‍👧‍👦", "é", "x²", "→", "“quoted”", "“Привет”", "“βήτα”", "(To)", "\"AV\"", "«Apple»", "“12", "(Հայերեն)", "“ქართული”", "…", "—", "office", "fi", "ﬁ", "ไทย", "1,234.50", "a/b"}
 	fonts := widths_fonts()
 	defer release(fonts)
 	state := rand.create(23)
@@ -181,6 +181,7 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 		if hand_writing(font) {
 			continue
 		}
+		splits := font_splits_scripts(font)
 		w := widths_create(font)
 		defer widths_destroy(w)
 		for _ in 0 ..< 300 {
@@ -194,7 +195,10 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 			s := strings.to_string(b)
 			each := make([]Advance, len(s), context.temp_allocator)
 			width, ok := widths_measure(w, s, each)
-			testing.expect(t, ok, s)
+			if !ok {
+				testing.expect(t, splits && len(s) > WORD_BYTES_MOST && script_turns_after_mark(s), s)
+				continue
+			}
 			shaped := f64(text_width(s, font))
 			texts += 1
 			most = max(most, abs(width - shaped))
@@ -207,9 +211,19 @@ test_words_that_are_shaped_one_time_give_the_width_of_the_shaped_text :: proc(t:
 		}
 		words += len(w.words)
 		// Not more words than the list has, for 300 texts.
-		testing.expect(t, len(w.words) <= len(WORDS))
+		testing.expect(t, splits || len(w.words) <= len(WORDS))
 	}
 	testing.expect(t, texts > 4000 && words > 300, fmt.tprintf("%d texts, %d words, %v points at most", texts, words, most))
+}
+
+@(test)
+test_which_texts_have_a_mark_before_a_letter_of_another_script :: proc(t: ^testing.T) {
+	for s in ([]string{"Привет “quoted”", "quoted “Привет”", "βήτα (To)", "мир 12:30 — “To”", "Привет“quoted”", "日本語 “quoted”", "мир 1C"}) {
+		testing.expect(t, script_turns_after_mark(s), s)
+	}
+	for s in ([]string{"", "“quoted”", "Привет quoted", "Привет “мир”", "über “quoted”", "“Привет” 12:30", "“Привет” quoted"}) {
+		testing.expect(t, !script_turns_after_mark(s), s)
+	}
 }
 
 // A contextual character (the ":" of the font of the system) between
