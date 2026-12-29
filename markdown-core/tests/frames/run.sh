@@ -6,7 +6,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 CORE="$HERE/../.."
 mkdir -p "$OUT/lib" "$OUT/pictures"
 rm -f "$OUT"/pictures/*.png "$OUT"/pictures/*.pdf
-"$CORE/build.sh" "$OUT/lib"
+MDCORE_OPTIMIZATION="${MDCORE_OPTIMIZATION:-none}" "$CORE/build.sh" "$OUT/lib"
 cc -O1 -Wall -Wno-unused-parameter -I"$CORE/include" "$HERE/frames.c" "$OUT/lib/libmdcore.a" \
     $(pkg-config --cflags --libs cairo cairo-pdf cairo-ft egl glesv2 harfbuzz fontconfig freetype2 fribidi libthai) \
     -lunibreak -lm -lpthread -ldl -o "$OUT/frames"
