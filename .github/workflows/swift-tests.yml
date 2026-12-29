@@ -2,17 +2,33 @@ name: Swift Tests
 
 on:
   pull_request:
-    paths-ignore:
-      - server/share-worker/**
+    paths:
+      - md-preview/**
+      - quick-look/**
+      - tests/**
+      - samples/**
+      - .github/workflows/swift-tests.yml
   push:
     branches: [main]
-    paths-ignore:
-      - server/share-worker/**
+    paths:
+      - md-preview/**
+      - quick-look/**
+      - tests/**
+      - samples/**
+      - .github/workflows/swift-tests.yml
+
+concurrency:
+  group: swift-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   test:
     name: swift test
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

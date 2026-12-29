@@ -62,7 +62,9 @@ Do these without being asked, in order:
    code. In a stack, run it on each PR before you start the code of the next
    one: a fix found later in a lower PR has to be merged up through every PR
    above it. Do not save it for one run over the whole stack.
-2. Run the checks CI runs (`.github/workflows/swift-tests.yml`), plus an app build:
+2. Run the checks CI runs for the macOS app (`.github/workflows/swift-tests.yml`
+   and `macos-app.yml`; each workflow runs only for a PR that changes its
+   folders, so a PR with no check from one of them is not a failure):
    ```bash
    swift test --package-path tests/swift-tests --parallel
    python3 tests/test-mode-transitions.py

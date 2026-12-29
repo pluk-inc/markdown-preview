@@ -1,0 +1,50 @@
+name: macOS app
+
+on:
+  pull_request:
+    paths:
+      - md-preview/**
+      - md-preview.xcodeproj/**
+      - quick-look/**
+      - quick-look-web-pictures/**
+      - markdown-core/**
+      - Info.plist
+      - Version.xcconfig
+      - .github/workflows/macos-app.yml
+  push:
+    branches: [main]
+    paths:
+      - md-preview/**
+      - md-preview.xcodeproj/**
+      - quick-look/**
+      - quick-look-web-pictures/**
+      - markdown-core/**
+      - Info.plist
+      - Version.xcconfig
+      - .github/workflows/macos-app.yml
+
+concurrency:
+  group: macos-app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: app build
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Odin
+        run: brew install odin
+
+      - name: Build the app and the Quick Look extension
+        run: |
+          xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO build
