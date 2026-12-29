@@ -35,8 +35,10 @@ def source_path(path):
 
 def read_tree(root, revision=None):
     if revision:
+        moved = subprocess.run(["git", "cat-file", "-e", f"{revision}:macos/md-preview"], cwd=root, capture_output=True)
+        tree_of_app = f"{revision}:macos" if moved.returncode == 0 else revision
         archive = subprocess.check_output(
-            ["git", "archive", revision, "md-preview", "quick-look"], cwd=root
+            ["git", "archive", tree_of_app, "md-preview", "quick-look"], cwd=root.parent
         )
         with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
             return {
