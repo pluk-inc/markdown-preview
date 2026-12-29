@@ -2683,7 +2683,7 @@ not rewrite the history.
   runs the Linux jobs on amd64 only, and `main` on arm64 too.
 - **2026-12-29** — The tests on Xcode Cloud start after the build of one
   small service (scheme `macos-tests`), not of the app; the app is built
-  for each push to `main`.
+  for a release pull request and for `main`.
 - **2026-12-29** — The tests of paper and of the frames build the library
   with no optimization (`MDCORE_OPTIMIZATION`): `test.sh` on a Mac goes
   from about 100 s to 30 s.
@@ -2691,3 +2691,5 @@ not rewrite the history.
   the Linux jobs (`.github/containers/core-linux/`), published from `main`.
   The jobs do not use it yet.
 - **2026-12-29** — The Linux jobs of the core run in that image.
+- **2026-12-29** — The app build on Xcode Cloud starts for a push to `main`
+  only, not for a release pull request: the `main` below it has a build.
