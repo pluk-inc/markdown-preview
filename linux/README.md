@@ -244,6 +244,8 @@ no host name. It turns off GeoIP and the person profile of PostHog.
   never turns the report on. An event that waits for the certificates is
   dropped when the choice is off by then.
 - An event is sent only after its day is saved, or each window would send one.
+  The day is read under the lock of the file, and an event that still waits when
+  the day ends is dropped, or that window could send a second one for the new day.
 - The names of the distribution and of the desktop are free text, so only 40
   plain characters of them are sent. In a snap, `/etc/os-release` is that of
   the base, and the one of the system is under `/var/lib/snapd/hostfs`.

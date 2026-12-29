@@ -95,14 +95,15 @@ void UsageReport::appBecameActive() {
         m_soon.start();
 }
 
-void UsageReport::report(qint64 day) {
-    if (m_day == day || !enabled())
+void UsageReport::report(const std::function<qint64()> &clock) {
+    if (m_day == clock() || !enabled())
         return;
     QString installation;
+    qint64 day = -1;
     const bool saved = change([&](QSettings &settings) {
         if (!settings.value("enabled", true).toBool())
             return;
-        m_day = day;
+        m_day = day = clock();
         if (settings.value("day", -1).toLongLong() == day)
             return;
         installation = settings.value("installation").toString();
@@ -127,8 +128,8 @@ void UsageReport::report(qint64 day) {
     request.setTransferTimeout(10s);
     QtFuture::makeReadyVoidFuture()
         .then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); })
-        .then(this, [this, request, body] {
-            if (!enabled())
+        .then(this, [this, request, body, clock, day] {
+            if (clock() != day || !enabled())
                 return;
             auto *network = new QNetworkAccessManager(this);
             connect(network->post(request, body), &QNetworkReply::finished, network, &QObject::deleteLater);

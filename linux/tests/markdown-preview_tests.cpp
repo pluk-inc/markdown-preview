@@ -46,6 +46,10 @@
 
 namespace {
 
+std::function<qint64()> on(qint64 day) {
+    return [day] { return day; };
+}
+
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
@@ -766,7 +770,7 @@ private slots:
         QCoreApplication::setApplicationVersion(APP_VERSION);
         UsageReport first(token, file, server.address());
         QVERIFY(first.available() && first.enabled());
-        first.report(100);
+        first.report(on(100));
         QTRY_COMPARE(server.events.size(), 1);
         const QJsonObject event = server.events.constFirst(), properties = event.value("properties").toObject();
         QVERIFY(server.heads.constFirst().startsWith("POST /i/v0/e/ "));
@@ -787,11 +791,11 @@ private slots:
         QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()));
 
         UsageReport second(token, file, server.address());
-        second.report(100);
-        first.report(100);
+        second.report(on(100));
+        first.report(on(100));
         QTest::qWait(200);
         QCOMPARE(server.events.size(), 1);
-        second.report(101);
+        second.report(on(101));
         QTRY_COMPARE(server.events.size(), 2);
         QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
 
@@ -799,8 +803,8 @@ private slots:
         second.setEnabled(false);
         QCOMPARE(changed.size(), 1);
         QVERIFY(!first.enabled());
-        first.report(102);
-        second.report(102);
+        first.report(on(102));
+        second.report(on(102));
         QTest::qWait(200);
         QCOMPARE(server.events.size(), 2);
         first.setEnabled(true);
@@ -808,6 +812,18 @@ private slots:
         QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
         first.appBecameActive();
         QVERIFY(!first.findChild<QTimer *>()->isActive());
+
+        qint64 now = 103;
+        const auto clock = [&now] { return now; };
+        second.report(clock);
+        now = 104;
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 3);
+        second.report(clock);
+        QTRY_COMPARE(server.events.size(), 4);
+        first.report(clock);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 4);
     }
 
     void reportsNoUseWithoutATokenOrAgainstDoNotTrack() {
@@ -821,7 +837,7 @@ private slots:
         for (UsageReport *report : {&none, &wrong, &refused}) {
             QVERIFY(!report->available() && !report->enabled());
             report->setEnabled(true);
-            report->report(100);
+            report->report(on(100));
             report->appBecameActive();
             QVERIFY(!report->findChild<QTimer *>()->isActive());
         }

@@ -27,7 +27,7 @@ public:
     void setEnabled(bool enabled);
     Q_INVOKABLE void look() { emit enabledChanged(); }
     Q_INVOKABLE void appBecameActive();
-    void report(qint64 day = today());
+    void report(const std::function<qint64()> &clock = today);
 
     static QString builtInToken();
     static qint64 today();
