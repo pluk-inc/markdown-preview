@@ -40,6 +40,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+
       - name: Install Odin
         run: brew install odin
 
