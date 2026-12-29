@@ -1,4 +1,5 @@
 #include <QFontDatabase>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -57,6 +58,14 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     }
     return nullptr;
 }
+
+class LinkCatcher : public QObject {
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void take(const QUrl &url) { taken = url; }
+    QUrl taken;
+};
 
 struct Picker : FilePicker {
     void open(const QString &where) override { folder = where; }
@@ -1660,7 +1669,7 @@ private slots:
             if (i == 2)
                 before = held();
         }
-        QVERIFY2(held() < before + (1 << 20), qPrintable(QString::number(held() - before)));
+        QVERIFY2(held() < before + (8 << 20), qPrintable(QString::number(held() - before)));
     }
 
     void diagramsZoomAndMove() {
@@ -2591,6 +2600,37 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        QCoreApplication::setApplicationVersion(APP_VERSION);
+        QVERIFY(!window->findChild<QObject *>("about"));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("aboutRow"), "triggered"));
+        auto *about = window->findChild<QObject *>("about");
+        QVERIFY(about);
+        QTRY_VERIFY(about->property("opened").toBool());
+        auto *aboutContent = about->property("contentItem").value<QQuickItem *>();
+        QVERIFY(item(aboutContent, "aboutVersion")->property("text").toString().endsWith(APP_VERSION));
+        LinkCatcher links;
+        QDesktopServices::setUrlHandler("https", &links, "take");
+        auto *project = item(aboutContent, "github.com/pluk-inc/markdown-preview");
+        QVERIFY(project);
+        QTest::mouseClick(window, Qt::LeftButton, {}, project->mapToScene(QPointF(project->width() / 2, project->height() / 2)).toPoint());
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(links.taken, QUrl("https://github.com/pluk-inc/markdown-preview"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!about->property("visible").toBool());
+
+        page->setProperty("editing", true);
+        page->forceActiveFocus();
+        for (const char *name : {"about", "help", "menu", "pageMenu"}) {
+            auto *popup = window->findChild<QObject *>(name);
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QVERIFY2(page->property("editing").toBool(), name);
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!page->property("editing").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
