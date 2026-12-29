@@ -310,14 +310,19 @@ Things that cost time before:
   build), and by hand (Xcode: Integrate > md-preview > Start Build). The
   folders are set in the workflow, not in the repository: for a change
   of only the project file or `ci_scripts/`, start it by hand. The Swift
-  tests cannot run there without the build before them, so one run is
-  about 9 minutes of the 25 hours a month.
-- No GitHub job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
-  "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
-  the tests of the core that work there, and "core pictures" compares
-  the frames of `samples/` with the pictures in `tests/frames/`. After a
-  change of the look of the page, or of a sample, make them again
-  (`guide/linux.md`).
+  tests cannot run there without the build before them. The two checks
+  run at the same time, and the log has each one when it ends.
+- No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a
+  job often waited 7 to 20 minutes for one, or got none. On Linux, "core
+  test" runs the tests of the core that work there, and "core pictures"
+  compares the frames of `samples/` with the pictures in `tests/frames/`.
+  After a change of the look of the page, or of a sample, make them again
+  (`guide/linux.md`). A pull request runs them on amd64 only; arm64 runs
+  after the merge, on `main`.
+- `test.sh` builds the tests of `extensions/syntax` with `-o:speed`: the
+  grammars read whole files, and with no optimization that package set
+  the time of the script (40 s against 18 s on a Mac). For each other
+  package the optimized build takes longer than the time that it saves.
 
 ## Numbers
 

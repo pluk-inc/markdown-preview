@@ -54,6 +54,14 @@ the classes that cover your change, then the full suite once.
 swift test --package-path tests/swift-tests --parallel --filter 'MarkdownHTMLRenderTests|MarkdownTOCTests'
 ```
 
+Before you write a test, find the tests that cover the same behaviour: search
+for the function or the behaviour in `tests/swift-tests/Tests`, in the
+`*_test.odin` files of `markdown-core/`, and in `linux/tests`. Add your case to
+one of them, or change the one that your work made stale. Write a new test
+only for behaviour that no test covers, and remove a test that another one
+makes redundant. Every test runs on every push, and the maintainer waits for
+all of them before the next push.
+
 To look at the app without taking the user's screen, mouse, or focus, drive it
 with Cua Driver (`brew install --cask cuadriver`; the `cua-driver` MCP server,
 or `cua-driver call <tool> '<json>'`; `get_guide` has its own instructions).

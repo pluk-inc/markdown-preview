@@ -24,21 +24,15 @@ permissions:
 
 jobs:
   test:
-    name: core ${{ matrix.check }} (${{ matrix.target.arch }})
-    runs-on: ${{ matrix.target.runner }}
+    name: core ${{ matrix.check }} (${{ matrix.target }})
+    runs-on: ${{ matrix.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     container: ubuntu:26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         check: [test, pictures]
-        target:
-          - arch: amd64
-            runner: ubuntu-24.04
-            sha256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            sha256: 5bdba22447ea46a99765235e401c2ad83930f967f987aab1531ed76c3aa7ea3b
+        target: ${{ fromJSON(github.event_name == 'push' && '["amd64", "arm64"]' || '["amd64"]') }}
     env:
       ODIN: dev-2026-11
     steps:
@@ -56,8 +50,12 @@ jobs:
 
       - name: Install Odin
         run: |
-          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-${{ matrix.target.arch }}-$ODIN.tar.gz"
-          echo "${{ matrix.target.sha256 }}  /tmp/odin.tar.gz" | sha256sum -c
+          curl -fsSL -o /tmp/odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$ODIN/odin-linux-${{ matrix.target }}-$ODIN.tar.gz"
+          case "${{ matrix.target }}" in
+            amd64) SHA256=65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618 ;;
+            arm64) SHA256=5bdba22447ea46a99765235e401c2ad83930f967f987aab1531ed76c3aa7ea3b ;;
+          esac
+          echo "$SHA256  /tmp/odin.tar.gz" | sha256sum -c
           mkdir /opt/odin
           tar -xzf /tmp/odin.tar.gz -C /opt/odin --strip-components=1
           echo /opt/odin >> "$GITHUB_PATH"
@@ -74,6 +72,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: frames-${{ matrix.target.arch }}
+          name: frames-${{ matrix.target }}
           path: /tmp/frames/pictures
           if-no-files-found: ignore
