@@ -381,6 +381,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
         QTest::qWait(50);
         QCOMPARE(place(app.files.currentRow()), -1000.0);
+        app.files.setFavorite(dir.filePath("root/f2"), true);
+        QTest::qWait(50);
+        QCOMPARE(place(0), 0.0);
         app.tabs.open(dir.filePath("root/a.md"));
         QTRY_VERIFY(place(app.files.currentRow()) >= 0 && place(app.files.currentRow()) <= list->height() - 28);
         QCOMPARE(app.warnings, QStringList());
@@ -1700,7 +1703,7 @@ private slots:
         app.tabs.open(dir.filePath("first.md"));
         const auto held = [] { return mallinfo2().uordblks + mallinfo2().hblkhd; };
         size_t before = 0;
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 13; ++i) {
             const QString path = dir.filePath(QString::number(i) + ".md");
             QVERIFY(write(path, "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n"));
             app.tabs.open(path, {}, true);

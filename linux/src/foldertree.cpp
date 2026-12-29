@@ -36,7 +36,7 @@ FolderTree::FolderTree(FolderPlaces &places, FilePicker *picker, QObject *parent
         connect(m_picker, &FilePicker::folderSelected, this, [this](const QUrl &url) { showFolder(url.toLocalFile()); });
     connect(&m_places, &FolderPlaces::favoritesChanged, this, [this] {
         emit favoriteChanged();
-        if (m_current.isEmpty() || !isBelow(m_current, m_root))
+        if (m_current.isEmpty() || !isBelow(m_current, m_root) || rootFor(m_current) == m_root)
             return;
         setRoot(rootFor(m_current));
         reveal();
