@@ -30,6 +30,10 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   reach the screen for a window that is not in front, and its callbacks
   stopped with a transparent layer. `CVDisplayLink` is deprecated since
   macOS 15, so the build has warnings for it.
+- `isFlipped` of the page and of the views around it is `nonisolated`:
+  the performance HUD of Metal (`MTL_HUD_ENABLED=1`) reads the safe area
+  of the view on a queue of Metal, and AppKit asks each view up the
+  tree. A getter of the main actor ends the app there (#981).
 - Frames run off the main thread, and the layout that they need runs
   in them. A draw can wait for a
   drawable and can make glyph bitmaps, and on the main thread that held

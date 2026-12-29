@@ -2,6 +2,7 @@ package text
 
 import "../base"
 import "core:strings"
+import "core:unicode"
 import "core:unicode/utf8"
 
 // The first and the number of the characters that `Widths` knows: the
@@ -63,6 +64,7 @@ Widths :: struct {
 	// A text in the font was not as wide as its sum: no text of the
 	// font is measured here.
 	distrusted:      bool,
+	splits_scripts:  Maybe(bool),
 	// The width of each character alone.
 	single:          [WIDTHS_COUNT]f64,
 	// For each first character, made when a text has it: what each pair
@@ -197,13 +199,30 @@ SPACE :: ' ' - WIDTHS_FIRST
 // shaped text, which is kept (`Word`). False for text that this cannot
 // measure: a word with a byte that is no character (a line break, a
 // tab), and a word that has no sum and is too long or of a script
-// from right to left.
+// from right to left. A text with a mark before a letter of another
+// script is one word, with its spaces, in a font that splits them
+// (`font_splits_scripts`).
 widths_measure :: proc(w: ^Widths, s: string, each: []Advance = nil) -> (width: f64, ok: bool) {
 	if w.distrusted {
 		return 0, false
 	}
 	if sum, _, summed := widths_sum(w, s, {last = -1}, -1, each); summed {
 		return sum, true
+	}
+	if (w.splits_scripts.? or_else true) && script_turns_after_mark(s) {
+		if w.splits_scripts == nil {
+			w.splits_scripts = font_splits_scripts(w.font)
+		}
+		if w.splits_scripts.? {
+			whole := widths_word(w, s, left = false, right = false) or_return
+			for &byte in each {
+				byte = {fixed = true}
+			}
+			if each != nil {
+				each[0].single = whole.width
+			}
+			return whole.width, true
+		}
 	}
 	at := Sum_Place {
 		last = -1,
@@ -242,6 +261,49 @@ widths_measure :: proc(w: ^Widths, s: string, each: []Advance = nil) -> (width: 
 		i = end
 	}
 	return width, true
+}
+
+@(private)
+Script :: enum u8 {
+	None,
+	Latin,
+	Greek,
+	Cyrillic,
+	Other,
+}
+
+@(private)
+script_of :: proc(char: rune) -> Script {
+	if !unicode.is_letter(char) {
+		return .None
+	}
+	switch char {
+	case 0 ..= 0x2af, 0x1e00 ..= 0x1eff, 0x2c60 ..= 0x2c7f, 0xa720 ..= 0xa7ff, 0xfb00 ..= 0xfb06:
+		return .Latin
+	case 0x370 ..= 0x3ff, 0x1f00 ..= 0x1fff:
+		return .Greek
+	case 0x400 ..= 0x52f, 0x1c80 ..= 0x1c8f, 0xa640 ..= 0xa69f:
+		return .Cyrillic
+	}
+	return .Other
+}
+
+@(private)
+script_turns_after_mark :: proc(s: string) -> bool {
+	last: Script
+	mark := false
+	for char in s {
+		script := script_of(char)
+		if script == .None {
+			mark = char != ' '
+			continue
+		}
+		if mark && last != .None && script != last {
+			return true
+		}
+		last, mark = script, false
+	}
+	return false
 }
 
 // What a sum goes on from: the character before the place, for its
