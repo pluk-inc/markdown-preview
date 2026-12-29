@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work, looks wrong, or crashes
+labels: [bug]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS
+        - Linux
+        - macOS and Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Markdown Preview version
+      description: The About window shows it.
+      placeholder: 0.0.79 (83)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The version of macOS, or the Linux distribution, the desktop, and the package (Arch or snap).
+      placeholder: macOS 27.2, or Omarchy with Hyprland, Arch package
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happens, and how to make it happen
+      description: Add the Markdown text that shows the problem, if you can share it. A screenshot helps too.
+      placeholder: |
+        1. Open …
+        2. Press …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A crash report, or the renderer if you changed it (Settings → Advanced on macOS).
