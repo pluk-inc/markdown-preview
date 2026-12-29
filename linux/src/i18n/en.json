@@ -2,6 +2,7 @@
   "%1 changed on disk": "%1 changed on disk",
   "%1 is not UTF-8 text, so it cannot be edited here": "%1 is not UTF-8 text, so it cannot be edited here",
   "%1 is too large to show": "%1 is too large to show",
+  "About Markdown Preview": "About Markdown Preview",
   "Add link": "Add link",
   "Add to Favorites": "Add to Favorites",
   "Add “%1” to Favorites": "Add “%1” to Favorites",
@@ -13,6 +14,7 @@
   "Body text": "Body text",
   "Bold": "Bold",
   "Bulleted list": "Bulleted list",
+  "Buy Me a Coffee": "Buy Me a Coffee",
   "Cancel": "Cancel",
   "Change the text size": "Change the text size",
   "Changed on disk": "Changed on disk",
@@ -27,6 +29,7 @@
   "Could not save %1: %2": "Could not save %1: %2",
   "Cut": "Cut",
   "Details": "Details",
+  "Discord community": "Discord community",
   "Done": "Done",
   "Don’t save": "Don’t save",
   "Don’t wrap lines": "Don’t wrap lines",
@@ -37,6 +40,7 @@
   "Find": "Find",
   "Find a language": "Find a language",
   "Find only at the start of words": "Find only at the start of words",
+  "GitHub project": "GitHub project",
   "Go to a tab": "Go to a tab",
   "Go to the top or the end": "Go to the top or the end",
   "Heading": "Heading",
@@ -115,8 +119,10 @@
   "Untitled": "Untitled",
   "Use the other version": "Use the other version",
   "Use “%1”": "Use “%1”",
+  "Version %1": "Version %1",
   "Wrap lines": "Wrap lines",
   "Your changes are lost if you don’t save them.": "Your changes are lost if you don’t save them.",
   "Zoom in": "Zoom in",
-  "Zoom out": "Zoom out"
+  "Zoom out": "Zoom out",
+  "© 2026 Pluk. MIT License": "© 2026 Pluk. MIT License"
 }

@@ -152,6 +152,11 @@ after the first file, whether to take over, and never does so by itself. The
 menu has the same choice later. `DefaultApp` reads and changes it with
 `xdg-mime`.
 
+## The About box
+
+The menu opens it. It shows the version, which is the one in `CMakeLists.txt`,
+and the same links as the About pane of the Mac app.
+
 ## Things that are easy to break
 
 - `QNetworkReply::disconnect()` with no receiver also cuts the reply from its

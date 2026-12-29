@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="AboutBox.qml">AboutBox.qml</file>
         <file alias="AskBox.qml">AskBox.qml</file>
         <file alias="CodeTools.qml">CodeTools.qml</file>
         <file alias="CopyButton.qml">CopyButton.qml</file>
@@ -18,6 +19,7 @@
         <file alias="FindField.qml">FindField.qml</file>
         <file alias="Toolbar.qml">Toolbar.qml</file>
         <file alias="LineIcon.qml">LineIcon.qml</file>
+        <file alias="ModalBox.qml">ModalBox.qml</file>
         <file alias="MenuLine.qml">MenuLine.qml</file>
         <file alias="MenuRow.qml">MenuRow.qml</file>
         <file alias="PageMenu.qml">PageMenu.qml</file>
@@ -29,7 +31,7 @@
         <file alias="SidebarRow.qml">SidebarRow.qml</file>
         <file alias="SlimScrollBar.qml">SlimScrollBar.qml</file>
         <file alias="WordButton.qml">WordButton.qml</file>
-        <file alias="markdown-preview.svg">../share/markdown-preview.svg</file>
+        <file alias="markdown-preview.png">../share/markdown-preview.png</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
     </qresource>

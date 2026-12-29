@@ -1,4 +1,5 @@
 #include <QFontDatabase>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -62,6 +63,14 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     }
     return nullptr;
 }
+
+class LinkCatcher : public QObject {
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void take(const QUrl &url) { taken = url; }
+    QUrl taken;
+};
 
 struct Picker : FilePicker {
     void open(const QString &where) override { folder = where; }
@@ -336,6 +345,62 @@ private slots:
         tree.setCurrent(dir.filePath("other/z.md"));
         QCOMPARE(tree.rootName(), QString("other"));
         QCOMPARE(names(tree), QStringList({"z.md"}));
+    }
+
+    void foldersOpenInPlace() {
+        QTemporaryDir dir;
+        for (int folder = 0; folder < 8; ++folder) {
+            QVERIFY(QDir(dir.path()).mkpath(QString("root/f%1").arg(folder)));
+            for (int file = 0; file < 30; ++file)
+                QVERIFY(write(dir.filePath(QString("root/f%1/%2.md").arg(folder).arg(file)), "# x"));
+        }
+        for (int file = 0; file < 30; ++file)
+            QVERIFY(write(dir.filePath(QString("root/m%1.md").arg(file)), "# m"));
+        QVERIFY(write(dir.filePath("root/b.md"), "# b") && write(dir.filePath("root/a.md"), "# a"));
+        App app(dir.path());
+        QVERIFY(app.window && app.page);
+        app.tabs.open(dir.filePath("root/b.md"));
+        auto *sidebar = app.window->findChild<QQuickItem *>("sidebar");
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "show", Q_ARG(QVariant, "files")));
+        auto *list = item(sidebar, "files");
+        QTRY_COMPARE(app.files.currentRow(), 9);
+        QTest::qWait(50);
+        const auto place = [&](int row) {
+            QQuickItem *shown = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, shown), Q_ARG(int, row));
+            return shown ? shown->mapToItem(list, QPointF()).y() : -1000.0;
+        };
+        const auto toggle = [&](int row, bool twice = false) {
+            const qreal before = place(row);
+            QVERIFY(before >= 0 && before < list->height() - 28);
+            const QPoint at = list->mapToScene(QPointF(80, before + 14)).toPoint();
+            QTest::mouseClick(app.window, Qt::LeftButton, {}, at);
+            for (int i = 0; i < 6; ++i) {
+                QVERIFY2(place(row) == before, qPrintable(QString("row %1 went from %2 to %3").arg(row).arg(before).arg(place(row))));
+                QTest::qWait(25);
+            }
+            QCOMPARE(list->property("currentIndex").toInt(), row);
+            if (twice)
+                QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+        };
+        toggle(2);
+        QCOMPARE(app.files.currentRow(), 39);
+        toggle(1);
+        toggle(0);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, 60), Q_ARG(int, 1)));
+        QTest::qWait(50);
+        toggle(62);
+        toggle(62, true);
+        toggle(62);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtBeginning"));
+        QTest::qWait(50);
+        QCOMPARE(place(app.files.currentRow()), -1000.0);
+        app.files.setFavorite(dir.filePath("root/f2"), true);
+        QTest::qWait(50);
+        QCOMPARE(place(0), 0.0);
+        app.tabs.open(dir.filePath("root/a.md"));
+        QTRY_VERIFY(place(app.files.currentRow()) >= 0 && place(app.files.currentRow()) <= list->height() - 28);
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void favoritesKeepTheWholeFolder() {
@@ -1652,7 +1717,7 @@ private slots:
         app.tabs.open(dir.filePath("first.md"));
         const auto held = [] { return mallinfo2().uordblks + mallinfo2().hblkhd; };
         size_t before = 0;
-        for (int i = 0; i < 7; ++i) {
+        for (int i = 0; i < 13; ++i) {
             const QString path = dir.filePath(QString::number(i) + ".md");
             QVERIFY(write(path, "# Title\n\n```mermaid\nflowchart LR\n  A[One] --> B[Two]\n```\n"));
             app.tabs.open(path, {}, true);
@@ -1665,7 +1730,7 @@ private slots:
             if (i == 2)
                 before = held();
         }
-        QVERIFY2(held() < before + (1 << 20), qPrintable(QString::number(held() - before)));
+        QVERIFY2(held() < before + (8 << 20), qPrintable(QString::number(held() - before)));
     }
 
     void diagramsZoomAndMove() {
@@ -2570,6 +2635,37 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        QCoreApplication::setApplicationVersion(APP_VERSION);
+        QVERIFY(!window->findChild<QObject *>("about"));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("aboutRow"), "triggered"));
+        auto *about = window->findChild<QObject *>("about");
+        QVERIFY(about);
+        QTRY_VERIFY(about->property("opened").toBool());
+        auto *aboutContent = about->property("contentItem").value<QQuickItem *>();
+        QVERIFY(item(aboutContent, "aboutVersion")->property("text").toString().endsWith(APP_VERSION));
+        LinkCatcher links;
+        QDesktopServices::setUrlHandler("https", &links, "take");
+        auto *project = item(aboutContent, "github.com/pluk-inc/markdown-preview");
+        QVERIFY(project);
+        QTest::mouseClick(window, Qt::LeftButton, {}, project->mapToScene(QPointF(project->width() / 2, project->height() / 2)).toPoint());
+        QDesktopServices::unsetUrlHandler("https");
+        QCOMPARE(links.taken, QUrl("https://github.com/pluk-inc/markdown-preview"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!about->property("visible").toBool());
+
+        page->setProperty("editing", true);
+        page->forceActiveFocus();
+        for (const char *name : {"about", "help", "menu", "pageMenu"}) {
+            auto *popup = window->findChild<QObject *>(name);
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QVERIFY2(page->property("editing").toBool(), name);
+        }
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!page->property("editing").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

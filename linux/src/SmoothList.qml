@@ -29,7 +29,7 @@ ListView {
         currentIndex = Math.max(0, Math.min(count - 1, from + step))
         positionViewAtIndex(currentIndex, ListView.Contain)
     }
-    onMarkedChanged: {
+    function follow() {
         currentIndex = marked
         if (marked >= 0)
             positionViewAtIndex(marked, ListView.Contain)
