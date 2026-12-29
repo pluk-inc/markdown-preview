@@ -152,7 +152,6 @@ quick-look/         Quick Look extension (.appex)
 quick-look-web-pictures/  Service of the extension that loads web images for a native preview
 scripts/            Release & rollback automation
 Version.xcconfig    Marketing & build version of the macOS app (single source of truth)
-appcast.xml         Sparkle update feed
 ```
 
 ## Releasing

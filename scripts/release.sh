@@ -22,6 +22,8 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_CONFIG="$PROJECT_ROOT/Version.xcconfig"
 CHANGELOG="$PROJECT_ROOT/CHANGELOG.md"
+SECRETS="$PROJECT_ROOT/Secrets.xcconfig"
+PROJECT="$PROJECT_ROOT/md-preview.xcodeproj"
 SCHEME="md-preview"
 
 VERSION_OVERRIDE=""
@@ -114,6 +116,17 @@ if ! grep -q "^## \[$VERSION\]" "$CHANGELOG"; then
 fi
 echo "  ✓ CHANGELOG.md entry found for $VERSION"
 
+if [[ ! -d "$PROJECT" ]]; then
+    echo "  ✗ no Xcode project at $PROJECT"
+    exit 1
+fi
+if ! grep -qE '^[[:space:]]*POSTHOG_PROJECT_TOKEN[[:space:]]*=[[:space:]]*phc_[[:alnum:]]' "$SECRETS" 2>/dev/null; then
+    echo "  ✗ no POSTHOG_PROJECT_TOKEN in $SECRETS"
+    echo "    without it the release builds with no usage analytics and no error"
+    exit 1
+fi
+echo "  ✓ project and secrets found"
+
 AMORE="$(amore_bin)"
 if ! "$AMORE" whoami >/dev/null 2>&1; then
     echo "  ✗ amore not logged in — run: amore login"
@@ -166,7 +179,7 @@ if ! command -v jq >/dev/null; then
     exit 1
 fi
 LOG="$(mktemp)"
-"$AMORE" release --scheme "$SCHEME" --release-notes "$NOTES" $BETA_FLAG $DRAFT_FLAG \
+"$AMORE" release "$PROJECT" --scheme "$SCHEME" --release-notes "$NOTES" $BETA_FLAG $DRAFT_FLAG \
     --format json \
     | tee "$LOG"
 

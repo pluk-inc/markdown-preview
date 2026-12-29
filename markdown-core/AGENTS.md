@@ -300,8 +300,9 @@ Things that cost time before:
   app-only type in it.
 - `ci_scripts/` is for Xcode Cloud workflows with the Build action, not
   Archive: that runs the Sentry upload phase. `ci_post_clone.sh` installs
-  Odin, and lets Xcode resolve the packages, because `Package.resolved` is
-  not in the repository. It also sets the language of the machine to
+  Odin. Xcode Cloud takes the package versions from the `Package.resolved`
+  of the project and never resolves them, so commit that file with each
+  change of a package. The script also sets the language of the machine to
   English: the machine prefers every language, and with Dutch, Turkish,
   Catalan, or Romanian in that list a font keeps more words, which a test
   of `layout/tables_test.odin` counts (`guide/tables.md`). After a build that works, `ci_post_xcodebuild.sh`
