@@ -41,9 +41,14 @@
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "usagereport.h"
 #include "webpictures.h"
 
 namespace {
+
+std::function<qint64()> on(qint64 day) {
+    return [day] { return day; };
+}
 
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
@@ -89,8 +94,9 @@ struct Picker : FilePicker {
 };
 
 struct App {
-    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {})
-        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf") {
+    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {}, const QString &token = {}, const QUrl &usageAddress = {})
+        : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf"),
+          usage(token, dir + "/usage.conf", usageAddress) {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
@@ -106,6 +112,7 @@ struct App {
         engine.rootContext()->setContextProperty("fonts", &fonts);
         engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
+        engine.rootContext()->setContextProperty("usage", &usage);
         engine.rootContext()->setContextProperty("tabs", &tabs);
         QObject::connect(&tabs, &Tabs::folderRequested, &files, &FolderTree::showFolder);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -136,6 +143,7 @@ struct App {
     Fonts fonts;
     DefaultApp defaultApp;
     FolderPlaces places;
+    UsageReport usage;
     FolderTree files{places, &picker};
     QStringList warnings;
     QQmlApplicationEngine engine;
@@ -187,6 +195,32 @@ struct WebServer : QTcpServer {
     QHash<QByteArray, int> asked;
     QList<QByteArray> requests;
     int open = 0, most = 0;
+};
+
+struct EventServer : QTcpServer {
+    EventServer() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            auto *socket = nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                QByteArray all = socket->property("all").toByteArray() + socket->readAll();
+                socket->setProperty("all", all);
+                const qsizetype end = all.indexOf("\r\n\r\n");
+                static const QRegularExpression length("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption);
+                if (end < 0 || all.size() - end - 4 < length.match(QString::fromLatin1(all.left(end))).captured(1).toInt())
+                    return;
+                heads << all.left(end);
+                events << QJsonDocument::fromJson(all.mid(end + 4)).object();
+                socket->write(response("{\"status\":1}"));
+                socket->disconnectFromHost();
+            });
+        });
+        listen(QHostAddress::LocalHost);
+    }
+    QUrl address() const { return QUrl("http://127.0.0.1:" + QString::number(serverPort()) + "/i/v0/e/"); }
+
+    QList<QByteArray> heads;
+    QList<QJsonObject> events;
 };
 
 QString fakeHyprctl(const QString &directory) {
@@ -726,6 +760,170 @@ private slots:
         QVERIFY(write(dir.filePath("a.md"), "![](a.png)\n\n![](b.png)\n\nMore\n"));
         QTRY_VERIFY(app.shows(Qt::blue));
         QVERIFY(!app.shows(Qt::red));
+    }
+
+    void reportsUseOnceADay() {
+        QTemporaryDir dir;
+        EventServer server;
+        const QString file = dir.filePath("usage.conf"), token = "phc_test";
+        qunsetenv("DO_NOT_TRACK");
+        QCoreApplication::setApplicationVersion(APP_VERSION);
+        UsageReport first(token, file, server.address());
+        QVERIFY(first.available() && first.enabled());
+        first.report(on(100));
+        QTRY_COMPARE(server.events.size(), 1);
+        const QJsonObject event = server.events.constFirst(), properties = event.value("properties").toObject();
+        QVERIFY(server.heads.constFirst().startsWith("POST /i/v0/e/ "));
+        QVERIFY(!server.heads.constFirst().toLower().contains("cookie"));
+        QCOMPARE(event.value("api_key").toString(), token);
+        QCOMPARE(event.value("event").toString(), "app became active");
+        const QString installation = event.value("distinct_id").toString();
+        QVERIFY(!QUuid::fromString(installation).isNull());
+        QCOMPARE(properties.value("$geoip_disable"), QJsonValue(true));
+        QCOMPARE(properties.value("$process_person_profile"), QJsonValue(false));
+        QCOMPARE(properties.value("platform").toString(), "linux");
+        QCOMPARE(properties.value("app_version").toString(), APP_VERSION);
+        for (const char *key : {"linux_distribution", "linux_distribution_version", "kernel_version", "desktop", "display_server", "qt_version",
+                                "package", "architecture", "locale_region", "system_language"})
+            QVERIFY2(!properties.value(key).toString().isEmpty(), key);
+        QCOMPARE(properties.size(), 14);
+        const QByteArray sent = QJsonDocument(event).toJson();
+        QVERIFY(!sent.contains(dir.path().toUtf8()) && !sent.contains(QDir::homePath().toUtf8()));
+
+        UsageReport second(token, file, server.address());
+        second.report(on(100));
+        first.report(on(100));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 1);
+        second.report(on(101));
+        QTRY_COMPARE(server.events.size(), 2);
+        QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
+
+        QSignalSpy changed(&second, &UsageReport::enabledChanged);
+        second.setEnabled(false);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!first.enabled());
+        first.report(on(102));
+        second.report(on(102));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 2);
+        first.setEnabled(true);
+        QTRY_COMPARE(server.events.size(), 3);
+        QCOMPARE(server.events.constLast().value("distinct_id").toString(), installation);
+        first.appBecameActive();
+        QVERIFY(!first.findChild<QTimer *>()->isActive());
+
+        int asked = 0;
+        const auto clock = [&asked] { return ++asked <= 2 ? 103 : 104; };
+        second.report(clock);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 3);
+        second.report(clock);
+        QTRY_COMPARE(server.events.size(), 4);
+        first.report(clock);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 4);
+    }
+
+    void reportsNoUseWithoutATokenOrAgainstDoNotTrack() {
+        QTemporaryDir dir;
+        EventServer server;
+        UsageReport none({}, dir.filePath("none.conf"), server.address());
+        UsageReport wrong("token", dir.filePath("wrong.conf"), server.address());
+        qputenv("DO_NOT_TRACK", "1");
+        UsageReport refused("phc_test", dir.filePath("refused.conf"), server.address());
+        qunsetenv("DO_NOT_TRACK");
+        for (UsageReport *report : {&none, &wrong, &refused}) {
+            QVERIFY(!report->available() && !report->enabled());
+            report->setEnabled(true);
+            report->report(on(100));
+            report->appBecameActive();
+            QVERIFY(!report->findChild<QTimer *>()->isActive());
+        }
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+        QVERIFY(QDir(dir.path()).isEmpty());
+        QVERIFY(UsageReport::event("token", QUuid::createUuid().toString(QUuid::WithoutBraces), "1", {}).isEmpty());
+        QVERIFY(UsageReport::event("phc_test", "me", "1", {}).isEmpty());
+    }
+
+    void namesTheSystemWithoutItsDetails() {
+        using Names = QPair<QString, QString>;
+        QCOMPARE(UsageReport::distribution("NAME=\"Arch Linux\"\nID=arch\nBUILD_ID=rolling\n"), Names("arch", "rolling"));
+        QCOMPARE(UsageReport::distribution("# a comment\nID=ubuntu\nVERSION_ID=\"26.04\"\nVERSION=\"26.04 LTS\"\n"), Names("ubuntu", "26.04"));
+        QCOMPARE(UsageReport::distribution("ID='fedora'\nVERSION_ID=45\n"), Names("fedora", "45"));
+        QCOMPARE(UsageReport::distribution("ID=\"My Own; Linux\"\n"), Names("myownlinux", "unknown"));
+        QCOMPARE(UsageReport::distribution({}), Names("unknown", "unknown"));
+        QCOMPARE(UsageReport::kernel("7.3.0-11-1-ARCH"), "7.3");
+        QCOMPARE(UsageReport::kernel("6.17.0-1004-generic"), "6.17");
+        QCOMPARE(UsageReport::kernel("custom"), "unknown");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("de_DE")), "de");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("en_US")), "en");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_CN")), "zh-Hans");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("zh_TW")), "zh-Hant");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_RS")), "sr");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale("sr_Latn_RS")), "sr-Latn");
+        QCOMPARE(UsageReport::languageWithoutRegion(QLocale::c()), "unknown");
+    }
+
+    void theMenuTurnsTheUsageReportOff() {
+        QTemporaryDir dir;
+        EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
+        {
+            App app(dir.path());
+            QVERIFY(app.window && app.page);
+            QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("menu"), "open"));
+            QTRY_VERIFY(app.window->findChild<QQuickItem *>("aboutRow")->isVisible());
+            QVERIFY(!app.window->findChild<QQuickItem *>("usageRow")->isVisible());
+        }
+        const QString token = "phc_test";
+        App app(dir.path(), "none", {}, token, server.address());
+        QVERIFY(app.window && app.page);
+        auto *menu = app.window->findChild<QObject *>("menu");
+        auto *row = app.window->findChild<QQuickItem *>("usageRow");
+        QVERIFY(menu && row);
+        app.usage.findChild<QTimer *>()->setInterval(0);
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(row->isVisible());
+        QVERIFY(row->property("marked").toBool());
+
+        UsageReport other(token, dir.filePath("usage.conf"), server.address());
+        other.setEnabled(false);
+        QVERIFY(row->property("marked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
+        QVERIFY(!row->property("marked").toBool() && !app.usage.enabled());
+        app.tabs.open(dir.filePath("a.md"));
+        QTest::qWait(200);
+        QCOMPARE(server.events.size(), 0);
+
+        QVERIFY(QMetaObject::invokeMethod(row, "triggered"));
+        QVERIFY(row->property("marked").toBool());
+        QTRY_COMPARE(server.events.size(), 1);
+        other.setEnabled(false);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(row->isVisible() && !row->property("marked").toBool());
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void aWindowWithAFileReportsItsUse() {
+        QTemporaryDir dir;
+        EventServer server;
+        qunsetenv("DO_NOT_TRACK");
+        QVERIFY(write(dir.filePath("a.md"), "A\n"));
+        App app(dir.path(), "none", {}, "phc_test", server.address());
+        QVERIFY(app.window && app.page);
+        auto *soon = app.usage.findChild<QTimer *>();
+        QVERIFY(soon && !soon->isActive());
+        soon->setInterval(0);
+        app.tabs.open(dir.filePath("a.md"));
+        QTRY_COMPARE(server.events.size(), 1);
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void showsPicturesFromTheWeb() {

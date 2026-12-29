@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Build and test the package
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ github.ref_type == 'tag' && secrets.POSTHOG_PROJECT_TOKEN || '' }}
         run: |
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
@@ -88,6 +90,15 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+
+      - name: Give a release the token of the usage data
+        if: github.ref_type == 'tag'
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+        run: |
+          if [ -n "$POSTHOG_PROJECT_TOKEN" ]; then
+            printf '%s\n' "$POSTHOG_PROJECT_TOKEN" > linux/posthog-token
+          fi
 
       - name: Build the snap
         id: build

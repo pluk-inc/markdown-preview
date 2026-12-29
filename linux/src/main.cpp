@@ -23,6 +23,7 @@
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "usagereport.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -49,6 +50,7 @@ int main(int argc, char *argv[]) {
     Fonts fonts;
     DefaultApp defaultApp;
     FolderPlaces places;
+    UsageReport usage(onScreen ? UsageReport::builtInToken() : QString());
     PortalFilePicker picker;
     FolderTree files(places, &picker);
     Tabs tabs(&picker);
@@ -65,6 +67,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("fonts", &fonts);
     engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
     engine.rootContext()->setContextProperty("files", &files);
+    engine.rootContext()->setContextProperty("usage", &usage);
     engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
