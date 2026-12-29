@@ -1155,12 +1155,13 @@ private final class LayeredContentViewController: NSViewController {
         if let top = formattingBarTopConstraint, top.constant != editTop {
             top.constant = editTop
         }
-        if #unavailable(macOS 26.0), let top = legacyEditorTopConstraint {
+        if #unavailable(macOS 26.0) {
             var contentTop: CGFloat = 0
             if let find = findOverlay, !find.isHidden { contentTop += find.fittingSize.height }
             if let bar = formattingBar, !bar.isHidden { contentTop += bar.fittingSize.height }
-            if contentTop > 0 { contentTop += overlap }
-            top.constant = max(0, contentTop)
+            if contentTop > 0 { contentTop = max(0, contentTop + overlap) }
+            legacyEditorTopConstraint?.constant = contentTop
+            previewViewController.legacyRowsHeight = contentTop
         }
     }
 }
