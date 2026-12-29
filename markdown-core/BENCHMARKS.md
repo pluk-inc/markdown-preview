@@ -5688,14 +5688,35 @@ looked for; one other marked row is a time with the same instructions.
 
 ## Release notes in the native renderer (2026-12-29)
 
-`core.py --base 11522e90 --documents short,long,table` with the cases open,
-layout, scroll, type, select, and describe, four runs of each build in turns,
-on a computer with other work (load 9), so the instructions are the measure:
-all of them are between -2.3% and +1.8% of the base, and the heap between
--0.9% and +0.1%. A document that is not release notes pays a few comparisons
-of one byte.
+`core.py --base 11522e90 --documents all`, four runs of each build in turns,
+with each case of `bench.m` named (open, scroll, end, change, type, select,
+layout, describe). The Mac was busy (load 3 to 10), so the instructions are the
+measure. No instructions of a document count as more work, and the heap is
+between -1.1% and +0.7% of the base. "Parse" of `paragraph` had +41%, with a
+spread of 29%: ten runs of that case alone gave +0.1%.
 
-`core.py` with no `--case` stops at its walk of the caret, in the base too:
+With no `--case`, `core.py` stops at its walk of the caret, in the base too:
 "text typed after Up from a list mark is not where the caret is".
 
-Not measured: `app.py`. The host makes the two new fonts only for release notes.
+`app.py`, ten launches of each build in turns, against `f3946b61`. No
+difference that counts is a cost. Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 530 / 546 | 542 / 537 |
+| Instructions of the app process, 6 s after the frame (millions) | 2825 / 3234 | 2825 / 3239 |
+| Memory of the app process then (MB) | 71.6 / 79.4 | 71.7 / 78.7 |
+
+The page of release notes: the history of all releases (203 KB), in one core,
+as a plain document and with `mdcore_set_release_notes`, six runs of each in
+turns. `bench.m` had one more line for it, which is not in the repository.
+Millions of instructions, and MB for the heap.
+
+| | Plain | Release notes |
+| --- | --- | --- |
+| Parse | 23.3 | 27.8 |
+| First view and its frame | 117 | 147 |
+| Scroll frame, glyphs ready: mean | 0.74 | 0.84 |
+| To the end: layout and first frame there | 52.4 | 64.6 |
+| All of the document laid out | 805 | 824 |
+| Heap with all of the document laid out | 8.6 | 9.5 |
