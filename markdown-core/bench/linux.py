@@ -159,11 +159,13 @@ def main() -> None:
     documents = corpus.documents(args.documents)
     pin = ["taskset", "-c", args.cpus] if args.cpus else []
     bases = dict.fromkeys(folder.resolve() for folder in args.base)
-    if args.fail_on_worse and len(bases) != 1:
-        parser.error("--fail-on-worse judges two builds: give one --base")
     names = [folder.name for folder in bases]
     folders = {folder.name if names.count(folder.name) == 1 else str(folder): folder for folder in bases}
     folders["this checkout"] = corpus.CORE.parent
+    if args.fail_on_worse and len(folders) != 2:
+        parser.error("--fail-on-worse judges two builds: give one --base, with a folder name that is not \"this checkout\"")
+    if args.fail_on_worse and args.runs < 4:
+        parser.error("--fail-on-worse needs --runs 4 or more: fewer runs cannot show a difference that counts")
 
     with one_at_a_time(), tempfile.TemporaryDirectory() as name:
         place = Path(name)
