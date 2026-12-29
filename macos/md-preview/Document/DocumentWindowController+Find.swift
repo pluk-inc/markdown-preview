@@ -180,6 +180,7 @@ extension DocumentWindowController {
         var query = findQuery
         if query.isEmpty, visibleSearchField == nil {
             query = NSPasteboard(name: .find).string(forType: .string) ?? ""
+            searchField?.stringValue = query
         }
         guard !query.isEmpty else {
             beginSearch()
