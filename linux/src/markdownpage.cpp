@@ -1000,7 +1000,7 @@ void MarkdownPage::followLink(const QByteArray &href, bool newTab) {
         if (m_partOf.isEmpty())
             goToHeading(fragment);
         else
-            emit documentRequested(m_partOf, fragment, newTab);
+            emit documentRequested(m_partOf, fragment.isEmpty() ? "top" : fragment, newTab);
         return;
     }
     const QString path = QDir::cleanPath(QDir(m_folder).absoluteFilePath(url.path(QUrl::FullyDecoded)));

@@ -2475,6 +2475,22 @@ private slots:
         QCOMPARE(app.tabs.count(), 1);
         QVERIFY(QTest::qWaitFor([&] { return follow({}, 100, 700); }));
         QTRY_VERIFY(!viewer());
+        QVERIFY(write(dir.filePath("top.md"), "| [Top](#) |\n| --- |\n| c |\n\n" + QByteArray("A line of text.\n\n").repeated(80)));
+        app.backend.open(dir.filePath("top.md"));
+        QTRY_VERIFY(page->contentHeight() > 1500);
+        QTRY_VERIFY([&] {
+            for (int y = 60; y < 100 && page->table().isEmpty(); y += 5)
+                QTest::mouseMove(window, page->mapToScene(QPointF(80, y)).toPoint());
+            return !page->table().isEmpty();
+        }());
+        page->expandTable(page->table().value("id").toLongLong());
+        QTRY_VERIFY(viewer());
+        alone = qobject_cast<MarkdownPage *>(item(viewer()->contentItem(), "tablePage"));
+        page->jumpTo(page->contentTop() + 500);
+        QCOMPARE(page->contentY(), page->contentTop() + 500);
+        QVERIFY(QTest::qWaitFor([&] { return follow({}, 0, 700); }));
+        QTRY_VERIFY(!viewer());
+        QTRY_COMPARE(page->contentY(), page->contentTop());
         app.backend.open(dir.filePath("a.md"));
         QCOMPARE(app.warnings, QStringList());
     }
