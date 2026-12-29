@@ -107,10 +107,10 @@ void MarkdownPage::withPicture(const QByteArray &address, bool whole, std::funct
 
 void MarkdownPage::sizePicture(const QByteArray &address, bool whole, std::function<void(const ImageSize &, const Reader &)> use) {
     withPicture(address, whole, [this, address, use = std::move(use)](const Reader &reader) {
-        m_pool.start([this, address, reader, use, document = m_document] {
+        m_pool.start([this, address, reader, use, generation = m_pictures.value(address).generation] {
             const QSize size = reader->size();
-            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, document] {
-                if (document == m_document)
+            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, generation] {
+                if (generation == m_pictures.value(found.address).generation)
                     use(found, reader);
             }, Qt::QueuedConnection);
         });
@@ -128,9 +128,7 @@ void MarkdownPage::measurePicture(const QByteArray &address) {
         m_sizes.append({address, size, reader.vector()});
         return;
     }
-    sizePicture(address, false, [this, generation = entry.generation](const ImageSize &found, const Reader &) {
-        if (generation != m_pictures.value(found.address).generation)
-            return;
+    sizePicture(address, false, [this](const ImageSize &found, const Reader &) {
         m_sizes.append(found);
         if (!m_sizesWait.isActive())
             m_sizesWait.start();
