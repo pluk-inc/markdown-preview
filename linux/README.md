@@ -223,6 +223,32 @@ after the first file, whether to take over, and never does so by itself. The
 menu has the same choice later. `DefaultApp` reads and changes it with
 `xdg-mime`.
 
+## Usage data
+
+`UsageReport` (`src/usagereport.cpp`) counts the installations in use, as
+`UsageAnalyticsReporter` does on the Mac, with the same event (`app became
+active`) in the same PostHog project. At most once in a UTC day, a second after
+the window became active, it sends: a random identifier of the installation, the
+version of the app, `platform` (`linux`), the distribution and its version
+(`ID` and `VERSION_ID` of `os-release`, or `rolling`), the kernel (`7.3`), the
+desktop (`XDG_CURRENT_DESKTOP`), the display server, the version of Qt, the
+package (`snap` or `system`), whether it is Omarchy, the architecture, the
+region of the locale, and the language. Nothing of a document, no file name, and
+no host name. It turns off GeoIP and the person profile of PostHog.
+
+- "Share anonymous usage data" in the menu turns it off, and `DO_NOT_TRACK=1`
+  in the environment does too. The row shows only in a build that can send.
+- The choice, the identifier, and the day of the last event are in
+  `markdown-preview/usage.conf` in the config folder. Each window is a program
+  of its own, so the one that writes the day there is the one that sends.
+- A build has no token and sends nothing, unless `POSTHOG_PROJECT_TOKEN` is in
+  the environment of the first `cmake`, or in the file `linux/posthog-token`,
+  which git ignores. Never put the token in a tracked file.
+  `linux-release.yml` gives it to the packages of a tag, from the secret
+  `POSTHOG_PROJECT_TOKEN`. A package that somebody builds from the AUR recipe
+  has none.
+- The tests and a screenshot run (`OMARCHY_LOOK_SCREENSHOT`) send nothing.
+
 ## The About box
 
 The menu opens it. It shows the version, which is the one in `CMakeLists.txt`,
