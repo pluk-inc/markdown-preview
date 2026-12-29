@@ -2690,3 +2690,4 @@ not rewrite the history.
 - **2026-12-29** — A container image with the packages and the compiler of
   the Linux jobs (`.github/containers/core-linux/`), published from `main`.
   The jobs do not use it yet.
+- **2026-12-29** — The Linux jobs of the core run in that image.
