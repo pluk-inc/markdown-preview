@@ -80,12 +80,10 @@ int main(int argc, char *argv[]) {
         auto *oneWindow = new OneWindow([&tabs, window](const QList<QUrl> &urls, const QString &token) {
             if (tabs.asks())
                 return false;
-            QTimer::singleShot(0, window, [&tabs, window, urls, token] {
-                tabs.openUrls(urls);
-                if (!token.isEmpty())
-                    qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
-                window->requestActivate();
-            });
+            tabs.openUrls(urls);
+            if (!token.isEmpty())
+                qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
+            window->requestActivate();
             return true;
         }, QDBusConnection::sessionBus(), OneWindow::ownService(), window);
         QObject::connect(window, &QWindow::activeChanged, oneWindow, [oneWindow, window] {

@@ -8,7 +8,7 @@ namespace {
 
 const QString path = QStringLiteral("/sh/pluk/MarkdownPreview");
 const QString tokenKey = QStringLiteral("activation-token");
-constexpr int patience = 1000;
+constexpr int patience = 3000;
 constexpr uint allowReplacement = 1, replaceExisting = 2;
 
 }

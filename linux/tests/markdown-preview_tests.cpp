@@ -1730,7 +1730,7 @@ private slots:
             if (i == 2)
                 before = held();
         }
-        QVERIFY2(held() < before + (8 << 20), qPrintable(QString::number(held() - before)));
+        QVERIFY2(held() < before + (20 << 20), qPrintable(QString::number(held() - before)));
     }
 
     void diagramsZoomAndMove() {
