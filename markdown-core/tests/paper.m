@@ -1,4 +1,4 @@
-// Tests of paper (print and export) through the C API of the core, with no
+// Tests of paper (print and export) and of the caret through the C API of the core, with no
 // window and no GPU: a renderer with no surface (mdcore_create(NULL)) lays
 // out a full document for a page height.
 //
@@ -325,6 +325,32 @@ static void test_book_pictures(void) {
     mdcore_destroy(ctx);
 }
 
+static void test_caret_leaves_empty_html(void) {
+    const char *texts[] = {"<div>", "<!-- c -->"};
+    for (int i = 0; i < 2; i++) {
+        for (int step = 0; step < 3; step++) {
+            void *ctx = paper_renderer("", 12);
+            EXPECT(mdcore_caret_set_in(ctx, 0, PAPER_HEIGHT), "no caret in an empty document");
+            mdcore_insert(ctx, texts[i], (long)strlen(texts[i]));
+            mdcore_insert_break(ctx);
+            if (step == 1) {
+                mdcore_set_focused(ctx, false);
+                mdcore_set_focused(ctx, true);
+            } else if (step == 2) {
+                mdcore_caret_move(ctx, MDCORE_MOVE_UP, false);
+                mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);
+            }
+            mdcore_insert(ctx, "x", 1);
+            long length = 0;
+            const char *source = mdcore_source(ctx, &length);
+            NSString *expected = [NSString stringWithFormat:@"%s\nx", texts[i]];
+            NSString *got = [[NSString alloc] initWithBytes:source length:length encoding:NSUTF8StringEncoding];
+            EXPECT([got isEqualToString:expected], "step %d gave %s", step, got.UTF8String);
+            mdcore_destroy(ctx);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -338,6 +364,7 @@ int main(int argc, char **argv) {
         test_text_after_diagram();
         test_book_text();
         test_book_pictures();
+        test_caret_leaves_empty_html();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

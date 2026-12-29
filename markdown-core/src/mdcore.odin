@@ -2239,8 +2239,11 @@ reveal_update :: proc(ctx: ^Ctx) -> (changed: bool) {
 	if shown >= 0 && (count == 0 || shown != ctx.caret_at.block) {
 		reveal_block(ctx, shown, nil)
 	}
-	if count > 0 {
+	if count > 0 && ctx.doc.count > 0 {
 		reveal_block(ctx, ctx.caret_at.block, want)
+	}
+	if ctx.doc.count == 0 {
+		return true
 	}
 	// The addresses of the offsets, in the text that the blocks have now.
 	if ctx.caret >= 0 {
@@ -2565,7 +2568,7 @@ line_again :: proc(ctx: ^Ctx, down: bool, from: int, from_upstream: bool, from_y
 	// A change of the marks moves a line by a line or two; more steps
 	// than that are a fault, and the caret stays where it is then.
 	for _ in 0 ..< 4 {
-		if ctx.caret < 0 || !ctx.layout_valid || from > len(ctx.doc.source) {
+		if ctx.caret < 0 || ctx.doc.count == 0 || !ctx.layout_valid || from > len(ctx.doc.source) {
 			return
 		}
 		left := document.address_of(&ctx.doc, from)
