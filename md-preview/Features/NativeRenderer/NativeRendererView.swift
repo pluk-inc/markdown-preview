@@ -57,7 +57,7 @@ final class NativeRendererView: NSView {
     /// The Metal layer that the core draws the page into.
     private let canvas = PageCanvas()
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
@@ -3190,7 +3190,7 @@ private final class LinkAddressView: NSVisualEffectView {
     private static let margin: CGFloat = 8
     private static let padding = NSSize(width: 8, height: 4)
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     init() {
         super.init(frame: .zero)
@@ -3242,7 +3242,7 @@ private final class LinkAddressView: NSVisualEffectView {
 /// the toolbar and the tab bar with the content of the scroll view only:
 /// a layer behind the scroll view showed through the tab bar.
 private final class PageCanvas: NSView {
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame: NSRect) {
@@ -3297,7 +3297,7 @@ private struct PillTarget: Equatable {
 private final class PageArea: NSView {
     weak var owner: NativeRendererView?
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override init(frame: NSRect) {
         super.init(frame: frame)

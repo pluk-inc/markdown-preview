@@ -5654,6 +5654,19 @@ no other difference that counts in `--documents all`, the cases `open` and
 Not measured: `app.py` (the host did not change), and a Mac with one of the
 four languages.
 
+## The app with the performance HUD of Metal (2026-12-29)
+
+`app.py`, ten launches of each build in turns, with the HUD off, against
+`1f9a5812`. The Mac was busy (load 8), so the times have noise. No difference
+counts. The change is in the host view only, so `core.py` was left out.
+Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 528 / 589 | 514 / 588 |
+| Instructions of the app process, 6 s after the frame (millions) | 3027 / 3455 | 3003 / 3425 |
+| Memory of the app process then (MB) | 72.0 / 91.9 | 72.1 / 92.0 |
+
 ## Release notes in the native renderer (2026-12-29)
 
 `core.py --base 11522e90 --documents short,long,table` with the cases open,
