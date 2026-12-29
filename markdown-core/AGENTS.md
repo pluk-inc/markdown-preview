@@ -296,7 +296,10 @@ Things that cost time before:
 - `ci_scripts/` is for Xcode Cloud workflows with the Build action of the
   `md-preview` scheme, not Archive: that runs the Sentry upload phase.
   `ci_post_clone.sh` installs Odin, and lets Xcode resolve the packages,
-  because `Package.resolved` is not in the repository. After a build that
+  because `Package.resolved` is not in the repository. It also sets the
+  language of the machine to English: the machine prefers every language,
+  and with Dutch, Turkish, Catalan, or Romanian in that list a test of
+  `text.Widths` fails (#972, an open fault of the core). After a build that
   works, `ci_post_xcodebuild.sh` runs the checks that the workflow names in
   its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
   tests) and `core` (`markdown-core/test.sh`).

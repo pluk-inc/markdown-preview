@@ -107,6 +107,14 @@ These came from the maintainer. Do not undo one without asking.
     to the words that a font keeps: a table with more words of the
     third kind than `WORDS_MOST` shapes a word again after the words
     of the font were cleared.
+    Open fault (#972): when Dutch, Turkish, Catalan, or Romanian is a
+    preferred language of the Mac, the text system splits a line
+    between a Cyrillic or Greek word and the Latin text after it, and
+    a quote mark at that place loses its kerning with the next
+    letter. The shaped text is then up to 1 point wider than the sum
+    (`Привет “quoted”`: 6.650 for the mark, not 5.625). To see it:
+    `defaults write <name of the test program> AppleLanguages -array
+    en nl`, and run the tests of `src/text`.
     Not the sum of the advances of the glyphs, which is another
     number. Shaped as a cell: what `widths_measure` refuses, a cell of
     more than `TABLE_CELL_MOST` bytes, each cell of a table with a

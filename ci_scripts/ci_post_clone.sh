@@ -7,3 +7,4 @@ odin version
 
 defaults write com.apple.dt.Xcode IDEPackageOnlyUseVersionsFromResolvedFile -bool NO
 defaults write com.apple.dt.Xcode IDEDisableAutomaticPackageResolution -bool NO
+defaults write -g AppleLanguages -array en-US
