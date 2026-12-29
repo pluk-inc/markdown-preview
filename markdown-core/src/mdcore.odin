@@ -983,8 +983,8 @@ mdcore_set_style :: proc "c" (handle: rawptr, style: ^base.Style) {
 	}
 	fresh.bold_font = text.font_retain(fresh.bold_font != nil ? fresh.bold_font : fresh.body_font)
 	fresh.heading_font = text.font_retain(fresh.heading_font != nil ? fresh.heading_font : fresh.bold_font)
-	fresh.title_font = text.font_retain(fresh.title_font != nil ? fresh.title_font : fresh.heading_font)
-	fresh.medium_font = text.font_retain(fresh.medium_font != nil ? fresh.medium_font : fresh.heading_font)
+	fresh.title_font = text.font_retain(fresh.title_font)
+	fresh.medium_font = text.font_retain(fresh.medium_font)
 	layout.begin(&ctx.page, nil, fresh, 0)
 	// A figure has the fonts and the colors of the style: each is made
 	// again for other ones, and its pixels too. For another zoom alone it

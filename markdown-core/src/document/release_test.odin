@@ -117,6 +117,21 @@ test_a_copy_of_all_items_of_release_notes_ends_with_the_last_one :: proc(t: ^tes
 }
 
 @(test)
+test_find_leaves_out_the_years_and_months_of_release_notes :: proc(t: ^testing.T) {
+	doc := parse("")
+	defer destroy(&doc)
+	doc.release = true
+	apply(&doc, edit_between(doc.source, NOTES))
+	needle := find_needle(transmute([]u8)string("December"))
+	defer delete(needle)
+	matches: [dynamic]Match
+	defer delete(matches)
+	find_all(&doc, needle, false, &matches)
+	testing.expect_value(t, len(matches), 1)
+	testing.expect_value(t, matches[0].block, 2)
+}
+
+@(test)
 test_the_marker_alone_changes_no_document :: proc(t: ^testing.T) {
 	doc := parse(NOTES)
 	defer destroy(&doc)

@@ -820,9 +820,9 @@ sized_font :: proc(l: ^Layout, kind: Font_Kind, size: f32) -> ^Sized_Font {
 	case .Mono, .Mono_Semibold, .Mono_Italic, .Mono_Semibold_Italic:
 		face = l.style.code_font
 	case .Title:
-		face = l.style.title_font
+		face = l.style.title_font != nil ? l.style.title_font : l.style.heading_font
 	case .Medium:
-		face = l.style.medium_font
+		face = l.style.medium_font != nil ? l.style.medium_font : l.style.heading_font
 	}
 	italic := kind == .Italic || kind == .Bold_Italic || kind == .Mono_Italic || kind == .Mono_Semibold_Italic
 	sized := text.font_sized(face, size, italic, kind == .Mono_Semibold || kind == .Mono_Semibold_Italic)

@@ -202,20 +202,20 @@ release_part :: proc(t: ^document.Text, at: ^int) -> (part: Release_Part, ok: bo
 	end := bytes.index_byte(t.bytes[from:], '\n')
 	part = {from, end < 0 ? len(t.bytes) : from + end, .Body}
 	at^ = part.to + 1
-	bold, links, first := true, true, true
+	bold, links, first, pictured, name := true, true, true, false, false
 	for span in t.spans[document.span_index(t, from):] {
 		if span.start >= part.to {
 			break
 		}
-		if first && document.is_object(span) {
-			part.kind = .Shipped
-			return part, true
-		}
+		pictured ||= first && document.is_object(span)
 		first = false
+		name = .Bold in span.style
 		bold &&= .Bold in span.style
 		links &&= .Link in span.style || strings.trim_space(string(t.bytes[max(span.start, from):min(span.end, part.to)])) == ""
 	}
-	if from == 0 && bold {
+	if pictured {
+		part.kind = name ? .Shipped : .Body
+	} else if from == 0 && bold {
 		part.kind = .Item_Title
 	} else if links {
 		part.kind = .Links
@@ -460,6 +460,15 @@ estimate_release :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		height += row
 	}
 	return height
+}
+
+@(private)
+release_row_at :: proc(l: ^Layout, part: ^Part, box: Box, row: int, at: f32) -> int {
+	next := row + 1
+	if box.across > 0 && next < int(box.row_end) && at >= part.rows[next].top - RELEASE_ROW_GAP * l.m.body / 2 {
+		return next
+	}
+	return row
 }
 
 @(private)

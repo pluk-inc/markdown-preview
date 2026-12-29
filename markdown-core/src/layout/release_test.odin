@@ -39,7 +39,7 @@ Intro.
 
 - **C**
 
-  Text of c.
+  ![Shot](shot.png) Text of c.
 
 Thanks to [@c](c).
 `
@@ -126,6 +126,38 @@ test_a_point_beside_an_item_of_release_notes_is_in_its_column :: proc(t: ^testin
 	testing.expect_value(t, at.cell, 1)
 	at, _ = hit_test(&f.page, f32(a.x) + 3, a.y + a.height - 2)
 	testing.expect_value(t, at.cell, 0)
+
+	c, _ := block_frame(&f.page, GRID, 2)
+	at, _ = hit_test(&f.page, f32(c.x) + 3, c.y - 1)
+	testing.expect_value(t, at.cell, 2)
+	at, _ = hit_test(&f.page, f32(a.x) + 3, a.y + a.height + 1)
+	testing.expect_value(t, at.cell, 0)
+}
+
+@(test)
+test_a_picture_in_the_text_of_an_item_is_no_avatar :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, 780)
+	defer teardown(&f)
+	shipped := 0
+	for para in f.page.parts[0].paras {
+		shipped += int(para.src != nil && para.release == .Shipped)
+	}
+	testing.expect_value(t, shipped, 1)
+}
+
+@(test)
+test_release_notes_with_no_fonts_of_their_own_take_the_one_of_headings :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, 780)
+	defer teardown(&f)
+	f.style.title_font, f.style.medium_font = nil, nil
+	page: Layout
+	defer destroy(&page)
+	page.pictures = &f.pictures
+	begin(&page, &f.doc, f.style, 780)
+	lay_out(&page, -1e30, 1e30, 0)
+	testing.expect_value(t, page.parts[0].boxes[3].bottom, f.page.parts[0].boxes[3].bottom)
 }
 
 @(test)

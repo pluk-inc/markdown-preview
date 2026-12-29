@@ -51,8 +51,8 @@ page's (`MarkdownHTML.releaseNotesCSS`): change one, change the other
   document does not change with the width of the window. The row of a cell
   is `cell_row`, never `cell / columns`.
 - What a paragraph of an item is comes from its text (`release_part`): all
-  bold and first is the title, a picture first is who shipped it, only
-  links is the pills. The formatter has the name of who shipped it in `<b>`
+  bold and first is the title, a picture first and a bold name last is who
+  shipped it, only links is the pills. The formatter has the name of who shipped it in `<b>`
   for that reason: the parser gives a `<span>` no style.
 - The room of a pill is spacing after the character before it
   (`text.Run.after`), and the caret stands in the middle of that spacing.

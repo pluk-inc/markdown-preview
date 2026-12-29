@@ -296,7 +296,7 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 					}
 				}
 			}
-			row := row_at(part.rows, box, f32(at))
+			row := release_row_at(l, part, box, row_at(part.rows, box, f32(at)), f32(at))
 			// A point at the height of a row is at the text of the cell of
 			// its column: the nearest line of that cell, and not a line of
 			// another cell of the row that is nearer in height (a cell of
