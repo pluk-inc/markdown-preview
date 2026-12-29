@@ -5654,6 +5654,38 @@ no other difference that counts in `--documents all`, the cases `open` and
 Not measured: `app.py` (the host did not change), and a Mac with one of the
 four languages.
 
+## The app with the performance HUD of Metal (2026-12-29)
+
+`app.py`, ten launches of each build in turns, with the HUD off, against
+`1f9a5812`. The Mac was busy (load 8), so the times have noise. No difference
+counts. The change is in the host view only, so `core.py` was left out.
+Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 528 / 589 | 514 / 588 |
+| Instructions of the app process, 6 s after the frame (millions) | 3027 / 3455 | 3003 / 3425 |
+| Memory of the app process then (MB) | 72.0 / 91.9 | 72.1 / 92.0 |
+
+## The caret in a text with no block (2026-12-29, #979)
+
+Base `1f9a5812`, in turns, on a Mac in use. `core.py` with each case named, as
+the walk of the caret still stops on `bench/short.md`: no difference that
+counts. `app.py`, ten launches: no difference that counts; short / long, to the
+committed frame 574 / 559 ms (the base 571 / 575), instructions 3011 / 3432
+million (the base 3056 / 3439), memory 72.3 / 92.0 MB (the base 72.0 / 91.8).
+
+## The message of a failed check for the host (2026-12-29, #980)
+
+Base `1f9a5812`, in turns, on a Mac in use. `core.py` with each case named, as
+the walk of the caret still stops on `bench/short.md`: a copy of all of the
+long text runs 49 % fewer instructions (0.41 to 0.37 ms), for a reason not
+looked for; one other marked row is a time with the same instructions.
+`app.py`, ten launches: the instructions for the short document are marked,
+-1.4 %, with runs up to 12 % apart. Short / long, to the committed frame
+593 / 489 ms (the base 555 / 501, not marked), instructions 3002 / 3434 million
+(the base 3043 / 3459), memory 72.0 / 92.0 MB (the base 72.0 / 91.8).
+
 ## Bold text that ends beside a CJK character (2026-12-30, #936)
 
 The parser looks for a CJK character at a run of two or more "*" that has

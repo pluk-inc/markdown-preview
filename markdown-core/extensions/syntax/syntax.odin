@@ -24,8 +24,8 @@
 // After that it is only read, so two threads can color text at a time.
 package syntax
 
+import "../../src/base"
 import "../../src/extension"
-import "base:runtime"
 import "core:mem/virtual"
 import "core:sync"
 
@@ -38,7 +38,7 @@ COLORS := extension.Colors {
 
 @(init, private)
 list_languages :: proc "contextless" () {
-	context = runtime.default_context()
+	context = base.core_context()
 	names := make([dynamic]string)
 	main := make([dynamic]string, 0, len(grammars))
 	for g in grammars {

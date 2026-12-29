@@ -5,7 +5,7 @@ package mdcore
 // point. They know no platform: an accessibility client of a host is
 // made from them. See the header.
 
-import "base:runtime"
+import "base"
 import "core:c"
 import "core:sync"
 import "document"
@@ -81,7 +81,7 @@ mdcore_source_revision :: proc "c" (handle: rawptr) -> c.long {
 // See the header.
 @(export)
 mdcore_block_count :: proc "c" (handle: rawptr) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	return c.long(ctx.doc.count)
@@ -90,7 +90,7 @@ mdcore_block_count :: proc "c" (handle: rawptr) -> c.long {
 // See the header.
 @(export)
 mdcore_blocks :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Block, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -187,7 +187,7 @@ copy_name :: proc(out: []u8, name: string) -> int {
 // See the header.
 @(export)
 mdcore_block_text :: proc "c" (handle: rawptr, block, cell: c.long, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	length^ = 0
@@ -207,7 +207,7 @@ mdcore_block_text :: proc "c" (handle: rawptr, block, cell: c.long, length: ^c.l
 // See the header.
 @(export)
 mdcore_block_inlines :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]Host_Inline, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -247,7 +247,7 @@ Host_Run :: struct {
 // See the header.
 @(export)
 mdcore_block_runs :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]Host_Run, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	t := document.text_at(&ctx.doc, {block = int(block), cell = int(cell)})
@@ -291,7 +291,7 @@ host_style :: proc(span: document.Span) -> (bits: c.int) {
 // See the header.
 @(export)
 mdcore_table_aligns :: proc "c" (handle: rawptr, block: c.long, out: [^]c.int, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	hold(ctx)
 	if block < 0 || int(block) >= ctx.doc.count {
@@ -310,7 +310,7 @@ mdcore_table_aligns :: proc "c" (handle: rawptr, block: c.long, out: [^]c.int, c
 // See the header.
 @(export)
 mdcore_block_frames :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Frame, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -328,7 +328,7 @@ mdcore_block_frames :: proc "c" (handle: rawptr, first: c.long, out: [^]Host_Fra
 // See the header.
 @(export)
 mdcore_block_frame :: proc "c" (handle: rawptr, block, cell: c.long, out: ^Host_Frame) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -343,7 +343,7 @@ mdcore_block_frame :: proc "c" (handle: rawptr, block, cell: c.long, out: ^Host_
 // See the header.
 @(export)
 mdcore_block_lay_out :: proc "c" (handle: rawptr, block: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -360,7 +360,7 @@ mdcore_block_lay_out :: proc "c" (handle: rawptr, block: c.long) -> bool {
 // See the header.
 @(export)
 mdcore_block_range_rects :: proc "c" (handle: rawptr, block, cell, from, to: c.long, out: [^]Host_Rect, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -375,7 +375,7 @@ mdcore_block_range_rects :: proc "c" (handle: rawptr, block, cell, from, to: c.l
 // See the header.
 @(export)
 mdcore_block_line_starts :: proc "c" (handle: rawptr, block, cell: c.long, out: [^]c.long, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -393,7 +393,7 @@ mdcore_block_line_starts :: proc "c" (handle: rawptr, block, cell: c.long, out: 
 // See the header.
 @(export)
 mdcore_place_at :: proc "c" (handle: rawptr, x, y: f64, block, cell, byte: ^c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
@@ -425,7 +425,7 @@ source_address :: proc(ctx: ^Ctx, offset: int) -> document.Address {
 // See the header.
 @(export)
 mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -462,7 +462,7 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 // See the header.
 @(export)
 mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	// `select_to` holds the view.
@@ -492,7 +492,7 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 // See the header.
 @(export)
 mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_Rect, capacity: c.long) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)
@@ -580,7 +580,7 @@ mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_
 // See the header.
 @(export)
 mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	sync.lock(&ctx.source_lock)

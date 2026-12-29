@@ -2702,3 +2702,12 @@ not rewrite the history.
   shaped as a whole one time and kept, because the text system splits its line there and the sum of its
   words was up to 1 point too narrow (#972). `test.sh` runs the tests of
   `src/text` with Dutch too.
+- **2026-12-29** — `isFlipped` of the page and of the views around it does
+  not belong to the main actor: the performance HUD of Metal reads it on
+  another queue, and the app ended there (#981).
+- **2026-12-29** — A document can have text and no block: raw HTML that
+  shows nothing, after the caret left it. The caret stops there and no
+  longer looks up a block, which ended the app (#979).
+- **2026-12-29** — A failed check of the core gives its file, line, and
+  numbers to the host (`mdcore_set_failure_handler`), and the app puts them
+  in the crash report. The report of #980 did not say what failed.

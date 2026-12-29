@@ -61,6 +61,11 @@ typedef struct {
     bool (*share)(void *user, mdcore_shared_image *image, bool with_window);
 } mdcore_surface;
 
+// Sets what the core calls, on the thread of the failure, before a failed
+// check of its own ends the process. The message has the file, the line,
+// and the numbers of the check, and no text of the document.
+void mdcore_set_failure_handler(void (*handler)(const char *message));
+
 // Creates a renderer that draws into the given surface: a CAMetalLayer, or
 // on Linux a pointer to an mdcore_surface, which the core copies. With NULL, a
 // renderer with no surface (for paper): it parses and lays out, and makes
