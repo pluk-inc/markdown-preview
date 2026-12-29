@@ -1821,6 +1821,16 @@ private slots:
         QVERIFY(number("width") < wide + 30);
         page->undo();
         QCOMPARE(page->markdown(), source);
+        QTRY_VERIFY(overTable());
+        QTest::mouseMove(window, scene(grip, line));
+        QTRY_COMPARE(page->cursor().shape(), Qt::SplitHCursor);
+        QTest::mousePress(window, Qt::LeftButton, {}, scene(grip, line));
+        page->setSource(true);
+        QTest::mouseMove(window, scene(grip + 20, line));
+        QTRY_VERIFY(page->cursor().shape() != Qt::SplitHCursor);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, scene(grip + 20, line));
+        page->setSource(false);
+        QTRY_VERIFY(overTable());
         page->setEditing(false);
         QTRY_VERIFY(overTable());
         QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 20);

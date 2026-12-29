@@ -59,6 +59,7 @@ void MarkdownPage::showSource() {
         return;
     endPreedit();
     stopMotion();
+    releaseColumn();
     m_showsSource = shows;
     mdcore_set_source_mode(core(), shows);
     updateArea();
