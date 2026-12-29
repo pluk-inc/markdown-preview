@@ -304,10 +304,14 @@ Things that cost time before:
   its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
   tests) and `core` (`markdown-core/test.sh`). There is one workflow,
   `macOS`, with `swift core`: a second workflow builds the app a second
-  time and learns nothing from it. It starts for a pull request from a
-  `release/` branch, and by hand for a change with a risk (Xcode:
-  Integrate > md-preview > Start Build). A decision of 2026-12-29, to
-  keep the build hours low: a failure at the release is quick to trace.
+  time and learns nothing from it. It starts for a pull request that
+  changes `md-preview/`, `quick-look/`, `quick-look-web-pictures/`,
+  `markdown-core/`, `tests/`, or `samples/` (a newer push stops the older
+  build), and by hand (Xcode: Integrate > md-preview > Start Build). The
+  folders are set in the workflow, not in the repository: for a change
+  of only the project file or `ci_scripts/`, start it by hand. The Swift
+  tests cannot run there without the build before them, so one run is
+  about 9 minutes of the 25 hours a month.
 - No GitHub job builds the Xcode app: GitHub's runners have no macOS 27 SDK.
   "core test (macOS)" runs `test.sh` on a Mac. On Linux, "core test" runs
   the tests of the core that work there, and "core pictures" compares
