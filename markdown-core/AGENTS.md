@@ -275,8 +275,8 @@ markdown-core/test.sh src/text             # the tests of some packages
 xcodebuild -project macos/md-preview.xcodeproj -scheme md-preview -configuration Debug build
 ```
 
-Then look at it in the app in the background (Cua Driver, see the root
-`AGENTS.md`), launched with `-MarkdownPreview.renderer native`.
+Then look at it in the app in the background (Cua Driver, see
+`macos/AGENTS.md`), launched with `-MarkdownPreview.renderer native`.
 `samples/full.md` covers most block kinds.
 
 Things that cost time before:

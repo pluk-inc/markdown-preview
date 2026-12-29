@@ -82,7 +82,7 @@ Read this before running it — the script ships the update, it doesn't just pre
 1. Resolves the version and build number (see the flag reference below).
 2. If `macos/Version.xcconfig` doesn't already match the resolved version/build, updates it and commits **directly on whatever branch is currently checked out**, as `Release X.Y.Z (N)`.
 3. Extracts that version's release notes from `macos/CHANGELOG.md`.
-4. Runs `amore release` — archives, signs, builds the DMG, notarizes, uploads, and — unless `--draft` was passed — **publishes the update to Amore's live appcast** (check the current `SUFeedURL` and Amore configuration as described in AGENTS.md's Release references). This is the actual "ship it" step.
+4. Runs `amore release` — archives, signs, builds the DMG, notarizes, uploads, and — unless `--draft` was passed — **publishes the update to Amore's live appcast** (check the current `SUFeedURL` and Amore configuration as described in the Releasing section of `macos/AGENTS.md`). This is the actual "ship it" step.
 5. Unless `--skip-github` or `--draft`: downloads the DMG, creates and pushes the `vX.Y.Z` tag, and creates the GitHub release (or, if a release for that tag already exists, uploads the DMG to it as an asset).
 
 **The script never pushes the branch itself and never opens or merges the PR.** That remains a separate, manual step.
