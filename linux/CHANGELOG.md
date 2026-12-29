@@ -1,0 +1,20 @@
+# Changelog of Markdown Preview for Linux
+
+The Linux app has its own version numbers and releases (tags `linux-vX.Y.Z`).
+The macOS app has its own in [`CHANGELOG.md`](../CHANGELOG.md).
+
+## [Unreleased] – First release for Linux
+
+The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, made for Omarchy.
+
+### Added
+
+- **A Native Page.** Open a Markdown file and read it at the full rate of your display, with tables, callouts, footnotes, math, and colored code. The page reloads when another program changes the file ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
+- **At Home in Omarchy.** Colors, fonts, corners, and light or dark follow your Omarchy theme as you change it, and every action has a key ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
+- **Edit Mode.** Edit in the page or in its Markdown source, with undo, a formatting bar, and a warning when the file changed on the disk ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
+- **Code Blocks.** Copy a block, wrap its lines, scroll it sideways, and pick its language from a pill at its corner ([#941](https://github.com/pluk-inc/markdown-preview/pull/941)).
+- **Diagrams You Can Read.** Mermaid diagrams zoom with Ctrl and the wheel or a pinch, and move with a drag ([#943](https://github.com/pluk-inc/markdown-preview/pull/943)).
+- **Pictures.** Pictures from the web and beside the file, with GIF, WebP, and SVG that move ([#944](https://github.com/pluk-inc/markdown-preview/pull/944)).
+- **Tabs.** Open several documents in one window, move their tabs, and reopen one that you closed ([#945](https://github.com/pluk-inc/markdown-preview/pull/945)).
+- **Outline, Files, and Favorite Folders.** The sidebar shows the headings of the document or the files of its folder, and switches between the folders you keep ([#937](https://github.com/pluk-inc/markdown-preview/pull/937), [#946](https://github.com/pluk-inc/markdown-preview/pull/946)).
+- **Open Markdown Files by Default.** The app asks once whether to open Markdown files, and the menu has the choice later ([#949](https://github.com/pluk-inc/markdown-preview/pull/949)).

@@ -16,6 +16,8 @@ metadata:
 
 ## Instructions
 
+**Two changelogs:** the macOS and the Linux app each have one (see *Two apps, two versions* in the `release-process` skill). Pick the right one, and start the range of commits at the last tag of that app.
+
 ### Step 0: Identify contributors (REQUIRED — do this first)
 
 **Always** check who contributed before drafting an entry. Skipping this step is a defect.
