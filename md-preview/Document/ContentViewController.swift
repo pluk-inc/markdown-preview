@@ -366,7 +366,9 @@ final class ContentViewController: NSViewController {
                 top = view.topAnchor
                 renderer.topInset = fullChromeTopInset
             } else {
-                top = view.safeAreaLayoutGuide.topAnchor
+                top = (view.window?.contentLayoutGuide as? NSLayoutGuide)?.topAnchor
+                    ?? view.safeAreaLayoutGuide.topAnchor
+                renderer.topInset = legacyRowsHeight
             }
             NSLayoutConstraint.activate([
                 renderer.topAnchor.constraint(equalTo: top),
@@ -982,6 +984,10 @@ final class ContentViewController: NSViewController {
     /// rows still affect page padding during the exit hand-off, while the
     /// macOS 26 floating controls intentionally do not.
     weak var formattingBar: NSView?
+
+    var legacyRowsHeight: CGFloat = 0 {
+        didSet { nativeRenderer?.topInset = legacyRowsHeight }
+    }
 
     func chromeOverlaysDidChange() {
         updateObscuredContentInsets()

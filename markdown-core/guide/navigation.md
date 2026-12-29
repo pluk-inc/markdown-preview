@@ -193,5 +193,7 @@ The window around the page, left on purpose:
   so a dark page has darker highlights than the web page (not looked at
   on a dark page yet).
 - Not checked on macOS 26.1 to 26.x, where the find bar is an accessory of
-  the split view, and on macOS 15, where the view starts below the
-  toolbar and a find bar lies over its first lines.
+  the split view.
+- On macOS 15 the view starts below the toolbar and the tab bar, and its
+  `topInset` is the height of the rows of the app below them: the find
+  bar and the formatting bar (`legacyRowsHeight`).

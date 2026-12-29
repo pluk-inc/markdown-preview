@@ -143,8 +143,8 @@ final class NativeRendererView: NSView {
 
     /// The height of the strip at the top of the view that is covered: by
     /// the toolbar, and by a bar that the app puts below it (the find bar).
-    /// The page starts below the strip and scrolls under it. Zero for a
-    /// view that starts below the toolbar.
+    /// The page starts below the strip and scrolls under it. For a view
+    /// that starts below the toolbar (macOS 15), only the bars of the app.
     var topInset: CGFloat = 0 {
         didSet {
             guard topInset != oldValue else { return }
