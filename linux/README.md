@@ -23,6 +23,17 @@ bin/test
 waited for it, if it was the newest, if it had the right size, if it came
 with no copy, and where the page was.
 
+## Packages
+
+`packaging/arch/` is the recipe of the AUR and of Omarchy's package repository,
+and `snap/snapcraft.yaml` at the root of this repository is the one of the Snap
+Store. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
+also publishes them (`.github/workflows/linux-release.yml`).
+
+The snap runs in a sandbox: it reads the files of your home folder that are not
+hidden, and it does not follow the Omarchy theme, so on Omarchy use the Arch
+package.
+
 ## How a frame gets to the screen
 
 `Frames` owns the core and a thread that draws. The core shares each frame as

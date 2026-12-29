@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+
+linux="$(cd "$(dirname "$0")/.." && pwd)"
+version="$(sed -nE 's/^project\(.* VERSION ([0-9.]+) .*/\1/p' "$linux/CMakeLists.txt")"
+recipe="$(sed -n 's/^pkgver=//p' "$linux/packaging/arch/PKGBUILD")"
+if [ -z "$version" ] || [ "$version" != "$recipe" ]; then
+    echo "error: CMakeLists.txt has version '$version' and the PKGBUILD has '$recipe'" >&2
+    exit 1
+fi
+if [ "${1:-}" != --release ]; then
+    echo "$version"
+    exit 0
+fi
+
+tag="$2" folder="$3"
+if [ "$tag" != "linux-v$version" ]; then
+    echo "error: the tag is $tag and the app is $version" >&2
+    exit 1
+fi
+heading="$(grep -F "## [$version] – " "$linux/CHANGELOG.md" || true)"
+if [ -z "$heading" ]; then
+    echo "error: linux/CHANGELOG.md has no entry '## [$version] – date – title'" >&2
+    exit 1
+fi
+mkdir -p "$folder"
+echo "Linux $version – ${heading##* – }" > "$folder/title"
+awk -v heading="## [$version]" 'index($0, "## [") == 1 { on = index($0, heading) == 1; next } on' \
+    "$linux/CHANGELOG.md" > "$folder/notes.md"
+grep -q '[^[:space:]]' "$folder/notes.md" || { echo "error: the entry of $version is empty" >&2; exit 1; }
