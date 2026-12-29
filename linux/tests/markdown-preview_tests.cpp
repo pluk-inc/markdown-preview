@@ -1932,6 +1932,10 @@ private slots:
         QCOMPARE(app.tabs.count(), 1);
         QCOMPARE(app.backend.path(), dir.filePath("a.md"));
         QVERIFY2(app.backend.error().isEmpty(), qPrintable(app.backend.error()));
+        QVERIFY(QDir(dir.path()).mkpath("other") && write(dir.filePath("other/b.md"), "# b"));
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("notes")), QUrl::fromLocalFile(dir.filePath("other/b.md"))});
+        QCOMPARE(app.tabs.current()->backend()->path(), dir.filePath("other/b.md"));
+        QCOMPARE(app.files.root(), dir.filePath("notes"));
         QCOMPARE(app.warnings, QStringList());
     }
 
@@ -1952,7 +1956,8 @@ private slots:
         QString token;
         bool free = true;
         OneWindow one([&](const QList<QUrl> &urls, const QString &given) { first = urls; token = given; return free; }, bus("one"), service);
-        QTRY_VERIFY(bus("sender").interface()->isServiceRegistered(service));
+        const auto owner = [&] { return bus("sender").interface()->serviceOwner(service).value(); };
+        QTRY_COMPARE(owner(), bus("one").baseService());
         auto two = std::make_unique<OneWindow>([&](const QList<QUrl> &urls, const QString &) { second = urls; return true; }, bus("two"), service);
         QTest::qWait(50);
         QVERIFY(send());
@@ -1965,13 +1970,13 @@ private slots:
 
         first.clear();
         two->claim();
-        QTest::qWait(50);
+        QTRY_COMPARE(owner(), bus("two").baseService());
         QVERIFY(send());
         QCOMPARE(second, wanted);
         QVERIFY(first.isEmpty());
         two.reset();
         QDBusConnection::disconnectFromBus("two");
-        QTest::qWait(50);
+        QTRY_COMPARE(owner(), bus("one").baseService());
         QVERIFY(send());
         QCOMPARE(first, wanted);
         QDBusConnection::disconnectFromBus("one");
