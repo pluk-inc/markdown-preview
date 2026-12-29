@@ -4,7 +4,8 @@ A macOS app (AppKit, sandboxed, macOS 15 and later) that shows and edits
 Markdown files, with a Quick Look extension. Sparkle updates it; Amore
 distributes the releases.
 
-A Linux app on the same core is in `linux/`: read `linux/README.md` for it.
+A Linux app on the same core is in `linux/`: read `linux/README.md` for it. To
+open it on this Mac ("spin the Linux version"), run `linux/bin/mac [file or folder]`.
 
 ## Keep this guide small
 
