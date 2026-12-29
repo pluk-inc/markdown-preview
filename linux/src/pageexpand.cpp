@@ -39,6 +39,7 @@ void MarkdownPage::expandTable(qlonglong id) {
     table.title = sectionAt(m_table && m_table->id == id ? m_table->frame_y : m_y);
     table.folder = m_folder;
     table.zoom = m_zoom;
+    ++m_expansion;
     emit expandRequested(table);
 }
 
@@ -65,6 +66,7 @@ void MarkdownPage::expandFigure(qlonglong id) {
     const char *source = mdcore_figure_source(core(), id, &length);
     diagram.text = QByteArray(source, source ? length : 0);
     diagram.title = sectionAt(figure.y);
+    ++m_expansion;
     emit expandRequested(diagram);
 }
 
@@ -122,8 +124,8 @@ void MarkdownPage::expandPicture() {
 void MarkdownPage::expand(const PagePicture &picture) {
     const QUrl url(QString::fromUtf8(picture.address));
     const QString name = url.scheme() == "data" ? QString() : url.fileName(QUrl::FullyDecoded);
-    sizePicture(picture.address, true, [this, title = name.isEmpty() ? picture.alt : name](const ImageSize &found, const Reader &reader) {
-        if (found.size.isEmpty())
+    sizePicture(picture.address, true, [this, title = name.isEmpty() ? picture.alt : name, expansion = ++m_expansion](const ImageSize &found, const Reader &reader) {
+        if (found.size.isEmpty() || expansion != m_expansion)
             return;
         Expanded expanded;
         expanded.size = found.size;

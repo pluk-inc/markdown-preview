@@ -2331,6 +2331,7 @@ private slots:
 
         QVERIFY(!viewer());
         QTRY_VERIFY(over([&] { return !page->figure().isEmpty(); }));
+        const qlonglong diagram = page->figure().value("id").toLongLong();
         click(window, "diagramExpand");
         QTRY_VERIFY(viewer());
         QPointer<QQuickWindow> first = viewer();
@@ -2405,6 +2406,14 @@ private slots:
 
         QTRY_VERIFY(overPicture(130));
         QVERIFY(!item(window->contentItem(), "picturePill")->isVisible());
+        QSignalSpy expanded(page, &MarkdownPage::expandRequested);
+        page->expandPicture();
+        page->expandFigure(diagram);
+        QTest::qWait(300);
+        QCOMPARE(expanded.count(), 1);
+        QCOMPARE(viewer()->title(), QString("Shapes — Mermaid diagram"));
+        viewer()->close();
+        QTRY_VERIFY(!viewer());
         QTRY_VERIFY(over([&] { return page->pointedPicture().value("width").toReal() > 400; }));
         click(window, "pictureExpand");
         QTRY_VERIFY(viewer());
@@ -2474,6 +2483,21 @@ private slots:
         const int still = canvas.drawnFrame();
         QTest::qWait(150);
         QCOMPARE(canvas.drawnFrame(), still);
+
+        item.picture = std::make_shared<PictureReader>(QString(), QByteArray::fromBase64(
+            "R0lGODlhPAA8APAAAP8AAAAAACH5BAAUAAAALAAAAAA8ADwAAAJAhI+py+0Po5y02ouz3rz7D4biSJbmiabqyrbuC8fyTNf2jef6zvf+DwwKh8Si8YhMKpfMpvMJjUqn1Kr1ihUVAAAh+QQAFAAAACwAAAAAPAA8AIAAAP8AAAACQISPqcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzKbzCY1Kp9Sq9YoVFQAAOw=="));
+        item.size = item.picture->size();
+        canvas.setVisible(true);
+        canvas.show(item);
+        const auto middle = [&] { return window.grabWindow().pixelColor(100, 100); };
+        QTRY_COMPARE(middle(), QColor(Qt::red));
+        QTRY_COMPARE(middle(), QColor(Qt::blue));
+        QTest::qWait(500);
+        QCOMPARE(canvas.drawnFrame(), 1);
+        QCOMPARE(middle(), QColor(Qt::blue));
+        canvas.zoom(2);
+        QTest::qWait(300);
+        QCOMPARE(middle(), QColor(Qt::blue));
     }
 
     void tabsHoldTheirDocuments() {

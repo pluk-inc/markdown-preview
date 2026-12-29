@@ -368,6 +368,7 @@ private:
     std::optional<mdcore_figure> m_figure;
     std::optional<PagePicture> m_picture;
     bool m_fillsWidth = false;
+    quint64 m_expansion = 0;
     QString m_partOf;
     std::optional<Drag> m_figureDrag;
     std::optional<Pinch> m_pinch;

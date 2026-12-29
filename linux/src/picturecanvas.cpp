@@ -6,8 +6,12 @@
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
 #include <QSGSimpleTextureNode>
+#include <QStyleHints>
 #include <QThreadPool>
 #include <cmath>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#endif
 
 namespace {
 
@@ -33,6 +37,9 @@ PictureCanvas::PictureCanvas(QQuickItem *parent) : QQuickItem(parent) {
         ++m_frame;
         draw();
     });
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    connect(QGuiApplication::styleHints()->accessibility(), &QAccessibilityHints::motionPreferenceChanged, this, &PictureCanvas::playNext);
+#endif
 }
 
 void PictureCanvas::show(const Expanded &item) {
@@ -125,13 +132,17 @@ void PictureCanvas::draw() {
 void PictureCanvas::drawn(const Part &part, const PictureFrame &frame) {
     m_draws = false;
     const bool turned = part.frame > 0 && part.frame != m_shown.frame && frame.index == 0;
+    if (turned && frame.plays > 0 && ++m_played >= frame.plays) {
+        m_frame = m_shown.frame;
+        m_delay = 0;
+        draw();
+        return;
+    }
     m_shown = part;
     if (!frame.image.isNull() && !(frame.same && frame.image.size() == m_image.size())) {
         m_image = frame.image;
         m_fresh = true;
     }
-    if (turned)
-        ++m_played;
     m_delay = frame.image.isNull() || (frame.plays > 0 && m_played >= frame.plays) ? 0 : frame.delay;
     if (m_item.picture) {
         m_frame = m_shown.frame = frame.index;
