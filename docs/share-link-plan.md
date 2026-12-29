@@ -176,7 +176,8 @@ Repo setup:
   tests, then `wrangler deploy`. The Cloudflare API token lives in GitHub
   Actions secrets only. (Built in PR 2 with the test job only; the deploy job
   waits for the Cloudflare account, bucket, and share domain.)
-- Path filters on `swift-tests.yml` so Worker-only changes do not run it.
+- Worker-only changes do not start the macOS tests: the Xcode Cloud workflow
+  starts only for the folders of the app and the core.
 - Worker deploys are separate from app releases: no `release` label, no
   `Version.xcconfig` bump, no `scripts/release.sh`.
 - Rate-limit thresholds: the Rate Limiting binding takes its limits from

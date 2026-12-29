@@ -20,6 +20,9 @@ if [ "${1:-}" = --package ]; then
     if [ "$2" = pkg/diagram ]; then
         ALL=-all-packages
     fi
+    if [ "$2" = extensions/syntax ]; then
+        ALL=-o:speed
+    fi
     # With debug information: the layout then checks its records after
     # each layout call (layout/check.odin).
     if odin test "$SRC/$2" $ALL -out:"$WORK/$(echo "$2" | tr / -)-tests" -debug \
