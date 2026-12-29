@@ -1,4 +1,4 @@
-# Swift and WebKit tests
+# Swift tests
 
 Run all tests on macOS:
 

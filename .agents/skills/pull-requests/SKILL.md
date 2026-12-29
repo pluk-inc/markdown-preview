@@ -73,8 +73,7 @@ Do these without being asked, in order:
    xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
    ```
    Fix failures before opening the PR. Do not open a PR on red checks. If a
-   test also fails on `main` on this Mac, it is not from your change (some
-   WebKit tests depend on the macOS version; CI runs macOS 15): say so in the
+   test also fails on `main` on this Mac, it is not from your change: say so in the
    PR description instead of changing the test.
 3. Check `git diff` for a `DEVELOPMENT_TEAM` hunk in `project.pbxproj` and
    revert it (see "Signing & secrets" in `AGENTS.md`), and grep docs for claims the change made false.

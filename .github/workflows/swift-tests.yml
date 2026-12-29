@@ -39,7 +39,6 @@ jobs:
 
       - name: Run tests
         env:
-          MDP_LAYOUT_ARTIFACTS: ${{ runner.temp }}/md-preview-layout-failures
           MDP_TEST_TIMING: ${{ runner.temp }}/test-timing.tsv
         run: swift test --package-path tests/swift-tests --parallel
 
@@ -63,11 +62,3 @@ jobs:
 
       - name: Test checkbox saves and conflict responses
         run: python3 tests/test-checkbox-saves.py
-
-      - name: Upload WebKit layout diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: webkit-layout-failures
-          path: ${{ runner.temp }}/md-preview-layout-failures
-          if-no-files-found: ignore
