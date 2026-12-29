@@ -293,25 +293,29 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- `ci_scripts/` is for Xcode Cloud workflows with the Build action of the
-  `md-preview` scheme, not Archive: that runs the Sentry upload phase.
-  `ci_post_clone.sh` installs Odin, and lets Xcode resolve the packages,
-  because `Package.resolved` is not in the repository. It also sets the
-  language of the machine to English: the machine prefers every language,
-  and with Dutch, Turkish, Catalan, or Romanian in that list a test of
-  `text.Widths` fails (#972, an open fault of the core). After a build that
-  works, `ci_post_xcodebuild.sh` runs the checks that the workflow names in
-  its `MDP_CHECKS` variable: `swift` (the Swift tests and the two Python
-  tests) and `core` (`markdown-core/test.sh`). There is one workflow,
-  `macOS`, with `swift core`: a second workflow builds the app a second
-  time and learns nothing from it. It starts for a pull request that
-  changes `md-preview/`, `quick-look/`, `quick-look-web-pictures/`,
-  `markdown-core/`, `tests/`, or `samples/` (a newer push stops the older
-  build), and by hand (Xcode: Integrate > md-preview > Start Build). The
-  folders are set in the workflow, not in the repository: for a change
-  of only the project file or `ci_scripts/`, start it by hand. The Swift
-  tests cannot run there without the build before them. The two checks
-  run at the same time, and the log has each one when it ends.
+- `ci_scripts/` is for Xcode Cloud workflows with the Build action, not
+  Archive: that runs the Sentry upload phase. `ci_post_clone.sh` installs
+  Odin, and lets Xcode resolve the packages, because `Package.resolved` is
+  not in the repository. It also sets the language of the machine to
+  English: the machine prefers every language, and with Dutch, Turkish,
+  Catalan, or Romanian in that list a test of `text.Widths` fails (#972, an
+  open fault of the core). After a build that works, `ci_post_xcodebuild.sh`
+  runs the checks that the workflow names in its `MDP_CHECKS` variable:
+  `swift` (the Swift tests and the two Python tests) and `core`
+  (`markdown-core/test.sh`), at the same time; the log has each one when it
+  ends. Xcode Cloud cannot run a script with no build before it, and the
+  build of the app is half of a run, so there are two workflows:
+  - `macOS tests` builds the scheme `macos-tests`, which is only the small
+    service `quick-look-web-pictures`, and runs `swift core`. It starts for
+    a pull request that changes `md-preview/`, `quick-look/`,
+    `quick-look-web-pictures/`, `markdown-core/`, `tests/`, or `samples/`
+    (a newer push stops the older build).
+  - `macOS app` builds the scheme `md-preview` with no checks. It starts for
+    a pull request from a `release/` branch and for a push to `main`, so a
+    compile fault of the app that no test compiles shows after the merge,
+    not on the pull request (a decision of 2026-12-29, for a shorter wait).
+  The folders are set in the workflows, not in the repository. Start one by
+  hand in Xcode: Integrate > md-preview > Start Build.
 - No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a
   job often waited 7 to 20 minutes for one, or got none. On Linux, "core
   test" runs the tests of the core that work there, and "core pictures"
