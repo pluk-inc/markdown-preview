@@ -2639,7 +2639,9 @@ private slots:
         QTRY_COMPARE(middleOf(viewer()), QColor(Qt::blue));
         QCOMPARE(app.backend.name(), QString("a.md"));
 
+        const qreal unzoomed = page->contentHeight();
         page->setZoom(1.2);
+        QTRY_VERIFY(page->contentHeight() > unzoomed);
         QTRY_VERIFY(page->goToHeading("links") && page->contentY() > page->contentTop());
         QTRY_VERIFY(over([&] { return !page->table().isEmpty(); }));
         click(window, "tableExpand");
