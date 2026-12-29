@@ -138,7 +138,7 @@ Release builds can submit at most one anonymous `app became active` event per in
 
 The Linux app sends the same event from its released packages, with the Linux distribution and its version in place of the macOS version: see "Usage data" in [`linux/README.md`](linux/README.md). There, "Share anonymous usage data" in the menu turns it off.
 
-The PostHog project token is injected from the gitignored `Secrets.xcconfig`. Copy `Secrets.xcconfig.example` to `Secrets.xcconfig` and set `POSTHOG_PROJECT_TOKEN` before making a release build. If the token is absent, or for a Debug build, analytics remains disabled. Every event disables GeoIP enrichment, and the PostHog project must also be configured to discard IP data in Project Settings > General.
+The PostHog project token is injected from the gitignored `macos/Secrets.xcconfig`. Copy `macos/Secrets.xcconfig.example` to `macos/Secrets.xcconfig` and set `POSTHOG_PROJECT_TOKEN` before making a release build. If the token is absent, or for a Debug build, analytics remains disabled. Every event disables GeoIP enrichment, and the PostHog project must also be configured to discard IP data in Project Settings > General.
 
 ### Share links
 
@@ -147,28 +147,34 @@ Share as Link encrypts the document on your Mac (AES-256-GCM) before it is uploa
 ## Project layout
 
 ```
-md-preview/         Main app target (AppKit, WKWebView)
-quick-look/         Quick Look extension (.appex)
-quick-look-web-pictures/  Service of the extension that loads web images for a native preview
-scripts/            Release & rollback automation
-Version.xcconfig    Marketing & build version of the macOS app (single source of truth)
+macos/                          The macOS app: Xcode project, changelog, and the folders below
+  md-preview/                   Main app target (AppKit, WKWebView)
+  quick-look/                   Quick Look extension (.appex)
+  quick-look-web-pictures/      Service of the extension that loads web images for a native preview
+  tests/                        Swift tests and the script checks
+  scripts/                      Release & rollback automation
+  Version.xcconfig              Marketing & build version of the macOS app (single source of truth)
+linux/                          The Linux app
+markdown-core/                  The native renderer that both apps use (Odin)
+server/                         The share link service
+samples/, tests/fixtures/       Documents and data that the tests read
 ```
 
 ## Releasing
 
 Releases are driven by [Amore](http://amore.computer/) — it handles building, code signing, notarization, DMG creation, S3 upload, and Sparkle appcast publishing in one shot.
 
-The macOS and the Linux app have their own versions and changelogs: `Version.xcconfig` with `CHANGELOG.md`, and `linux/CMakeLists.txt` with [`linux/CHANGELOG.md`](linux/CHANGELOG.md). The steps here are for macOS.
+The macOS and the Linux app have their own versions and changelogs: `macos/Version.xcconfig` with `macos/CHANGELOG.md`, and `linux/CMakeLists.txt` with [`linux/CHANGELOG.md`](linux/CHANGELOG.md). The steps here are for macOS.
 
-To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, and add the matching `CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
+To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `macos/Version.xcconfig`, and add the matching `macos/CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
 
 When ready to publish the prepared release, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
 
 ```sh
-./scripts/release.sh
+./macos/scripts/release.sh
 ```
 
-Use `./scripts/rollback-release.sh` to revert the appcast pointer if a release misbehaves.
+Use `./macos/scripts/rollback-release.sh` to revert the appcast pointer if a release misbehaves.
 
 ### Contributing
 

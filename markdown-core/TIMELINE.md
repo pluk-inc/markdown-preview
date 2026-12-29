@@ -2710,3 +2710,6 @@ not rewrite the history.
 - **2026-12-29** — The app's release notes show in the native renderer, with
   the look that the web page has: columns, pills, avatars
   (`document/release.odin`, `layout/release.odin`).
+- **2026-12-29** — The macOS app, its Xcode project, tests, scripts, and
+  changelog are in `macos/`, beside `linux/`. Paths of the app in the older
+  entries here start at the top of the repository.

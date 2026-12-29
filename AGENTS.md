@@ -39,7 +39,7 @@ there, unless your change makes one false; then correct or delete it.
 ## Build and verify
 
 ```bash
-xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
+xcodebuild -project macos/md-preview.xcodeproj -scheme md-preview -configuration Debug build
 ```
 
 The build compiles `markdown-core/` (Odin), so it needs `brew install odin`.
@@ -52,11 +52,11 @@ them on the push). Run them when the user asks, or before opening a PR: first
 the classes that cover your change, then the full suite once.
 
 ```bash
-swift test --package-path tests/swift-tests --parallel --filter 'MarkdownHTMLRenderTests|MarkdownTOCTests'
+swift test --package-path macos/tests/swift-tests --parallel --filter 'MarkdownHTMLRenderTests|MarkdownTOCTests'
 ```
 
 Before you write a test, find the tests that cover the same behaviour: search
-for the function or the behaviour in `tests/swift-tests/Tests`, in the
+for the function or the behaviour in `macos/tests/swift-tests/Tests`, in the
 `*_test.odin` files of `markdown-core/`, and in `linux/tests`. Add your case to
 one of them, or change the one that your work made stale. Write a new test
 only for behaviour that no test covers, and remove a test that another one
@@ -98,7 +98,7 @@ grep -rn "<the behaviour you changed>" README.md samples/ tests/fixtures/ docs/
 
 ## Translations go through Lokalise
 
-The languages (`md-preview/*.lproj`) are managed in the Lokalise project
+The languages (`macos/md-preview/*.lproj`) are managed in the Lokalise project
 `Markdown Preview`. For a new or reworded user-facing string, use the Lokalise
 MCP server (`lokalise_sd`, or `lokalise_pm`):
 
@@ -118,8 +118,8 @@ and say in the PR description that the strings are not in Lokalise yet.
   `CODE_SIGN_STYLE = Automatic` in `project.pbxproj`: never change them. Xcode
   can rewrite the team to a personal one on save, so check `git diff` on
   `project.pbxproj` before a commit and revert that hunk.
-- Secrets (`POSTHOG_PROJECT_TOKEN`) live in the gitignored `Secrets.xcconfig`
-  (copy `Secrets.xcconfig.example`). Never put a real token in a tracked file.
+- Secrets (`POSTHOG_PROJECT_TOKEN`) live in the gitignored `macos/Secrets.xcconfig`
+  (copy `macos/Secrets.xcconfig.example`). Never put a real token in a tracked file.
 - `SUPublicEDKey` in `Info.plist` and the `mach-lookup` names in the
   entitlements are paired with private material outside the repo. A change
   that does not match breaks Sparkle updates silently: read the
@@ -127,7 +127,7 @@ and say in the PR description that the strings are not in Lokalise yet.
 - The `temporary-exception` entries in `md-preview.entitlements` and
   `quick-look.entitlements` are narrow on purpose and sensitive in
   notarization review. Do not broaden or clean them up.
-- `quick-look-web-pictures/` is an XPC service in the Quick Look extension. It
+- `macos/quick-look-web-pictures/` is an XPC service in the Quick Look extension. It
   is there because the system gives the extension no network, also with the
   entitlement. Its entitlements are the sandbox and outgoing network only: do
   not add file access.
@@ -139,11 +139,11 @@ Load the `release-process` skill. The rules and traps to know before that:
 - Every release PR has the `release` GitHub label (`gh pr create --label
   release`; create the label if the repository does not have it). Check that
   it is there before handoff.
-- `scripts/release.sh` publishes. Run it only when the user asks for the
+- `macos/scripts/release.sh` publishes. Run it only when the user asks for the
   release itself, not for a release PR.
-- The version of the macOS app is in `Version.xcconfig` for both targets. The
+- The version of the macOS app is in `macos/Version.xcconfig` for both targets. The
   Linux app has its own version, changelog, and tags (`linux-v*`), and
-  `scripts/release.sh` does not release it.
+  `macos/scripts/release.sh` does not release it.
 - The GitHub repository is `pluk-inc/markdown-preview`. An older remote can
   redirect from `pluk-inc/md-preview.app`.
 - The Sparkle tools (`sign_update`, `generate_keys`, `generate_appcast`) are in

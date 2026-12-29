@@ -80,7 +80,7 @@ knows no platform. The app's native page uses them in Read mode
   `mdcore_block_range_rects` and `mdcore_place_at` gets a text from right
   to left wrong: the left edge of its line is not its start.
 
-The host's tree (`md-preview/Features/NativeRenderer/PageAccessibility.swift`,
+The host's tree (`macos/md-preview/Features/NativeRenderer/PageAccessibility.swift`,
 2026-12-16):
 
 - The page view is the one element that AppKit knows (role group,

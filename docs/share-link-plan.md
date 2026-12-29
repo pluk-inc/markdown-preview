@@ -160,7 +160,7 @@ until phase 2 is done. Reasons:
 - The test vectors in `tests/fixtures/share-link/` are read by both the Swift
   and the Worker tests; one repo lets one PR change format, app, and Worker
   together, so they cannot drift.
-- The phase 2 viewer reuses app files — `md-preview/Vendor/`, the DOMPurify
+- The phase 2 viewer reuses app files — `macos/md-preview/Vendor/`, the DOMPurify
   config, the stylesheet — directly instead of keeping copies in sync.
 - The repo is public, so anyone can read that the server stores only
   ciphertext; this backs the trust model in the README.
@@ -179,7 +179,7 @@ Repo setup:
 - Worker-only changes do not start the macOS tests: the Xcode Cloud workflow
   starts only for the folders of the app and the core.
 - Worker deploys are separate from app releases: no `release` label, no
-  `Version.xcconfig` bump, no `scripts/release.sh`.
+  `macos/Version.xcconfig` bump, no `macos/scripts/release.sh`.
 - Rate-limit thresholds: the Rate Limiting binding takes its limits from
   `wrangler.jsonc`, so they are public. Accepted: they are coarse per-IP
   limits, and Cloudflare WAF rules (configured in the dashboard, not the repo)
@@ -249,7 +249,7 @@ the cron and lifecycle rule below, which KV's TTL would have replaced.
 
 ## 4. App — phase 1
 
-All new code in `md-preview/Features/ShareLink/` (the project uses
+All new code in `macos/md-preview/Features/ShareLink/` (the project uses
 synchronized folders, so no `project.pbxproj` edits). The app already has
 `com.apple.security.network.client`; **no entitlement changes in phase 1.**
 
@@ -262,9 +262,9 @@ synchronized folders, so no `project.pbxproj` edits). The app already has
   normalisation (reject `..`, absolute paths, and anything outside the
   document folder).
 
-Symlink these into `tests/swift-tests/Sources/MarkdownHelpers/` and add
+Symlink these into `macos/tests/swift-tests/Sources/MarkdownHelpers/` and add
 `ShareLinkCryptoTests`, `ShareLinkTests`, `SharePayloadTests` (XCTest, like
-`ExternalOpenSchemeTests`). Run with `swift test --package-path tests/swift-tests`.
+`ExternalOpenSchemeTests`). Run with `swift test --package-path macos/tests/swift-tests`.
 
 ### 4.2 Network client
 
@@ -390,7 +390,7 @@ As built:
   `doc.md-preview.dev` belongs to another team, so no profile can be made.
 - A Developer ID app with this entitlement must embed a Developer ID
   provisioning profile with Associated Domains, or it does not launch.
-  `scripts/release.sh` stops in preflight unless it gets
+  `macos/scripts/release.sh` stops in preflight unless it gets
   `--provisioning-profile <file>`, `AMORE_PROVISIONING_PROFILE`, or an App
   Store Connect API key (`ASC_API_KEY_ID`), which Amore uses to sign.
   Account setup: enable Associated Domains on the `doc.md-preview` App ID and
@@ -474,7 +474,7 @@ inline styles; scripts stay `'self'` only.
   viewer takes `html` from the payload (rendered by `MarkdownHTML` at upload)
   and runs the app's own page pipeline on it: DOMPurify with the app's config
   (`MarkdownHTML+HostBridge.swift:713`), then Highlight, KaTeX, and Pele from
-  `md-preview/Vendor/`, with the app's stylesheet. Rejected: markdown-it
+  `macos/md-preview/Vendor/`, with the app's stylesheet. Rejected: markdown-it
   (output differs on footnotes, math, line breaks, heading IDs) and
   swift-markdown compiled to WebAssembly (large bundle, new toolchain).
 - `html` is attacker-controlled: **always** sanitize it. DOMPurify with an

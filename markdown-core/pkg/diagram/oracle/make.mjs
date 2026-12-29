@@ -30,7 +30,7 @@ const only = new Set(process.argv.slice(3));
 // The build that the web view ships: the one `*.global.js` of the vendor
 // folder whose name is the name of the upstream package.
 const name = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).name;
-const vendor = path.resolve(here, '../../../../md-preview/Vendor');
+const vendor = path.resolve(here, '../../../../macos/md-preview/Vendor');
 const bundle = fs
   .readdirSync(vendor)
   .map((folder) => path.join(vendor, folder, `${name}.global.js`))
