@@ -15,7 +15,7 @@ The first Markdown Preview for Linux: a fast, native reader and editor for Markd
 - **Code Blocks.** Copy a block, wrap its lines, scroll it sideways, and pick its language from a pill at its corner ([#941](https://github.com/pluk-inc/markdown-preview/pull/941)).
 - **Diagrams You Can Read.** Mermaid diagrams zoom with Ctrl and the wheel or a pinch, and move with a drag ([#943](https://github.com/pluk-inc/markdown-preview/pull/943)).
 - **Pictures.** Pictures from the web and beside the file, with GIF, WebP, and SVG that move ([#944](https://github.com/pluk-inc/markdown-preview/pull/944)).
-- **Tabs.** Open several documents in one window, move their tabs, and reopen one that you closed ([#945](https://github.com/pluk-inc/markdown-preview/pull/945)).
+- **Tabs.** Open several documents in one window, move their tabs, and reopen one that you closed. A file from the file manager opens as a tab in the window that you used last ([#945](https://github.com/pluk-inc/markdown-preview/pull/945), [#958](https://github.com/pluk-inc/markdown-preview/pull/958)).
 - **Outline, Files, and Favorite Folders.** The sidebar shows the headings of the document or the files of its folder, and switches between the folders you keep ([#937](https://github.com/pluk-inc/markdown-preview/pull/937), [#946](https://github.com/pluk-inc/markdown-preview/pull/946)).
 - **Open Markdown Files by Default.** The app asks once whether to open Markdown files, and the menu has the choice later ([#949](https://github.com/pluk-inc/markdown-preview/pull/949)).
 - **About Markdown Preview.** The menu shows the version of the app and the links of the project ([#954](https://github.com/pluk-inc/markdown-preview/pull/954)).
