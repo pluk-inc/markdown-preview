@@ -3,6 +3,7 @@ name: Linux packages
 on:
   pull_request:
     paths:
+      - linux/CHANGELOG.md
       - linux/CMakeLists.txt
       - linux/packaging/**
       - linux/share/**
