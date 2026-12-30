@@ -20,6 +20,7 @@ final class PageView: UIScrollView {
 
     private static let headingRoom: CGFloat = 8
     private static let caretRoom: CGFloat = 16
+    private static let undoGap = 0.8
     private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
@@ -33,6 +34,8 @@ final class PageView: UIScrollView {
     lazy var tokenizer: UITextInputTokenizer = PageTokenizer(page: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
     var markedText: MarkedText?
+    var sourceCopy: SourceCopy?
+    var lineGoal: (offset: Int, x: Double)?
     var characterToDelete: SourceRange?
     private(set) lazy var coreUndoManager = {
         let manager = CoreUndoManager()
@@ -45,13 +48,7 @@ final class PageView: UIScrollView {
     private let textInteraction = UITextInteraction(for: .editable)
     private var keyboardHeight: CGFloat = 0
 
-    private(set) var isEditing = false {
-        didSet {
-            guard isEditing != oldValue else { return }
-            styleIsStale = true
-            setNeedsLayout()
-        }
-    }
+    private(set) var isEditing = false
 
     init() {
         let layer = canvas.metalLayer
@@ -59,6 +56,7 @@ final class PageView: UIScrollView {
             fatalError("mdcore_create gave no renderer")
         }
         self.core = core
+        mdcore_set_undo_gap(core, Self.undoGap)
         loop = RenderLoop(core: core)
         tasks = TaskBoxes(core: core)
         super.init(frame: .zero)
@@ -101,9 +99,7 @@ final class PageView: UIScrollView {
     }
 
     var source: String {
-        var length = 0
-        guard hasDocument, let bytes = mdcore_source(core, &length) else { return "" }
-        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+        hasDocument ? withSource { String(decoding: $0, as: UTF8.self) } : ""
     }
 
     var hasHeadings: Bool {
@@ -150,7 +146,7 @@ final class PageView: UIScrollView {
         textInteraction.textInput = self
         addInteraction(textInteraction)
         becomeFirstResponder()
-        caretDidMove(toldBySystem: false)
+        changeSelection { caretDidMove() }
     }
 
     func endEditing() {
@@ -162,13 +158,9 @@ final class PageView: UIScrollView {
         isEditing = false
     }
 
-    func caretDidMove(toldBySystem: Bool) {
+    func caretDidMove() {
         updatePageArea()
         loop.requestFrame(at: contentOffset.y)
-        if !toldBySystem {
-            inputDelegate?.selectionWillChange(self)
-            inputDelegate?.selectionDidChange(self)
-        }
         for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
         if !isTracking { keepCaretInView() }
     }
@@ -180,7 +172,7 @@ final class PageView: UIScrollView {
         let bottom = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
         var target = contentOffset.y
         if y < top { target -= top - y } else if y + height > bottom { target += y + height - bottom }
-        target = min(max(target, offsetRange.lowerBound), offsetRange.upperBound)
+        target = clamped(target)
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }
 
@@ -190,7 +182,7 @@ final class PageView: UIScrollView {
         guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let inWindow = window.convert(frame, from: window.screen.coordinateSpace)
         let bottom = superview.map { $0.convert(self.frame, to: window).maxY } ?? window.bounds.maxY
-        keyboardHeight = max(0, bottom - inWindow.minY)
+        keyboardHeight = inWindow.maxY < bottom ? 0 : max(0, bottom - inWindow.minY)
         updatePageArea()
         if isEditing { keepCaretInView() }
     }
@@ -224,7 +216,7 @@ final class PageView: UIScrollView {
         geometry = next
         if styleIsStale {
             styleIsStale = false
-            let style = PageStyle(traits: traitCollection, isEditing: isEditing)
+            let style = PageStyle(traits: traitCollection)
             style.apply(to: core)
             backgroundColor = style.pageColor
         }

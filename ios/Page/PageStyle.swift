@@ -13,7 +13,7 @@ struct PageStyle {
     private static let padding: CGFloat = 20
     private static let columnWidth: CGFloat = 700
 
-    init(traits: UITraitCollection, isEditing: Bool) {
+    init(traits: UITraitCollection) {
         let isDark = traits.userInterfaceStyle == .dark
         let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.bodySize, compatibleWith: traits)
         let zoom = size / Self.bodySize
@@ -42,7 +42,7 @@ struct PageStyle {
         style.code_block = hex(0xf5f5f5, 0x282828)
         style.rule = system(.separator)
         style.quote_bar = system(.quaternaryLabel)
-        style.selection = system(.systemBlue.withAlphaComponent(isEditing ? 0 : 0.2))
+        style.selection = system(.clear)
         style.selection_edge = system(.systemBlue)
         style.token = hex(0xbfdcff, 0x1f3a5c)
         style.token_hover = hex(0x9bc0fa, 0x2a4f7d)

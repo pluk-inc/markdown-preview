@@ -82,12 +82,14 @@ History :: struct {
 	in_command: bool, // the command has a step
 	// The next command starts a group: the caret went to another place.
 	sealed:     bool,
+	// The wait that starts a group, in place of GAP; 0 for GAP.
+	gap:        f64,
 }
 
 // A command that comes later than this after the one before starts a
 // group. Short: one Undo takes back what was typed in one go, not a
 // sentence.
-GAP :: 0.8 when ODIN_PLATFORM_SUBTARGET_IOS else 0.3 // seconds
+GAP :: 0.3 // seconds
 
 // When the memory of the history (its bytes and its records) is more
 // than this, the oldest groups go until it is half of it: no key moves
@@ -247,7 +249,7 @@ goes_on :: proc(h: ^History, start: int, gone: []u8, came: string, now: time.Tic
 		// nothing else.
 		return last.came[1] > last.came[0] && len(gone) > 0 && start >= h.steps[g.first].start && start + len(gone) == last_end
 	}
-	if h.kind == .Other || h.kind != g.kind || h.caret != g.caret_after || time.duration_seconds(time.tick_diff(g.time, now)) > GAP {
+	if h.kind == .Other || h.kind != g.kind || h.caret != g.caret_after || time.duration_seconds(time.tick_diff(g.time, now)) > (h.gap > 0 ? h.gap : GAP) {
 		return false
 	}
 	last_gone, last_came := last.gone[1] - last.gone[0], last.came[1] - last.came[0]

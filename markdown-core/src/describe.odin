@@ -492,6 +492,48 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 
 // See the header.
 @(export)
+mdcore_source_move :: proc "c" (handle: rawptr, offset: c.long, move: Move, goal: ^f64) -> c.long {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if ctx.plain_on || !ctx.layout_valid || ctx.doc.count == 0 || offset < 0 || int(offset) > len(ctx.doc.source) || move < min(Move) || move > max(Move) {
+		return -1
+	}
+	at := source_address(ctx, int(offset))
+	upstream := int(offset) == ctx.caret && ctx.caret_upstream
+	next: document.Address
+	found: bool
+	if move in MOVES_VERTICAL {
+		x, _, _, placed := layout.caret_y(&ctx.page, at, upstream)
+		if !placed {
+			return -1
+		}
+		if goal != nil {
+			if goal^ < 0 {
+				goal^ = f64(x)
+			}
+			x = f32(goal^)
+		}
+		next, _, found = line_step(ctx, at, upstream, x, move == .Down)
+	} else {
+		next, _, found = move_from(ctx, at, upstream, move, 0)
+	}
+	if !found {
+		return -1
+	}
+	stop, ok := stop_from(ctx, next, move != .Left && move != .Up && move != .Line_End)
+	if !ok {
+		return -1
+	}
+	defer stop_delete(stop)
+	return c.long(stop.offset)
+}
+
+// See the header.
+@(export)
 mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_Rect, capacity: c.long) -> c.long {
 	context = base.core_context()
 	ctx := cast(^Ctx)handle

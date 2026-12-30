@@ -51,6 +51,13 @@ private final class SelectionRect: UITextSelectionRect {
     override var isVertical: Bool { false }
 }
 
+struct SourceCopy {
+    let revision: Int
+    let bytes: UnsafeBufferPointer<UInt8>
+    var countedTo = 0
+    var units = 0
+}
+
 struct MarkedText {
     let start: Int
     let length: Int
@@ -116,12 +123,18 @@ final class CoreUndoManager: UndoManager {
 }
 
 extension PageView: UITextInput {
+    private static let mostSelectionRects = 64
+
     // MARK: Source
 
-    private func withSource<T>(_ body: (UnsafeBufferPointer<UInt8>) -> T) -> T {
-        var length = 0
-        let bytes = UnsafeRawPointer(mdcore_source(core, &length))
-        return body(UnsafeBufferPointer(start: bytes?.assumingMemoryBound(to: UInt8.self), count: bytes == nil ? 0 : length))
+    func withSource<T>(_ body: (UnsafeBufferPointer<UInt8>) -> T) -> T {
+        let revision = mdcore_source_revision(core)
+        if sourceCopy?.revision != revision {
+            var length = 0
+            let bytes = UnsafeRawPointer(mdcore_source(core, &length))?.assumingMemoryBound(to: UInt8.self)
+            sourceCopy = SourceCopy(revision: revision, bytes: UnsafeBufferPointer(start: bytes, count: bytes == nil ? 0 : length))
+        }
+        return body(sourceCopy!.bytes)
     }
 
     private var sourceLength: Int { withSource(\.count) }
@@ -156,6 +169,19 @@ extension PageView: UITextInput {
         }
     }
 
+    private func units(before offset: Int) -> Int {
+        guard offset > 0 else { return 0 }
+        return withSource { source in
+            let end = min(offset, source.count)
+            var at = sourceCopy!.countedTo, count = sourceCopy!.units
+            while at < end { count += Self.units(source[at]); at += 1 }
+            while at > end { at -= 1; count -= Self.units(source[at]) }
+            sourceCopy!.countedTo = at
+            sourceCopy!.units = count
+            return count
+        }
+    }
+
     // MARK: Positions
 
     var beginningOfDocument: UITextPosition { SourcePosition(0) }
@@ -176,9 +202,15 @@ extension PageView: UITextInput {
         case .left: return self.position(from: position, offset: -offset)
         case .right: return self.position(from: position, offset: offset)
         case .up, .down:
-            let caret = caretRect(for: position)
-            let distance = caret.height * 1.3 * CGFloat(offset)
-            return closestPosition(to: CGPoint(x: caret.minX, y: direction == .up ? caret.midY - distance : caret.midY + distance))
+            guard var at = (position as? SourcePosition)?.offset else { return nil }
+            var x = lineGoal?.offset == at ? lineGoal!.x : -1
+            for _ in 0..<offset {
+                let next = mdcore_source_move(core, at, direction == .up ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, &x)
+                guard next >= 0 else { return direction == .up ? beginningOfDocument : endOfDocument }
+                at = next
+            }
+            lineGoal = (at, x)
+            return SourcePosition(at)
         @unknown default: return nil
         }
     }
@@ -190,10 +222,7 @@ extension PageView: UITextInput {
 
     func offset(from: UITextPosition, to: UITextPosition) -> Int {
         guard let from = (from as? SourcePosition)?.offset, let to = (to as? SourcePosition)?.offset else { return 0 }
-        let count = withSource { source in
-            source[min(from, to, source.count)..<min(max(from, to), source.count)].reduce(0) { $0 + Self.units($1) }
-        }
-        return from <= to ? count : -count
+        return units(before: to) - units(before: from)
     }
 
     func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
@@ -238,18 +267,21 @@ extension PageView: UITextInput {
 
     func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
         guard let range = range as? SourceRange, !range.isEmpty else { return [] }
-        let rects = sourceRects(range.from, range.to).filter { $0.width > 0 }
+        var rects = sourceRects(range.from, range.to).filter { $0.width > 0 }
+        if rects.count > Self.mostSelectionRects {
+            let between = Self.mostSelectionRects / 2..<rects.count - Self.mostSelectionRects / 2
+            rects.replaceSubrange(between, with: [rects[between].reduce(CGRect.null) { $0.union($1) }])
+        }
         return rects.enumerated().map { index, rect in
             SelectionRect(frame: rect, isStart: index == 0, isEnd: index == rects.count - 1)
         }
     }
 
     fileprivate func lineRange(at position: UITextPosition) -> SourceRange? {
-        let caret = caretRect(for: position)
-        guard caret.height > 0,
-              let start = closestPosition(to: CGPoint(x: pageX, y: caret.midY)) as? SourcePosition,
-              let end = closestPosition(to: CGPoint(x: bounds.width, y: caret.midY)) as? SourcePosition else { return nil }
-        return SourceRange(start.offset, end.offset)
+        guard let offset = (position as? SourcePosition)?.offset else { return nil }
+        let start = mdcore_source_move(core, offset, MDCORE_MOVE_LINE_START, nil)
+        let end = mdcore_source_move(core, offset, MDCORE_MOVE_LINE_END, nil)
+        return start >= 0 && end >= start ? SourceRange(start, end) : nil
     }
 
     fileprivate func isAfterLineBreak(_ position: UITextPosition) -> Bool {
@@ -277,6 +309,11 @@ extension PageView: UITextInput {
     var selectedTextRange: UITextRange? {
         get {
             if let characterToDelete { return characterToDelete }
+            if let marked = markedText,
+               let start = offset(marked.start, movedBy: marked.selection.location),
+               let end = offset(start, movedBy: marked.selection.length) {
+                return SourceRange(start, end)
+            }
             var from = 0, to = 0
             return mdcore_selection_range(core, &from, &to) ? SourceRange(from, to) : nil
         }
@@ -306,7 +343,7 @@ extension PageView: UITextInput {
             let from = range.isEmpty ? shownOffset(range.from) : range.from
             mdcore_select_range(core, from, range.isEmpty ? from : range.to)
         }
-        caretDidMove(toldBySystem: true)
+        caretDidMove()
     }
 
     private func shownOffset(_ offset: Int) -> Int {
@@ -332,16 +369,12 @@ extension PageView: UITextInput {
     }
 
     func deleteBackward() {
-        edit {
-            markedText = nil
-            mdcore_delete(core, MDCORE_MOVE_LEFT)
-        }
+        editUnmarked { mdcore_delete(core, MDCORE_MOVE_LEFT) }
     }
 
     func replace(_ range: UITextRange, withText text: String) {
         guard let range = range as? SourceRange else { return }
-        edit {
-            markedText = nil
+        editUnmarked {
             withBytes(text) { mdcore_replace_text(core, range.from, range.to, $0, $1) }
         }
     }
@@ -393,16 +426,24 @@ extension PageView: UITextInput {
 
     private func edit(_ change: () -> Void) {
         characterToDelete = nil
+        lineGoal = nil
         inputDelegate?.textWillChange(self)
         change()
         inputDelegate?.textDidChange(self)
-        caretDidMove(toldBySystem: true)
+        caretDidMove()
+    }
+
+    private func editUnmarked(_ change: () -> Void) {
+        edit {
+            markedText = nil
+            change()
+        }
     }
 
     // MARK: Commands
 
-    func undo() { changeSelection { edit { markedText = nil; mdcore_undo(core) } } }
-    func redo() { changeSelection { edit { markedText = nil; mdcore_redo(core) } } }
+    func undo() { changeSelection { editUnmarked { mdcore_undo(core) } } }
+    func redo() { changeSelection { editUnmarked { mdcore_redo(core) } } }
 
     override var undoManager: UndoManager? { isEditing ? coreUndoManager : super.undoManager }
 
@@ -411,7 +452,8 @@ extension PageView: UITextInput {
         switch action {
         case #selector(copy(_:)), #selector(cut(_:)): return mdcore_has_selection(core)
         case #selector(paste(_:)): return UIPasteboard.general.hasStrings
-        case #selector(select(_:)), #selector(selectAll(_:)): return hasText && !mdcore_has_selection(core)
+        case #selector(select(_:)): return hasText && !mdcore_has_selection(core)
+        case #selector(selectAll(_:)): return hasText && (selectedTextRange as? SourceRange)?.isEqual(SourceRange(0, sourceLength)) != true
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
@@ -429,8 +471,7 @@ extension PageView: UITextInput {
 
     override func paste(_ sender: Any?) {
         guard let text = UIPasteboard.general.string else { return }
-        edit {
-            markedText = nil
+        editUnmarked {
             withBytes(text) { mdcore_paste(core, $0, $1) }
         }
     }
@@ -445,11 +486,11 @@ extension PageView: UITextInput {
     override func selectAll(_ sender: Any?) {
         changeSelection {
             mdcore_select_all(core)
-            caretDidMove(toldBySystem: true)
+            caretDidMove()
         }
     }
 
-    private func changeSelection(_ change: () -> Void) {
+    func changeSelection(_ change: () -> Void) {
         inputDelegate?.selectionWillChange(self)
         change()
         inputDelegate?.selectionDidChange(self)

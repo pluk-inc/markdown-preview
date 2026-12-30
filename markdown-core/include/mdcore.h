@@ -634,6 +634,9 @@ bool mdcore_redo(void *ctx);
 // puts in the place of the text of an input method (a paste), which
 // would else go on in the step of that text.
 void mdcore_end_undo_group(void *ctx);
+// The wait in seconds after which typed text is a step of Undo of its
+// own; 0 for the 0.3 s of a hardware keyboard.
+void mdcore_set_undo_gap(void *ctx, double seconds);
 // Ends the history: for another document, also one with the same text
 // (two empty files).
 void mdcore_forget_history(void *ctx);
@@ -1865,6 +1868,12 @@ bool mdcore_selection_range(void *ctx, long *from, long *to);
 // after a move of the caret. False for no caret (Read mode) and for a
 // range that is not in the source: nothing changes then.
 bool mdcore_select_range(void *ctx, long from, long to);
+// The offset of the source where a caret at `offset` goes with a move. No
+// caret moves. -1 for no place to go to, in the view of the source, and
+// for an offset with no layout. A move up or down goes to the x `*goal`;
+// when that is below 0, it is the x of the offset, and is given back for
+// the next move of the run. NULL for no run.
+long mdcore_source_move(void *ctx, long offset, mdcore_move move, double *goal);
 // The rectangles of a range of the source, as mdcore_block_range_rects
 // gives them (x in the view, y in document space): one for each line
 // of the text of the range, and the frame of each block or cell that is
