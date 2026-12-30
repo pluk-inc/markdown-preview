@@ -239,9 +239,13 @@ final class DocumentViewController: UIDocumentViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
         controller.completionWithItemsHandler = { _, _, _, _ in didEnd() }
-        var top: UIViewController = self
+        top(of: self).present(controller, animated: true)
+    }
+
+    private func top(of controller: UIViewController) -> UIViewController {
+        var top = controller
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        top.present(controller, animated: true)
+        return top
     }
 
     private func showError(_ error: Error, in controller: UIViewController) {
@@ -251,7 +255,7 @@ final class DocumentViewController: UIDocumentViewController {
     private func showMessage(_ message: String, in controller: UIViewController) {
         let alert = UIAlertController(title: message, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        controller.present(alert, animated: true)
+        top(of: controller).present(alert, animated: true)
     }
 
     private func follow(_ link: String) {
