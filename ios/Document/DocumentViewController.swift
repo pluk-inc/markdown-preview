@@ -239,7 +239,9 @@ final class DocumentViewController: UIDocumentViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
         controller.completionWithItemsHandler = { _, _, _, _ in didEnd() }
-        (presentedViewController ?? self).present(controller, animated: true)
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        top.present(controller, animated: true)
     }
 
     private func showError(_ error: Error, in controller: UIViewController) {

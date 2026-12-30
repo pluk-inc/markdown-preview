@@ -72,7 +72,11 @@ enum DocumentPDF {
             }
             pages.dropPictures(keep: Set(lastUse.lazy.filter { $0.value >= part.upperBound }.map(\.key)), limit: keptPictureBytes)
         }
-        await PaperPages.offMain { writer.finish() }
+        let isWhole = await PaperPages.offMain {
+            writer.finish()
+            return CGPDFDocument(file as CFURL)?.numberOfPages == all.count
+        }
+        guard isWhole else { throw CocoaError(.fileWriteUnknown) }
     }
 
     nonisolated private final class Writer: @unchecked Sendable {

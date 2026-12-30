@@ -385,7 +385,8 @@ actor NativeImageStore {
                     context.draw(image, in: all)
                 }
                 let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
-                pixels?.isPhoto = type == .jpeg || type == .heic
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+                pixels?.isPhoto = (type == .jpeg || type == .heic) && properties?[kCGImagePropertyHasAlpha] as? Bool != true
                 return pixels
             #if canImport(AppKit)
             case .drawing(let drawing):
