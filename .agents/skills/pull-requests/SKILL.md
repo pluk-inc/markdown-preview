@@ -75,7 +75,7 @@ Do these without being asked, in order:
    test also fails on `main` on this Mac, it is not from your change: say so in the
    PR description instead of changing the test.
 3. Check `git diff` for a `DEVELOPMENT_TEAM` hunk in `project.pbxproj` and
-   revert it (see "Signing & secrets" in `AGENTS.md`), and grep docs for claims the change made false.
+   revert it (see "Signing & secrets" in `macos/AGENTS.md`), and grep docs for claims the change made false.
 4. Open the PR ready for review (`gh pr create`), not as a draft. Say in the PR
    description what you skipped from step 1, and why.
 5. Wait for the bot reviews and handle them (below). The PR is not
