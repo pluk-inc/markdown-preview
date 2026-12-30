@@ -27,3 +27,8 @@ opt-level = 3
 # formula (catch_unwind in src/lib.rs), not close the app.
 panic = "unwind"
 strip = "debuginfo"
+
+# The macros run inside the compiler, and macOS 27 does not load one that
+# was stripped ("mis-aligned LINKEDIT string pool").
+[profile.release.build-override]
+strip = "none"

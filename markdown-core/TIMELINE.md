@@ -2726,3 +2726,7 @@ not rewrite the history.
 - **2026-12-30** — The Linux jobs of a pull request compile each package of
   the core on its own (`MDCORE_SEPARATE_MODULES`): 5 s, not 114 s, on a Mac.
   The compile used one processor, so a larger machine did not help.
+- **2026-12-30** — The core builds for iOS (arm64, a device and the
+  simulator) with no change of its source: `build.sh` reads the platform
+  from `PLATFORM_NAME`, and `pkg/ratex` has the library for both. The iOS
+  app itself comes in `ios/`.
