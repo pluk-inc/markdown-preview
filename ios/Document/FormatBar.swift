@@ -51,16 +51,18 @@ final class FormatBar: UIView {
         let fitting = room / count
         let content = count * (fitting < Self.minimumSpacing ? Self.spacing : min(fitting, Self.spacing))
         let width = min(content, room)
+        let isMirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let scrolled = isMirrored ? row.frame.width - laidOutWidth - scroll.contentOffset.x : scroll.contentOffset.x
         glass.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: Self.height)
         scroll.frame = glass.bounds
         row.frame = CGRect(x: 0, y: 0, width: content, height: Self.height)
         scroll.contentSize = row.frame.size
         let trim = content > room ? Self.leadingTrim : 0
-        let isMirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
         scroll.contentInset = UIEdgeInsets(top: 0, left: isMirrored ? 0 : -trim, bottom: 0, right: isMirrored ? -trim : 0)
         guard width != laidOutWidth else { return }
+        let start = laidOutWidth > 0 ? max(min(scrolled, content - width), trim) : trim
         laidOutWidth = width
-        scroll.contentOffset.x = isMirrored ? content - trim - width : trim
+        scroll.contentOffset.x = isMirrored ? content - start - width : start
     }
 
     func update() {
