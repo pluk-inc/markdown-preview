@@ -8,8 +8,8 @@ if command -v apt-get > /dev/null; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
         ca-certificates fonts-dejavu-core libdbus-1-3 libegl1 libfontconfig1 libfreetype6 libgl1 libgl1-mesa-dri \
         libgles2 libglib2.0-0 libharfbuzz0b libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-xcb1 \
-        libxcb-glx0 libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 \
-        libxcb-xkb1 libxcb-render0 libxext6 libxrender1 > /dev/null
+        libxcb-glx0 libxcb-randr0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
+        libxcb-render0 libxext6 libxrender1 > /dev/null
 elif command -v dnf > /dev/null; then
     dnf install -y -q --setopt=tsflags=nodocs --setopt=install_weak_deps=False dbus-libs dejavu-sans-fonts dejavu-sans-mono-fonts fontconfig \
         freetype glib2 gzip harfbuzz libSM libX11-xcb libXext libXrender libglvnd-egl libglvnd-gles libglvnd-glx \

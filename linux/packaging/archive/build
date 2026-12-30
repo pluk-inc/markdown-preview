@@ -65,7 +65,7 @@ modules=(
 rm -f "$app/plugins/platforminputcontexts/libqtvirtualkeyboardplugin.so"
 find "$app/qml" -name '*.qmltypes' -delete
 
-system='^(ld-linux.*|lib(c|m|dl|rt|pthread|resolv|gcc_s|stdc\+\+)|lib(GL|EGL|GLX|GLESv2|OpenGL|GLdispatch|drm|gbm)|libwayland-.*|libX.*|libxcb(-(glx|randr|render|shape|shm|sync|xfixes|xinerama|xkb))?|lib(fontconfig|freetype|harfbuzz|png16|z|zstd|brotlidec|expat|uuid|ICE|SM|dbus-1|glib-2\.0|gthread-2\.0|gobject-2\.0))\.so'
+system='^(ld-linux.*|lib(c|m|dl|rt|pthread|resolv|gcc_s|stdc\+\+)|lib(GL|EGL|GLX|GLESv2|OpenGL|GLdispatch|drm|gbm)|libwayland-.*|libX.*|libxcb(-(glx|randr|render|shm|sync|xfixes))?|lib(fontconfig|freetype|harfbuzz|png16|z|zstd|brotlidec|expat|uuid|ICE|SM|dbus-1|glib-2\.0|gthread-2\.0|gobject-2\.0))\.so'
 mkdir -p "$app/lib"
 binaries() {
     find "$app" -type f \( -name '*.so*' -o -path '*/bin/markdown-preview' \) -exec "$@" {} +
