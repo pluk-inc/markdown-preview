@@ -57,7 +57,7 @@ extension PageView: UIFindInteractionDelegate {
     }
 
     func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
-        if isEditing { placeCaretInView() }
+        if isEditing, !isCaretInView { changeSelection { placeCaretInView() }; caretDidMove() }
         if hasDocument { becomeFirstResponder() }
     }
 

@@ -226,9 +226,18 @@ final class PageView: UIScrollView {
         changeSelection { caretDidMove() }
     }
 
-    func placeCaretInView() {
+    private var shownText: ClosedRange<Double> {
         let top = contentOffset.y + safeAreaInsets.top
-        mdcore_caret_set_in(core, top, max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom))
+        return top...max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom)
+    }
+
+    var isCaretInView: Bool {
+        var x = 0.0, y = 0.0, height = 0.0
+        return mdcore_caret_rect(core, &x, &y, &height) && shownText.overlaps(y...(y + height))
+    }
+
+    func placeCaretInView() {
+        mdcore_caret_set_in(core, shownText.lowerBound, shownText.upperBound)
     }
 
     func endEditing() {
