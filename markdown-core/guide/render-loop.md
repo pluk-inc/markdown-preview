@@ -57,8 +57,8 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   update cycle, stack of 2026-12-02). The run loop calls only the
   observers that it had when the callout started, and then sleeps: so
   `resumeAfterTransaction` wakes the main run loop after it adds the
-  observer. macOS has no commit handler of a transaction
-  (`CATransaction.addCommitHandler` is in the iOS SDK only). A refresh
+  observer. No SDK has a public commit handler of a
+  transaction (iOS 27.3 neither), so the iOS app does the same. A refresh
   in that wait returns early only when a frame is wanted (the observer
   starts the link for it); with nothing wanted it counts as idle, so the
   link stops.
