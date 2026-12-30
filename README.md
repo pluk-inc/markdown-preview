@@ -45,12 +45,14 @@ The Linux app is a **beta**, so expect rough edges and [report what does not wor
 curl -f https://markdownpreview.app/install.sh | sh
 ```
 
-This installs the newest version, and updates an older one: the Arch package where there is `pacman`, and the snap elsewhere. To do it by hand, download a package from the [Linux releases](https://github.com/pluk-inc/markdown-preview/releases?q=Linux&expanded=true), then install it from the folder it is in:
+This installs the newest version in `~/.local`, with no password, and updates an older one. It needs a system as recent as Ubuntu 24.04, Debian 13, or Fedora 39, on x86_64 or ARM64. To remove the app, put `-s -- --uninstall` after `sh`. If you already have the app from `pacman` or as a snap, the script changes nothing until you remove that one with `sudo pacman -R markdown-preview` or `sudo snap remove markdown-preview`. The settings of a snap do not move over: if you turned off "Share anonymous usage data" there, turn it off again in the menu.
+
+There are also packages for `pacman` and snap, and the snap works on older systems too. Download one from the [Linux releases](https://github.com/pluk-inc/markdown-preview/releases?q=Linux&expanded=true), then install it from the folder it is in:
 
 | System | Package | Install |
 | --- | --- | --- |
 | Arch (x86_64) | `.pkg.tar.zst` | `sudo pacman -U ./markdown-preview-*.pkg.tar.zst` |
-| Others with snap (x86_64, ARM64) | `.snap` for your processor | `sudo snap install --dangerous ./markdown-preview_*.snap` |
+| With snap (x86_64, ARM64) | `.snap` for your processor | `sudo snap install --dangerous ./markdown-preview_*.snap` |
 
 `--dangerous` is what snap asks for with a file that is not from its store. The packages do not update themselves yet.
 
