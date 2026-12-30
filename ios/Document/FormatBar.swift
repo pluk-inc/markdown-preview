@@ -118,9 +118,11 @@ final class FormatBar: UIView {
 
     private var styleActions: [UIMenuElement] {
         let headings = [String(localized: "Body"), String(localized: "Title"), String(localized: "Heading"), String(localized: "Subheading")]
+        let isTask = state.list == Int32(MDCORE_LIST_TASK.rawValue)
         let isPlain = state.block == Int32(MDCORE_BLOCK_NONE.rawValue)
         let levels = headings.enumerated().map { level, title in
-            UIAction(title: title, state: isPlain && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
+            UIAction(title: title, attributes: isTask && level > 0 ? .disabled : [],
+                     state: isPlain && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
                 self?.page.format { mdcore_format_heading($0, Int32(level)) }
             }
         }
