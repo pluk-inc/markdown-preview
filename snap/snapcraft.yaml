@@ -41,6 +41,8 @@ parts:
     cmake-parameters:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/usr
+      - -DPACKAGE_KIND=snap
+      - -DBUILD_TESTING=OFF
     build-environment:
       - PATH: $CRAFT_PART_BUILD/odin:$PATH
     build-packages:
@@ -87,15 +89,7 @@ parts:
     prime:
       - -usr/lib/*/libLLVM.so*
     override-build: |
-      source <(grep -E '^(_odin|sha256sums_(x86_64|aarch64))=' "$CRAFT_PART_SRC/linux/packaging/arch/PKGBUILD")
-      case "$CRAFT_ARCH_BUILD_FOR" in
-        amd64) sum="${sha256sums_x86_64[0]}" ;;
-        arm64) sum="${sha256sums_aarch64[0]}" ;;
-      esac
-      curl -fsSL -o odin.tar.gz "https://github.com/odin-lang/Odin/releases/download/$_odin/odin-linux-$CRAFT_ARCH_BUILD_FOR-$_odin.tar.gz"
-      echo "$sum  odin.tar.gz" | sha256sum -c
-      mkdir -p odin
-      tar -xzf odin.tar.gz -C odin --strip-components=1
+      "$CRAFT_PART_SRC/linux/packaging/odin" "$PWD/odin"
       craftctl default
       sed -i 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/256x256/apps/markdown-preview.png|' \
         "$CRAFT_PART_INSTALL/usr/share/applications/markdown-preview.desktop"

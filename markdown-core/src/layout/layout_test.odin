@@ -2283,6 +2283,33 @@ test_the_link_at_a_point_and_the_top_of_a_heading :: proc(t: ^testing.T) {
 	expect_ok(t, &f.page)
 }
 
+@(test)
+test_the_top_of_a_place_that_raw_html_names :: proc(t: ^testing.T) {
+	f: Fixture
+	setup(&f, "Intro.\n\n<a id=\"title\"></a>\n### Title\n\n| a |\n|---|\n| b |\n| <a id=\"row\"></a>c |\n\n<details><summary>More</summary>\n\n<a id=\"in\"></a>\n\nHidden.\n\n</details>\n\nOne<br>two<br><a id=\"line\"></a>three\n\n<a id=\"end\"></a>\n", 500)
+	defer teardown(&f)
+	step(&f.page, 1e30)
+	title, _, has_title := anchor_top(&f.page, "title")
+	heading, _, _ := heading_top(&f.page, 0)
+	testing.expect(t, has_title)
+	testing.expect_value(t, title, heading)
+	row, _, has_row := anchor_top(&f.page, "row")
+	at := document.address_of(&f.doc, strings.index(string(f.doc.source), "c |"))
+	_, cell, _, _ := caret_y(&f.page, at, false)
+	testing.expect(t, has_row && at.cell == 2)
+	testing.expect_value(t, row, cell)
+	_, opened, has_hidden := anchor_top(&f.page, "in")
+	testing.expect(t, has_hidden && opened)
+	last, _, _ := block_top(&f.page, f.doc.count - 2)
+	line, _, has_line := anchor_top(&f.page, "line")
+	testing.expect(t, has_line && line > last + 30)
+	end, _, has_end := anchor_top(&f.page, "end")
+	testing.expect(t, has_end && end >= line)
+	_, _, has_none := anchor_top(&f.page, "none")
+	testing.expect(t, !has_none)
+	expect_ok(t, &f.page)
+}
+
 // The heading that a height of the page is in: the last one that starts
 // at it or above it, also with parts of the page that have no records.
 @(test)

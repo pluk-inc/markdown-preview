@@ -38,7 +38,7 @@ RULES_FILE :: "rules.json"
 // is not beside it, and the compiler reads the loads of a test file in
 // each build.
 @(private = "file")
-SHEET_SOURCE :: #directory + "/../../../md-preview/Rendering/MarkdownHTML+Highlight.swift"
+SHEET_SOURCE :: #directory + "/../../../macos/md-preview/Rendering/MarkdownHTML+Highlight.swift"
 
 @(private = "file")
 Expected_Language :: struct {

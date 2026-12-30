@@ -61,6 +61,11 @@ typedef struct {
     bool (*share)(void *user, mdcore_shared_image *image, bool with_window);
 } mdcore_surface;
 
+// Sets what the core calls, on the thread of the failure, before a failed
+// check of its own ends the process. The message has the file, the line,
+// and the numbers of the check, and no text of the document.
+void mdcore_set_failure_handler(void (*handler)(const char *message));
+
 // Creates a renderer that draws into the given surface: a CAMetalLayer, or
 // on Linux a pointer to an mdcore_surface, which the core copies. With NULL, a
 // renderer with no surface (for paper): it parses and lays out, and makes
@@ -162,6 +167,11 @@ typedef struct {
     // the room of its sides there. The core uses the whole points of it,
     // as for the left edge of the column.
     double page_top;
+    // The fonts of the page of release notes (mdcore_set_release_notes): of
+    // its titles, and of its text of the medium weight. NULL takes the font
+    // of headings.
+    const void *title_font;
+    const void *medium_font;
 } mdcore_style;
 
 #ifdef __linux__
@@ -182,6 +192,14 @@ void mdcore_thread_end(void);
 // app's light palette. The page background is not part of the style: the
 // core draws on a transparent surface.
 void mdcore_set_style(void *ctx, const mdcore_style *style);
+
+// The document is the page of release notes that the app writes, and shows
+// with the layout of a changelog: a date, a large title, the version in a
+// pill, and the items side by side. For a page that is only read: the items
+// of a list are one block, so the calls that edit are not for it. Call it
+// before mdcore_set_markdown: another value than before takes the text of
+// the document away.
+void mdcore_set_release_notes(void *ctx, bool on);
 
 // Takes the text of the document, UTF-8. For a text that is the text
 // before with a change (the same file, saved by another app), the layout
@@ -1452,6 +1470,13 @@ void mdcore_forget_code_views(void *ctx);
 // lays that part of the page out, so the page can be another height after
 // this (mdcore_page_area). False for no such heading.
 bool mdcore_heading_top(void *ctx, long index, double *y);
+// The height of the page of the place that raw HTML names: a tag with the
+// `id` (`<a id="part"></a>`), or else an "<a>" with the `name`. The name is
+// UTF-8 of `length` bytes, with no "#" and no percent encoding; large and
+// small letters differ, as in a browser. It lays out as mdcore_heading_top
+// does. False for no such tag. It can parse all of the source, so a host
+// asks when the reader follows a link, not at each frame.
+bool mdcore_anchor_top(void *ctx, const unsigned char *name, long length, double *y);
 // The heights where all of the headings start, in the same order, in one
 // walk of the document (mdcore_heading_top walks to its heading each
 // time): up to `capacity` of them in `out`. It lays out what is not laid

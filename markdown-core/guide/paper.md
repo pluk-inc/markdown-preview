@@ -92,7 +92,7 @@ steps is the stack that starts with `feature/native-print-surface`.
   only when its own rectangle is on it, or the edge of a box that starts
   at the cut, and the text of a figure under the clip, are on the page
   above too.
-- Print of a native page (`md-preview/Features/NativeRenderer/Paper`):
+- Print of a native page (`macos/md-preview/Features/NativeRenderer/Paper`):
   a `NativePaperSession` has a context with no surface, the text of the
   page (unsaved changes too), and its own local image reads. The page
   and its exports share up to six web downloads. If the header lacks

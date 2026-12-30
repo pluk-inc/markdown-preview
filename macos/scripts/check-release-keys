@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+
+macos="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+keychain="$work/check.keychain-db"
+trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+umask 077
+
+fail() {
+    echo "::error::$1"
+    exit 1
+}
+
+cat > "$work/update-key.swift" <<'SWIFT'
+import CryptoKit
+import Foundation
+
+let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+guard let seed = Data(base64Encoded: input.trimmingCharacters(in: .whitespacesAndNewlines)), seed.count == 32,
+      let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: seed),
+      key.publicKey.rawRepresentation.base64EncodedString() == CommandLine.arguments[1]
+else { exit(1) }
+SWIFT
+swiftc -o "$work/update-key" "$work/update-key.swift"
+public="$(plutil -extract SUPublicEDKey raw "$macos/Info.plist")"
+printf '%s' "$SPARKLE_PRIVATE_KEY" | "$work/update-key" "$public" ||
+    fail "SPARKLE_PRIVATE_KEY does not belong to SUPublicEDKey: installed apps would refuse the update"
+echo "SPARKLE_PRIVATE_KEY belongs to the public key of the app"
+
+printf '%s' "$DEV_ID_CERT_P12" | base64 -D > "$work/certificate.p12"
+security create-keychain -p check "$keychain"
+security unlock-keychain -p check "$keychain"
+security import "$work/certificate.p12" -k "$keychain" -f pkcs12 -P "$DEV_ID_CERT_PASSWORD" >/dev/null 2>&1 ||
+    fail "DEV_ID_CERT_PASSWORD does not open DEV_ID_CERT_P12"
+security find-identity -p codesigning "$keychain" | grep -qF "\"$CODESIGN_IDENTITY\"" ||
+    fail "DEV_ID_CERT_P12 has no certificate with a private key for $CODESIGN_IDENTITY"
+security find-certificate -c "$CODESIGN_IDENTITY" -p "$keychain" > "$work/certificate.pem"
+/usr/bin/openssl x509 -in "$work/certificate.pem" -noout -checkend 86400 >/dev/null ||
+    fail "the certificate in DEV_ID_CERT_P12 has expired"
+security verify-cert -c "$work/certificate.pem" -p codeSign -R ocsp -R require >/dev/null 2>&1 ||
+    fail "Apple does not confirm the certificate in DEV_ID_CERT_P12: it is not from Apple, or it is revoked"
+echo "DEV_ID_CERT_P12 opens and Apple confirms it, $(/usr/bin/openssl x509 -in "$work/certificate.pem" -noout -enddate)"
+
+printf '%s' "$ASC_API_KEY" | base64 -D > "$work/notary.p8"
+xcrun notarytool history --key "$work/notary.p8" --key-id "$ASC_API_KEY_ID" --issuer "$ASC_API_ISSUER" >/dev/null 2>&1 ||
+    fail "Apple's notary service refuses ASC_API_KEY, ASC_API_KEY_ID, or ASC_API_ISSUER"
+echo "Apple's notary service accepts the ASC_API values"

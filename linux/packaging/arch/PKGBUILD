@@ -1,8 +1,8 @@
 # Maintainer: Pluk <https://github.com/pluk-inc>
 pkgname=markdown-preview
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
-pkgdesc='Fast, native reader and editor for Markdown files, made for Omarchy (beta)'
+pkgdesc='Fast, native reader and editor for Markdown files (beta)'
 arch=(x86_64 aarch64)
 url='https://github.com/pluk-inc/markdown-preview'
 license=(MIT OFL-1.1)
@@ -32,15 +32,9 @@ build() {
 }
 
 check() {
-  ctest --test-dir build --output-on-failure
+  ctest -j8 --test-dir build --output-on-failure
 }
 
 package() {
   DESTDIR="$pkgdir" cmake --install build
-  cd "$_folder/markdown-core"
-  local licenses="$pkgdir/usr/share/licenses/$pkgname"
-  install -Dm644 extensions/syntax/LICENSE "$licenses/syntax.txt"
-  install -Dm644 pkg/diagram/LICENSE "$licenses/diagram.txt"
-  install -Dm644 pkg/md4c/LICENSE.md "$licenses/md4c.md"
-  install -Dm644 -t "$licenses" pkg/ratex/licenses/*
 }

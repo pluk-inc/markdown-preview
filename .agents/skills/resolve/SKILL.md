@@ -16,7 +16,7 @@ minimal, and validate.
 2. **Verify** each one by reading the code as it is now. Verdict: valid,
    already fixed, invalid, or out of scope.
 3. **Fix** valid ones with the smallest change. No refactors. Add a test when
-   practical. Leave signing, entitlements, and secrets alone (`AGENTS.md`).
+   practical. Leave signing, entitlements, and secrets alone (`macos/AGENTS.md`).
 4. **Validate** proportionally: an app build for Swift, runtime check for
    visible changes. On a PR, push without running the test suites first; CI
    runs them on the push.

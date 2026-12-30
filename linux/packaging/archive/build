@@ -1,0 +1,107 @@
+#!/bin/bash
+set -euo pipefail
+
+qt_version=6.12.1
+repository="$(cd "$(dirname "$0")/../../.." && pwd)"
+work="${1:?usage: build <work folder>}"
+mkdir -p "$work"
+work="$(cd "$work" && pwd)"
+machine="$(uname -m)"
+case "$machine" in
+    x86_64) qt_host=linux qt_folder=gcc_64 ;;
+    aarch64) qt_host=linux_arm64 qt_folder=gcc_arm64 ;;
+    *) echo "error: there is no build for $machine" >&2; exit 1 ;;
+esac
+
+export DEBIAN_FRONTEND=noninteractive PIP_ROOT_USER_ACTION=ignore PIP_BREAK_SYSTEM_PACKAGES=1
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends \
+    build-essential ca-certificates clang cmake curl dbus patchelf pkg-config python3-pip \
+    fonts-dejavu-core fonts-liberation libdbus-1-3 \
+    libcairo2-dev libegl-dev libfontconfig-dev libfreetype-dev libfribidi-dev libgl-dev libgles-dev \
+    libharfbuzz-dev libthai-dev libunibreak-dev libwayland-dev libxkbcommon-dev \
+    libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+    libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 > /dev/null
+
+qt="$work/qt/$qt_version/$qt_folder"
+if [ ! -d "$qt" ]; then
+    pip3 install -q aqtinstall==3.3.0
+    aqt install-qt -O "$work/qt" "$qt_host" desktop "$qt_version" "linux_$qt_folder" \
+        -m qtimageformats --archives qtbase qtdeclarative qtsvg qtwayland icu qtimageformats
+fi
+if [ ! -d "$work/odin" ]; then
+    "$repository/linux/packaging/odin" "$work/odin"
+fi
+
+export PATH="$work/odin:$PATH"
+cmake -S "$repository/linux" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" \
+    -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' -DPACKAGE_KIND=archive
+cmake --build "$work/build" -j"$(nproc)"
+LD_LIBRARY_PATH="$qt/lib" ctest -j8 --test-dir "$work/build" --output-on-failure --no-tests=error
+
+app="$work/markdown-preview"
+rm -rf "$app"
+cmake --install "$work/build" --prefix "$app" --strip
+printf '[Paths]\nPrefix=..\n' > "$app/bin/qt.conf"
+
+plugins=(
+    iconengines/libqsvgicon.so
+    imageformats/lib{qgif,qico,qjpeg,qsvg,qwebp}.so
+    platforminputcontexts
+    platforms/lib{qoffscreen,qwayland,qxcb}.so
+    platformthemes/libqxdgdesktopportal.so
+    tls/lib{qcertonlybackend,qopensslbackend}.so
+    wayland-decoration-client
+    wayland-graphics-integration-client
+    wayland-shell-integration/libxdg-shell.so
+    xcbglintegrations
+)
+modules=(
+    QtCore QtQml QtQuick/qmldir QtQuick/libqtquick2plugin.so
+    QtQuick/Controls/{qmldir,libqtquickcontrols2plugin.so,Basic,Material,impl}
+    QtQuick/{Layouts,Shapes,Templates,Window}
+)
+(cd "$qt" && cp -a --parents "${plugins[@]/#/plugins/}" "${modules[@]/#/qml/}" "$app/")
+rm -f "$app/plugins/platforminputcontexts/libqtvirtualkeyboardplugin.so"
+find "$app/qml" -name '*.qmltypes' -delete
+
+system='^(ld-linux.*|lib(c|m|dl|rt|pthread|resolv|gcc_s|stdc\+\+)|lib(GL|EGL|GLX|GLESv2|OpenGL|GLdispatch|drm|gbm)|libwayland-.*|libX.*|libxcb(-(glx|randr|render|shm|sync|xfixes))?|lib(fontconfig|freetype|harfbuzz|png16|z|zstd|brotlidec|expat|uuid|ICE|SM|dbus-1|glib-2\.0|gthread-2\.0|gobject-2\.0))\.so'
+mkdir -p "$app/lib"
+binaries() {
+    find "$app" -type f \( -name '*.so*' -o -path '*/bin/markdown-preview' \) -exec "$@" {} +
+}
+find_library() {
+    if [ -e "$qt/lib/$1" ]; then echo "$qt/lib/$1"; else ldconfig -p | awk -v name="$1" '$1 == name { print $NF; exit }'; fi
+}
+while :; do
+    added=0
+    while read -r name; do
+        [[ $name =~ $system ]] || [ -e "$app/lib/$name" ] && continue
+        file="$(find_library "$name")"
+        [ -n "$file" ] || { echo "error: $name is needed and not here" >&2; exit 1; }
+        cp -L "$file" "$app/lib/$name"
+        [[ $file == "$qt"/* ]] || patchelf --set-rpath '$ORIGIN' "$app/lib/$name"
+        added=1
+    done < <(binaries objdump -p | awk '$1 == "NEEDED" { print $2 }' | sort -u)
+    [ "$added" = 1 ] || break
+done
+
+licenses="$app/share/licenses/markdown-preview"
+printf 'This archive has Qt %s under the LGPL 3 (common/LGPL-3 and common/GPL-3).\nIts source is at https://download.qt.io/official_releases/qt/. The libraries in lib\ncan be replaced. The .spdx files name the other parts of Qt and their licenses.\n' \
+    "$qt_version" | install -Dm644 /dev/stdin "$licenses/qt/README.txt"
+for module in qtbase qtdeclarative qtimageformats qtsvg qtwayland; do
+    install -m644 "$qt/sbom/$module-$qt_version.spdx" "$licenses/qt/"
+done
+install -Dm644 -t "$licenses/common" /usr/share/common-licenses/{GPL-2,GPL-3,LGPL-2,LGPL-2.1,LGPL-3,MPL-1.1}
+for file in "$app"/lib/*; do
+    [ -e "$qt/lib/${file##*/}" ] && continue
+    package="$(dpkg -S "*/${file##*/}" | head -n 1 | cut -d: -f1)"
+    install -Dm644 "/usr/share/doc/$package/copyright" "$licenses/$package.txt"
+done
+
+needed="$(binaries objdump -T | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)"
+echo "Needs $needed"
+version="$("$repository/linux/packaging/version")"
+archive="$work/markdown-preview-$version-linux-$machine.tar.gz"
+tar -C "$work" --owner=0 --group=0 --numeric-owner -czf "$archive" markdown-preview
+ls -lh "$archive"

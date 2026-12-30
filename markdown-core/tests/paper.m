@@ -1,4 +1,4 @@
-// Tests of paper (print and export) through the C API of the core, with no
+// Tests of paper (print and export) and of the caret through the C API of the core, with no
 // window and no GPU: a renderer with no surface (mdcore_create(NULL)) lays
 // out a full document for a page height. One additional test uses an
 // offscreen layer when Metal is available to check picture replacement.
@@ -368,6 +368,39 @@ static void test_book_pictures(void) {
     mdcore_destroy(ctx);
 }
 
+static void *caret_renderer(const char *markdown, const char *typed) {
+    void *ctx = paper_renderer(markdown, 12);
+    EXPECT(mdcore_caret_set_in(ctx, 0, PAPER_HEIGHT), "no caret in \"%s\"", markdown);
+    mdcore_insert(ctx, typed, (long)strlen(typed));
+    return ctx;
+}
+
+static void expect_source(void *ctx, const char *expected) {
+    long length = 0;
+    const char *source = mdcore_source(ctx, &length);
+    EXPECT(length == (long)strlen(expected) && memcmp(source, expected, length) == 0,
+           "the source is \"%.*s\", not \"%s\"", (int)length, source, expected);
+    mdcore_destroy(ctx);
+}
+
+static void test_caret_leaves_empty_html(void) {
+    void *ctx = caret_renderer("", "<div>");
+    mdcore_insert_break(ctx);
+    mdcore_insert(ctx, "x", 1);
+    expect_source(ctx, "<div>\nx");
+
+    ctx = caret_renderer("", "<div>");
+    mdcore_set_focused(ctx, false);
+    mdcore_set_focused(ctx, true);
+    mdcore_insert(ctx, "x", 1);
+    expect_source(ctx, "<div>x");
+
+    ctx = caret_renderer("<!-- c -->\n\n", "");
+    mdcore_insert_break(ctx);
+    mdcore_caret_move(ctx, MDCORE_MOVE_DOWN, false);
+    expect_source(ctx, "\n<!-- c -->\n\n");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -382,6 +415,7 @@ int main(int argc, char **argv) {
         test_text_after_diagram();
         test_book_text();
         test_book_pictures();
+        test_caret_leaves_empty_html();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

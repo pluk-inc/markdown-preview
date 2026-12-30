@@ -6,7 +6,6 @@
 package text
 
 import "../base"
-import "base:runtime"
 import "core:math"
 import "core:strings"
 import "core:unicode/utf16"
@@ -44,6 +43,9 @@ font_release :: proc(font: base.Font) {
 }
 
 font_equal :: proc(a, b: base.Font) -> bool {
+	if a == nil || b == nil {
+		return a == b
+	}
 	return bool(CF.Equal(CF.TypeRef(rawptr(a)), CF.TypeRef(rawptr(b))))
 }
 
@@ -971,7 +973,7 @@ glyph_svg_path :: proc(font: base.Font, glyph: u16, x, y: f32, out: ^strings.Bui
 	}
 	walk := Walk{out, f64(x), f64(y)}
 	CG.PathApply(path, &walk, proc "c" (info: rawptr, element: ^CG.PathElement) {
-		context = runtime.default_context()
+		context = base.core_context()
 		w := (^Walk)(info)
 		points := ([^]CG.Point)(element.points)
 		count := 0

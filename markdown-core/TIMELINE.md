@@ -2695,6 +2695,10 @@ not rewrite the history.
   fonts, found that the box of inline code was too wide on Linux.
 - **2026-12-24** — On Linux a frame goes to the host in a buffer of the GPU,
   with no copy.
+- **2026-12-25** — Bold text can end between punctuation and
+  a CJK character, "**注意：**文字" (issue #559): a sixth patch of the
+  md4c copy, `pkg/md4c/cjk-emphasis.patch`. The 652 examples of the
+  CommonMark 0.31.2 spec give the same output of the parser as before.
 - **2026-12-27** — A host on Linux that is not in Odin can make fonts for its
   style (`mdcore_font_create`), for the Qt app in `linux/`. A range for
   `mdcore_select_range` can go backwards, for a Shift-click before the caret.
@@ -2726,3 +2730,27 @@ not rewrite the history.
   shaped as a whole one time and kept, because the text system splits its line there and the sum of its
   words was up to 1 point too narrow (#972). `test.sh` runs the tests of
   `src/text` with Dutch too.
+- **2026-12-29** — `isFlipped` of the page and of the views around it does
+  not belong to the main actor: the performance HUD of Metal reads it on
+  another queue, and the app ended there (#981).
+- **2026-12-29** — A document can have text and no block: raw HTML that
+  shows nothing, after the caret left it. The caret stops there and no
+  longer looks up a block, which ended the app (#979).
+- **2026-12-29** — A failed check of the core gives its file, line, and
+  numbers to the host (`mdcore_set_failure_handler`), and the app puts them
+  in the crash report. The report of #980 did not say what failed.
+- **2026-12-29** — The app's release notes show in the native renderer, with
+  the look that the web page has: columns, pills, avatars
+  (`document/release.odin`, `layout/release.odin`).
+- **2026-12-29** — The macOS app, its Xcode project, tests, scripts, and
+  changelog are in `macos/`, beside `linux/`. Paths of the app in the older
+  entries here start at the top of the repository.
+- **2026-12-30** — A link to `#part` goes to the tag of raw HTML with that
+  `id` or `name` before it looks for a heading (#1003,
+  `document/named_place.odin`).
+- **2026-12-30** — The Mac tests and the app build also run on Blacksmith
+  (`.github/workflows/macos.yml`). With the packages and the core from a
+  cache, the app build job took 89 s in place of 294 to 410 s.
+- **2026-12-30** — The Linux jobs of a pull request compile each package of
+  the core on its own (`MDCORE_SEPARATE_MODULES`): 5 s, not 114 s, on a Mac.
+  The compile used one processor, so a larger machine did not help.

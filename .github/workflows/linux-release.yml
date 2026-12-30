@@ -3,6 +3,7 @@ name: Linux packages
 on:
   pull_request:
     paths:
+      - linux/CHANGELOG.md
       - linux/CMakeLists.txt
       - linux/packaging/**
       - linux/share/**
@@ -19,10 +20,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  MDCORE_SEPARATE_MODULES: ${{ github.event_name == 'pull_request' && '1' || '' }}
+
 jobs:
   check:
     name: linux version
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -37,7 +41,7 @@ jobs:
   arch:
     name: linux arch package
     needs: check
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     container: archlinux:base
     timeout-minutes: 30
     steps:
@@ -85,7 +89,7 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: blacksmith-4vcpu-ubuntu-2404
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
@@ -99,6 +103,12 @@ jobs:
           if [ -n "$POSTHOG_PROJECT_TOKEN" ]; then
             printf '%s\n' "$POSTHOG_PROJECT_TOKEN" > linux/posthog-token
           fi
+
+      - name: Build the core of a pull request the fast way
+        if: github.event_name == 'pull_request'
+        run: |
+          sed -i 's|^    build-environment:$|&\n      - MDCORE_SEPARATE_MODULES: "1"|' snap/snapcraft.yaml
+          grep -A1 '^    build-environment:$' snap/snapcraft.yaml | grep MDCORE_SEPARATE_MODULES
 
       - name: Build the snap
         id: build
@@ -129,11 +139,70 @@ jobs:
           path: page.png
           if-no-files-found: ignore
 
+  archive:
+    name: linux archive (${{ matrix.arch }})
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: blacksmith-4vcpu-ubuntu-2404
+            others: ubuntu:24.04 debian:13 fedora:latest archlinux:base
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            others: ubuntu:24.04 debian:13 fedora:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build and test the archive on the oldest system it is for
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ github.ref_type == 'tag' && secrets.POSTHOG_PROJECT_TOKEN || '' }}
+        run: |
+          mkdir /tmp/work /tmp/pages
+          docker run --rm -e POSTHOG_PROJECT_TOKEN -e MDCORE_SEPARATE_MODULES -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 \
+            /source/linux/packaging/archive/build /work
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.arch }}
+          path: /tmp/work/markdown-preview-*.tar.gz
+          if-no-files-found: error
+
+      - name: Open a file on other systems
+        env:
+          OTHERS: ${{ matrix.others }}
+        run: |
+          file="$(basename /tmp/work/markdown-preview-*.tar.gz)"
+          for system in $OTHERS; do
+            name="${system//[:\/]/-}"
+            docker run --rm -v "$PWD:/source:ro" -v /tmp/work:/work:ro -v /tmp/pages:/pages "$system" \
+              /source/linux/packaging/archive/check "/work/$file" "/pages/$name.png" > "/tmp/$name.log" 2>&1 &
+            checks[$!]="$name"
+          done
+          failed=0
+          for check in "${!checks[@]}"; do
+            if wait "$check"; then result=passed; else result=failed failed=1; fi
+            echo "::group::${checks[$check]}: $result"
+            cat "/tmp/${checks[$check]}.log"
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: archive-pages-${{ matrix.arch }}
+          path: /tmp/pages/*.png
+          if-no-files-found: ignore
+
   release:
     name: linux github release
     if: github.ref_type == 'tag'
-    needs: [arch, snap]
-    runs-on: ubuntu-24.04
+    needs: [arch, snap, archive]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write
@@ -142,7 +211,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: "{arch,snap-amd64,snap-arm64}"
+          pattern: "{arch,snap-amd64,snap-arm64,archive-x86_64,archive-aarch64}"
           path: /tmp/packages
           merge-multiple: true
 
@@ -153,13 +222,13 @@ jobs:
           linux/packaging/version --release "$GITHUB_REF_NAME" /tmp/release
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --prerelease \
             --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md \
-            /tmp/packages/*.pkg.tar.zst /tmp/packages/*.snap
+            /tmp/packages/*.pkg.tar.zst /tmp/packages/*.snap /tmp/packages/*.tar.gz
 
   aur:
     name: linux aur
     if: github.ref_type == 'tag' && vars.LINUX_AUR == 'true'
     needs: release
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     environment: linux-stores
     timeout-minutes: 10
     steps:
@@ -189,7 +258,7 @@ jobs:
     name: linux snap store (${{ matrix.arch }})
     if: github.ref_type == 'tag' && vars.LINUX_SNAP == 'true'
     needs: release
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     environment: linux-stores
     timeout-minutes: 15
     strategy:

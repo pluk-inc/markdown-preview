@@ -273,7 +273,7 @@ outline_once: sync.Once
 @(private)
 glyph_steps :: proc(font: ^Font, glyph: u32, out: ^[dynamic]base.Step) {
 	add :: proc "contextless" (out: rawptr, step: base.Step) {
-		context = runtime.default_context()
+		context = base.core_context()
 		append(cast(^[dynamic]base.Step)out, step)
 	}
 	sync.once_do(&outline_once, proc() {

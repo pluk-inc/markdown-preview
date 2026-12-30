@@ -878,12 +878,17 @@ void MarkdownPage::updateHeading() {
     emit headingChanged();
 }
 
+void MarkdownPage::jumpToPlace(qreal y) {
+    updateArea();
+    jumpTo(y - headingRoom);
+    ask();
+}
+
 void MarkdownPage::goToHeadingAt(int index) {
     double y = 0;
     if (!core() || index < 0 || index >= m_headings.size() || !mdcore_heading_top(core(), index, &y))
         return;
-    updateArea();
-    jumpTo(y - headingRoom);
+    jumpToPlace(y);
     m_jumped = m_y;
     if (index != m_heading) {
         m_heading = index;
@@ -966,6 +971,12 @@ bool MarkdownPage::goToHeading(const QString &fragment) {
         m_fragment = fragment;
         return false;
     }
+    double y = 0;
+    const QByteArray name = fragment.toUtf8();
+    if (mdcore_anchor_top(core(), reinterpret_cast<const unsigned char *>(name.constData()), long(name.size()), &y)) {
+        jumpToPlace(y);
+        return true;
+    }
     long count = 0;
     const unsigned char *bytes = nullptr;
     const mdcore_heading *headings = mdcore_outline(core(), &count, &bytes);
@@ -973,10 +984,8 @@ bool MarkdownPage::goToHeading(const QString &fragment) {
     for (long i = 0; i < count; ++i)
         titles << QString::fromUtf8(reinterpret_cast<const char *>(bytes) + headings[i].title_start, headings[i].title_end - headings[i].title_start);
     const qsizetype index = headingSlugs(titles).indexOf(fragment.toLower());
-    double y = 0;
     if (index >= 0 && mdcore_heading_top(core(), long(index), &y)) {
-        updateArea();
-        jumpTo(y - headingRoom);
+        jumpToPlace(y);
         return true;
     }
     if (fragment.isEmpty() || fragment == "top") {

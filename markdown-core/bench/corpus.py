@@ -12,6 +12,7 @@ another text.
 from __future__ import annotations
 
 import random
+import re
 import struct
 import subprocess
 import zlib
@@ -139,6 +140,22 @@ def cjk(target_bytes: int) -> str:
             pick.shuffle(letters)
             sentences.append("".join(letters) + pick.choice("。。、！？"))
         return "".join(sentences)
+
+    return until(target_bytes, block, "\n\n")
+
+
+def cjk_bold(target_bytes: int) -> str:
+    """The text of `cjk` with bold text in each sentence that has
+    punctuation at its end or on its two sides, and no blank after it."""
+    pick = random.Random(6)
+    words = [part for part in re.split(r"[^\u3041-\u9fa5]+", cjk(target_bytes)) if len(part) > 8]
+
+    def block() -> str:
+        return "".join(
+            word[:4] + pick.choice(("**{}：**", "**{}（{}）**", "**“{}”**", "**（{}）**")).format(word[4:7], word[:2])
+            + word[7:] + "。"
+            for word in pick.choices(words, k=pick.randint(1, 6))
+        )
 
     return until(target_bytes, block, "\n\n")
 
@@ -352,14 +369,16 @@ MAKERS = {
     "notes": lambda: notes(300_000),
     "pictures": pictures,
     "diagrams": diagrams,
+    "cjk-bold": lambda: cjk_bold(300_000),
     "table-mixed": lambda: table_mixed(2000),
     "table-mixed20": lambda: table_mixed(20000),
     "prose5": lambda: prose(5_000_000),
     "prose10": lambda: prose(10_000_000),
 }
 # Only by name: the two largest take minutes for a run of all cases, and
-# the two tables of mixed cells are a second and a third table.
-LARGE = ("table-mixed", "table-mixed20", "prose5", "prose10")
+# the two tables of mixed cells are a second and a third table, and
+# `cjk-bold` is `cjk` again for one rule of the parser.
+LARGE = ("cjk-bold", "table-mixed", "table-mixed20", "prose5", "prose10")
 NAMES = tuple(name for name in MAKERS if name not in LARGE)
 
 
@@ -388,7 +407,7 @@ def add_argument(parser) -> None:
     """The --documents option of a benchmark program."""
     parser.add_argument("--documents", default="short,long",
                         help=f"a list of {', '.join(NAMES)}, or all (default short,long); "
-                        f"also {', '.join(LARGE)} (two tables of mixed cells, of 2,000 and 20,000 rows, "
+                        f"also {', '.join(LARGE)} (Chinese and Japanese text with bold text, two tables of mixed cells, of 2,000 and 20,000 rows, "
                         "and prose of 5 and 10 MB), which all does not include")
 
 

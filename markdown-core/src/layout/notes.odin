@@ -183,6 +183,11 @@ link_at :: proc(l: ^Layout, x: f32, y: f64) -> (link: int, ok: bool) {
 		// The cells of the row at the point are side by side: each line
 		// of the row is a candidate.
 		first, end := lines_near(part, box, from_top)
+		if document.release_grid(b) {
+			if link, ok = pill_link_at(l, p, first, end, x, from_top); ok {
+				return
+			}
+		}
 		for i in first ..< end {
 			if link, ok = on_line(l, p, i, x, from_top); ok {
 				return
@@ -206,6 +211,28 @@ heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool)
 	}
 	block := document.heading_block(l.doc, index) or_return
 	return block_top(l, block)
+}
+
+anchor_top :: proc(l: ^Layout, name: string) -> (y: f64, changed: bool, ok: bool) {
+	if l.doc == nil || l.doc.count == 0 {
+		return
+	}
+	_, shows := document.named_place(l.doc, name) or_return
+	return address_top(l, document.address_of(l.doc, shows))
+}
+
+address_top :: proc(l: ^Layout, at: document.Address) -> (y: f64, changed: bool, ok: bool) {
+	y, changed, ok = block_top(l, at.block)
+	start := document.Address{block = at.block}
+	if !ok || at == start {
+		return
+	}
+	_, first, _, has_first := caret_y(l, start, false)
+	_, line, _, has_line := caret_y(l, at, false)
+	if has_line && (!has_first || line != first) {
+		y = line
+	}
+	return
 }
 
 // The tops of all of the headings, in the order of `heading_top`, in one

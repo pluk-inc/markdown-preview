@@ -10,7 +10,7 @@ These came from the maintainer. Do not undo one without asking.
   (2026-11-25): the text as a reader sees it, with the Markdown marks
   only where the caret is, and the source of the document as a view of
   its own. The rules of the web editor are the ones to copy
-  (`scripts/editor-bundle/entry-cm.js`, `buildDecorations`): marks show
+  (`macos/scripts/editor-bundle/entry-cm.js`, `buildDecorations`): marks show
   only with the keys in the view and nothing selected; the marks of
   bold, italic, strikethrough, inline code, a link (with its target),
   and a backslash show when the caret is in their text or at an end of

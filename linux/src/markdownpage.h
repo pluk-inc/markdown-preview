@@ -229,6 +229,7 @@ private:
     void ask();
     void frameDone();
     bool updateArea();
+    void jumpToPlace(qreal y);
     bool setY(qreal y);
     void glideTo(qreal y);
     void stopMotion();

@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+archive="${1:?usage: check <archive> <page.png>}" page="${2:?usage: check <archive> <page.png>}"
+samples="$(cd "$(dirname "$0")/../../../samples" && pwd)"
+if command -v apt-get > /dev/null; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        ca-certificates fonts-dejavu-core libdbus-1-3 libegl1 libfontconfig1 libfreetype6 libgl1 libgl1-mesa-dri \
+        libgles2 libglib2.0-0 libharfbuzz0b libsm6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-xcb1 \
+        libxcb-glx0 libxcb-randr0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
+        libxcb-render0 libxext6 libxrender1 > /dev/null
+elif command -v dnf > /dev/null; then
+    dnf install -y -q --setopt=tsflags=nodocs --setopt=install_weak_deps=False dbus-libs dejavu-sans-fonts dejavu-sans-mono-fonts fontconfig \
+        freetype glib2 gzip harfbuzz libSM libX11-xcb libXext libXrender libglvnd-egl libglvnd-gles libglvnd-glx \
+        libglvnd-opengl libwayland-client libwayland-cursor libwayland-egl libxcb mesa-dri-drivers tar > /dev/null
+elif command -v pacman > /dev/null; then
+    pacman -Syu --noconfirm --needed fontconfig freetype2 glib2 harfbuzz libglvnd libsm libx11 libxcb libxext \
+        libxrender mesa ttf-dejavu wayland > /dev/null
+fi
+
+folder="$(mktemp -d)"
+tar -xzf "$archive" -C "$folder"
+app="$folder/markdown-preview"
+missing="$(find "$app" -type f \( -name '*.so*' -o -path '*/bin/markdown-preview' \) -exec ldd {} + 2>&1 |
+    grep -E 'not found' | sort -u || true)"
+if [ -n "$missing" ]; then
+    echo "error: this system does not have" >&2
+    echo "$missing" >&2
+    exit 1
+fi
+QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen OMARCHY_LOOK_SCREENSHOT="$page" OMARCHY_LOOK_SIZE=1000x800 \
+    timeout 60 "$app/bin/markdown-preview" "$samples/full.md"
+test -s "$page"

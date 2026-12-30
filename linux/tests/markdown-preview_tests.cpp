@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
+#include <QMetaMethod>
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -3183,7 +3184,7 @@ private slots:
         QByteArray markdown = "# First\n\n- [x] done\n- [ ] open\n\n[go](#last)\n\n";
         for (int i = 0; i < 300; ++i)
             markdown += "A line of text.\n\n";
-        markdown += "## Last\n\nThe end.\n";
+        markdown += "<a id=\"Mark\"></a>\n## Last\n\nThe end.\n";
         QVERIFY(write(dir.filePath("a.md"), markdown));
         backend.open(dir.filePath("a.md"));
         QVERIFY(page->isVisible());
@@ -3245,6 +3246,10 @@ private slots:
         QCOMPARE(page->contentY(), page->contentTop());
         QVERIFY(page->goToHeading("last"));
         QVERIFY(page->contentY() > 4000);
+        const qreal last = page->contentY();
+        QVERIFY(page->goToHeading("top"));
+        QVERIFY(page->goToHeading("Mark"));
+        QCOMPARE(page->contentY(), last);
         QVERIFY(!page->goToHeading("nowhere"));
 
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
@@ -3493,5 +3498,26 @@ private:
     std::unique_ptr<QTemporaryDir> m_config;
 };
 
-QTEST_MAIN(MarkdownPreviewTests)
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    MarkdownPreviewTests tests;
+    QStringList arguments = app.arguments();
+    const QStringList group = qEnvironmentVariable("MDP_TEST_GROUP").split('/');
+    if (group.size() == 2) {
+        const int count = group[1].toInt();
+        const QMetaObject *type = tests.metaObject();
+        int found = 0;
+        for (int i = type->methodOffset(); i < type->methodCount(); ++i) {
+            const QMetaMethod method = type->method(i);
+            const QByteArray name = method.name();
+            if (method.methodType() != QMetaMethod::Slot || method.access() != QMetaMethod::Private || method.parameterCount() > 0
+                || name.endsWith("_data") || name == "initTestCase" || name == "init")
+                continue;
+            if (found++ % count == group[0].toInt() - 1)
+                arguments << QString::fromUtf8(name);
+        }
+    }
+    return QTest::qExec(&tests, arguments);
+}
+
 #include "markdown-preview_tests.moc"

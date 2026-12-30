@@ -1037,7 +1037,7 @@ table_frame_count :: proc(b: ^document.Block) -> int {
 // The frame of a table that has records (`table_frame`).
 @(private)
 table_frame_of :: proc(part: ^Part, box: Box, b: ^document.Block) -> (frame: []Decor, ok: bool) {
-	if b.kind != .Table || document.table_rows(b) == 0 || box.decor_end - box.decor_first < table_frame_count(b) {
+	if !document.is_table(b) || document.table_rows(b) == 0 || box.decor_end - box.decor_first < table_frame_count(b) {
 		return
 	}
 	return part.decor[box.decor_first:][:table_frame_count(b)], true
@@ -1139,6 +1139,9 @@ first_cell_para :: proc(work: ^Work, box: Box) -> int {
 // of the last row that is laid out.
 @(private)
 frame_bottom :: proc(decor: []Decor, box: Box) -> f32 {
+	if box.across > 0 {
+		return box.bottom
+	}
 	around := decor[box.decor_first + FRAME_AROUND]
 	return around.y + around.h
 }
@@ -1248,7 +1251,7 @@ remake_rows :: proc(l: ^Layout, index, slot: int, change: document.Change) -> bo
 	// The last row has no rule (the line around the table closes it), so
 	// a row that is the last one before the change or after it is laid
 	// out again: it gets its rule, or loses it.
-	if b.kind != .Table {
+	if !document.is_table(b) {
 		return false
 	}
 	left, right := nest_x(l, b, l.doc.starts[index] + slot)

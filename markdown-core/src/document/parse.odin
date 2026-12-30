@@ -158,6 +158,7 @@ Parser :: struct {
 	// And the ranges of its raw HTML: the lines of a block of it, and
 	// each tag in a text. Nil for a parse that does not ask.
 	html_ranges:  ^[dynamic][2]int,
+	html_shown:   bool,
 	pairs_open:   [dynamic]int,
 	mark:         [2]int,
 	mark_at:      int,
@@ -196,8 +197,13 @@ parse :: proc(source: string) -> Document {
 
 // Parses a Markdown source that the document keeps: memory of the
 // allocator of the context, which goes with the document.
-parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false) -> Document {
-	return parse_piece(bytes, 0, len(bytes), line_breaks, reveal = reveal, at_start = true, whole = true)
+parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false, release := false) -> (doc: Document) {
+	doc = parse_piece(bytes, 0, len(bytes), line_breaks, reveal = reveal, at_start = true, whole = true)
+	doc.release = release
+	if release {
+		release_shape(&doc)
+	}
+	return
 }
 
 // Parses a piece of the source of a document that starts where a block
@@ -213,7 +219,7 @@ parse_owned :: proc(bytes: []u8, reveal: Maybe(int) = nil, line_breaks := false)
 // the piece starts at the definition of a footnote that is right after
 // another one, so it is the next one of that run.
 @(private)
-parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false, html_ranges: ^[dynamic][2]int = nil) -> Document {
+parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, places: ^[dynamic]Place = nil, places_block := 0, end := -1, pairs: ^[dynamic]Pair = nil, reveal: Maybe(int) = nil, at_start := false, whole := false, piece: ^Piece_Notes = nil, found: ^Found_Notes = nil, after_note := false, images: ^[dynamic]Image_Source = nil, lines: ^[dynamic]Text_Line = nil, note_all := false, html_ranges: ^[dynamic][2]int = nil, html_shown := false) -> Document {
 	kept := bytes
 	masked: []u8
 	hidden: int
@@ -247,6 +253,7 @@ parse_piece :: proc(bytes: []u8, items, full_size: int, line_breaks: bool, place
 		lines        = lines,
 		images       = images,
 		html_ranges  = html_ranges,
+		html_shown   = html_shown,
 		reveal       = reveal,
 		bytes        = bytes,
 		found        = found,
@@ -1615,7 +1622,9 @@ on_text :: proc "c" (type: Md_Text, text: [^]u8, size: c.uint, userdata: rawptr)
 	p.html.broke = false
 	if type == .Html {
 		if p.html_ranges != nil && noted(p) {
-			if at := source_offset(p, text); at >= 0 {
+			at := source_offset(p, text)
+			hidden := p.html_shown && p.html.hidden != .Unknown && at < p.html.hidden_end
+			if at >= 0 && !hidden {
 				// The lines of one tag come one by one: with only white
 				// space between, they are one range for the grammar.
 				if n := len(p.html_ranges); n > 0 && p.html_ranges[n - 1][1] <= at && only_space(p.bytes[p.html_ranges[n - 1][1]:at]) {

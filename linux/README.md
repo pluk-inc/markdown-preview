@@ -1,9 +1,8 @@
 # Markdown Preview for Linux
 
 A Qt Quick window around the Markdown core of this repository
-(`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
-follows a change of the file, and takes its colors from the Omarchy theme. It is
-a beta: the About box, the changelog, and the GitHub release say so.
+(`markdown-core/`): it opens a file, scrolls it, edits it, and follows a change
+of the file. On Omarchy it also takes its colors from the theme. It is a beta: the About box, the changelog, and the GitHub release say so.
 
 Not here yet: settings, and animated PNG pictures and SVG pictures that CSS
 animates (they show and do not move).
@@ -23,12 +22,59 @@ bin/test
 waited for it, if it was the newest, if it had the right size, if it came
 with no copy, and where the page was.
 
+## Run it on a Mac
+
+OrbStack 2.3 or later shows the window of a Linux app beside the Mac windows:
+
+```bash
+linux/bin/mac                        # samples/full.md
+linux/bin/mac . README.md            # a folder in the sidebar, and a file
+linux/bin/mac --test                 # the tests of the app, with options of ctest
+```
+
+It builds the checkout that it is in, with changes that are not committed, and
+opens a new window. A window that is open keeps its old build. The first run
+makes an Ubuntu 26.04 machine (`mdp-linux-gui-ubuntu`, or `MDP_MACHINE`) and
+takes some minutes. The builds are in the machine, in
+`~/markdown-preview-builds`, one for each checkout. That folder is safe to delete.
+
+- The files are those of the Mac: a save in the window changes them.
+- The machine has no Omarchy, so the script gives it a light theme
+  (`~/.local/state/omarchy/current/theme/colors.toml`) and a stand-in for
+  `hyprctl` with a corner radius of 8. Without them the app is dark and has
+  sharp corners. Change the theme file to see other colors.
+- OrbStack's own desktop portal has no file picker and no font, so each window
+  runs on a session bus of its own with the GTK portal.
+- The GPU is a virtual one: frames are shared as on a real computer, but
+  speed and Hyprland need a test on real hardware.
+
 ## Packages
 
-`packaging/arch/` is the recipe for Arch and what is based on it, such as
-Omarchy, and `snap/snapcraft.yaml` at the root of this repository is the one for
-the rest. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
-also publishes them (`.github/workflows/linux-release.yml`).
+A pull request that changes a recipe builds all of them, and a tag
+`linux-vX.Y.Z` also publishes them (`.github/workflows/linux-release.yml`).
+
+- `packaging/archive/build` makes the archive for every recent distribution. It
+  has the app, Qt, and the libraries that not every desktop has, and it unpacks
+  into any folder.
+- `packaging/arch/` is the recipe for Arch and what is based on it, such as
+  Omarchy.
+- `snap/snapcraft.yaml` at the root of this repository is the snap.
+
+The archive is built on the oldest system that it is for, Ubuntu 24.04 (glibc
+2.38). Debian 12 is too old: the core needs harfbuzz 7, and Qt for ARM needs that
+glibc. To build one:
+
+```bash
+docker run --rm -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 /source/linux/packaging/archive/build /work
+```
+
+- `system` in that script lists the libraries that stay out. The graphics
+  driver of the system loads into the app and needs its own, newer versions of
+  them (libstdc++, wayland, xcb), so a copy of an older one breaks it.
+- The GTK platform theme of Qt stays out for the same reason: it loads the GTK
+  of the system beside the older cairo of the archive.
+- `packaging/archive/check` opens a file with the archive on another
+  distribution, and names each library that is missing there.
 
 The snap brings the Qt of Ubuntu 26.04 (6.10). In that version
 `QtSvg::DisableAnimations` crashes, so `SvgMotion::draw` avoids it before 6.12.
@@ -232,7 +278,7 @@ a window with a file became active, it sends: a random identifier of the install
 version of the app, `platform` (`linux`), the distribution and its version
 (`ID` and `VERSION_ID` of `os-release`, or `rolling`), the kernel (`7.3`), the
 desktop (`XDG_CURRENT_DESKTOP`), the display server, the version of Qt, the
-package (`snap` or `system`), the architecture, the
+package (`snap`, `archive`, or `system`), the architecture, the
 region of the locale, and the language. Nothing of a document, no file name, and
 no host name. It turns off GeoIP and the person profile of PostHog.
 
@@ -305,9 +351,16 @@ and the same links as the About pane of the Mac app.
 
 The tests need two monospace families. `.github/workflows/linux-app.yml` builds
 and tests the app in a clean Arch container, where a compiler warning is an
-error. It keeps `libmdcore.a` in a cache by the hash of the core's source, and
-touches the fetched library, because `build.sh` builds again when a source
-file is newer than the library.
+error. A pull request compiles the core the fast way
+(`MDCORE_SEPARATE_MODULES`, `markdown-core/AGENTS.md`). A push to `main`
+builds it as a release does, and keeps `libmdcore.a` in a cache by the hash of
+the core's source. It touches the fetched library, because `build.sh` builds
+again when a source file is newer than the library.
+
+`ctest -j8` runs the tests in eight groups at the same time, because they mostly
+wait. A test must not share a file, a port, or a bus name with another one. To
+run one test: `build/markdown-preview_tests <name>` with
+`QT_QPA_PLATFORM=offscreen`.
 
 ## Shortcuts
 
