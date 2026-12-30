@@ -10,4 +10,5 @@ curl -fsSL -o "$folder.part.tar.gz" "${!archive}"
 echo "${!sum}  $folder.part.tar.gz" | sha256sum -c
 tar -xzf "$folder.part.tar.gz" -C "$folder.part" --strip-components=1
 rm "$folder.part.tar.gz"
-mv -T "$folder.part" "$folder"
+rm -rf "$folder"
+mv "$folder.part" "$folder"

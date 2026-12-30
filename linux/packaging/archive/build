@@ -16,16 +16,16 @@ esac
 export DEBIAN_FRONTEND=noninteractive PIP_ROOT_USER_ACTION=ignore PIP_BREAK_SYSTEM_PACKAGES=1
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
-    build-essential ca-certificates clang cmake curl dbus patchelf pkg-config python3-pip \
+    build-essential ca-certificates clang curl dbus patchelf pkg-config python3-pip \
     fonts-dejavu-core fonts-liberation libdbus-1-3 \
     libcairo2-dev libegl-dev libfontconfig-dev libfreetype-dev libfribidi-dev libgl-dev libgles-dev \
     libharfbuzz-dev libthai-dev libunibreak-dev libwayland-dev libxkbcommon-dev \
     libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
     libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 > /dev/null
 
+pip3 install -q aqtinstall==3.3.0 cmake==3.31.6
 qt="$work/qt/$qt_version/$qt_folder"
 if [ ! -d "$qt" ]; then
-    pip3 install -q aqtinstall==3.3.0
     aqt install-qt -O "$work/qt" "$qt_host" desktop "$qt_version" "linux_$qt_folder" \
         -m qtimageformats --archives qtbase qtdeclarative qtsvg qtwayland icu qtimageformats
 fi
@@ -87,6 +87,12 @@ while :; do
 done
 
 licenses="$app/share/licenses/markdown-preview"
+printf 'This archive has Qt %s under the LGPL 3 (common/LGPL-3 and common/GPL-3).\nIts source is at https://download.qt.io/official_releases/qt/. The libraries in lib\ncan be replaced. The .spdx files name the other parts of Qt and their licenses.\n' \
+    "$qt_version" | install -Dm644 /dev/stdin "$licenses/qt/README.txt"
+for module in qtbase qtdeclarative qtimageformats qtsvg qtwayland; do
+    install -m644 "$qt/sbom/$module-$qt_version.spdx" "$licenses/qt/"
+done
+install -Dm644 -t "$licenses/common" /usr/share/common-licenses/{GPL-2,GPL-3,LGPL-2,LGPL-2.1,LGPL-3,MPL-1.1}
 for file in "$app"/lib/*; do
     [ -e "$qt/lib/${file##*/}" ] && continue
     package="$(dpkg -S "*/${file##*/}" | head -n 1 | cut -d: -f1)"
