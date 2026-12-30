@@ -141,11 +141,9 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
-            base: ubuntu:22.04
-            others: ubuntu:22.04 debian:12 fedora:latest archlinux:base
+            others: ubuntu:24.04 debian:13 fedora:latest archlinux:base
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            base: ubuntu:24.04
             others: ubuntu:24.04 debian:13 fedora:latest
     steps:
       - uses: actions/checkout@v7
@@ -153,10 +151,9 @@ jobs:
       - name: Build and test the archive on the oldest system it is for
         env:
           POSTHOG_PROJECT_TOKEN: ${{ github.ref_type == 'tag' && secrets.POSTHOG_PROJECT_TOKEN || '' }}
-          BASE: ${{ matrix.base }}
         run: |
           mkdir /tmp/work /tmp/pages
-          docker run --rm -e POSTHOG_PROJECT_TOKEN -v "$PWD:/source:ro" -v /tmp/work:/work "$BASE" \
+          docker run --rm -e POSTHOG_PROJECT_TOKEN -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 \
             /source/linux/packaging/archive/build /work
 
       - uses: actions/upload-artifact@v7

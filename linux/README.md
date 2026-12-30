@@ -60,9 +60,9 @@ A pull request that changes a recipe builds all of them, and a tag
   Omarchy.
 - `snap/snapcraft.yaml` at the root of this repository is the snap.
 
-The archive is built on the oldest system that it is for: Ubuntu 22.04 (glibc
-2.35) on x86_64, and Ubuntu 24.04 (glibc 2.38) on ARM, because the Qt for ARM is
-built there. To build one:
+The archive is built on the oldest system that it is for, Ubuntu 24.04 (glibc
+2.38). Debian 12 is too old: the core needs harfbuzz 7, and Qt for ARM needs that
+glibc. To build one:
 
 ```bash
 docker run --rm -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 /source/linux/packaging/archive/build /work
