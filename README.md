@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  A fast, native macOS app for reading Markdown files.
+  A fast, native macOS app for reading Markdown files.<br />
+  Also on Linux, <a href="#linux-beta">in beta</a>.
 </p>
 
 <p align="center"><img alt="Platform" src="https://img.shields.io/badge/platform-macOS%2015%2B-blue" />&nbsp;<img alt="Swift" src="https://img.shields.io/badge/swift-6.0-orange" />&nbsp;<img alt="License" src="https://img.shields.io/badge/license-MIT-green" />&nbsp;<img alt="Latest release" src="https://img.shields.io/github/v/release/pluk-inc/markdown-preview" />&nbsp;<img alt="Homebrew cask" src="https://img.shields.io/homebrew/cask/v/markdown-preview" /></p>
@@ -34,7 +35,20 @@ Markdown Preview is available in the official [Homebrew cask repository](https:/
 brew install --cask markdown-preview
 ```
 
-Or grab the latest signed and notarized DMG from the [Releases](https://github.com/pluk-inc/markdown-preview/releases) page.
+Or grab the latest signed and notarized DMG from the [Releases](https://github.com/pluk-inc/markdown-preview/releases/latest) page.
+
+### Linux (beta)
+
+The Linux app is a **beta**, made for [Omarchy](https://omarchy.org), so expect rough edges and [report what does not work](https://github.com/pluk-inc/markdown-preview/issues). It has its own versions and [changelog](linux/CHANGELOG.md), and the rest of this page is about the macOS app.
+
+Download a package from the [Linux releases](https://github.com/pluk-inc/markdown-preview/releases?q=Linux&expanded=true), then install it from the folder it is in:
+
+| System | Package | Install |
+| --- | --- | --- |
+| Omarchy, Arch (x86_64) | `.pkg.tar.zst` | `sudo pacman -U ./markdown-preview-*.pkg.tar.zst` |
+| Others with snap (x86_64, ARM) | `.snap` for your processor | `sudo snap install --dangerous ./markdown-preview_*.snap` |
+
+`--dangerous` is what snap asks for with a file that is not from its store. The packages do not update themselves yet. On Omarchy, use the Arch package: the snap runs in a sandbox and does not follow your theme.
 
 ## Screenshots
 
