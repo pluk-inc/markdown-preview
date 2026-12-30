@@ -35,8 +35,7 @@ you make a signed Release build.
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
 - "…" has the actions of the document, never a list of files (maintainer,
-  2026-12-31). The samples are in the menu of the back button until the app
-  opens real files.
+  2026-12-31).
 - Undo is a button beside Share in Edit Mode, only when there is a change to
   take back; Redo is only in "…" (maintainer, 2026-12-31). `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
@@ -62,8 +61,8 @@ you make a signed Release build.
   `UIDocumentViewController` with its `launchOptions`. Give it a browser of our
   own: with the one that it makes, the delegate gets no call.
 - `UIDocument` asks for the contents on its own queue when it saves. A document
-  leaves the page (`leavePage`) before the next one opens, so a late save does
-  not write the text of the other file.
+  takes its text from the page when it closes, so a late save does not write
+  the text of the next file.
 - `UIDocument` does not see a write that came while the app was in the
   background without file coordination; `readOutsideChange` looks at the date.
 

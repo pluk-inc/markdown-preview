@@ -50,24 +50,22 @@ final class DocumentViewController: UIDocumentViewController {
 
     @objc private func willEnterForeground() { (document as? MarkdownDocument)?.readOutsideChange() }
 
-    override func navigationItemDidUpdate() { updateBar(animated: false) }
+    override func navigationItemDidUpdate() {
+        if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
+    }
 
     override func documentDidOpen() {
         super.documentDidOpen()
         guard let document = document as? MarkdownDocument else { return }
         document.show(in: pageView)
-        updateBar(animated: true)
-        outlineItem.isEnabled = pageView.hasHeadings
-        if startsEditing { setEditing(true, animated: true) }
+        setEditing(startsEditing, animated: true)
         startsEditing = false
     }
 
-    func open(_ url: URL) {
-        if let shown = document as? MarkdownDocument {
-            shown.leavePage()
-            shown.close()
-        }
+    func open(_ url: URL, startsEditing: Bool = false) {
+        document?.close()
         setEditing(false, animated: false)
+        self.startsEditing = startsEditing
         document = MarkdownDocument(fileURL: url)
     }
 
@@ -82,10 +80,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func updateBar(animated: Bool) {
         navigationController?.setToolbarHidden(!isOpen || isEditing, animated: animated)
-        guard isOpen else {
-            if isEditing { setEditing(false, animated: false) }
-            return
-        }
+        guard isOpen else { return }
         navigationItem.style = .navigator
         navigationItem.documentProperties = nil
         navigationItem.title = document?.fileURL.lastPathComponent
@@ -150,7 +145,11 @@ final class DocumentViewController: UIDocumentViewController {
     private func share(from item: UIBarButtonItem) {
         guard let document else { return }
         Task {
-            if await document.autosave() { share(document.fileURL, from: item) }
+            if await document.autosave() {
+                share(document.fileURL, from: item)
+            } else {
+                showError(CocoaError(.fileWriteUnknown), in: self)
+            }
         }
     }
 
@@ -158,6 +157,12 @@ final class DocumentViewController: UIDocumentViewController {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = item
         present(controller, animated: true)
+    }
+
+    private func showError(_ error: Error, in controller: UIViewController) {
+        let alert = UIAlertController(title: error.localizedDescription, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        controller.present(alert, animated: true)
     }
 
     private func editLink() {
@@ -226,14 +231,10 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
     }
 
     func documentBrowser(_ controller: UIDocumentBrowserViewController, didImportDocumentAt source: URL, toDestinationURL url: URL) {
-        open(url)
-        startsEditing = true
+        open(url, startsEditing: true)
     }
 
     func documentBrowser(_ controller: UIDocumentBrowserViewController, failedToImportDocumentAt url: URL, error: Error?) {
-        guard let error else { return }
-        let alert = UIAlertController(title: error.localizedDescription, message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        controller.present(alert, animated: true)
+        if let error { showError(error, in: controller) }
     }
 }

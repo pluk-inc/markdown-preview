@@ -100,7 +100,8 @@ final class PageView: UIScrollView {
     }
 
     func replaceSource(_ markdown: Data) {
-        guard markdown != sourceData else { return }
+        let isSame = withSource { source in markdown.withUnsafeBytes { $0.elementsEqual(UnsafeRawBufferPointer(source)) } }
+        guard !isSame else { return }
         changeSelection {
             inputDelegate?.textWillChange(self)
             markedText = nil

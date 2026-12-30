@@ -19,12 +19,15 @@ final class MarkdownDocument: UIDocument {
         revert(toContentsOf: fileURL)
     }
 
-    @MainActor
-    func leavePage() {
-        guard let page else { return }
-        stored = page.sourceData
-        page.sourceDidChange = nil
-        self.page = nil
+    override func close(completionHandler: (@Sendable (Bool) -> Void)? = nil) {
+        if let page {
+            stored = Self.onMain {
+                page.sourceDidChange = nil
+                return page.sourceData
+            }
+            self.page = nil
+        }
+        super.close(completionHandler: completionHandler)
     }
 
     override func contents(forType typeName: String) throws -> Any {
