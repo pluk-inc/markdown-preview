@@ -25,7 +25,7 @@ final class TaskBoxes {
         return box
     }
 
-    static func image(checked: Bool) -> UIImage { UIImage(systemName: checked ? "checkmark.circle.fill" : "circle")! }
+    nonisolated static func image(checked: Bool) -> UIImage { UIImage(systemName: checked ? "checkmark.circle.fill" : "circle")! }
 
     init(core: UnsafeMutableRawPointer) {
         self.core = core

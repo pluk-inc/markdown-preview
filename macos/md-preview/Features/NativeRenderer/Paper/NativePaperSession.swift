@@ -377,7 +377,8 @@ final class NativePaperSession {
         let width = max(1, Int((wide * fit).rounded())), height = max(1, Int((high * fit).rounded()))
         guard let image = await images.pixels(of: address, width: width, height: height)?.cgImage else { return nil }
         // As the web path decides (EPUBExport): by the name of the file.
-        return (image, PaperPages.isPhoto(address) ? .jpeg : .png, size.width)
+        let isPhoto = address.range(of: #"\.jpe?g($|[?#])"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return (image, isPhoto ? .jpeg : .png, size.width)
     }
 
     /// Pixels of a picture of a book for each point.

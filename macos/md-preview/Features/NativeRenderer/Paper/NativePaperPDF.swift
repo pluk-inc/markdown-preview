@@ -72,7 +72,8 @@ enum NativePaperPDF {
     nonisolated private static func rewrite(_ url: URL, with additions: Additions) -> Data? {
         guard let source = CGPDFDocument(url as CFURL), source.numberOfPages > 0 else { return nil }
         let data = NSMutableData()
-        guard let pdf = PaperMarks.context(additions.details, into: data) else { return nil }
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let pdf = PaperMarks.context(additions.details, into: consumer) else { return nil }
         var marks = additions.marks
         for number in 1...source.numberOfPages {
             guard let page = source.page(at: number) else { return nil }

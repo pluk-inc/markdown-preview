@@ -118,3 +118,14 @@ you make a signed Release build.
   not in Edit Mode.
 - An SVG that the core cannot draw has no picture here: iOS has no public
   drawing of SVG, and the Mac draws such a file with the system.
+
+## Share
+
+- The PDF has the pages, links, and outline of the Mac's PDF: `PaperPages` and
+  `PaperMarks` are the Mac's files. `DocumentPDF` draws the pages off the main
+  thread, and holds the pictures of a few pages at a time.
+- The core keeps the layout of all of a document for paper, about 130 bytes for
+  each byte of text. `DocumentPDF` asks for the free memory first, because iOS
+  ends an app that takes more.
+- A symbol image draws as a filled square in a PDF context, so the check boxes
+  go in as bitmaps.

@@ -47,13 +47,12 @@ nonisolated struct PaperMarks: Sendable {
         headingsOfPage = Dictionary(grouping: headings.indices, by: { headings[$0].page })
     }
 
-    static func context(_ details: Details, into data: NSMutableData) -> CGContext? {
+    static func context(_ details: Details, into consumer: CGDataConsumer) -> CGContext? {
         var auxiliary: [CFString: Any] = [
             kCGPDFContextTitle: details.title,
             kCGPDFContextCreator: Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Markdown Preview",
         ]
         if !details.authors.isEmpty { auxiliary[kCGPDFContextAuthor] = details.authors.joined(separator: ", ") }
-        guard let consumer = CGDataConsumer(data: data as CFMutableData) else { return nil }
         return CGContext(consumer: consumer, mediaBox: nil, auxiliary as CFDictionary)
     }
 

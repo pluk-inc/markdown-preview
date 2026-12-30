@@ -40,6 +40,9 @@ final class PaperPages {
         var y: CGFloat
     }
 
+    /// The pixels of a picture, and the size that was asked for.
+    typealias Picture = (image: CGImage, width: Int, height: Int)
+
     /// How long a print waits for the sizes of pictures of the web. Then
     /// it lays out with no picture for the ones that did not come.
     private static let webPictureWait: Duration = .seconds(5)
@@ -52,7 +55,7 @@ final class PaperPages {
     /// wants no more pixels reads none.
     /// They stay while the panel is open: it draws a page again for each
     /// look at it, and `NSView.draw` cannot wait for a decode.
-    private var pictures: [String: (image: CGImage, width: Int, height: Int)] = [:]
+    private(set) var pictures: [String: Picture] = [:]
     /// The size of the file of each picture, as the store gave it.
     private(set) var natural: [String: NativeImageStore.Size] = [:]
     /// How many pictures decode at one time.
@@ -75,7 +78,7 @@ final class PaperPages {
 
     /// For a host that draws the pages one time, one after the other, and
     /// does not keep the pictures of all of them in memory.
-    func dropPictures() { pictures = [:] }
+    func dropPictures(keep: Set<String>) { pictures = pictures.filter { keep.contains($0.key) } }
 
     func clear() {
         pages = []
@@ -90,8 +93,12 @@ final class PaperPages {
     /// Draws the text and the pictures of a page into a context whose y
     /// goes down, at the top left of the text, at the scale of the layout.
     func draw(page: Int, in cg: CGContext) {
+        Self.draw(page: page, pages[page], pictures: pictures, of: ctx, in: cg)
+    }
+
+    nonisolated static func draw(page: Int, _ content: Page, pictures: [String: Picture], of ctx: UnsafeMutableRawPointer, in cg: CGContext) {
         mdcore_paper_draw(ctx, page, Unmanaged.passUnretained(cg).toOpaque())
-        for item in pages[page].images {
+        for item in content.images {
             guard let image = pictures[item.address]?.image else { continue }
             cg.saveGState()
             cg.addPath(CGPath(roundedRect: item.rect, cornerWidth: item.radius, cornerHeight: item.radius, transform: nil))
@@ -208,15 +215,19 @@ final class PaperPages {
         }
         try Task.checkCancellation()
         let store = images
-        await withTaskGroup(of: (String, Int, Int, NativeImageStore.Pixels?).self) { group in
+        await withTaskGroup(of: (String, Int, Int, CGImage?).self) { group in
             var next = missing.makeIterator()
             func start() {
                 guard let item = next.next() else { return }
-                group.addTask { (item.address, item.width, item.height, await store.pixels(of: item.address, width: item.width, height: item.height)) }
+                group.addTask {
+                    let pixels = await store.pixels(of: item.address, width: item.width, height: item.height)
+                    let image = pixels?.isPhoto == true && compressesPhotos ? pixels?.photo : pixels?.cgImage
+                    return (item.address, item.width, item.height, image)
+                }
             }
             for _ in 0..<Self.decodesAtOnce { start() }
-            for await (address, width, height, pixels) in group {
-                if let image = compressesPhotos && Self.isPhoto(address) ? pixels?.photo : pixels?.cgImage { pictures[address] = (image, width, height) }
+            for await (address, width, height, image) in group {
+                if let image { pictures[address] = (image, width, height) }
                 start()
             }
         }
@@ -251,7 +262,11 @@ final class PaperPages {
     /// read when it is, not at each layout.
     func links(ofPage page: Int) -> [Link] {
         guard pages.indices.contains(page) else { return [] }
-        return Self.readAll(mdcore_paper_link(), { mdcore_paper_links(ctx, page, $0, $1) }).map { link in
+        return Self.links(ofPage: page, of: ctx)
+    }
+
+    nonisolated static func links(ofPage page: Int, of ctx: UnsafeMutableRawPointer) -> [Link] {
+        readAll(mdcore_paper_link(), { mdcore_paper_links(ctx, page, $0, $1) }).map { link in
             (String(decoding: UnsafeRawBufferPointer(start: link.target, count: link.length), as: UTF8.self),
              CGRect(x: link.x, y: link.y, width: link.w, height: link.h))
         }
@@ -284,16 +299,11 @@ final class PaperPages {
         }
         return Array(out.prefix(min(count, out.count)))
     }
-
-    /// A picture that is a photo by the name of its file.
-    nonisolated static func isPhoto(_ address: String) -> Bool {
-        address.range(of: #"\.jpe?g($|[?#])"#, options: [.regularExpression, .caseInsensitive]) != nil
-    }
 }
 
 extension NativeImageStore.Pixels {
     /// The picture as a JPEG, which a PDF takes as it is.
-    fileprivate var photo: CGImage? {
+    nonisolated fileprivate var photo: CGImage? {
         let data = NSMutableData()
         guard let image = cgImage, let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return cgImage }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
