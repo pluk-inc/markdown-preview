@@ -33,9 +33,13 @@
 		105000000000000000000031 /* PaperMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000030 /* PaperMarks.swift */; };
 		105000000000000000000033 /* PaperLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000032 /* PaperLink.swift */; };
 		105000000000000000000035 /* EPUBExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000034 /* EPUBExport.swift */; };
+		105000000000000000000036 /* CoreWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CoreWords.swift; path = "../macos/md-preview/Features/NativeRenderer/CoreWords.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000038 /* CalloutTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CalloutTitles.swift; path = "../macos/md-preview/Rendering/CalloutTitles.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000037 /* CoreWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000036 /* CoreWords.swift */; };
+		105000000000000000000039 /* CalloutTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000038 /* CalloutTitles.swift */; };
 		105000000000000000000016 /* DocumentCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000014 /* DocumentCounts.swift */; };
 		105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000015 /* MarkdownFrontmatter.swift */; };
-		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, 105000000000000000000024 /* NativeImageStore.swift */, 105000000000000000000026 /* NativeImageAnimator.swift */, 105000000000000000000028 /* NativeSVGDrawing.swift */, 10500000000000000000002C /* WebPictureDownload.swift */, 10500000000000000000002E /* SecureWebAddress.swift */, 10500000000000000000002A /* PaperPages.swift */, 105000000000000000000030 /* PaperMarks.swift */, 105000000000000000000032 /* PaperLink.swift */, 105000000000000000000034 /* EPUBExport.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
+		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, 105000000000000000000024 /* NativeImageStore.swift */, 105000000000000000000026 /* NativeImageAnimator.swift */, 105000000000000000000028 /* NativeSVGDrawing.swift */, 10500000000000000000002C /* WebPictureDownload.swift */, 10500000000000000000002E /* SecureWebAddress.swift */, 10500000000000000000002A /* PaperPages.swift */, 105000000000000000000030 /* PaperMarks.swift */, 105000000000000000000032 /* PaperLink.swift */, 105000000000000000000034 /* EPUBExport.swift */, 105000000000000000000036 /* CoreWords.swift */, 105000000000000000000038 /* CalloutTitles.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
 		105000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -48,6 +52,13 @@
 			knownRegions = (
 				en,
 				Base,
+				de,
+				fa,
+				fr,
+				ja,
+				pl,
+				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = 105000000000000000000003;
 			preferredProjectObjectVersion = 77;
@@ -121,6 +132,8 @@
 			files = (
 				105000000000000000000016 /* DocumentCounts.swift in Sources */,
 				105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */,
+				105000000000000000000037 /* CoreWords.swift in Sources */,
+				105000000000000000000039 /* CalloutTitles.swift in Sources */,
 				10500000000000000000002B /* PaperPages.swift in Sources */,
 				105000000000000000000031 /* PaperMarks.swift in Sources */,
 				105000000000000000000033 /* PaperLink.swift in Sources */,

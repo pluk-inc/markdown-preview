@@ -129,3 +129,9 @@ you make a signed Release build.
   ends an app that takes more.
 - A symbol image draws as a filled square in a PDF context, so the check boxes
   go in as bitmaps.
+
+## Translations
+
+- All texts are in `App/Localizable.xcstrings`, for the languages of the Mac
+  app. A text that the Mac has too has the same translation; add each new text
+  in every language. `CoreWords` gives the core its own words.

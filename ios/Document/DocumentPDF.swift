@@ -34,6 +34,7 @@ enum DocumentPDF {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: String(localized: "This document is too large for a PDF.")])
         }
         guard let core = mdcore_create(nil) else { throw CocoaError(.fileWriteUnknown) }
+        CoreWords.give(to: core)
         let context = PaperPages.Core(ctx: core)
         defer {
             Task.detached {

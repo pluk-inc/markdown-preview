@@ -149,8 +149,7 @@ final class NativePaperSession {
         self.images = images
         content = PaperPages(ctx: ctx, images: images)
         self.markdown = markdown
-        NativeRendererView.giveFigureMessages(to: ctx)
-        NativeRendererView.giveAlertTitles(to: ctx)
+        CoreWords.give(to: ctx)
         // Front matter as the window shows it (the plan's D2).
         mdcore_set_front_closed(ctx, frontClosed)
     }

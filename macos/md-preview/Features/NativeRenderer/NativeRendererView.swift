@@ -70,8 +70,7 @@ final class NativeRendererView: NSView {
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
         figureDrawer = NativeFigureDrawer(ctx: ctx)
-        Self.giveFigureMessages(to: ctx)
-        Self.giveAlertTitles(to: ctx)
+        CoreWords.give(to: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -6012,35 +6011,6 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 /// back to 100 %). The core keeps the zoom of each diagram and draws it
 /// again at each zoom (`mdcore_figure_zoom`).
 extension NativeRendererView {
-    nonisolated static func giveAlertTitles(to ctx: UnsafeMutableRawPointer?) {
-        let alertTitles = EscapingHTMLFormatter.calloutTitles
-        let titleStorage = alertTitles.flatMap { [strdup($0.key), strdup($0.value)] }
-        let pairs = titleStorage.map { $0.map { UnsafePointer<CChar>($0) } }
-        pairs.withUnsafeBufferPointer { mdcore_set_alert_titles(ctx, $0.baseAddress, alertTitles.count) }
-        titleStorage.forEach { free($0) }
-    }
-
-    /// The words of the messages of a diagram that has an error, the
-    /// ones of the web page (`MarkdownHTML.diagramMessagesJS`).
-    nonisolated static func giveFigureMessages(to ctx: UnsafeMutableRawPointer?) {
-        let words = [
-            NSLocalizedString("The diagram could not be drawn.", comment: "Mermaid diagram error"),
-            NSLocalizedString("This diagram type is not supported.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram has a syntax error.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram is not valid.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
-            NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
-            NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
-            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
-        ].map { strdup($0) }
-        defer { words.forEach { free($0) } }
-        var messages = mdcore_figure_messages(
-            other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6], details: words[7]
-        )
-        mdcore_set_figure_messages(ctx, &messages)
-    }
-
     /// The diagram whose drawing is at a point of the page, or none, or
     /// `busy`: the core works on a frame, and the call does not wait.
     private enum FigureLookup {
