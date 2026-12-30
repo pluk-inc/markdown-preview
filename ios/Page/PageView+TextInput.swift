@@ -62,6 +62,13 @@ struct SourceCopy {
     var units = 0
 }
 
+struct LineGoal {
+    let offset: Int
+    let x: Double
+    var step: (from: Int, move: mdcore_move)?
+    var isInCore = false
+}
+
 struct MarkedText {
     let start: Int
     let length: Int
@@ -225,14 +232,16 @@ extension PageView: UITextInput {
         case .up, .down:
             guard let position = position as? SourcePosition else { return nil }
             var at = position.offset, isUpstream = position.isUpstream
-            var x = lineGoal?.offset == at ? lineGoal!.x : -1
+            let goal = lineGoal?.offset == at ? lineGoal : nil
+            var x = goal?.x ?? -1
             let move = direction == .up ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN
             for _ in 0..<offset {
                 let next = mdcore_source_move(core, at, move, &x, &isUpstream)
                 guard next >= 0 else { return direction == .up ? beginningOfDocument : endOfDocument }
                 at = next
             }
-            lineGoal = (at, x, offset == 1 ? (position.offset, move) : nil)
+            let isStep = offset == 1 && goal?.isInCore != false
+            lineGoal = LineGoal(offset: at, x: x, step: isStep ? (position.offset, move) : nil)
             return SourcePosition(at, isUpstream: isUpstream)
         @unknown default: return nil
         }
@@ -374,9 +383,10 @@ extension PageView: UITextInput {
         changeSelection {
             if range.isEmpty, let goal = lineGoal, goal.offset == range.from, let step = goal.step,
                step.from == mdcore_caret_offset(core), !mdcore_has_selection(core), mdcore_caret_move(core, step.move, false) {
-                lineGoal = (mdcore_caret_offset(core), goal.x, nil)
+                lineGoal = LineGoal(offset: mdcore_caret_offset(core), x: goal.x, isInCore: true)
                 return
             }
+            if lineGoal?.offset != range.from, lineGoal?.offset != range.to { lineGoal = nil }
             let from = range.isEmpty && !range.endsUpstream ? shownOffset(range.from) : range.from
             mdcore_select_range(core, from, range.isEmpty ? from : range.to, range.endsUpstream)
         }

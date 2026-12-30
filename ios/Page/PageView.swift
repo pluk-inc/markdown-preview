@@ -35,7 +35,7 @@ final class PageView: UIScrollView {
     var markedTextStyle: [NSAttributedString.Key: Any]?
     var markedText: MarkedText?
     var sourceCopy: SourceCopy?
-    var lineGoal: (offset: Int, x: Double, step: (from: Int, move: mdcore_move)?)?
+    var lineGoal: LineGoal?
     var characterToDelete: SourceRange?
     private(set) lazy var coreUndoManager = {
         let manager = CoreUndoManager()
@@ -167,7 +167,13 @@ final class PageView: UIScrollView {
 
     private func keepCaretInView() {
         var x = 0.0, y = 0.0, height = 0.0
-        guard mdcore_caret_rect(core, &x, &y, &height) else { return }
+        if markedText != nil, let selection = selectedTextRange {
+            let caret = caretRect(for: selection.end)
+            (y, height) = (caret.minY, caret.height)
+            guard height > 0 else { return }
+        } else if !mdcore_caret_rect(core, &x, &y, &height) {
+            return
+        }
         let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
         let bottom = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
         var target = contentOffset.y
