@@ -3,6 +3,7 @@ import UIKit
 
 nonisolated final class RenderLoop: @unchecked Sendable {
     var didDraw: (@MainActor (_ animates: Bool) -> Void)?
+    var didWantImages: (@MainActor () -> Void)?
 
     private let core: UnsafeMutableRawPointer
     private let queue = DispatchQueue(label: "md-preview.page", qos: .userInteractive)
@@ -106,13 +107,13 @@ nonisolated final class RenderLoop: @unchecked Sendable {
     private func afterFrame() {
         let animates = mdcore_animates(core)
         let revision = mdcore_layout_revision(core)
-        let wantsImages = mdcore_wants_images(core)
         let tellsHost = state.withLock {
             defer { lastRevision = revision }
             if animates { wantsFrame = true }
-            return animates || wantsImages || revision != lastRevision
+            return animates || revision != lastRevision
         }
         if tellsHost { DispatchQueue.main.async { [weak self] in self?.didDraw?(animates) } }
+        if mdcore_wants_images(core) { DispatchQueue.main.async { [weak self] in self?.didWantImages?() } }
         if mdcore_wants_figures(core) { drawFigures() }
     }
 

@@ -84,12 +84,10 @@ final class PageView: UIScrollView {
         loop.didDraw = { [weak self] animates in
             if animates { self?.controlsArea = nil }
             self?.updatePageArea()
-            self?.pictures.load()
         }
-        pictures.didChange = { [weak self] in
-            self?.updatePageArea()
-            self?.requestFrame()
-        }
+        loop.didWantImages = { [weak self] in self?.pictures.load() }
+        pictures.didChangePixels = { [weak self] in self?.requestFrame() }
+        pictures.didChangeSizes = { [weak self] in self?.pageDidChange() }
         tasks.toggled = { [weak self] in self?.setTask(onLine: $0, checked: $1) }
         blockScrollers.didScroll = { [weak self] in
             self?.requestFrame()
@@ -111,6 +109,8 @@ final class PageView: UIScrollView {
                            name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWillChange),
                            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(reduceMotionDidChange),
+                           name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(willEnterForeground),
                            name: UIApplication.willEnterForegroundNotification, object: nil)
     }
@@ -289,6 +289,13 @@ final class PageView: UIScrollView {
         updateControls()
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        pictures.play()
+    }
+
+    @objc private func reduceMotionDidChange() { pictures.play() }
+
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         setNeedsLayout()
@@ -309,9 +316,11 @@ final class PageView: UIScrollView {
             style.apply(to: core)
             backgroundColor = style.pageColor
         }
+        if previous == nil { contentOffset.y = -next.insets.top }
         placeCanvas()
-        let moved = previous.map { contentOffset.y - (next.insets.top - $0.insets.top) } ?? -next.insets.top
-        mdcore_note_scroll(core, previous == nil ? moved : contentOffset.y)
+        let offset = contentOffset.y
+        mdcore_note_scroll(core, offset)
+        let moved = offset - (next.insets.top - (previous ?? next).insets.top)
         let y = loop.drawWithTransaction {
             mdcore_set_top_inset(core, next.insets.top)
             mdcore_note_scroll(core, moved)
@@ -322,8 +331,8 @@ final class PageView: UIScrollView {
         frameOffset = y
         updatePageArea()
         if contentOffset.y != y { contentOffset.y = y }
-        mdcore_note_scroll(core, contentOffset.y)
         placeCanvas()
+        pictures.play()
     }
 
     var offsetRange: ClosedRange<CGFloat> {

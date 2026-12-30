@@ -2,13 +2,14 @@ import MDCore
 import UIKit
 
 final class PagePictures {
-    var didChange: (() -> Void)?
-    var didMissFile: (() -> Void)?
+    var didChangePixels: (() -> Void)?
+    var didChangeSizes: (() -> Void)?
+    var didMissFiles: (([URL]) -> Void)?
 
     private let core: UnsafeMutableRawPointer
     private let animator = NativeImageAnimator()
     private var store = NativeImageStore(assetBase: nil, loadsWebImages: true)
-    private var folder: URL?
+    private(set) var folder: URL?
     private var sizes: [(address: String, size: NativeImageStore.Size?)] = []
 
     init(core: UnsafeMutableRawPointer, canMove: @escaping () -> Bool) {
@@ -16,7 +17,11 @@ final class PagePictures {
         NativeSVGDrawing.register()
         animator.ctx = core
         animator.canMove = canMove
-        animator.didShow = { [weak self] in self?.didChange?() }
+        animator.didShow = { [weak self] in self?.didChangePixels?() }
+    }
+
+    isolated deinit {
+        Task { [store] in await store.close() }
     }
 
     func open(folder: URL?) {
@@ -58,7 +63,7 @@ final class PagePictures {
                   let self, store === self.store else { return }
             pixels.give(to: core, for: address)
             if let animation = pixels.animation { animator.start(address, after: animation.delay) }
-            didChange?()
+            didChangePixels?()
         }
     }
 
@@ -75,9 +80,9 @@ final class PagePictures {
     private func giveSizes() {
         guard !sizes.isEmpty else { return }
         NativeImageStore.give(sizes, to: core)
-        let missesFile = sizes.contains { $0.size == nil && file(of: $0.address) != nil }
+        let missed = sizes.filter { $0.size == nil }.compactMap { file(of: $0.address) }
         sizes = []
-        didChange?()
-        if missesFile { didMissFile?() }
+        didChangeSizes?()
+        if !missed.isEmpty { didMissFiles?(missed) }
     }
 }

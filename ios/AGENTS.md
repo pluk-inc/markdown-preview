@@ -51,7 +51,7 @@ you make a signed Release build.
 - UIKit asks for the place one line down and then selects it. The marks at the
   caret change with that selection, and so do the lines, so `setSelection` does
   such a step with `mdcore_caret_move`, which finds the line again.
-- Files of the Mac app that use only Foundation are in the target by
+- Files of the Mac app that need no AppKit are in the target by
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
   AppKit all through. What both need goes in the core.
@@ -108,5 +108,9 @@ you make a signed Release build.
 - Check boxes (`TaskBoxes`) and wide code blocks and tables (`BlockScrollers`)
   are system controls above the canvas. The core has their places and their
   state (checked, scrolled), and each control gives its change to the core.
-- A link to another file works only where the app can read that file: the
-  document picker gives access to the one file that the reader opened.
+- The document picker gives access to the one file that the reader opened. For
+  its pictures and for links to other files, `FolderAccess` asks for the folder
+  and keeps a bookmark of it. It asks one time for each folder and launch, and
+  not in Edit Mode.
+- An SVG that the core cannot draw has no picture here: iOS has no public
+  drawing of SVG, and the Mac draws such a file with the system.

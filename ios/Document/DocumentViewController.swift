@@ -51,11 +51,15 @@ final class DocumentViewController: UIDocumentViewController {
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
         pageView.pictureTapped = { [weak self] file in self?.openFile(file) { self?.preview(file) } }
-        pageView.pictures.didMissFile = { [weak self] in self?.offerFolder() }
+        pageView.pictures.didMissFiles = { [weak self] in self?.offerFolder(of: $0) }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
         formatBar.editLink = { [weak self] in self?.editLink() }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
+        Task {
+            await folderAccess.restore()
+            if !folderAccess.isEmpty, shownDocument != nil { showPictures() }
+        }
         toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
     }
 
@@ -68,6 +72,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     override func navigationItemDidUpdate() {
         if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
+        if isOpen, let shown = shownDocument, pageView.pictures.folder != shown.fileURL.deletingLastPathComponent() { showPictures() }
         guard !isOpen, let closed = shownDocument else { return }
         closed.leavePage()
         shownDocument = nil
@@ -79,7 +84,6 @@ final class DocumentViewController: UIDocumentViewController {
         guard let document = document as? MarkdownDocument else { return }
         shownDocument?.leavePage()
         shownDocument = document
-        _ = folderAccess.canRead(document.fileURL.deletingLastPathComponent())
         document.show(in: pageView)
         setEditing(startsEditing, animated: true)
         startsEditing = false
@@ -246,26 +250,45 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func openFile(_ file: URL, then open: @escaping () -> Void) {
-        let folder = file.deletingLastPathComponent()
-        if !folderAccess.canRead(folder) {
-            folderAccess.ask(for: folder, in: self) { [weak self] in
-                self?.reloadPictures()
-                self?.openFile(file, then: open)
+        Task {
+            await folderAccess.restore()
+            guard folderAccess.isNeeded(for: file) else { return openReadable(file, then: open) }
+            let folder = file.deletingLastPathComponent()
+            folderAccess.ask(for: folder, in: self) { isRight in
+                self.folderWasChosen(isRight, for: folder)
+                if isRight { self.openReadable(file, then: open) }
             }
-        } else if FileManager.default.isReadableFile(atPath: file.path) {
+        }
+    }
+
+    private func openReadable(_ file: URL, then open: () -> Void) {
+        if FileManager.default.isReadableFile(atPath: file.path) {
             open()
         } else {
             showError(CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file.path]), in: self)
         }
     }
 
-    private func offerFolder() {
-        guard let folder = document?.fileURL.deletingLastPathComponent(), !folderAccess.canRead(folder) else { return }
-        folderAccess.offer(folder, in: self) { [weak self] in self?.reloadPictures() }
+    private func offerFolder(of files: [URL]) {
+        Task {
+            await folderAccess.restore()
+            guard !isEditing, let file = files.first(where: folderAccess.isNeeded) else { return }
+            let folder = file.deletingLastPathComponent()
+            folderAccess.offer(folder, in: self) { self.folderWasChosen($0, for: folder) }
+        }
     }
 
-    private func reloadPictures() {
-        pageView.pictures.open(folder: document?.fileURL.deletingLastPathComponent())
+    private func folderWasChosen(_ isRight: Bool, for folder: URL) {
+        if isRight {
+            showPictures()
+        } else {
+            showMessage(String(localized: "The files are not in this folder. Choose the folder “\(folder.lastPathComponent)”."), in: self)
+        }
+    }
+
+    private func showPictures() {
+        guard let folder = document?.fileURL.deletingLastPathComponent() else { return }
+        pageView.pictures.open(folder: folder)
         pageView.pageDidChange()
     }
 
