@@ -213,8 +213,6 @@ heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool)
 	return block_top(l, block)
 }
 
-// The height of the page where the place that raw HTML names starts
-// (`document.named_place`).
 anchor_top :: proc(l: ^Layout, name: string) -> (y: f64, changed: bool, ok: bool) {
 	if l.doc == nil || l.doc.count == 0 {
 		return
@@ -223,8 +221,6 @@ anchor_top :: proc(l: ^Layout, name: string) -> (y: f64, changed: bool, ok: bool
 	return address_top(l, document.address_of(l.doc, shows))
 }
 
-// The height of the page where an address is: the top of its block for the
-// first line of a text, else the top of its line.
 address_top :: proc(l: ^Layout, at: document.Address) -> (y: f64, changed: bool, ok: bool) {
 	y, changed, ok = block_top(l, at.block)
 	start := document.Address{block = at.block}

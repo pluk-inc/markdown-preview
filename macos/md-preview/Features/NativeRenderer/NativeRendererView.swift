@@ -2807,7 +2807,6 @@ final class NativeRendererView: NSView {
         return true
     }
 
-    /// Scrolls to a height of the page that the core just gave.
     private func scroll(toPlace target: Double) {
         endScrollAnimation()
         // The page can have another height with that part laid out.

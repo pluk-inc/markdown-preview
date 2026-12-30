@@ -5772,7 +5772,14 @@ Opening, scrolling, and typing do nothing for these names: `core.py --documents
 short,long`, the cases `open`, `scroll`, `type`, and `change`, against `e0b7eb44`,
 has instructions between -1.2 % and +1.3 % of the base for each number, and the
 same heap. The Mac had load from other programs, so the times moved both ways.
-`app.py` was not run: the host view changed only where it follows a link.
+
+`app.py`, ten launches of each build in turns: no difference that counts.
+
+| Short / long document | Base | Change |
+| --- | --- | --- |
+| To the committed frame (ms) | 608 / 546 | 587 / 559 |
+| Instructions, 6 s after the frame (millions) | 3325 / 3745 | 3323 / 3740 |
+| Memory then (MB) | 72.6 / 92.6 | 72.3 / 92.6 |
 
 The search runs when a reader follows a link to `#name`. The `long` document, one
 time and ten times, with a tag added at its end; the median of nine calls:

@@ -881,6 +881,7 @@ void MarkdownPage::updateHeading() {
 void MarkdownPage::jumpToPlace(qreal y) {
     updateArea();
     jumpTo(y - headingRoom);
+    ask();
 }
 
 void MarkdownPage::goToHeadingAt(int index) {

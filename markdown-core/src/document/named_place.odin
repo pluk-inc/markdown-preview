@@ -1,9 +1,7 @@
 package document
 
-// The place in the source that raw HTML names: a tag with that `id`, or
-// else an "<a>" with that `name`. `tag` is where the tag starts, and
-// `shows` where the page shows what is after it, but the tag itself at the
-// end of a line of text.
+import "core:strings"
+
 named_place :: proc(doc: ^Document, name: string) -> (tag, shows: int, ok: bool) {
 	if name == "" || !may_name(doc.source, name) {
 		return
@@ -11,9 +9,10 @@ named_place :: proc(doc: ^Document, name: string) -> (tag, shows: int, ok: bool)
 	ranges := make([dynamic][2]int, context.temp_allocator)
 	html_ranges_of(doc, &ranges)
 	source := string(doc.source)
+	hidden := 0
 	search: for range in ranges {
 		text := source[:min(range[1], len(source))]
-		for at := range[0]; at < len(text); {
+		for at := max(range[0], hidden); at < len(text); {
 			token := html_next(text, &at) or_break
 			if token.kind != .Open {
 				continue
@@ -27,7 +26,8 @@ named_place :: proc(doc: ^Document, name: string) -> (tag, shows: int, ok: bool)
 				tag, ok = token.start, true
 			}
 			if html_text_is_hidden(known) && !token.closed {
-				at = html_hidden_end(text, at, known)
+				hidden = hidden_end(source, len(text), at, known)
+				at = hidden
 			}
 		}
 	}
@@ -40,11 +40,29 @@ named_place :: proc(doc: ^Document, name: string) -> (tag, shows: int, ok: bool)
 @(private = "file")
 names :: proc(token: Html_Token, attribute, name: string) -> bool {
 	value := html_attribute(token.attributes, attribute) or_return
-	return value == name || html_value(value, context.temp_allocator) == name
+	if strings.index_byte(value, '&') < 0 {
+		return value == name
+	}
+	return html_value(value, context.temp_allocator) == name
 }
 
-// A look at the bytes with no parse: false when no `id` and no `name` can
-// have that value. An entity in a value ("&amp;") can be any character.
+@(private = "file")
+hidden_end :: proc(source: string, range_end, at: int, tag: Html_Tag) -> int {
+	end := html_hidden_end(source[:range_end], at, tag)
+	if end < range_end {
+		return end
+	}
+	paragraph := range_end
+	for paragraph < len(source) {
+		line_end, next := line_at(transmute([]u8)source, paragraph)
+		if paragraph > range_end && only_space(transmute([]u8)source[paragraph:line_end]) {
+			break
+		}
+		paragraph = next
+	}
+	return html_hidden_end(source[:paragraph], at, tag)
+}
+
 @(private = "file")
 may_name :: proc(source: []u8, name: string) -> bool {
 	for c, i in source {
@@ -109,7 +127,7 @@ next_shown :: proc(source: string, ranges: [][2]int, from: int) -> int {
 			return at
 		}
 		if token.kind == .Open && html_text_is_hidden(tag) && !token.closed {
-			next = html_hidden_end(html, next, tag)
+			next = hidden_end(source, len(html), next, tag)
 		}
 		at = next
 	}
