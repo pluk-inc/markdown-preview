@@ -35,7 +35,7 @@ final class PageView: UIScrollView {
     var markedTextStyle: [NSAttributedString.Key: Any]?
     var markedText: MarkedText?
     var sourceCopy: SourceCopy?
-    var lineGoal: (offset: Int, x: Double)?
+    var lineGoal: (offset: Int, x: Double, step: (from: Int, move: mdcore_move)?)?
     var characterToDelete: SourceRange?
     private(set) lazy var coreUndoManager = {
         let manager = CoreUndoManager()

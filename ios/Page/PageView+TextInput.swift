@@ -226,12 +226,13 @@ extension PageView: UITextInput {
             guard let position = position as? SourcePosition else { return nil }
             var at = position.offset, isUpstream = position.isUpstream
             var x = lineGoal?.offset == at ? lineGoal!.x : -1
+            let move = direction == .up ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN
             for _ in 0..<offset {
-                let next = mdcore_source_move(core, at, direction == .up ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN, &x, &isUpstream)
+                let next = mdcore_source_move(core, at, move, &x, &isUpstream)
                 guard next >= 0 else { return direction == .up ? beginningOfDocument : endOfDocument }
                 at = next
             }
-            lineGoal = (at, x)
+            lineGoal = (at, x, offset == 1 ? (position.offset, move) : nil)
             return SourcePosition(at, isUpstream: isUpstream)
         @unknown default: return nil
         }
@@ -371,6 +372,11 @@ extension PageView: UITextInput {
 
     private func setSelection(_ range: SourceRange) {
         changeSelection {
+            if range.isEmpty, let goal = lineGoal, goal.offset == range.from, let step = goal.step,
+               step.from == mdcore_caret_offset(core), !mdcore_has_selection(core), mdcore_caret_move(core, step.move, false) {
+                lineGoal = (mdcore_caret_offset(core), goal.x, nil)
+                return
+            }
             let from = range.isEmpty && !range.endsUpstream ? shownOffset(range.from) : range.from
             mdcore_select_range(core, from, range.isEmpty ? from : range.to, range.endsUpstream)
         }
@@ -443,7 +449,7 @@ extension PageView: UITextInput {
                 mdcore_replace_text(core, start, end, bytes, count)
                 return true
             }
-            guard count > 0 else { return true }
+            guard count > 0 else { return !composing || !mdcore_has_selection(core) || mdcore_delete(core, MDCORE_MOVE_LEFT) }
             return composing ? mdcore_insert_marked(core, bytes, count) : mdcore_insert(core, bytes, count)
         }
         guard applied else { return nil }
@@ -525,6 +531,7 @@ extension PageView: UITextInput {
 
     override func selectAll(_ sender: Any?) {
         changeSelection {
+            unmarkText()
             mdcore_select_all(core)
             caretDidMove()
         }

@@ -36,6 +36,9 @@ you make a signed Release build.
   walks to the end of the document without it. UIKit selects a character
   before it deletes it; `characterToDelete` holds that selection back, so the
   core makes its own delete and Undo takes back the whole run.
+- UIKit asks for the place one line down and then selects it. The marks at the
+  caret change with that selection, and so do the lines, so `setSelection` does
+  such a step with `mdcore_caret_move`, which finds the line again.
 - Files of the Mac app that use only Foundation are in the target by
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
