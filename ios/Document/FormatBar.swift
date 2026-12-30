@@ -1,0 +1,129 @@
+import MDCore
+import UIKit
+
+final class FormatBar: UIView {
+    private let page: PageView
+    private let glass = UIVisualEffectView(effect: FormatBar.glassEffect)
+    private let scroll = UIScrollView()
+    private let row = UIStackView()
+    private var marks: [(button: UIButton, isOn: (mdcore_formatting) -> Bool)] = []
+    private var state = mdcore_formatting()
+
+    var editLink: (() -> Void)?
+
+    private static let height: CGFloat = 46
+    private static let margin: CGFloat = 8
+
+    private static var glassEffect: UIGlassEffect {
+        let effect = UIGlassEffect(style: .regular)
+        effect.isInteractive = true
+        return effect
+    }
+
+    init(page: PageView) {
+        self.page = page
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.height + Self.margin))
+        autoresizingMask = .flexibleWidth
+        glass.cornerConfiguration = .capsule()
+        glass.clipsToBounds = true
+        scroll.showsHorizontalScrollIndicator = false
+        addSubview(glass)
+        glass.contentView.addSubview(scroll)
+        scroll.addSubview(row)
+        addButtons()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let content = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
+        let room = bounds.inset(by: safeAreaInsets).width - 2 * Self.margin
+        let width = min(content, room)
+        glass.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: Self.height)
+        scroll.frame = glass.bounds
+        row.frame = CGRect(x: 0, y: 0, width: content, height: Self.height)
+        scroll.contentSize = row.frame.size
+    }
+
+    func update() {
+        state = page.formatting
+        for mark in marks { mark.button.isSelected = mark.isOn(state) }
+    }
+
+    private func addButtons() {
+        let styles = button(String(localized: "Text Style"), "textformat")
+        styles.showsMenuAsPrimaryAction = true
+        styles.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.styleActions ?? []) }])
+
+        add(String(localized: "Checklist"), "checklist", isOn: { $0.list == Int32(MDCORE_LIST_TASK.rawValue) }) {
+            mdcore_format_list($0, Int32(MDCORE_LIST_TASK.rawValue), true)
+        }
+        button(String(localized: "Table"), "tablecells").addAction(UIAction { [weak self] _ in self?.page.insertTable() }, for: .primaryActionTriggered)
+        let link = button(String(localized: "Link"), "link")
+        link.addAction(UIAction { [weak self] _ in self?.editLink?() }, for: .primaryActionTriggered)
+        marks.append((link, { $0.link }))
+
+        addStyle(String(localized: "Bold"), "bold", MDCORE_FORMAT_BOLD)
+        addStyle(String(localized: "Italic"), "italic", MDCORE_FORMAT_ITALIC)
+        addStyle(String(localized: "Strikethrough"), "strikethrough", MDCORE_FORMAT_STRIKE)
+        addStyle(String(localized: "Code"), "chevron.left.forwardslash.chevron.right", MDCORE_FORMAT_CODE)
+
+        add(String(localized: "Bulleted List"), "list.bullet", isOn: { $0.list == Int32(MDCORE_LIST_BULLET.rawValue) }) {
+            mdcore_format_list($0, Int32(MDCORE_LIST_BULLET.rawValue), true)
+        }
+        add(String(localized: "Numbered List"), "list.number", isOn: { $0.list == Int32(MDCORE_LIST_ORDERED.rawValue) }) {
+            mdcore_format_list($0, Int32(MDCORE_LIST_ORDERED.rawValue), true)
+        }
+        add(String(localized: "Decrease Indent"), "decrease.indent") { mdcore_indent($0, true) }
+        add(String(localized: "Increase Indent"), "increase.indent") { mdcore_indent($0, false) }
+    }
+
+    private func addStyle(_ title: String, _ symbol: String, _ format: mdcore_format) {
+        add(title, symbol, isOn: { $0.formats & 1 << format.rawValue != 0 }) { mdcore_format_toggle($0, Int32(format.rawValue)) }
+    }
+
+    private func add(_ title: String, _ symbol: String, isOn: ((mdcore_formatting) -> Bool)? = nil,
+                     change: @escaping (UnsafeMutableRawPointer) -> Bool) {
+        let button = button(title, symbol)
+        button.addAction(UIAction { [weak self] _ in self?.page.format(change) }, for: .primaryActionTriggered)
+        if let isOn { marks.append((button, isOn)) }
+    }
+
+    @discardableResult
+    private func button(_ title: String, _ symbol: String) -> UIButton {
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = UIImage(systemName: symbol)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+        configuration.background.backgroundColor = .clear
+        let button = UIButton(configuration: configuration)
+        button.configurationUpdateHandler = { button in
+            button.configuration?.baseForegroundColor = button.isSelected ? .tintColor : .label
+        }
+        button.accessibilityLabel = title
+        button.showsLargeContentViewer = true
+        button.largeContentTitle = title
+        button.widthAnchor.constraint(equalToConstant: 66).isActive = true
+        row.addArrangedSubview(button)
+        return button
+    }
+
+    private var styleActions: [UIMenuElement] {
+        let headings = [String(localized: "Body"), String(localized: "Title"), String(localized: "Heading"), String(localized: "Subheading")]
+        let isPlain = state.block == Int32(MDCORE_BLOCK_NONE.rawValue)
+        let levels = headings.enumerated().map { level, title in
+            UIAction(title: title, state: isPlain && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
+                self?.page.format { mdcore_format_heading($0, Int32(level)) }
+            }
+        }
+        let isCode = state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
+        let quote = UIAction(title: String(localized: "Quote"), image: UIImage(systemName: "text.quote"), state: state.quote ? .on : .off) { [weak self] _ in
+            self?.page.format { mdcore_format_quote($0) }
+        }
+        let code = UIAction(title: String(localized: "Code Block"), image: UIImage(systemName: "curlybraces"), state: isCode ? .on : .off) { [weak self] _ in
+            self?.page.format { mdcore_format_block($0, Int32((isCode ? MDCORE_BLOCK_NONE : MDCORE_BLOCK_PLAIN).rawValue), nil, 0) }
+        }
+        return [UIMenu(options: .displayInline, children: levels), UIMenu(options: .displayInline, children: [quote, code])]
+    }
+}

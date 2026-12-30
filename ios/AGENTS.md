@@ -28,6 +28,9 @@ you make a signed Release build.
   as in Preview, and the group at the right is Info, Share, Find (maintainer,
   2026-12-31). Edit is beside the outline button, as a plain pencil: the one
   with a square reads as "new document".
+- In Edit Mode the title hides, Share and "…" are beside Done, and
+  `FormatBar` is one glass capsule above the keyboard that scrolls to the side
+  (maintainer, 2026-12-31).
 - No Undo and Redo buttons (maintainer, 2026-12-31): `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the

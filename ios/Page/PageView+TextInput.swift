@@ -495,8 +495,42 @@ extension PageView: UITextInput {
         changeSelection { editUnmarked(change) }
     }
 
-    func undo() { editSelection { mdcore_undo(core) } }
-    func redo() { editSelection { mdcore_redo(core) } }
+    var formatting: mdcore_formatting {
+        var state = mdcore_formatting()
+        _ = mdcore_format_state(core, &state)
+        return state
+    }
+
+    func format(_ change: (UnsafeMutableRawPointer) -> Bool) {
+        editSelection { _ = change(core) }
+    }
+
+    func insertTable() {
+        format { core in
+            withBytes(String(localized: "Column 1")) { first, firstCount in
+                withBytes(String(localized: "Column 2")) { mdcore_insert_table(core, first, firstCount, $0, $1) }
+            }
+        }
+    }
+
+    var linkSelection: (text: String, range: SourceRange)? {
+        var from = 0, to = 0, length = 0
+        let bytes = mdcore_link_selection(core, false, &from, &to, &length)
+        guard from >= 0 else { return nil }
+        let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self)
+        return (text, SourceRange(from, to))
+    }
+
+    func insertLink(text: String, target: String, in range: SourceRange) {
+        format { core in
+            withBytes(text) { text, textCount in
+                withBytes(target) { mdcore_format_link(core, text, textCount, $0, $1, range.from, range.to) }
+            }
+        }
+    }
+
+    func undo() { format { mdcore_undo($0) } }
+    func redo() { format { mdcore_redo($0) } }
 
     override var undoManager: UndoManager? { isEditing ? coreUndoManager : super.undoManager }
 
