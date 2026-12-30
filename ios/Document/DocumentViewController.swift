@@ -303,6 +303,10 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func preview(_ file: URL, isCopy: Bool = false) {
+        guard presentedViewController == nil else {
+            if isCopy { try? FileManager.default.removeItem(at: file) }
+            return
+        }
         previewed = (file, isCopy)
         let preview = QLPreviewController()
         preview.dataSource = self
