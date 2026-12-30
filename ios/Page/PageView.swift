@@ -120,6 +120,13 @@ final class PageView: UIScrollView {
         setNeedsLayout()
     }
 
+    func close() {
+        open(Data())
+        hasDocument = false
+        sourceCopy = nil
+        updatePageArea()
+    }
+
     func replaceSource(_ markdown: Data) {
         let isSame = withSource { source in markdown.withUnsafeBytes { $0.elementsEqual(UnsafeRawBufferPointer(source)) } }
         guard !isSame else { return }

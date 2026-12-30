@@ -65,6 +65,10 @@ final class DocumentViewController: UIDocumentViewController {
 
     override func navigationItemDidUpdate() {
         if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
+        guard !isOpen, let closed = shownDocument else { return }
+        closed.leavePage()
+        shownDocument = nil
+        pageView.close()
     }
 
     override func documentDidOpen() {
