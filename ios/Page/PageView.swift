@@ -228,7 +228,7 @@ final class PageView: UIScrollView {
 
     private var shownText: ClosedRange<Double> {
         let top = contentOffset.y + safeAreaInsets.top
-        return top...max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom)
+        return top...max(top, contentOffset.y + bounds.height - bottomInset)
     }
 
     var isCaretInView: Bool {
