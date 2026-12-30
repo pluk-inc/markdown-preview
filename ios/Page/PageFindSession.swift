@@ -71,6 +71,10 @@ extension PageView: UIFindInteractionDelegate {
         return session
     }
 
+    func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
+        if isEditing { becomeFirstResponder() }
+    }
+
     override func find(_ sender: Any?) { finder.presentFindNavigator(showingReplace: false) }
     override func findNext(_ sender: Any?) { finder.findNext() }
     override func findPrevious(_ sender: Any?) { finder.findPrevious() }
