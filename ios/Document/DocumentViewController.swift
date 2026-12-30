@@ -9,6 +9,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var pendingFragment: String?
     private var previewedFile: URL?
     private let folderAccess = FolderAccess()
+    private var missedFiles: [URL] = []
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
@@ -51,7 +52,7 @@ final class DocumentViewController: UIDocumentViewController {
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
         pageView.pictureTapped = { [weak self] file in self?.openFile(file) { self?.preview(file) } }
-        pageView.pictures.didMissFiles = { [weak self] in self?.offerFolder(of: $0) }
+        pageView.pictures.didMissFiles = { [weak self] in self?.missedFiles += $0; self?.offerFolder() }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
         formatBar.editLink = { [weak self] in self?.editLink() }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
@@ -84,6 +85,7 @@ final class DocumentViewController: UIDocumentViewController {
         guard let document = document as? MarkdownDocument else { return }
         shownDocument?.leavePage()
         shownDocument = document
+        missedFiles = []
         document.show(in: pageView)
         setEditing(startsEditing, animated: true)
         startsEditing = false
@@ -112,7 +114,7 @@ final class DocumentViewController: UIDocumentViewController {
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
         updateBar(animated: animated)
-        if editing { pageView.beginEditing() } else { pageView.endEditing() }
+        if editing { pageView.beginEditing() } else { pageView.endEditing(); offerFolder() }
     }
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
@@ -269,10 +271,11 @@ final class DocumentViewController: UIDocumentViewController {
         }
     }
 
-    private func offerFolder(of files: [URL]) {
+    private func offerFolder() {
         Task {
             await folderAccess.restore()
-            guard !isEditing, let file = files.first(where: folderAccess.isNeeded) else { return }
+            guard !isEditing, presentedViewController == nil, let file = missedFiles.first(where: folderAccess.isNeeded) else { return }
+            missedFiles = []
             let folder = file.deletingLastPathComponent()
             folderAccess.offer(folder, in: self) { self.folderWasChosen($0, for: folder) }
         }

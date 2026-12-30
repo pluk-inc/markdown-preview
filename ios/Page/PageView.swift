@@ -85,6 +85,8 @@ final class PageView: UIScrollView {
             if animates { self?.controlsArea = nil }
             self?.updatePageArea()
         }
+        loop.didFinishFrame = { [weak self] in self?.pictures.play() }
+        pictures.hasAnimation = { [weak self] in self?.loop.tellEachFrame($0) }
         loop.didWantImages = { [weak self] in self?.pictures.load() }
         pictures.didChangePixels = { [weak self] in self?.requestFrame() }
         pictures.didChangeSizes = { [weak self] in self?.pageDidChange() }
@@ -304,7 +306,6 @@ final class PageView: UIScrollView {
     private func requestFrame() {
         frameOffset = contentOffset.y
         loop.requestFrame(at: contentOffset.y)
-        pictures.play()
     }
 
     private func relayout(_ next: Geometry) {

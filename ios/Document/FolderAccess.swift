@@ -4,20 +4,22 @@ import UniformTypeIdentifiers
 final class FolderAccess: NSObject, UIDocumentPickerDelegate {
     private static let bookmarksKey = "folderBookmarks"
 
+    private static let home = URL.homeDirectory.standardizedFileURL
+
     private var folders: Set<URL> = []
     private var offered: Set<URL> = []
     private var wanted: (folder: URL, didEnd: (Bool) -> Void)?
     private lazy var restoring = Task { @MainActor [bookmarks] in
-        let found = await Task.detached {
-            bookmarks.compactMap { bookmark -> (URL, Data)? in
+        let known = await Task.detached {
+            bookmarks.map { bookmark -> (URL?, Data) in
                 var isStale = false
                 guard let folder = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &isStale),
-                      folder.startAccessingSecurityScopedResource() else { return nil }
+                      folder.startAccessingSecurityScopedResource() else { return (nil, bookmark) }
                 return (folder.standardizedFileURL, isStale ? (try? folder.bookmarkData()) ?? bookmark : bookmark)
             }
         }.value
-        folders.formUnion(found.map(\.0))
-        self.bookmarks = found.map(\.1)
+        folders.formUnion(known.compactMap(\.0))
+        self.bookmarks = known.map(\.1)
     }
 
     private var bookmarks: [Data] {
@@ -32,7 +34,7 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
     func isNeeded(for file: URL) -> Bool {
         let folder = file.standardizedFileURL.deletingLastPathComponent()
         return !FileManager.default.isReadableFile(atPath: file.path)
-            && !FileManager.default.isReadableFile(atPath: folder.path)
+            && !Self.contains(Self.home, folder)
             && !folders.contains { Self.contains($0, folder) }
     }
 

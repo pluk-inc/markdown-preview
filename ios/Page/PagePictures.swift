@@ -5,6 +5,7 @@ final class PagePictures {
     var didChangePixels: (() -> Void)?
     var didChangeSizes: (() -> Void)?
     var didMissFiles: (([URL]) -> Void)?
+    var hasAnimation: ((Bool) -> Void)?
 
     private let core: UnsafeMutableRawPointer
     private let animator = NativeImageAnimator()
@@ -30,6 +31,7 @@ final class PagePictures {
         self.folder = folder
         sizes = []
         animator.reset(store: store)
+        hasAnimation?(false)
         Task { await old.close() }
         mdcore_forget_images(core)
     }
@@ -62,7 +64,10 @@ final class PagePictures {
             guard let pixels = await store.pixels(of: address, width: width, height: height, frame: frame),
                   let self, store === self.store else { return }
             pixels.give(to: core, for: address)
-            if let animation = pixels.animation { animator.start(address, after: animation.delay) }
+            if let animation = pixels.animation {
+                animator.start(address, after: animation.delay)
+                hasAnimation?(true)
+            }
             didChangePixels?()
         }
     }
