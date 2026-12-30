@@ -70,15 +70,21 @@ A release published with `--draft` or `--skip-github` has no GitHub release, so 
 
 `.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a GitHub Mac (`xcode-27`, with the Xcode that the workflow selects), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
 
-**Until a draft run has made a DMG that a person installed and checked, publish with `macos/scripts/release.sh`.** Remove this paragraph after the first release from GitHub.
+This is the default way to release. Use `macos/scripts/release.sh` only when the maintainer asks for it or GitHub cannot build. When the maintainer asks for a release:
+
+1. Open the release PR. Merging it publishes nothing.
+2. When it is merged, push the tag on the merge commit (**Publish**). Offer a draft first if the signing, the packaging, or the workflow changed since the last release.
+3. Give the link of the run. The approval of the maintainer publishes to every reader.
+4. Afterwards, check that the live feed has the build, that its `sparkle:edSignature` is valid for `SUPublicEDKey` and the DMG, and that the GitHub release has the same DMG.
 
 - **Check the keys**: start the workflow by hand on `main` (`gh workflow run macos-release.yml`). It stops after `macos/scripts/check-release-keys`, which also runs before each build: the update key belongs to `SUPublicEDKey`, the certificate opens, has not expired, and Apple confirms it, and Apple's notary service accepts the API key. Do this after a secret changes.
 - **Draft**: the same with `-f draft=true`, and only for a build number that is not published: Amore's download address has the version and the build in it, so a draft of a published build could replace the live DMG. It signs, notarizes, and uploads the version of `macos/Version.xcconfig` as an Amore draft, and attaches the DMG to the run. Readers do not get it.
+- **Publish a tested draft**, when that is requested: `amore releases update <release ID> -b sh.pluk.md-preview --published true`, with the ID from `amore releases list` (the version is refused). Do step 4 above, then push the tag on the commit that the run built, and make the GitHub release by hand with `gh release create`, the title and `notes.md` of `macos/scripts/release-info`, and the same DMG: the run of the tag skips a build that is already in the feed. 0.0.80 was released this way.
 - **Publish**, when that is requested and the release PR is merged: tag that commit `vX.Y.Z` and push the tag. **Pushing the tag publishes**, after the maintainer approves the run in the environment `macos-release`. Never approve it for them.
 
 The run stops if the tag, `macos/Version.xcconfig`, and `macos/CHANGELOG.md` do not agree, or if the tag is not on `main`. It publishes nothing if the build number is already in the live update feed: `macos/scripts/release.sh` pushes the same tag after it publishes, and starts the workflow too. A version with a `-` goes to the beta channel and is a GitHub pre-release. The check of the app in the DMG comes after Amore has the release, so a failure there on a tag means a rollback, not a retry.
 
-If only the job `macos github release` fails, run that job again: the update is already out. The secrets are in the environment `macos-release`: `AMORE_TOKEN` (scope Release), `ASC_API_ISSUER`, `ASC_API_KEY`, `ASC_API_KEY_ID`, `DEV_ID_CERT_P12`, `DEV_ID_CERT_PASSWORD`, `SENTRY_AUTH_TOKEN` (an organization token, for the dSYM upload), and `SPARKLE_PRIVATE_KEY` (the existing key: a new one breaks every update). `POSTHOG_PROJECT_TOKEN` is a repository secret. Never set or read them for the maintainer.
+If only the job `macos github release` fails, run that job again: the update is already out. The secrets are in the environment `macos-release`: `AMORE_TOKEN` (scope Release), `ASC_API_ISSUER`, `ASC_API_KEY`, `ASC_API_KEY_ID`, `DEV_ID_CERT_P12`, `DEV_ID_CERT_PASSWORD`, `SENTRY_AUTH_TOKEN` (an organization token, for the dSYM upload), and `SPARKLE_PRIVATE_KEY` (the existing key: a new one breaks every update). The Developer ID certificate expires on 2027-02-01: replace its two secrets with a new certificate before that, and do not revoke the old one. `POSTHOG_PROJECT_TOKEN` is a repository secret. Never set or read them for the maintainer.
 
 ### How `macos/scripts/release.sh` actually works
 Read this before running it — the script ships the update, it doesn't just prepare a PR.
