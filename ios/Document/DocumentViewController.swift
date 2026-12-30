@@ -97,7 +97,7 @@ final class DocumentViewController: UIViewController {
     }
 
     private var samples: [URL] {
-        (Bundle.main.urls(forResourcesWithExtension: "md", subdirectory: "samples") ?? [])
+        [nil, "samples"].flatMap { Bundle.main.urls(forResourcesWithExtension: "md", subdirectory: $0) ?? [] }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
@@ -111,7 +111,7 @@ final class DocumentViewController: UIViewController {
         guard let markdown = try? Data(contentsOf: url) else { return }
         setEditing(false, animated: false)
         fileURL = url
-        navigationItem.title = url.deletingPathExtension().lastPathComponent
+        navigationItem.title = url.lastPathComponent
         pageView.open(markdown)
         outlineItem.isEnabled = pageView.hasHeadings
     }
