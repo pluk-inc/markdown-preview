@@ -5686,6 +5686,41 @@ looked for; one other marked row is a time with the same instructions.
 593 / 489 ms (the base 555 / 501, not marked), instructions 3002 / 3434 million
 (the base 3043 / 3459), memory 72.0 / 92.0 MB (the base 72.0 / 91.8).
 
+## Release notes in the native renderer (2026-12-29)
+
+`core.py --base 11522e90 --documents all`, four runs of each build in turns,
+with each case of `bench.m` named (open, scroll, end, change, type, select,
+layout, describe). The Mac was busy (load 3 to 10), so the instructions are the
+measure. No instructions of a document count as more work, and the heap is
+between -1.1% and +0.7% of the base. "Parse" of `paragraph` had +41%, with a
+spread of 29%: ten runs of that case alone gave +0.1%.
+
+With no `--case`, `core.py` stops at its walk of the caret, in the base too:
+"text typed after Up from a list mark is not where the caret is".
+
+`app.py`, ten launches of each build in turns, against `f3946b61`. No
+difference that counts is a cost. Short / long document.
+
+| | Base | Change |
+| --- | --- | --- |
+| Launch to the first document frame, committed (ms) | 530 / 546 | 542 / 537 |
+| Instructions of the app process, 6 s after the frame (millions) | 2825 / 3234 | 2825 / 3239 |
+| Memory of the app process then (MB) | 71.6 / 79.4 | 71.7 / 78.7 |
+
+The page of release notes: the history of all releases (203 KB), in one core,
+as a plain document and with `mdcore_set_release_notes`, six runs of each in
+turns. `bench.m` had one more line for it, which is not in the repository.
+Millions of instructions, and MB for the heap.
+
+| | Plain | Release notes |
+| --- | --- | --- |
+| Parse | 23.3 | 27.8 |
+| First view and its frame | 117 | 147 |
+| Scroll frame, glyphs ready: mean | 0.74 | 0.84 |
+| To the end: layout and first frame there | 52.4 | 64.6 |
+| All of the document laid out | 805 | 824 |
+| Heap with all of the document laid out | 8.6 | 9.5 |
+
 ## Bold text that ends beside a CJK character (2026-12-30, #936)
 
 The parser looks for a CJK character at a run of two or more "*" that has
@@ -5707,4 +5742,8 @@ nothing.
 | Instructions, 6 s after the frame (millions) | 2819 / 3288 | 2817 / 3260 | 2899 / 3323 | 2905 / 3329 |
 | Memory then (MB) | 74.2 / 94.4 | 74.8 / 94.4 | 74.2 / 94.3 | 74.4 / 94.4 |
 
-Not measured: the cases `scroll`, `end`, and `select`, which do not parse.
+The cases `scroll`, `end`, and `select`, against `d532112d` with the same three
+documents, four runs of each build in turns: no difference that counts. The
+instructions of a scroll frame are between -0.5 % and +0.0 % of the base on long
+and cjk, and the heap after the scroll passes between -0.1 % and +0.2 % on all
+three.

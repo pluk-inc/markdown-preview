@@ -255,9 +255,7 @@ The formatting bar (2026-12-04):
   selected) can read as another style; no parse checks the result.
 - Not tried in a window: a click on a button of the bar (the hidden
   display sends no pointer; the commands were sent as the keys of the
-  Format menu), the bar of macOS 15 (a row of all of the width: the
-  native page has no room for it at its top there), and a command in a
-  cell of a table.
+  Format menu), and a command in a cell of a table.
 - Redo of a style command puts the caret after the text; it does not
   select the text again (Undo does).
 - The view gives the inspector no text of the selection

@@ -1,5 +1,5 @@
 node_modules/
 .wrangler/
 .dev.vars
-# Built by `npm run build:viewer` from viewer/ and md-preview/Vendor.
+# Built by `npm run build:viewer` from viewer/ and macos/md-preview/Vendor.
 public/

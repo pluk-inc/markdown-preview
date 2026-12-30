@@ -11,7 +11,7 @@ ASCII/Unicode folding, grapheme clusters, filename/path queries, and ranking tie
 The existing matcher/index tests also cover cancellation and enumeration limits.
 
 For timing and peak process memory, compile and run
-`scripts/bench/file-search-benchmark.swift` using its header instructions. Use the
+`macos/scripts/bench/file-search-benchmark.swift` using its header instructions. Use the
 same compiler, optimization mode, inputs, and machine for both revisions. Timing
 is informational rather than an absolute CI threshold, since runner speed varies.
 

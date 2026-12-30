@@ -1,6 +1,6 @@
 """Makes the share viewer's tab icon and home-screen icon from the app icon.
 
-Run on a Mac after building the app, when md-preview/AppIcon.icon changes:
+Run on a Mac after building the app, when macos/md-preview/AppIcon.icon changes:
     python3 server/share-worker/viewer/icons/make-icons.py \\
         "<DerivedData>/Build/Products/Debug/Markdown Preview.app"
 Needs Pillow. The images are committed, so the Worker build does not need

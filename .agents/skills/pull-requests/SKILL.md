@@ -62,20 +62,20 @@ Do these without being asked, in order:
    code. In a stack, run it on each PR before you start the code of the next
    one: a fix found later in a lower PR has to be merged up through every PR
    above it. Do not save it for one run over the whole stack.
-2. Run the checks CI runs for the macOS app (`ci_scripts/ci_post_xcodebuild.sh`,
+2. Run the checks CI runs for the macOS app (`macos/ci_scripts/ci_post_xcodebuild.sh`,
    on Xcode Cloud; each check runs only for a PR that changes its folders, so
    a PR without that check is not a failure):
    ```bash
-   swift test --package-path tests/swift-tests --parallel
-   python3 tests/test-mode-transitions.py
-   python3 tests/test-checkbox-saves.py
-   xcodebuild -project md-preview.xcodeproj -scheme md-preview -configuration Debug build
+   swift test --package-path macos/tests/swift-tests --parallel
+   python3 macos/tests/test-mode-transitions.py
+   python3 macos/tests/test-checkbox-saves.py
+   xcodebuild -project macos/md-preview.xcodeproj -scheme md-preview -configuration Debug build
    ```
    Fix failures before opening the PR. Do not open a PR on red checks. If a
    test also fails on `main` on this Mac, it is not from your change: say so in the
    PR description instead of changing the test.
 3. Check `git diff` for a `DEVELOPMENT_TEAM` hunk in `project.pbxproj` and
-   revert it (see "Signing & secrets" in `AGENTS.md`), and grep docs for claims the change made false.
+   revert it (see "Signing & secrets" in `macos/AGENTS.md`), and grep docs for claims the change made false.
 4. Open the PR ready for review (`gh pr create`), not as a draft. Say in the PR
    description what you skipped from step 1, and why.
 5. Wait for the bot reviews and handle them (below). The PR is not

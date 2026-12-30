@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+macos="$(cd "$(dirname "$0")/.." && pwd)"
+
+read_config() {
+    sed -nE "s/^$1 *= *//p" "$macos/Version.xcconfig"
+}
+
+version="$(read_config MARKETING_VERSION)"
+build="$(read_config CURRENT_PROJECT_VERSION)"
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ && "$build" =~ ^[0-9]+$ ]]; then
+    echo "error: Version.xcconfig has version '$version' and build '$build'" >&2
+    exit 1
+fi
+
+tag="${1:-v$version}" folder="${2:-}"
+if [ "$tag" != "v$version" ]; then
+    echo "error: the tag is $tag and Version.xcconfig has $version" >&2
+    exit 1
+fi
+
+heading="$(awk -v entry="## [$version]" 'index($0, entry) == 1 { print; exit }' "$macos/CHANGELOG.md")"
+if [ -z "$heading" ]; then
+    echo "error: macos/CHANGELOG.md has no entry '## [$version] – date – title'" >&2
+    exit 1
+fi
+title="$(sed -E 's/^## \[[^]]*\] *//; s/^(–|-) *[0-9]{4}-[0-9]{1,2}-[0-9]{1,2} *//; s/^(–|-) *//' <<<"$heading")"
+notes="$(awk -v entry="## [$version]" 'index($0, "## [") == 1 { on = index($0, entry) == 1; next } on' \
+    "$macos/CHANGELOG.md" | awk 'NF { found = 1 } found')"
+if [ -z "$notes" ]; then
+    echo "error: the entry of $version in macos/CHANGELOG.md is empty" >&2
+    exit 1
+fi
+
+if [ -n "$folder" ]; then
+    mkdir -p "$folder"
+    echo "${title:-Markdown Preview $version}" > "$folder/title"
+    echo "$notes" > "$folder/notes.md"
+fi
+echo "version=$version"
+echo "build=$build"

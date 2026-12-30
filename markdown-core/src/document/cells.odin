@@ -43,7 +43,7 @@ selected_cells :: proc(doc: ^Document, s: Selection) -> (block: int, cells: Cell
 	}
 	b := block_at(doc, s.anchor.block)
 	count := len(b.cells)
-	if b.kind != .Table || b.columns <= 0 || s.anchor.cell >= count || s.focus.cell >= count {
+	if !is_table(b) || b.columns <= 0 || s.anchor.cell >= count || s.focus.cell >= count {
 		return
 	}
 	// An end in the empty paragraphs after the table is not in a cell.
@@ -90,7 +90,7 @@ table_selection :: proc(doc: ^Document, s: Selection, block: int) -> (cells: Cel
 	}
 	b := block_at(doc, block)
 	rows := table_rows(b)
-	if b.kind != .Table || rows == 0 {
+	if !is_table(b) || rows == 0 {
 		return
 	}
 	cells = {{0, rows - 1}, {0, b.columns - 1}}

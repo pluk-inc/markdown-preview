@@ -173,10 +173,11 @@ in_fold :: proc(b: ^document.Block) -> bool {
 }
 
 // True for a block that does not show: it is in the body of an alert
-// that is closed.
+// that is closed, or it is a year or a month of release notes, which only
+// the outline shows.
 block_hidden :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
 	_, _, hidden := hiding_title(l, block, b, 0)
-	return hidden
+	return hidden || b.release == .Group
 }
 
 // How many containers end at a block as it shows (`Shape.closes`): for

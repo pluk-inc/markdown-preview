@@ -1,6 +1,6 @@
 // Assembles the web viewer into public/s/_viewer/, which the Worker serves
 // as static assets. Vendor scripts come straight from the app's
-// md-preview/Vendor, so the page runs the same versions the app ships.
+// macos/md-preview/Vendor, so the page runs the same versions the app ships.
 //
 // The page loads three files: boot.js, one stylesheet, and one script
 // (DOMPurify, the app's renderers, and main.js with its modules). Each file
@@ -16,7 +16,7 @@ import { VIEWER_CSP } from "../src/viewer-csp.ts";
 import { ENVELOPE_MARKER } from "../src/viewer-page.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const vendor = join(here, "../../../md-preview/Vendor");
+const vendor = join(here, "../../../macos/md-preview/Vendor");
 const root = join(here, "../public");
 const out = join(root, "s/_viewer");
 rmSync(root, { recursive: true, force: true });
@@ -68,7 +68,7 @@ const pageURLs = {
     readFileSync(join(here, "generated/renderers.js")), Buffer.from("\n;\n"),
     main.outputFiles[0].contents,
   ])),
-  // The app icon, made from md-preview/AppIcon.icon by viewer/icons/make-icons.py.
+  // The app icon, made from macos/md-preview/AppIcon.icon by viewer/icons/make-icons.py.
   "favicon.png": emit("favicon.png", readFileSync(join(here, "icons/favicon.png"))),
   "apple-touch-icon.png": emit("apple-touch-icon.png", readFileSync(join(here, "icons/apple-touch-icon.png"))),
 };

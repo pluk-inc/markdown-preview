@@ -114,6 +114,9 @@ find_all :: proc(doc: ^Document, needle: []u8, word_start: bool, out: ^[dynamic]
 	defer delete(table)
 	for part, p in doc.parts {
 		for &b, slot in part_blocks(part) {
+			if b.release == .Group {
+				continue
+			}
 			block := doc.starts[p] + slot
 			for text, cell in block_texts(&b) {
 				find_in(text.bytes[:], needle, table, word_start, block, cell, out)

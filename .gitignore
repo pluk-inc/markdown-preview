@@ -35,6 +35,7 @@ playground.xcworkspace
 .swiftpm/
 *.swiftpm/
 Package.resolved
+!macos/md-preview.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 Secrets.xcconfig
 
 .build/
@@ -72,7 +73,7 @@ fastlane/test_output
 # macOS
 .DS_Store
 
-# Editor bundle build (scripts/editor-bundle)
+# Editor bundle build (macos/scripts/editor-bundle)
 node_modules/
 
 # Python bytecode of the benchmark scripts

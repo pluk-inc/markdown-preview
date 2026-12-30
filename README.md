@@ -87,7 +87,7 @@ Single source newlines remain visible by default. Enable **Settings → Reading 
 - **File navigator** — browse Markdown files in the sidebar. Click a folder's name, icon, or empty row space to expand or collapse it, or use its disclosure triangle. Click a file to open it in the current reading or editing mode. A file that takes a moment to load, such as one iCloud Drive is still downloading, shows a spinner beside its name until it opens. The folder button above the tree shows the folder the tree starts at; its menu lists your **Favorites** and the **Recent** folders, and adds the current folder to Favorites or removes it (also *File → Add to Favorites*, or right-click a folder in the tree). A file inside a favorite folder always opens with that whole folder in the tree, instead of only the file's own folder. With a favorite folder, the app also skips the file chooser when it has no window to show (at launch without a file, or when you click the Dock icon after closing the last window): it opens the favorite the tree showed last (the outer one, when that favorite is inside another favorite), with the last file you opened in it. The bar at the bottom has a **+** menu (New Empty File, New File from Clipboard, New Folder, Add Files to the folder) and a **Filter** field that narrows the tree to matching file names (Escape clears it); the clock button shows only recently opened files. The filter uses the same folder walk as Search for Document, so it skips the same dependency and build folders. New files and folders appear in the tree at once with their name ready to type, as in Xcode: Return keeps the typed name (a file without an extension gets `.md`), Escape keeps the default name, and a new file then opens. They go into the selected folder, or else the open file's folder. When that is a folder inside the tree's folder, the **+** menu also has New File and New Folder items for the tree's folder itself. If the app has no write access to that folder (for example, when you opened a single file from it), it asks once for access to the project folder and remembers it, so later launches do not ask again.
 - **Loading feedback** — while a file takes a moment to load, a Loading panel with a spinner sits in the middle of the window until the page appears. This includes files opened from a link or with Back and Forward, not just from the sidebar. A document that is still downloading — a shared link, or the release notes — opens its window or tab at once and shows the same panel there until the document arrives.
 - **Inspector panel** — toggleable side panel with file metadata.
-- **In-document search** — toolbar search field plus standard <kbd>⌘F</kbd> / <kbd>⌘G</kbd> / <kbd>⌘⇧G</kbd> for next/previous match.
+- **In-document search** — toolbar search field (or a search sheet when the field is not in the toolbar) plus standard <kbd>⌘F</kbd> / <kbd>⌘G</kbd> / <kbd>⌘⇧G</kbd> for next/previous match.
 - **Search for Document** — find a file by name, as against searching inside one. <kbd>⇧⌘O</kbd>, or a toolbar button you can drag in via *View → Customize Toolbar…*, opens a draggable floating palette over the current document, with native Liquid Glass on macOS 26 and later (Escape or clicking outside dismisses it); the palette remembers where you drag it relative to the document window and stays on that window’s current screen; the empty query shows up to 10 recently opened files across folders, newest first, including when no document is open. Typing keeps matching recents above project file results without duplicates; clearing the query restores recents. History persists across launches and follows *File → Open Recent → Clear Menu*. Results update in place when each search finishes, with the matched letters picked out in bold and a breadcrumb path beneath each filename. <kbd>↑</kbd> and <kbd>↓</kbd> move through the results (<kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> work too). <kbd>↩</kbd> opens the highlighted file in the current tab, <kbd>⌘↩</kbd> in a new tab, <kbd>⌥↩</kbd> in a new window. It searches the folder the sidebar has mounted and recognizes the same Markdown extensions as the navigator, but leaves out dependency and build folders (`node_modules`, `vendor`, `build`, `DerivedData`, `Pods`, `target`, and similar), the contents of packages such as `.app` or `.rtfd` bundles, and folders more than 12 levels deep. In very large projects it indexes the first 20,000 files and says so.
 - **Open With** — switch to your real editor (VS Code, Cursor, Zed, Sublime, BBEdit, Nova, CotEditor, TextMate, MacVim, Xcode, TextEdit) without leaving the preview. The list filters to apps that actually declare an editor role for Markdown, and remembers your pick.
 - **Open in LLM** — send the current Markdown file to Codex, Claude, or ChatGPT from the toolbar. Supported apps open with file or folder context where possible, with a copy-and-open fallback for longer prompts.
@@ -130,7 +130,7 @@ Build and run the `markdown-preview` scheme. Swift Package Manager will resolve 
 
 Release builds submit native crash reports to the `pluk-inc/markdown-preview` Sentry project. The integration does not collect performance traces, session data, breadcrumbs, network requests, user information, document contents, or file paths. Users can turn reporting off in Markdown Preview > Settings > Privacy; on later launches, the Sentry SDK will not initialize at all.
 
-The committed DSN is a public client key. Release archives upload the app dSYM with `sentry-cli`; authenticate locally with `sentry-cli login` and keep that authentication token outside the repository.
+The committed DSN is a public client key. Release archives upload the app dSYM with `sentry-cli`; authenticate locally with `sentry-cli login` and keep that authentication token outside the repository. The release workflow has its own token.
 
 ### Anonymous usage analytics
 
@@ -138,7 +138,7 @@ Release builds can submit at most one anonymous `app became active` event per in
 
 The Linux app sends the same event from its released packages, with the Linux distribution and its version in place of the macOS version: see "Usage data" in [`linux/README.md`](linux/README.md). There, "Share anonymous usage data" in the menu turns it off.
 
-The PostHog project token is injected from the gitignored `Secrets.xcconfig`. Copy `Secrets.xcconfig.example` to `Secrets.xcconfig` and set `POSTHOG_PROJECT_TOKEN` before making a release build. If the token is absent, or for a Debug build, analytics remains disabled. Every event disables GeoIP enrichment, and the PostHog project must also be configured to discard IP data in Project Settings > General.
+The PostHog project token is injected from the gitignored `macos/Secrets.xcconfig`. Copy `macos/Secrets.xcconfig.example` to `macos/Secrets.xcconfig` and set `POSTHOG_PROJECT_TOKEN` before making a release build. If the token is absent, or for a Debug build, analytics remains disabled. Every event disables GeoIP enrichment, and the PostHog project must also be configured to discard IP data in Project Settings > General.
 
 ### Share links
 
@@ -147,29 +147,36 @@ Share as Link encrypts the document on your Mac (AES-256-GCM) before it is uploa
 ## Project layout
 
 ```
-md-preview/         Main app target (AppKit, WKWebView)
-quick-look/         Quick Look extension (.appex)
-quick-look-web-pictures/  Service of the extension that loads web images for a native preview
-scripts/            Release & rollback automation
-Version.xcconfig    Marketing & build version of the macOS app (single source of truth)
-appcast.xml         Sparkle update feed
+macos/                          The macOS app: Xcode project, changelog, and the folders below
+  md-preview/                   Main app target (AppKit, WKWebView)
+  quick-look/                   Quick Look extension (.appex)
+  quick-look-web-pictures/      Service of the extension that loads web images for a native preview
+  tests/                        Swift tests and the script checks
+  scripts/                      Release & rollback automation
+  Version.xcconfig              Marketing & build version of the macOS app (single source of truth)
+linux/                          The Linux app
+markdown-core/                  The native renderer that both apps use (Odin)
+server/                         The share link service
+samples/, tests/fixtures/       Documents and data that the tests read
 ```
 
 ## Releasing
 
 Releases are driven by [Amore](http://amore.computer/) — it handles building, code signing, notarization, DMG creation, S3 upload, and Sparkle appcast publishing in one shot.
 
-The macOS and the Linux app have their own versions and changelogs: `Version.xcconfig` with `CHANGELOG.md`, and `linux/CMakeLists.txt` with [`linux/CHANGELOG.md`](linux/CHANGELOG.md). The steps here are for macOS.
+The macOS and the Linux app have their own versions and changelogs: `macos/Version.xcconfig` with `macos/CHANGELOG.md`, and `linux/CMakeLists.txt` with [`linux/CHANGELOG.md`](linux/CHANGELOG.md). The steps here are for macOS.
 
-To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `Version.xcconfig`, and add the matching `CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
+To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `macos/Version.xcconfig`, and add the matching `macos/CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
 
-When ready to publish the prepared release, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
+Two ways publish a prepared release. On GitHub, push the tag `vX.Y.Z` on the merged release commit, and approve the run of [`macos-release.yml`](.github/workflows/macos-release.yml). A run that you start by hand only checks the signing keys; with its `draft` option, it also makes a draft that readers do not get, for a build that is not published yet.
+
+On a Mac, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
 
 ```sh
-./scripts/release.sh
+./macos/scripts/release.sh
 ```
 
-Use `./scripts/rollback-release.sh` to revert the appcast pointer if a release misbehaves.
+Use `./macos/scripts/rollback-release.sh` to revert the appcast pointer if a release misbehaves.
 
 ### Contributing
 

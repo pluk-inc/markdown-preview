@@ -167,6 +167,11 @@ typedef struct {
     // the room of its sides there. The core uses the whole points of it,
     // as for the left edge of the column.
     double page_top;
+    // The fonts of the page of release notes (mdcore_set_release_notes): of
+    // its titles, and of its text of the medium weight. NULL takes the font
+    // of headings.
+    const void *title_font;
+    const void *medium_font;
 } mdcore_style;
 
 #ifdef __linux__
@@ -187,6 +192,14 @@ void mdcore_thread_end(void);
 // app's light palette. The page background is not part of the style: the
 // core draws on a transparent surface.
 void mdcore_set_style(void *ctx, const mdcore_style *style);
+
+// The document is the page of release notes that the app writes, and shows
+// with the layout of a changelog: a date, a large title, the version in a
+// pill, and the items side by side. For a page that is only read: the items
+// of a list are one block, so the calls that edit are not for it. Call it
+// before mdcore_set_markdown: another value than before takes the text of
+// the document away.
+void mdcore_set_release_notes(void *ctx, bool on);
 
 // Takes the text of the document, UTF-8. For a text that is the text
 // before with a change (the same file, saved by another app), the layout

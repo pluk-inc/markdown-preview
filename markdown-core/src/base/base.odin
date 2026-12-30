@@ -154,6 +154,8 @@ Style :: struct {
 	// The room above the first block of the page, in points; 0 for the
 	// layout's own one (`layout.page_top`).
 	page_top:        f64,
+	title_font:      Font,
+	medium_font:     Font,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.
