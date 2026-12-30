@@ -87,7 +87,7 @@ History :: struct {
 // A command that comes later than this after the one before starts a
 // group. Short: one Undo takes back what was typed in one go, not a
 // sentence.
-GAP :: 0.3 // seconds
+GAP :: 0.8 when ODIN_PLATFORM_SUBTARGET_IOS else 0.3 // seconds
 
 // When the memory of the history (its bytes and its records) is more
 // than this, the oldest groups go until it is half of it: no key moves
