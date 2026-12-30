@@ -341,6 +341,11 @@ Things that cost time before:
   they draw only a few pages. The build of the app is the one that
   compiles the optimized library. For a time of a frame from `run.sh`,
   set `MDCORE_OPTIMIZATION=speed`.
+- `MDCORE_SEPARATE_MODULES=1` makes `build.sh` compile each package of Odin
+  on its own, also with `-o:speed`: 5 s, not 114 s, on a Mac. The library is
+  larger and loses the optimization between packages, so only the CI of a
+  pull request sets it. A push to `main` and a release build without it:
+  do not measure a speed with it, and do not ship it.
 
 ## Numbers
 

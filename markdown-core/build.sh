@@ -20,10 +20,14 @@ ARCHS="${ARCHS:-$(uname -m)}"
 MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
 STAMP="$OUT/libmdcore.stamp"
 OPTIMIZATION="${MDCORE_OPTIMIZATION:-speed}"
+MODULES=
+if [ "${MDCORE_SEPARATE_MODULES:-}" = 1 ]; then
+    MODULES=-use-separate-modules
+fi
 # The file list is part of the stamp, so a deleted source file also rebuilds.
 # Tests and their data (`*_test.odin`, `testdata/`, the oracle of the
 # diagram library) do not change the library, so they are not in the stamp.
-STATE="$ARCHS $MIN_OS $OPTIMIZATION $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
+STATE="$ARCHS $MIN_OS $OPTIMIZATION$MODULES $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
     -not -name '*_test.odin' -not -path '*/testdata/*' -not -path 'pkg/diagram/oracle/*' | sort | tr '\n' ' ')"
 
 # The public names of the parser are changed, so that a host app with its
@@ -76,7 +80,7 @@ if [ "$(uname)" = Linux ]; then
         *) echo "error: the Markdown core has no build for $(uname -m)" >&2; exit 1 ;;
     esac
     cp -R "$SRC/pkg/cairo" "$SRC/pkg/gles" "$WORK/pkg/"
-    odin build "$WORK/src" -build-mode:static -no-entry-point -o:"$OPTIMIZATION" -reloc-mode:pic \
+    odin build "$WORK/src" -build-mode:static -no-entry-point -o:"$OPTIMIZATION" $MODULES -reloc-mode:pic \
         -target:"linux_$arch" -out:"$WORK/odin.a"
     for file in md4c entity; do
         cc -c -O2 -fPIC $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file.o"
@@ -108,7 +112,7 @@ for arch in $ARCHS; do
         x86_64) target=darwin_amd64 ;;
         *) echo "error: the Markdown core has no build for $arch" >&2; exit 1 ;;
     esac
-    odin build "$WORK/src" -build-mode:static -no-entry-point -o:"$OPTIMIZATION" \
+    odin build "$WORK/src" -build-mode:static -no-entry-point -o:"$OPTIMIZATION" $MODULES \
         -target:"$target" -minimum-os-version:"$MIN_OS" -out:"$WORK/odin-$arch.a"
     for file in md4c entity; do
         xcrun -sdk macosx clang -c -O2 -arch "$arch" -mmacosx-version-min="$MIN_OS" \

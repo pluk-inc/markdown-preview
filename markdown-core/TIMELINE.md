@@ -2720,3 +2720,6 @@ not rewrite the history.
 - **2026-12-30** — A link to `#part` goes to the tag of raw HTML with that
   `id` or `name` before it looks for a heading (#1003,
   `document/named_place.odin`).
+- **2026-12-30** — The Linux jobs of a pull request compile each package of
+  the core on its own (`MDCORE_SEPARATE_MODULES`): 5 s, not 114 s, on a Mac.
+  The compile used one processor, so a larger machine did not help.

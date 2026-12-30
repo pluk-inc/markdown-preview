@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 20
     env:
       ODIN: dev-2026-11
+      MDCORE_SEPARATE_MODULES: ${{ github.event_name == 'pull_request' && '1' || '' }}
       ODIN_SHA256: 65c9f6e97d6f8a30930e151f270ce5aeaa98fe8b2ba49fe067394e2af04f7618
     steps:
       - uses: actions/checkout@v7
@@ -50,6 +51,7 @@ jobs:
 
       - name: Fetch the core that an earlier run built from the same source
         id: core
+        if: github.event_name == 'push'
         uses: actions/cache@v5
         with:
           path: |
