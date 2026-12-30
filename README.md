@@ -45,7 +45,7 @@ The Linux app is a **beta**, so expect rough edges and [report what does not wor
 curl -f https://markdownpreview.app/install.sh | sh
 ```
 
-This installs the newest version in `~/.local`, with no password, and updates an older one. It needs a system as recent as Ubuntu 24.04, Debian 13, or Fedora 39, on x86_64 or ARM64. To remove the app, put `-s -- --uninstall` after `sh`.
+This installs the newest version in `~/.local`, with no password, and updates an older one. It needs a system as recent as Ubuntu 24.04, Debian 13, or Fedora 39, on x86_64 or ARM64. To remove the app, put `-s -- --uninstall` after `sh`. If you already have the app from `pacman` or as a snap, the script changes nothing until you remove that one with `sudo pacman -R markdown-preview` or `sudo snap remove markdown-preview`.
 
 There are also packages for `pacman` and snap, and the snap works on older systems too. Download one from the [Linux releases](https://github.com/pluk-inc/markdown-preview/releases?q=Linux&expanded=true), then install it from the folder it is in:
 
