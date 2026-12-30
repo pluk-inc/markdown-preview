@@ -40,18 +40,22 @@ final class PagePictures {
 
     func play() { animator.play() }
 
-    func open(at point: CGPoint, with open: @escaping (URL) -> Void) {
+    func open(at point: CGPoint, with open: @escaping (_ file: URL, _ isCopy: Bool) -> Void) {
         var image = mdcore_image()
         guard mdcore_image_at(core, point.x, point.y, &image), let bytes = image.address else { return }
         let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: image.address_length), as: UTF8.self)
-        if let file = file(of: address) { return open(file) }
+        if let file = file(of: address) { return open(file, false) }
         let longest = max(image.width, image.height, 1)
         let width = Int((image.width / longest * Self.previewSize).rounded(.up))
         let height = Int((image.height / longest * Self.previewSize).rounded(.up))
         Task { [weak self, store] in
             guard let pixels = await store.pixels(of: address, width: width, height: height),
-                  let file = await Self.copy(pixels), let self, store === self.store else { return }
-            open(file)
+                  let file = await Self.copy(pixels) else { return }
+            guard let self, store === self.store else {
+                try? FileManager.default.removeItem(at: file)
+                return
+            }
+            open(file, true)
         }
     }
 

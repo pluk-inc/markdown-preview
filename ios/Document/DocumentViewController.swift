@@ -7,7 +7,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var opening: Task<Void, Never>?
     private var startsEditing = false
     private var pendingFragment: String?
-    private var previewedFile: URL?
+    private var previewed: (file: URL, isCopy: Bool)?
     private let folderAccess = FolderAccess()
     private var missedFiles: [URL] = []
     private weak var shownDocument: MarkdownDocument?
@@ -51,7 +51,9 @@ final class DocumentViewController: UIDocumentViewController {
         pageView.editingBar = formatBar
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
-        pageView.pictureTapped = { [weak self] file in self?.openFile(file) { self?.preview(file) } }
+        pageView.pictureTapped = { [weak self] file, isCopy in
+            if isCopy { self?.preview(file, isCopy: true) } else { self?.openFile(file) { self?.preview(file) } }
+        }
         pageView.pictures.didMissFiles = { [weak self] in self?.missedFiles += $0; self?.offerFolder() }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
         formatBar.editLink = { [weak self] in self?.editLink() }
@@ -253,11 +255,14 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func openFile(_ file: URL, then open: @escaping () -> Void) {
+        let opener = document
         Task {
             await folderAccess.restore()
+            guard isOpen, document === opener else { return }
             guard folderAccess.isNeeded(for: file) else { return openReadable(file, then: open) }
             let folder = file.deletingLastPathComponent()
             folderAccess.ask(for: folder, in: self) { isRight in
+                guard self.isOpen, self.document === opener else { return }
                 self.folderWasChosen(isRight, for: folder)
                 if isRight { self.openReadable(file, then: open) }
             }
@@ -268,7 +273,8 @@ final class DocumentViewController: UIDocumentViewController {
         if FileManager.default.isReadableFile(atPath: file.path) {
             open()
         } else {
-            showError(CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file.path]), in: self)
+            let isThere = FileManager.default.fileExists(atPath: file.path)
+            showError(CocoaError(isThere ? .fileReadNoPermission : .fileNoSuchFile, userInfo: [NSFilePathErrorKey: file.path]), in: self)
         }
     }
 
@@ -296,8 +302,8 @@ final class DocumentViewController: UIDocumentViewController {
         pageView.pageDidChange()
     }
 
-    private func preview(_ file: URL) {
-        previewedFile = file
+    private func preview(_ file: URL, isCopy: Bool = false) {
+        previewed = (file, isCopy)
         let preview = QLPreviewController()
         preview.dataSource = self
         preview.delegate = self
@@ -405,11 +411,11 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
 
 extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewControllerDelegate {
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
-    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewedFile! as NSURL }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewed!.file as NSURL }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
-        guard let file = previewedFile, file.deletingLastPathComponent().standardizedFileURL == URL.temporaryDirectory.standardizedFileURL else { return }
-        try? FileManager.default.removeItem(at: file)
+        guard let previewed, previewed.isCopy else { return }
+        try? FileManager.default.removeItem(at: previewed.file)
     }
 }
 

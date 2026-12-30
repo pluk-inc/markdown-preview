@@ -47,7 +47,7 @@ final class PageView: UIScrollView {
     var caretDidChange: (() -> Void)?
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
-    var pictureTapped: ((URL) -> Void)?
+    var pictureTapped: ((_ file: URL, _ isCopy: Bool) -> Void)?
     var noteTapped: ((String, CGRect) -> Void)?
     var noteReturns: [Int: CGFloat] = [:]
     private(set) lazy var coreUndoManager = {

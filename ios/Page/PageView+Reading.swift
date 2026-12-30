@@ -21,7 +21,7 @@ extension PageView {
         } else if let link = coreText({ mdcore_link_at(core, x, y, $0) }) {
             linkTapped?(link)
         } else {
-            pictures.open(at: CGPoint(x: x, y: y)) { [weak self] in self?.pictureTapped?($0) }
+            pictures.open(at: CGPoint(x: x, y: y)) { [weak self] in self?.pictureTapped?($0, $1) }
         }
     }
 
