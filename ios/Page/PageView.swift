@@ -30,7 +30,7 @@ final class PageView: UIScrollView {
     private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
-    private var hasDocument = false
+    private(set) var hasDocument = false
     private var frameOffset: CGFloat?
     private var styleIsStale = true
     private var isInBackground = false
@@ -61,6 +61,7 @@ final class PageView: UIScrollView {
     private let noKeyboard = UIView()
     private let textInteraction = UITextInteraction(for: .editable)
     private let readInteraction = UITextInteraction(for: .nonEditable)
+    private(set) lazy var finder = UIFindInteraction(sessionDelegate: self)
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(pageTapped))
     private var keyboardHeight: CGFloat = 0
 
@@ -98,6 +99,7 @@ final class PageView: UIScrollView {
         textInteraction.textInput = self
         readInteraction.textInput = self
         addInteraction(readInteraction)
+        addInteraction(finder)
         addGestureRecognizer(tap)
         registerForTraitChanges([
             UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
@@ -137,6 +139,7 @@ final class PageView: UIScrollView {
     }
 
     func close() {
+        finder.dismissFindNavigator()
         open(Data(), folder: nil)
         hasDocument = false
         sourceCopy = nil
@@ -266,6 +269,14 @@ final class PageView: UIScrollView {
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }
 
+    func reveal(top: CGFloat, height: CGFloat) {
+        let first = contentOffset.y + safeAreaInsets.top + Self.caretRoom
+        let last = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
+        guard top < first || top + height > last else { return }
+        let y = top - safeAreaInsets.top - (bounds.height - safeAreaInsets.top - bottomInset) / 3
+        setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: false)
+    }
+
     private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight) }
 
     @objc private func keyboardWillChange(_ notification: Notification) {
@@ -369,6 +380,7 @@ final class PageView: UIScrollView {
         let source = mdcore_source_revision(core)
         if let area = controlsArea, area.layout == layoutRevision, area.source == source, area.x == x,
            area.range.contains(y - height / 4), area.range.contains(y + height * 1.25) { return }
+        if let area = controlsArea, area.source != source { updateFindCount() }
         let range = (y - height)...(y + height * 2)
         controlsArea = (range, layoutRevision, source, x)
         tasks.update(in: self, x: x, range: range)

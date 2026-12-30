@@ -537,6 +537,8 @@ extension PageView: UITextInput {
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
+        case #selector(find(_:)): return hasDocument
+        case #selector(findNext(_:)), #selector(findPrevious(_:)): return finder.isFindNavigatorVisible
         case #selector(copy(_:)): return mdcore_has_selection(core)
         case #selector(cut(_:)): return isEditing && mdcore_has_selection(core)
         case #selector(paste(_:)): return isEditing && UIPasteboard.general.hasStrings
