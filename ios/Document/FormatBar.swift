@@ -8,6 +8,8 @@ final class FormatBar: UIView {
     private let row = UIStackView()
     private var marks: [(button: UIButton, isOn: (mdcore_formatting) -> Bool)] = []
 
+    private var indents: [UIButton] = []
+
     var editLink: (() -> Void)?
 
     private static let height: CGFloat = 48
@@ -57,6 +59,9 @@ final class FormatBar: UIView {
     func update() {
         guard let state = page?.formatting else { return }
         for mark in marks { mark.button.isSelected = mark.isOn(state) }
+        let canIndent = state.list != Int32(MDCORE_LIST_NONE.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
+            || state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue)
+        for button in indents { button.isEnabled = canIndent }
     }
 
     private func addButtons() {
@@ -75,8 +80,8 @@ final class FormatBar: UIView {
 
         addList(String(localized: "Bulleted List"), "list.bullet", MDCORE_LIST_BULLET)
         addList(String(localized: "Numbered List"), "list.number", MDCORE_LIST_ORDERED)
-        add(String(localized: "Decrease Indent"), "decrease.indent") { $0.format { mdcore_indent($0, true) } }
-        add(String(localized: "Increase Indent"), "increase.indent") { $0.format { mdcore_indent($0, false) } }
+        indents = [add(String(localized: "Decrease Indent"), "decrease.indent") { $0.format { mdcore_indent($0, true) } },
+                   add(String(localized: "Increase Indent"), "increase.indent") { $0.format { mdcore_indent($0, false) } }]
     }
 
     private func addStyle(_ title: String, _ symbol: String, _ format: mdcore_format) {
@@ -90,13 +95,15 @@ final class FormatBar: UIView {
         add(title, symbol, isOn: { $0.list == list }) { $0.format { mdcore_format_list($0, list, true) } }
     }
 
+    @discardableResult
     private func add(_ title: String, _ symbol: String, isOn: ((mdcore_formatting) -> Bool)? = nil,
-                     run: @escaping (PageView) -> Void) {
+                     run: @escaping (PageView) -> Void) -> UIButton {
         let button = button(title, symbol)
         button.addAction(UIAction { [weak self] _ in
             if let page = self?.page { run(page) }
         }, for: .primaryActionTriggered)
         if let isOn { marks.append((button, isOn)) }
+        return button
     }
 
     @discardableResult
@@ -107,7 +114,7 @@ final class FormatBar: UIView {
         configuration.background.backgroundColor = .clear
         let button = UIButton(configuration: configuration)
         button.configurationUpdateHandler = { button in
-            button.configuration?.baseForegroundColor = button.isSelected ? .tintColor : .label
+            button.configuration?.baseForegroundColor = !button.isEnabled ? .tertiaryLabel : button.isSelected ? .tintColor : .label
         }
         button.accessibilityLabel = title
         button.showsLargeContentViewer = true
