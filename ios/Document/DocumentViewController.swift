@@ -23,12 +23,12 @@ final class DocumentViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.leftBarButtonItems = [outlineItem, .fixedSpace(0), backItem]
+        navigationItem.leftBarButtonItem = backItem
         navigationItem.rightBarButtonItem = moreItem
         navigationItem.titleMenuProvider = { [weak self] suggested in
             UIMenu(children: suggested + (self?.titleActions ?? []))
         }
-        toolbarItems = [editItem, .flexibleSpace(), shareItem, findItem]
+        toolbarItems = [outlineItem, editItem, .flexibleSpace(), shareItem, findItem]
         for item in [backItem, editItem, findItem] { item.isEnabled = false }
 
         let name = UserDefaults.standard.string(forKey: "sample") ?? "full"
