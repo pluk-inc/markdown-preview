@@ -34,8 +34,11 @@ you make a signed Release build.
 - "…" has the actions of the document, never a list of files (maintainer,
   2026-12-31). The samples are in the menu of the back button until the app
   opens real files.
-- No Undo and Redo buttons in the bar, only in "…" (maintainer, 2026-12-31): `CoreUndoManager` gives
+- Undo is a button beside Share in Edit Mode, only when there is a change to
+  take back; Redo is only in "…" (maintainer, 2026-12-31). `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
+- The text is dark gray, not black (maintainer, 2026-12-31), but for Increase
+  Contrast.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the
   system, a tap after the end of a line goes to the next block.
 - `SourcePosition` and `SourceRange` need `isEqual`: UIKit compares them, and

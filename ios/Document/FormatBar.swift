@@ -11,8 +11,11 @@ final class FormatBar: UIView {
 
     var editLink: (() -> Void)?
 
-    private static let height: CGFloat = 46
+    private static let height: CGFloat = 48
     private static let margin: CGFloat = 8
+    private static let spacing: CGFloat = 70
+    private static let minimumSpacing: CGFloat = 56
+    private static let leadingTrim: CGFloat = 5
 
     private static var glassEffect: UIGlassEffect {
         let effect = UIGlassEffect(style: .regular)
@@ -29,6 +32,7 @@ final class FormatBar: UIView {
         scroll.showsHorizontalScrollIndicator = false
         addSubview(glass)
         glass.contentView.addSubview(scroll)
+        row.distribution = .fillEqually
         scroll.addSubview(row)
         addButtons()
     }
@@ -38,13 +42,17 @@ final class FormatBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let content = row.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
         let room = bounds.inset(by: safeAreaInsets).width - 2 * Self.margin
+        let count = CGFloat(row.arrangedSubviews.count)
+        let fitting = room / count
+        let content = count * (fitting < Self.minimumSpacing ? Self.spacing : min(fitting, Self.spacing))
         let width = min(content, room)
         glass.frame = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: Self.height)
         scroll.frame = glass.bounds
         row.frame = CGRect(x: 0, y: 0, width: content, height: Self.height)
         scroll.contentSize = row.frame.size
+        scroll.contentInset.left = content > room ? -Self.leadingTrim : 0
+        if scroll.contentOffset.x <= 0 { scroll.contentOffset.x = -scroll.contentInset.left }
     }
 
     func update() {
@@ -53,7 +61,7 @@ final class FormatBar: UIView {
     }
 
     private func addButtons() {
-        let styles = button(String(localized: "Text Style"), "textformat")
+        let styles = button(String(localized: "Text Style"), "textformat.alt")
         styles.showsMenuAsPrimaryAction = true
         styles.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.styleActions ?? []) }])
 
@@ -95,7 +103,7 @@ final class FormatBar: UIView {
     private func button(_ title: String, _ symbol: String) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: symbol)
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19, weight: .regular)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
         configuration.background.backgroundColor = .clear
         let button = UIButton(configuration: configuration)
         button.configurationUpdateHandler = { button in
@@ -104,7 +112,6 @@ final class FormatBar: UIView {
         button.accessibilityLabel = title
         button.showsLargeContentViewer = true
         button.largeContentTitle = title
-        button.widthAnchor.constraint(equalToConstant: 66).isActive = true
         row.addArrangedSubview(button)
         return button
     }

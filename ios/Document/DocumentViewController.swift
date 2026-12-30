@@ -27,6 +27,9 @@ final class DocumentViewController: UIViewController {
     private lazy var editingShareItem = UIBarButtonItem(
         title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"),
         primaryAction: UIAction { [weak self] _ in self?.share() })
+    private lazy var undoItem = UIBarButtonItem(
+        title: String(localized: "Undo"), image: UIImage(systemName: "arrow.uturn.backward"),
+        primaryAction: UIAction { [weak self] _ in self?.pageView.undo() })
     private lazy var formatBar = FormatBar(page: pageView)
     private lazy var findItem = UIBarButtonItem(
         title: String(localized: "Find"), image: UIImage(systemName: "magnifyingglass"))
@@ -38,7 +41,7 @@ final class DocumentViewController: UIViewController {
         navigationItem.leftBarButtonItem = backItem
         updateBar()
         pageView.editingBar = formatBar
-        pageView.caretDidChange = { [weak self] in self?.formatBar.update() }
+        pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         formatBar.editLink = { [weak self] in self?.editLink() }
         toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
         findItem.isEnabled = false
@@ -61,11 +64,19 @@ final class DocumentViewController: UIViewController {
     }
 
     private func updateBar() {
-        navigationItem.rightBarButtonItems = isEditing ? [doneItem, .fixedSpace(0), moreItem, editingShareItem] : [moreItem]
+        navigationItem.rightBarButtonItems = isEditing ? [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem] : [moreItem]
+        updateEditingItems()
         navigationItem.titleView = isEditing ? UIView() : nil
         navigationItem.titleMenuProvider = isEditing ? nil : { [weak self] suggested in
             UIMenu(children: suggested + (self?.titleActions ?? []))
         }
+    }
+
+    private func updateEditingItems() {
+        guard isEditing else { return }
+        formatBar.update()
+        let isHidden = !pageView.coreUndoManager.canUndo
+        if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
     }
 
     private var moreActions: [UIMenuElement] {

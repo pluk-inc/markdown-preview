@@ -34,7 +34,7 @@ struct PageStyle {
         style.page_padding = Self.padding
         style.dark = isDark
 
-        style.text = system(.label)
+        style.text = traits.accessibilityContrast == .high ? system(.label) : hex(0x454545, 0xdedede)
         style.secondary = system(.secondaryLabel)
         style.link = hex(0x0068da, 0x419cff)
         style.code_background = hex(0xf9f9f9, 0x262626)
