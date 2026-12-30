@@ -38,7 +38,9 @@ security find-identity -p codesigning "$keychain" | grep -qF "\"$CODESIGN_IDENTI
 security find-certificate -c "$CODESIGN_IDENTITY" -p "$keychain" > "$work/certificate.pem"
 /usr/bin/openssl x509 -in "$work/certificate.pem" -noout -checkend 86400 >/dev/null ||
     fail "the certificate in DEV_ID_CERT_P12 has expired"
-echo "DEV_ID_CERT_P12 opens, $(/usr/bin/openssl x509 -in "$work/certificate.pem" -noout -enddate)"
+security verify-cert -c "$work/certificate.pem" -p codeSign -R ocsp -R require >/dev/null 2>&1 ||
+    fail "Apple does not confirm the certificate in DEV_ID_CERT_P12: it is not from Apple, or it is revoked"
+echo "DEV_ID_CERT_P12 opens and Apple confirms it, $(/usr/bin/openssl x509 -in "$work/certificate.pem" -noout -enddate)"
 
 printf '%s' "$ASC_API_KEY" | base64 -D > "$work/notary.p8"
 xcrun notarytool history --key "$work/notary.p8" --key-id "$ASC_API_KEY_ID" --issuer "$ASC_API_ISSUER" >/dev/null 2>&1 ||
