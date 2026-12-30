@@ -4,6 +4,13 @@ struct NoteView: View {
     let text: String
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            note
+            ScrollView { note }
+        }
+    }
+
+    private var note: some View {
         Text(text)
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)

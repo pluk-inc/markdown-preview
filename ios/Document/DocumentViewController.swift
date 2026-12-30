@@ -243,8 +243,9 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func openFile(_ file: URL, then open: () -> Void) {
         guard FileManager.default.isReadableFile(atPath: file.path) else {
-            let isMissing = (try? file.deletingLastPathComponent().checkResourceIsReachable()) == true
-            showError(CocoaError(isMissing ? .fileNoSuchFile : .fileReadNoPermission, userInfo: [NSFilePathErrorKey: file.path]), in: self)
+            var code = CocoaError.fileReadNoPermission
+            do { _ = try file.checkResourceIsReachable() } catch CocoaError.fileReadNoSuchFile { code = .fileNoSuchFile } catch {}
+            showError(CocoaError(code, userInfo: [NSFilePathErrorKey: file.path]), in: self)
             return
         }
         open()
