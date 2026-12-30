@@ -68,8 +68,9 @@ These came from the maintainer. Do not undo one without asking.
   with large and small letters different for the first two. Generated
   reports need it, since their headings change and their ids do not. The
   parser says which bytes are raw HTML, so a tag in code or in a comment
-  is no place. The page goes to what shows after the tag, and the view of
-  the source to the line of the tag. No list of the names is kept: a
+  is no place, nor one in text that it hides (`html_shown`, "<script>").
+  The page goes to what shows after the tag, and the view of the source to
+  the line of the tag. No list of the names is kept: a
   followed link looks at the bytes for the name (0.6 ms for 1 MB), and only
   when it can be there parses all of the source (7 ms for 1 MB). Opening,
   scrolling, and typing do nothing for it.

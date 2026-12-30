@@ -31,6 +31,7 @@ test_the_place_that_raw_html_names :: proc(t: ^testing.T) {
 		{"<script>\n'<a id=\"x\">'\n</script>\n\nText\n", "x", ""},
 		{"In <script>'<a id=\"x\"></a>'</script> end.\n\nText\n", "x", ""},
 		{"In <script> one\n\n<a id=\"x\"></a>Text\n", "x", "Text"},
+		{"In <script>'<a id=\"x\"></a>'\n\n## x\n", "x", ""},
 		{"> In <script> one\n>\n> <a id=\"x\"></a>Text\n", "x", "Text"},
 		{"- In <script> one\n- <a id=\"x\"></a>Text\n", "x", "Text"},
 		{"<a id=\"a&amp;b\"></a>One\n\n<a id=\"a&amp;amp;b\"></a>Two\n", "a&amp;b", "Two"},
