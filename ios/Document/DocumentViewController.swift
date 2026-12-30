@@ -182,7 +182,7 @@ final class DocumentViewController: UIDocumentViewController {
         action(String(localized: "Edit"), "highlighter", isOn: isOn) { page, _ in page.setEditing(!page.isEditing, animated: true) }
     }
 
-    private func infoAction() -> UIAction { action(String(localized: "Info"), "info") { $0.showInfo(from: $1) } }
+    private func infoAction() -> UIAction { action(String(localized: "Document Info", defaultValue: "Info"), "info") { $0.showInfo(from: $1) } }
 
     private func shareMenu() -> UIMenu {
         UIMenu(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"), children: [

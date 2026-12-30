@@ -132,6 +132,8 @@ you make a signed Release build.
 
 ## Translations
 
-- All texts are in `App/Localizable.xcstrings`, for the languages of the Mac
-  app. A text that the Mac has too has the same translation; add each new text
-  in every language. `CoreWords` gives the core its own words.
+- The texts are in `App/Localizable.xcstrings`, and the names of the document
+  types in `App/InfoPlist.xcstrings`, for the languages of the Mac app. A text
+  that the Mac has too has the same translation, but not the text styles: the
+  Mac's "Heading" is the word for "Title" in French and Chinese. Add each new
+  text in every language. `CoreWords` gives the core its own words.

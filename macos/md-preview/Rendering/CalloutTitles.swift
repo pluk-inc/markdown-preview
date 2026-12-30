@@ -1,6 +1,5 @@
 import Foundation
 
-/// The titles of alerts and callouts that have none of their own, by kind.
 nonisolated enum CalloutTitles {
     static let all: [String: String] = [
         "note": NSLocalizedString("Note", comment: "Default Markdown callout title"),

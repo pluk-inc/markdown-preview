@@ -636,7 +636,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "警告"
+            "value" : "注意"
           }
         },
         "pl" : {
@@ -1317,6 +1317,59 @@
         }
       }
     },
+    "Document Info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اطلاعات"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Infos"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "情報"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informacje"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "简介"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "資訊"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        }
+      }
+    },
     "Done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1758,7 +1811,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Titre"
+            "value" : "Sous-titre"
           }
         },
         "ja" : {
@@ -1776,7 +1829,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标题"
+            "value" : "小标题"
           }
         },
         "zh-Hant" : {
@@ -2087,7 +2140,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Infos"
+            "value" : "Info"
           }
         },
         "ja" : {
@@ -2105,13 +2158,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "简介"
+            "value" : "信息"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "簡介"
+            "value" : "資訊"
           }
         }
       }
@@ -3262,7 +3315,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sous-titre"
+            "value" : "Titre secondaire"
           }
         },
         "ja" : {
@@ -3274,13 +3327,13 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Podtytuł"
+            "value" : "Podnagłówek"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "小标题"
+            "value" : "副标题"
           }
         },
         "zh-Hant" : {
@@ -3515,7 +3568,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正文"
+            "value" : "文本"
           }
         },
         "zh-Hant" : {
@@ -4132,7 +4185,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "標題"
+            "value" : "大標題"
           }
         }
       }

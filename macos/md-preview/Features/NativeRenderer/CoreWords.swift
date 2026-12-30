@@ -1,7 +1,6 @@
 import Foundation
 import MDCore
 
-/// The words that the core shows on the page, in the language of the app.
 nonisolated enum CoreWords {
     static func give(to ctx: UnsafeMutableRawPointer?) {
         giveFigureMessages(to: ctx)

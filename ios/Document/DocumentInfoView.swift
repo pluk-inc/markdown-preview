@@ -45,7 +45,7 @@ struct DocumentInfoView: View {
                 let markdown = markdown
                 counts = await Task.detached { DocumentCounts(body: MarkdownFrontmatter.split(markdown).body) }.value
             }
-            .navigationTitle("Info")
+            .navigationTitle(String(localized: "Document Info", defaultValue: "Info"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
