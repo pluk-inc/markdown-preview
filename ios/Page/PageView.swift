@@ -101,12 +101,13 @@ final class PageView: UIScrollView {
         placeCanvas()
         let offset = contentOffset.y
         mdcore_note_scroll(core, offset)
+        let moved = offset - (next.insets.top - (previous ?? next).insets.top)
         let y = loop.drawWithTransaction {
             mdcore_set_top_inset(core, next.insets.top)
+            mdcore_note_scroll(core, moved)
             mdcore_resize(core, canvas.bounds.width, canvas.bounds.height, next.scale)
             updatePageArea()
-            guard let previous else { return offsetRange.lowerBound }
-            return clamped(offset - (next.insets.top - previous.insets.top))
+            return previous == nil ? offsetRange.lowerBound : clamped(moved)
         }
         frameOffset = y
         updatePageArea()
