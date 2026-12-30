@@ -31,7 +31,10 @@ you make a signed Release build.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
-- No Undo and Redo buttons (maintainer, 2026-12-31): `CoreUndoManager` gives
+- "…" has the actions of the document, never a list of files (maintainer,
+  2026-12-31). The samples are in the menu of the back button until the app
+  opens real files.
+- No Undo and Redo buttons in the bar, only in "…" (maintainer, 2026-12-31): `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the
   system, a tap after the end of a line goes to the next block.

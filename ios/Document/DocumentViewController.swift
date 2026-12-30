@@ -5,21 +5,22 @@ final class DocumentViewController: UIViewController {
     private let pageView = PageView()
     private var fileURL: URL?
 
-    private lazy var outlineItem = UIBarButtonItem(
+    private lazy var outlineItem: UIBarButtonItem = UIBarButtonItem(
         title: String(localized: "Table of Contents"), image: UIImage(systemName: "list.bullet.indent"),
-        primaryAction: UIAction { [weak self] _ in self?.showOutline() })
+        primaryAction: UIAction { [weak self] _ in self?.showOutline(from: self?.outlineItem) })
     private lazy var backItem = UIBarButtonItem(
-        title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"))
+        title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"), menu: samplesMenu())
     private lazy var moreItem = UIBarButtonItem(
-        title: String(localized: "More"), image: UIImage(systemName: "ellipsis"), menu: samplesMenu())
+        title: String(localized: "More"), image: UIImage(systemName: "ellipsis"),
+        menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.moreActions ?? []) }]))
     private lazy var editItem = UIBarButtonItem(
         title: String(localized: "Edit"), image: UIImage(systemName: "highlighter"),
         primaryAction: UIAction { [weak self] _ in self?.setEditing(true, animated: true) })
     private lazy var doneItem = UIBarButtonItem(
         systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
-    private lazy var infoItem = UIBarButtonItem(
+    private lazy var infoItem: UIBarButtonItem = UIBarButtonItem(
         title: String(localized: "Info"), image: UIImage(systemName: "info"),
-        primaryAction: UIAction { [weak self] _ in self?.showInfo() })
+        primaryAction: UIAction { [weak self] _ in self?.showInfo(from: self?.infoItem) })
     private lazy var shareItem = UIBarButtonItem(
         title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"),
         primaryAction: UIAction { [weak self] _ in self?.share() })
@@ -40,7 +41,7 @@ final class DocumentViewController: UIViewController {
         pageView.caretDidChange = { [weak self] in self?.formatBar.update() }
         formatBar.editLink = { [weak self] in self?.editLink() }
         toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
-        for item in [backItem, findItem] { item.isEnabled = false }
+        findItem.isEnabled = false
 
         let name = UserDefaults.standard.string(forKey: "sample") ?? "full"
         if let url = samples.first(where: { $0.deletingPathExtension().lastPathComponent == name }) ?? samples.first { show(url) }
@@ -67,6 +68,30 @@ final class DocumentViewController: UIViewController {
         }
     }
 
+    private var moreActions: [UIMenuElement] {
+        func action(_ title: String, _ symbol: String, isEnabled: Bool = true, isOn: Bool = false, run: @escaping (DocumentViewController) -> Void) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: symbol), attributes: isEnabled ? [] : .disabled, state: isOn ? .on : .off) { [weak self] _ in
+                if let self { run(self) }
+            }
+        }
+        let document = [
+            action(String(localized: "Edit"), "highlighter", isOn: isEditing) { $0.setEditing(!$0.isEditing, animated: true) },
+            action(String(localized: "Info"), "info") { $0.showInfo(from: $0.moreItem) },
+            action(String(localized: "Share"), "square.and.arrow.up") { $0.share(from: $0.moreItem) },
+            action(String(localized: "Search"), "magnifyingglass", isEnabled: false) { _ in },
+        ]
+        let history = [
+            action(String(localized: "Undo"), "arrow.uturn.backward", isEnabled: isEditing && pageView.coreUndoManager.canUndo) { $0.pageView.undo() },
+            action(String(localized: "Redo"), "arrow.uturn.forward", isEnabled: isEditing && pageView.coreUndoManager.canRedo) { $0.pageView.redo() },
+        ]
+        let outline = action(String(localized: "Table of Contents"), "list.bullet.indent", isEnabled: !pageView.headings.isEmpty) { $0.showOutline(from: $0.moreItem) }
+        return [
+            UIMenu(options: .displayInline, children: document),
+            UIMenu(options: .displayInline, children: history),
+            UIMenu(options: .displayInline, children: [outline]),
+        ]
+    }
+
     private var titleActions: [UIAction] {
         [UIAction(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() }]
     }
@@ -91,7 +116,7 @@ final class DocumentViewController: UIViewController {
         outlineItem.isEnabled = pageView.hasHeadings
     }
 
-    private func share() {
+    private func share(from item: UIBarButtonItem? = nil) {
         guard let fileURL else { return }
         let copy = FileManager.default.temporaryDirectory.appending(path: fileURL.lastPathComponent)
         do {
@@ -101,7 +126,7 @@ final class DocumentViewController: UIViewController {
             return
         }
         let controller = UIActivityViewController(activityItems: [copy], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
+        controller.popoverPresentationController?.sourceItem = item ?? (isEditing ? editingShareItem : shareItem)
         present(controller, animated: true)
     }
 
@@ -126,19 +151,19 @@ final class DocumentViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    private func showOutline() {
+    private func showOutline(from item: UIBarButtonItem?) {
         let outline = OutlineViewController(headings: pageView.headings, current: pageView.currentHeading) { [weak self] index in
             self?.pageView.scroll(toHeading: index)
         }
-        presentPanel(UINavigationController(rootViewController: outline), from: outlineItem)
+        presentPanel(UINavigationController(rootViewController: outline), from: item)
     }
 
-    private func showInfo() {
+    private func showInfo(from item: UIBarButtonItem?) {
         guard let fileURL else { return }
-        presentPanel(UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source)), from: infoItem)
+        presentPanel(UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source)), from: item)
     }
 
-    private func presentPanel(_ controller: UIViewController, from item: UIBarButtonItem) {
+    private func presentPanel(_ controller: UIViewController, from item: UIBarButtonItem?) {
         controller.modalPresentationStyle = .popover
         controller.preferredContentSize = CGSize(width: 340, height: 520)
         controller.popoverPresentationController?.sourceItem = item
