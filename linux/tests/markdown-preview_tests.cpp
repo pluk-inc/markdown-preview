@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
+#include <QMetaMethod>
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -3497,5 +3498,26 @@ private:
     std::unique_ptr<QTemporaryDir> m_config;
 };
 
-QTEST_MAIN(MarkdownPreviewTests)
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    MarkdownPreviewTests tests;
+    QStringList arguments = app.arguments();
+    const QStringList group = qEnvironmentVariable("MDP_TEST_GROUP").split('/');
+    if (group.size() == 2) {
+        const int count = group[1].toInt();
+        const QMetaObject *type = tests.metaObject();
+        int found = 0;
+        for (int i = type->methodOffset(); i < type->methodCount(); ++i) {
+            const QMetaMethod method = type->method(i);
+            const QByteArray name = method.name();
+            if (method.methodType() != QMetaMethod::Slot || method.access() != QMetaMethod::Private || method.parameterCount() > 0
+                || name.endsWith("_data") || name == "initTestCase" || name == "init")
+                continue;
+            if (found++ % count == group[0].toInt() - 1)
+                arguments << QString::fromUtf8(name);
+        }
+    }
+    return QTest::qExec(&tests, arguments);
+}
+
 #include "markdown-preview_tests.moc"

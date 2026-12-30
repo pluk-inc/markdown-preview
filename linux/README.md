@@ -357,6 +357,11 @@ builds it as a release does, and keeps `libmdcore.a` in a cache by the hash of
 the core's source. It touches the fetched library, because `build.sh` builds
 again when a source file is newer than the library.
 
+`ctest -j8` runs the tests in eight groups at the same time, because they mostly
+wait. A test must not share a file, a port, or a bus name with another one. To
+run one test: `build/markdown-preview_tests <name>` with
+`QT_QPA_PLATFORM=offscreen`.
+
 ## Shortcuts
 
 The keys that are a letter or a sign alone work while reading. While editing

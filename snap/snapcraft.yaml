@@ -42,6 +42,7 @@ parts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/usr
       - -DPACKAGE_KIND=snap
+      - -DBUILD_TESTING=OFF
     build-environment:
       - PATH: $CRAFT_PART_BUILD/odin:$PATH
     build-packages:
