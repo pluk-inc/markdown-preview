@@ -42,6 +42,8 @@ final class FormatBar: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    private var laidOutWidth: CGFloat = 0
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let room = bounds.inset(by: safeAreaInsets).width - 2 * Self.margin
@@ -53,8 +55,12 @@ final class FormatBar: UIView {
         scroll.frame = glass.bounds
         row.frame = CGRect(x: 0, y: 0, width: content, height: Self.height)
         scroll.contentSize = row.frame.size
-        scroll.contentInset.left = content > room ? -Self.leadingTrim : 0
-        if scroll.contentOffset.x <= 0 { scroll.contentOffset.x = -scroll.contentInset.left }
+        let trim = content > room ? Self.leadingTrim : 0
+        let isMirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        scroll.contentInset = UIEdgeInsets(top: 0, left: isMirrored ? 0 : -trim, bottom: 0, right: isMirrored ? -trim : 0)
+        guard width != laidOutWidth else { return }
+        laidOutWidth = width
+        scroll.contentOffset.x = isMirrored ? content - trim - width : trim
     }
 
     func update() {
