@@ -85,8 +85,9 @@ Load the `release-process` skill. The rules and traps to know before that:
 - Every release PR has the `release` GitHub label (`gh pr create --label
   release`; create the label if the repository does not have it). Check that
   it is there before handoff.
-- `macos/scripts/release.sh` publishes. Run it only when the user asks for the
-  release itself, not for a release PR.
+- `macos/scripts/release.sh` publishes, and so does a pushed tag `vX.Y.Z`
+  (`.github/workflows/macos-release.yml`). Do either only when the user asks
+  for the release itself, not for a release PR.
 - The version of the macOS app is in `macos/Version.xcconfig` for both targets. The
   Linux app has its own version, changelog, and tags (`linux-v*`), and
   `macos/scripts/release.sh` does not release it.

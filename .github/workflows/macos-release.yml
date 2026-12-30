@@ -1,0 +1,210 @@
+name: macOS release
+
+on:
+  pull_request:
+    paths:
+      - macos/Version.xcconfig
+      - macos/CHANGELOG.md
+      - macos/scripts/release-info
+      - .github/workflows/macos-release.yml
+  push:
+    tags:
+      - v*
+  workflow_dispatch:
+
+concurrency:
+  group: macos-release-${{ github.event.pull_request.number || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: macos version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      build: ${{ steps.info.outputs.build }}
+      published: ${{ steps.feed.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check that the tag, the app, and the changelog agree
+        id: info
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git merge-base --is-ancestor HEAD origin/main || { echo "::error::$GITHUB_REF_NAME is not a commit of main"; exit 1; }
+            macos/scripts/release-info "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+          else
+            macos/scripts/release-info | tee -a "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read from the update feed if this build is published
+        id: feed
+        if: github.event_name == 'push'
+        env:
+          BUILD: ${{ steps.info.outputs.build }}
+        run: |
+          feed="$(sed -n '/<key>SUFeedURL</{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' macos/Info.plist)"
+          curl -fsSL --retry 3 "$feed" -o /tmp/appcast.xml
+          grep -q '<sparkle:version>' /tmp/appcast.xml
+          if grep -qF "<sparkle:version>$BUILD</sparkle:version>" /tmp/appcast.xml; then
+            echo "::notice::Build $BUILD is already in the update feed, so this run does not publish it."
+            echo published=true >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: macos build and upload
+    if: github.event_name != 'pull_request' && needs.check.outputs.published != 'true'
+    needs: check
+    runs-on: xcode-27
+    environment: macos-release
+    timeout-minutes: 90
+    env:
+      BUNDLE_ID: sh.pluk.md-preview
+      SENTRY_CLI: 3.8.4
+      SENTRY_CLI_SHA256: b13d1efc827ba06b202e539c44e3ba3633b9b3f028e415de3392f320225ed91b
+    steps:
+      - name: Check that each secret has a value
+        env:
+          AMORE_TOKEN: ${{ secrets.AMORE_TOKEN }}
+          ASC_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+          ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          DEV_ID_CERT_P12: ${{ secrets.DEV_ID_CERT_P12 }}
+          DEV_ID_CERT_PASSWORD: ${{ secrets.DEV_ID_CERT_PASSWORD }}
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          missing=0
+          for name in AMORE_TOKEN ASC_API_ISSUER ASC_API_KEY ASC_API_KEY_ID DEV_ID_CERT_P12 \
+            DEV_ID_CERT_PASSWORD POSTHOG_PROJECT_TOKEN SENTRY_AUTH_TOKEN SPARKLE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || { echo "::error::the secret $name is not set"; missing=1; }
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode and get its Metal compiler
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app
+          xcodebuild -downloadComponent MetalToolchain
+
+      - name: Install Odin and sentry-cli
+        run: |
+          brew install odin
+          odin version
+          curl -fsSL --retry 3 -o /tmp/sentry-cli "https://github.com/getsentry/sentry-cli/releases/download/$SENTRY_CLI/sentry-cli-Darwin-universal"
+          echo "$SENTRY_CLI_SHA256  /tmp/sentry-cli" | shasum -a 256 -c
+          install -m 755 /tmp/sentry-cli /opt/homebrew/bin/sentry-cli
+
+      - name: Write the tokens that the build reads from files
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          umask 077
+          printf 'POSTHOG_PROJECT_TOKEN = %s\n' "$POSTHOG_PROJECT_TOKEN" > macos/Secrets.xcconfig
+          printf '[auth]\ntoken=%s\n' "$SENTRY_AUTH_TOKEN" > ~/.sentryclirc
+
+      - name: Read the release notes
+        id: notes
+        run: |
+          macos/scripts/release-info "v${{ needs.check.outputs.version }}" /tmp/release
+          mark="$(uuidgen)"
+          { echo "text<<$mark"; cat /tmp/release/notes.md; echo "$mark"; } >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign, notarize, and send the app to Amore
+        id: amore
+        uses: AmoreComputer/release-action@b33f4a19fe9da3c40229fdd7b96b95a1667f8970
+        with:
+          path: macos/md-preview.xcodeproj
+          scheme: md-preview
+          bundle-id: ${{ env.BUNDLE_ID }}
+          marketing-version: ${{ needs.check.outputs.version }}
+          build-number: ${{ needs.check.outputs.build }}
+          release-notes: ${{ steps.notes.outputs.text }}
+          channel: ${{ contains(needs.check.outputs.version, '-') && 'beta' || '' }}
+          draft: ${{ github.event_name != 'push' }}
+          cache: false
+          codesign-identity: "Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)"
+          dev-id-cert-p12: ${{ secrets.DEV_ID_CERT_P12 }}
+          dev-id-cert-password: ${{ secrets.DEV_ID_CERT_PASSWORD }}
+          sparkle-private-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          asc-api-key-id: ${{ secrets.ASC_API_KEY_ID }}
+          asc-api-issuer: ${{ secrets.ASC_API_ISSUER }}
+          asc-api-key: ${{ secrets.ASC_API_KEY }}
+          amore-token: ${{ secrets.AMORE_TOKEN }}
+
+      - name: Download the DMG
+        env:
+          URL: ${{ steps.amore.outputs.download-url }}
+        run: |
+          mkdir /tmp/dmg
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/dmg/Markdown-Preview.dmg "$URL"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: /tmp/dmg/Markdown-Preview.dmg
+          if-no-files-found: error
+
+      - name: Check the app in the DMG
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          BUILD: ${{ needs.check.outputs.build }}
+        run: |
+          xcrun stapler validate /tmp/dmg/Markdown-Preview.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/volume /tmp/dmg/Markdown-Preview.dmg
+          app="$(find /tmp/volume -maxdepth 1 -name '*.app' -print -quit)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -x 'TeamIdentifier=5P3TSMNV42'
+          spctl --assess --type execute --verbose=2 "$app"
+          plist="$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = "$BUILD"
+          test "$(plutil -extract SUPublicEDKey raw "$plist")" = "$(plutil -extract SUPublicEDKey raw macos/Info.plist)"
+          [[ "$(plutil -extract PostHogProjectToken raw "$plist")" == phc_* ]]
+
+  github:
+    name: macos github release
+    if: github.event_name == 'push'
+    needs: [check, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+          path: /tmp/dmg
+
+      - name: Make the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ contains(needs.check.outputs.version, '-') }}
+        run: |
+          macos/scripts/release-info "$GITHUB_REF_NAME" /tmp/release
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" /tmp/dmg/Markdown-Preview.dmg --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$PRERELEASE"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease="$PRERELEASE" \
+            --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md \
+            /tmp/dmg/Markdown-Preview.dmg

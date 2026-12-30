@@ -59,22 +59,6 @@ write_xcconfig() {
     /usr/bin/sed -i '' -E "s|^$1 *=.*|$1 = $2|" "$VERSION_CONFIG"
 }
 
-extract_notes() {
-    awk -v ver="$1" '
-        $0 ~ "^## \\[" ver "\\]" { flag=1; next }
-        flag && /^## \[/         { exit }
-        flag                     { print }
-    ' "$CHANGELOG" | awk 'NF{found=1} found' | sed -E '$ { /^[[:space:]]*$/d; }'
-}
-
-# The optional release title after the date in the CHANGELOG.md heading:
-# `## [0.0.71] – 2026-11-10 – Sharper tables, steadier search`. It names the
-# GitHub release, and the app's release notes show it as the title.
-extract_title() {
-    awk -v ver="$1" '$0 ~ "^## \\[" ver "\\]" { print; exit }' "$CHANGELOG" \
-        | sed -E 's/^## \[[^]]*\][[:space:]]*//; s/^(–|-)[[:space:]]*[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}[[:space:]]*//; s/^(–|-)[[:space:]]*//'
-}
-
 # ── Resolve version ────────────────────────────────────────────────────────
 if [[ -n "$VERSION_OVERRIDE" ]]; then
     VERSION="$VERSION_OVERRIDE"
@@ -165,12 +149,10 @@ if [[ "$CURRENT_VERSION" != "$VERSION" || "$CURRENT_BUILD" != "$BUILD" ]]; then
 fi
 
 # ── Extract release notes ──────────────────────────────────────────────────
-NOTES="$(extract_notes "$VERSION")"
-TITLE="$(extract_title "$VERSION")"
-if [[ -z "$NOTES" ]]; then
-    echo "error: empty CHANGELOG.md body for [$VERSION]" >&2
-    exit 1
-fi
+INFO="$(mktemp -d)"
+"$PROJECT_ROOT/scripts/release-info" "v$VERSION" "$INFO" >/dev/null
+NOTES="$(cat "$INFO/notes.md")"
+TITLE="$(cat "$INFO/title")"
 
 # ── amore release ──────────────────────────────────────────────────────────
 echo "▸ amore release"
@@ -220,7 +202,7 @@ if gh release view "$TAG" >/dev/null 2>&1; then
 else
     echo "▸ Creating GitHub release $TAG"
     gh release create "$TAG" \
-        --title "${TITLE:-Markdown Preview $VERSION}" \
+        --title "$TITLE" \
         --notes "$NOTES" \
         $PRERELEASE_FLAG \
         "$DMG_PATH"

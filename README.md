@@ -130,7 +130,7 @@ Build and run the `markdown-preview` scheme. Swift Package Manager will resolve 
 
 Release builds submit native crash reports to the `pluk-inc/markdown-preview` Sentry project. The integration does not collect performance traces, session data, breadcrumbs, network requests, user information, document contents, or file paths. Users can turn reporting off in Markdown Preview > Settings > Privacy; on later launches, the Sentry SDK will not initialize at all.
 
-The committed DSN is a public client key. Release archives upload the app dSYM with `sentry-cli`; authenticate locally with `sentry-cli login` and keep that authentication token outside the repository.
+The committed DSN is a public client key. Release archives upload the app dSYM with `sentry-cli`; authenticate locally with `sentry-cli login` and keep that authentication token outside the repository. The release workflow has its own token.
 
 ### Anonymous usage analytics
 
@@ -168,7 +168,9 @@ The macOS and the Linux app have their own versions and changelogs: `macos/Versi
 
 To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `macos/Version.xcconfig`, and add the matching `macos/CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
 
-When ready to publish the prepared release, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
+Two ways publish a prepared release. On GitHub, push the tag `vX.Y.Z` on the merged release commit, and approve the run of [`macos-release.yml`](.github/workflows/macos-release.yml). A run that you start by hand makes a draft that readers do not get.
+
+On a Mac, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
 
 ```sh
 ./macos/scripts/release.sh

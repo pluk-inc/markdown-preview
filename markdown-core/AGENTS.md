@@ -323,8 +323,9 @@ Things that cost time before:
     of its own: the `main` below it has one.
   The folders are set in the workflows, not in the repository. Start one by
   hand in Xcode: Integrate > md-preview > Start Build.
-- No GitHub job runs on a Mac: GitHub's Macs have no macOS 27 SDK, and a
-  job often waited 7 to 20 minutes for one, or got none. On Linux, "core
+- No GitHub job tests on a Mac: a job often waited 7 to 20 minutes for one,
+  or got none. Only the release of the macOS app runs there
+  (`macos-release.yml`, on `xcode-27`). On Linux, "core
   test" runs the tests of the core that work there, and "core pictures"
   compares the frames of `samples/` with the pictures in `tests/frames/`.
   After a change of the look of the page, or of a sample, make them again
