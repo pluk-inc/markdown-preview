@@ -23,7 +23,7 @@ permissions:
 jobs:
   check:
     name: linux version
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -38,7 +38,7 @@ jobs:
   arch:
     name: linux arch package
     needs: check
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     container: archlinux:base
     timeout-minutes: 30
     steps:
@@ -86,9 +86,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: blacksmith-4vcpu-ubuntu-2404
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -140,10 +140,10 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-24.04
+            runner: blacksmith-4vcpu-ubuntu-2404
             others: ubuntu:24.04 debian:13 fedora:latest archlinux:base
           - arch: aarch64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
             others: ubuntu:24.04 debian:13 fedora:latest
     steps:
       - uses: actions/checkout@v7
@@ -193,7 +193,7 @@ jobs:
     name: linux github release
     if: github.ref_type == 'tag'
     needs: [arch, snap, archive]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write
@@ -219,7 +219,7 @@ jobs:
     name: linux aur
     if: github.ref_type == 'tag' && vars.LINUX_AUR == 'true'
     needs: release
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     environment: linux-stores
     timeout-minutes: 10
     steps:
@@ -249,7 +249,7 @@ jobs:
     name: linux snap store (${{ matrix.arch }})
     if: github.ref_type == 'tag' && vars.LINUX_SNAP == 'true'
     needs: release
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     environment: linux-stores
     timeout-minutes: 15
     strategy:
