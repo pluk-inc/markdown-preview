@@ -8,7 +8,7 @@
 import Cocoa
 
 extension DocumentWindowController {
-    func makeSearchItem() -> NSToolbarItem {
+    func makeSearchItem(willBeInsertedIntoToolbar: Bool) -> NSToolbarItem {
         let item = NSSearchToolbarItem(itemIdentifier: .search)
         let searchInDocument = NSLocalizedString(
             "Search in Document",
@@ -22,8 +22,18 @@ extension DocumentWindowController {
         item.searchField.target = self
         item.searchField.action = #selector(searchFieldDidChange(_:))
         item.searchField.delegate = self
-        searchField = item.searchField
+        if willBeInsertedIntoToolbar {
+            item.searchField.stringValue = findQuery
+            searchField = item.searchField
+        }
         return item
+    }
+
+    private var visibleSearchField: NSSearchField? {
+        guard let toolbar = documentWindow.toolbar, toolbar.isVisible,
+              toolbar.visibleItems?.contains(where: { $0.itemIdentifier == .search }) == true
+        else { return nil }
+        return searchField
     }
 
     @objc private func searchFieldDidChange(_ sender: NSSearchField) {
@@ -32,8 +42,8 @@ extension DocumentWindowController {
         // Empty queries (e.g. user cleared the field) bypass the debounce so
         // the highlight teardown happens immediately.
         let query = sender.stringValue
-        guard query != lastFindQuery else { return }
-        lastFindQuery = query
+        guard query != lastFindQuery || query != findQuery else { return }
+        findQuery = query
         pendingFindWork?.cancel()
         if query.isEmpty {
             pendingFindWork = nil
@@ -54,7 +64,7 @@ extension DocumentWindowController {
         // debounce so the user navigates the freshest results.
         pendingFindWork?.cancel()
         pendingFindWork = nil
-        lastFindQuery = query
+        findQuery = query
         (documentWindow.contentViewController as? MainSplitViewController)?
             .find(query, backwards: backwards, mode: searchMode) { [weak self] result in
                 self?.applyFindResult(result, query: query)
@@ -69,7 +79,7 @@ extension DocumentWindowController {
             return false
         }
         let backwards = NSEvent.modifierFlags.contains(.shift)
-        findFromToolbar(backwards: backwards)
+        findFromCurrentQuery(backwards: backwards)
         return true
     }
 
@@ -102,8 +112,8 @@ extension DocumentWindowController {
         let bar = FindBar(
             frame: NSRect(x: 0, y: 0, width: 600, height: FindBar.preferredHeight)
         )
-        bar.onPrevious = { [weak self] in self?.findFromToolbar(backwards: true) }
-        bar.onNext = { [weak self] in self?.findFromToolbar(backwards: false) }
+        bar.onPrevious = { [weak self] in self?.findFromCurrentQuery(backwards: true) }
+        bar.onNext = { [weak self] in self?.findFromCurrentQuery(backwards: false) }
         bar.onDone = { [weak self] in self?.dismissFindBar() }
         bar.onModeChanged = { [weak self] mode in self?.searchModeDidChange(mode) }
         self.findBar = bar
@@ -158,20 +168,22 @@ extension DocumentWindowController {
         let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? 1
         switch tag {
         case NSTextFinder.Action.nextMatch.rawValue:
-            findFromToolbar(backwards: false)
+            findFromCurrentQuery(backwards: false)
         case NSTextFinder.Action.previousMatch.rawValue:
-            findFromToolbar(backwards: true)
+            findFromCurrentQuery(backwards: true)
         default:
-            focusToolbarSearch()
+            beginSearch()
         }
     }
 
-    private func findFromToolbar(backwards: Bool) {
-        let query = searchField?.stringValue
-            ?? NSPasteboard(name: .find).string(forType: .string)
-            ?? ""
+    private func findFromCurrentQuery(backwards: Bool) {
+        var query = findQuery
+        if query.isEmpty, visibleSearchField == nil {
+            query = NSPasteboard(name: .find).string(forType: .string) ?? ""
+            searchField?.stringValue = query
+        }
         guard !query.isEmpty else {
-            focusToolbarSearch()
+            beginSearch()
             return
         }
         runFind(query: query, backwards: backwards)
@@ -181,13 +193,19 @@ extension DocumentWindowController {
         guard mode != searchMode else { return }
         searchMode = mode
         guard findBarOverlay?.isHidden == false,
-              let query = searchField?.stringValue, !query.isEmpty else { return }
-        runFind(query: query)
+              !findQuery.isEmpty else { return }
+        runFind(query: findQuery)
     }
 
-    private func focusToolbarSearch() {
-        guard let searchField else { return }
-        documentWindow.makeFirstResponder(searchField)
-        searchField.selectText(nil)
+    private func beginSearch() {
+        if let field = visibleSearchField {
+            documentWindow.makeFirstResponder(field)
+            field.selectText(nil)
+            return
+        }
+        FindSheet.present(on: documentWindow, query: findQuery) { [weak self] query in
+            self?.searchField?.stringValue = query
+            self?.runFind(query: query)
+        }
     }
 }

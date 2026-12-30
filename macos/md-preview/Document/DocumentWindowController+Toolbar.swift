@@ -196,7 +196,7 @@ extension DocumentWindowController {
         case .inspector: return makeInspectorItem(willBeInsertedIntoToolbar: flag)
         case .alwaysOnTop: return makeAlwaysOnTopItem(willBeInsertedIntoToolbar: flag)
         case .share: return makeShareItem()
-        case .search: return makeSearchItem()
+        case .search: return makeSearchItem(willBeInsertedIntoToolbar: flag)
         case .searchForDocument: return makeSearchForDocumentItem()
         case .printDocument: return makePrintItem()
         case .exportPDF: return makeExportPDFItem()
