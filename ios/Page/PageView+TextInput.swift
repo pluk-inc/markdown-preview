@@ -454,8 +454,12 @@ extension PageView: UITextInput {
         }
     }
 
-    func undo() { changeSelection { editUnmarked { mdcore_undo(core) } } }
-    func redo() { changeSelection { editUnmarked { mdcore_redo(core) } } }
+    private func editSelection(_ change: () -> Void) {
+        changeSelection { editUnmarked(change) }
+    }
+
+    func undo() { editSelection { mdcore_undo(core) } }
+    func redo() { editSelection { mdcore_redo(core) } }
 
     override var undoManager: UndoManager? { isEditing ? coreUndoManager : super.undoManager }
 
@@ -477,7 +481,7 @@ extension PageView: UITextInput {
     }
 
     override func cut(_ sender: Any?) {
-        editUnmarked {
+        editSelection {
             var length = 0
             guard mdcore_delete(core, MDCORE_MOVE_LEFT), let bytes = mdcore_deleted_text(core, &length), length > 0 else { return }
             UIPasteboard.general.string = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
@@ -486,7 +490,7 @@ extension PageView: UITextInput {
 
     override func paste(_ sender: Any?) {
         guard let text = UIPasteboard.general.string else { return }
-        editUnmarked {
+        editSelection {
             withBytes(text) { mdcore_paste(core, $0, $1) }
         }
     }
