@@ -88,7 +88,7 @@ jobs:
           - arch: amd64
             runner: blacksmith-4vcpu-ubuntu-2404
           - arch: arm64
-            runner: blacksmith-8vcpu-ubuntu-2404-arm
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -143,7 +143,7 @@ jobs:
             runner: blacksmith-4vcpu-ubuntu-2404
             others: ubuntu:24.04 debian:13 fedora:latest archlinux:base
           - arch: aarch64
-            runner: blacksmith-8vcpu-ubuntu-2404-arm
+            runner: ubuntu-24.04-arm
             others: ubuntu:24.04 debian:13 fedora:latest
     steps:
       - uses: actions/checkout@v7
