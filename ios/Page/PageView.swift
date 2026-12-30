@@ -97,7 +97,7 @@ final class PageView: UIScrollView {
 
     var currentHeading: Int? {
         let line = contentOffset.y + safeAreaInsets.top + Self.headingReach
-        let heading = mdcore_heading_at(core, line)
+        let heading = loop.betweenFrames { mdcore_heading_at(core, line) }
         return heading >= 0 ? heading : nil
     }
 
