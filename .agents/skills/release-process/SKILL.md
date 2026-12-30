@@ -22,14 +22,14 @@ To prepare a Linux release PR, start from latest `main`, set X.Y.Z in `linux/CMa
 GitHub builds and publishes the Linux app. To publish Linux X.Y.Z, when that is requested and its release PR is merged, tag that commit `linux-vX.Y.Z` and push the tag. **Pushing the tag publishes.** `.github/workflows/linux-release.yml` then:
 
 1. stops if the tag, `linux/CMakeLists.txt`, the PKGBUILD, and the changelog do not agree;
-2. builds and tests the Arch package, and builds the snap for x86_64 and aarch64 and opens a file in each;
+2. builds and tests the Arch package, builds the snap for x86_64 and aarch64 and opens a file in each, and builds the archive for both and opens a file with it on other distributions;
 3. makes the GitHub release with the changelog entry as its body, `Linux X.Y.Z – <title>` as its name, and the packages attached. It is never the latest release of the repository, which stays the macOS one, and it is a pre-release while the app is a beta (the About box shows it);
 4. pushes the recipe to the AUR if the repository variable `LINUX_AUR` is `true`, with the secret `AUR_SSH_KEY`;
 5. uploads the snaps to the beta channel if `LINUX_SNAP` is `true`, with the secret `SNAPCRAFT_STORE_CREDENTIALS`.
 
 The two secrets belong in the GitHub environment `linux-stores`. Never set them, or the variables, without being asked.
 
-Package by format, not by distribution: the Arch package is for Arch and what is based on it, Omarchy too, and the snap is for the rest. Add no recipe for a single distribution without being asked.
+Package by format, not by distribution: the archive is for every recent distribution and is what `install.sh` of the website installs, the Arch package is for Arch and what is based on it, Omarchy too, and the snap is for those who prefer it. `install.sh` finds the archive by the end of its name (`linux-x86_64.tar.gz`, `linux-aarch64.tar.gz`), so keep that name. Add no recipe for a single distribution without being asked.
 
 Flathub: not set up. Its rules forbid a manifest that AI wrote or helped to write and a submission that AI opens, and it takes no beta as a new app. A person writes and submits it, and says which parts of the app AI wrote. Do not write that manifest.
 

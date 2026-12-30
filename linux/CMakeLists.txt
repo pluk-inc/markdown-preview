@@ -45,7 +45,9 @@ endif()
 if(POSTHOG_PROJECT_TOKEN AND NOT POSTHOG_PROJECT_TOKEN MATCHES "^phc_[A-Za-z0-9_]+$")
   message(FATAL_ERROR "POSTHOG_PROJECT_TOKEN is not a PostHog project token (phc_...)")
 endif()
-set_source_files_properties(src/usagereport.cpp PROPERTIES COMPILE_DEFINITIONS POSTHOG_PROJECT_TOKEN="${POSTHOG_PROJECT_TOKEN}")
+set(PACKAGE_KIND system CACHE STRING "The package of this build, in the usage data")
+set_source_files_properties(src/usagereport.cpp PROPERTIES COMPILE_DEFINITIONS
+  "POSTHOG_PROJECT_TOKEN=\"${POSTHOG_PROJECT_TOKEN}\";PACKAGE_KIND=\"${PACKAGE_KIND}\"")
 
 add_executable(markdown-preview src/main.cpp src/resources.qrc)
 target_link_libraries(markdown-preview PRIVATE markdown-preview_core)
@@ -62,3 +64,7 @@ install(FILES share/markdown-preview.desktop DESTINATION ${CMAKE_INSTALL_DATADIR
 install(FILES share/markdown-preview.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
 install(FILES licenses/lucide.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview)
 install(FILES ../LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview)
+install(FILES ${core_folder}/extensions/syntax/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview RENAME syntax.txt)
+install(FILES ${core_folder}/pkg/diagram/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview RENAME diagram.txt)
+install(FILES ${core_folder}/pkg/md4c/LICENSE.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview RENAME md4c.md)
+install(DIRECTORY ${core_folder}/pkg/ratex/licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/markdown-preview)

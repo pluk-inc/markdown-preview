@@ -1,17 +1,32 @@
 #include "defaultapp.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <algorithm>
 
 namespace {
 
 const QString desktopFile = QStringLiteral("markdown-preview.desktop"), markdown = QStringLiteral("text/markdown");
 
 QString ownEntry() {
-    const QFileInfo installed(QStandardPaths::findExecutable(QStringLiteral("markdown-preview")));
-    const bool own = installed.canonicalFilePath() == QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
-    return own ? QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopFile) : QString();
+    const QString path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, desktopFile);
+    QFile entry(path);
+    if (path.isEmpty() || !entry.open(QIODevice::ReadOnly))
+        return {};
+    while (!entry.atEnd()) {
+        const QString line = QString::fromUtf8(entry.readLine()).trimmed();
+        if (!line.startsWith("Exec="))
+            continue;
+        const QString running = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+        const QStringList words = QProcess::splitCommand(line.mid(5));
+        const bool own = std::any_of(words.begin(), words.end(), [&](const QString &word) {
+            return QFileInfo(QStandardPaths::findExecutable(word)).canonicalFilePath() == running;
+        });
+        return own ? path : QString();
+    }
+    return {};
 }
 
 }

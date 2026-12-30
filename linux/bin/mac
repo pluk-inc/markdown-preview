@@ -37,14 +37,7 @@ fi
 
 source "$root/packaging/arch/PKGBUILD"
 if [ ! -d "$state/$_odin" ]; then
-  archive="source_$(uname -m)" sum="sha256sums_$(uname -m)"
-  curl -fsSL -o "$state/odin.tar.gz" "${!archive}"
-  echo "${!sum}  $state/odin.tar.gz" | sha256sum -c
-  rm -rf "$state/odin"
-  mkdir "$state/odin"
-  tar -xzf "$state/odin.tar.gz" -C "$state/odin" --strip-components=1
-  mv "$state/odin" "$state/$_odin"
-  rm "$state/odin.tar.gz"
+  "$root/packaging/odin" "$state/$_odin"
 fi
 exec 9>&-
 

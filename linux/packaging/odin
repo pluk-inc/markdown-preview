@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+
+folder="${1:?usage: odin <folder>}"
+source "$(dirname "$0")/arch/PKGBUILD"
+archive="source_$(uname -m)" sum="sha256sums_$(uname -m)"
+rm -rf "$folder.part"
+mkdir -p "$folder.part"
+curl -fsSL -o "$folder.part.tar.gz" "${!archive}"
+echo "${!sum}  $folder.part.tar.gz" | sha256sum -c
+tar -xzf "$folder.part.tar.gz" -C "$folder.part" --strip-components=1
+rm "$folder.part.tar.gz"
+rm -rf "$folder"
+mv "$folder.part" "$folder"

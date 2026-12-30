@@ -50,10 +50,31 @@ takes some minutes. The builds are in the machine, in
 
 ## Packages
 
-`packaging/arch/` is the recipe for Arch and what is based on it, such as
-Omarchy, and `snap/snapcraft.yaml` at the root of this repository is the one for
-the rest. A pull request that changes them builds them, and a tag `linux-vX.Y.Z`
-also publishes them (`.github/workflows/linux-release.yml`).
+A pull request that changes a recipe builds all of them, and a tag
+`linux-vX.Y.Z` also publishes them (`.github/workflows/linux-release.yml`).
+
+- `packaging/archive/build` makes the archive for every recent distribution. It
+  has the app, Qt, and the libraries that not every desktop has, and it unpacks
+  into any folder.
+- `packaging/arch/` is the recipe for Arch and what is based on it, such as
+  Omarchy.
+- `snap/snapcraft.yaml` at the root of this repository is the snap.
+
+The archive is built on the oldest system that it is for, Ubuntu 24.04 (glibc
+2.38). Debian 12 is too old: the core needs harfbuzz 7, and Qt for ARM needs that
+glibc. To build one:
+
+```bash
+docker run --rm -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 /source/linux/packaging/archive/build /work
+```
+
+- `system` in that script lists the libraries that stay out. The graphics
+  driver of the system loads into the app and needs its own, newer versions of
+  them (libstdc++, wayland, xcb), so a copy of an older one breaks it.
+- The GTK platform theme of Qt stays out for the same reason: it loads the GTK
+  of the system beside the older cairo of the archive.
+- `packaging/archive/check` opens a file with the archive on another
+  distribution, and names each library that is missing there.
 
 The snap brings the Qt of Ubuntu 26.04 (6.10). In that version
 `QtSvg::DisableAnimations` crashes, so `SvgMotion::draw` avoids it before 6.12.
@@ -257,7 +278,7 @@ a window with a file became active, it sends: a random identifier of the install
 version of the app, `platform` (`linux`), the distribution and its version
 (`ID` and `VERSION_ID` of `os-release`, or `rolling`), the kernel (`7.3`), the
 desktop (`XDG_CURRENT_DESKTOP`), the display server, the version of Qt, the
-package (`snap` or `system`), the architecture, the
+package (`snap`, `archive`, or `system`), the architecture, the
 region of the locale, and the language. Nothing of a document, no file name, and
 no host name. It turns off GeoIP and the person profile of PostHog.
 
