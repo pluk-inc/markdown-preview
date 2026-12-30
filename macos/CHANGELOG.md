@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.0.80] – 2026-12-30 – Right-to-left text, fewer crashes
+
+Markdown Preview 0.0.80 brings right-to-left text, release notes in the new renderer, and fixes for crashes, find, and Edit Mode on macOS 15.
+
+### Added
+
+- **Right-to-Left Text.** Arabic, Hebrew, and other right-to-left text now aligns to the right in the new renderer, with list markers, checkboxes, and quote bars on the right side too ([#934](https://github.com/pluk-inc/markdown-preview/pull/934)).
+
+### Changed
+
+- **Release Notes in the New Renderer.** Release notes now open in the new renderer like your other documents, with the same two-column look as before ([#987](https://github.com/pluk-inc/markdown-preview/pull/987)).
+- **More of the App in French.** The formatting controls, new table headings, and callout titles now appear in French, in the app and in Quick Look ([#828](https://github.com/pluk-inc/markdown-preview/pull/828)).
+
+### Fixed
+
+- **HTML in a New Document Stays Safe.** Typing a tag such as `<div>` in a new document and pressing Return keeps the app open, so you do not lose unsaved text ([#984](https://github.com/pluk-inc/markdown-preview/pull/984)).
+- **Find Works Without the Search Field.** ⌘F opens a small search sheet when the search field is not in the toolbar, so you can search with any toolbar layout ([#996](https://github.com/pluk-inc/markdown-preview/pull/996)).
+- **First Lines Stay in View on macOS 15.** The page now starts below the formatting bar and the find bar, so they no longer cover the top of your document ([#994](https://github.com/pluk-inc/markdown-preview/pull/994)).
+- **Smaller Fixes.** The app stays open when the Metal performance HUD is on, and table columns fit text that mixes scripts, such as Greek or Cyrillic with quotes ([#982](https://github.com/pluk-inc/markdown-preview/pull/982), [#985](https://github.com/pluk-inc/markdown-preview/pull/985)).
+
+### Contributors
+
+- [@manemajef](https://github.com/manemajef) — right-to-left text in the new renderer ([#934](https://github.com/pluk-inc/markdown-preview/pull/934)).
+- [@rokkios](https://github.com/rokkios) — more of the app in French ([#828](https://github.com/pluk-inc/markdown-preview/pull/828)).
+- [@agapedimas](https://github.com/agapedimas) — reported the find shortcut and the covered first lines ([#965](https://github.com/pluk-inc/markdown-preview/issues/965), [#966](https://github.com/pluk-inc/markdown-preview/issues/966)).
+
 ## [0.0.79] – 2026-12-23 – New renderer for everyone
 
 Markdown Preview 0.0.79 brings the new renderer to every Mac, a Copy and Expand Table pill, and table and diagram windows that open like Quick Look.
