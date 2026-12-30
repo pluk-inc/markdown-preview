@@ -49,7 +49,7 @@ jobs:
 
       - name: Read from the update feed if this build is published
         id: feed
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push'
         env:
           BUILD: ${{ steps.info.outputs.build }}
         run: |
@@ -62,7 +62,7 @@ jobs:
           fi
 
   release:
-    name: ${{ github.ref_type == 'tag' && 'macos publish' || 'macos draft' }}
+    name: macos build and upload
     if: github.event_name != 'pull_request' && needs.check.outputs.published != 'true'
     needs: check
     runs-on: xcode-27
@@ -132,7 +132,7 @@ jobs:
           build-number: ${{ needs.check.outputs.build }}
           release-notes: ${{ steps.notes.outputs.text }}
           channel: ${{ contains(needs.check.outputs.version, '-') && 'beta' || '' }}
-          draft: ${{ github.ref_type != 'tag' }}
+          draft: ${{ github.event_name != 'push' }}
           cache: false
           codesign-identity: "Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)"
           dev-id-cert-p12: ${{ secrets.DEV_ID_CERT_P12 }}
@@ -176,7 +176,7 @@ jobs:
 
   github:
     name: macos github release
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     needs: [check, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -196,6 +196,11 @@ jobs:
           PRERELEASE: ${{ contains(needs.check.outputs.version, '-') }}
         run: |
           macos/scripts/release-info "$GITHUB_REF_NAME" /tmp/release
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" /tmp/dmg/Markdown-Preview.dmg --clobber
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease="$PRERELEASE" \
             --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md \
             /tmp/dmg/Markdown-Preview.dmg
