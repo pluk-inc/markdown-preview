@@ -300,6 +300,7 @@ final class DocumentViewController: UIDocumentViewController {
         previewedFile = file
         let preview = QLPreviewController()
         preview.dataSource = self
+        preview.delegate = self
         present(preview, animated: true)
     }
 
@@ -402,9 +403,14 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
     }
 }
 
-extension DocumentViewController: QLPreviewControllerDataSource {
+extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewControllerDelegate {
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewedFile! as NSURL }
+
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        guard let file = previewedFile, file.deletingLastPathComponent().standardizedFileURL == URL.temporaryDirectory.standardizedFileURL else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
 }
 
 extension DocumentViewController: UIPopoverPresentationControllerDelegate {

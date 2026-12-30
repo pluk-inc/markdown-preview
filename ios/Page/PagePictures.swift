@@ -58,7 +58,7 @@ final class PagePictures {
     private static let previewSize = 4096.0
 
     @concurrent private static func copy(_ pixels: NativeImageStore.Pixels) async -> URL? {
-        let file = URL.temporaryDirectory.appending(path: "Picture.png")
+        let file = URL.temporaryDirectory.appending(path: "Picture \(UUID().uuidString).png")
         guard let image = pixels.cgImage,
               let output = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(output, image, nil)
