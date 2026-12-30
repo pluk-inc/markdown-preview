@@ -62,7 +62,7 @@ final class DocumentViewController: UIViewController {
         fileURL = url
         navigationItem.title = url.deletingPathExtension().lastPathComponent
         pageView.open(markdown)
-        outlineItem.isEnabled = !pageView.headings.isEmpty
+        outlineItem.isEnabled = pageView.hasHeadings
     }
 
     private func share() {

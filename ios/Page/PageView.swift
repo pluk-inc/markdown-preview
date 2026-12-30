@@ -79,6 +79,12 @@ final class PageView: UIScrollView {
         return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 
+    var hasHeadings: Bool {
+        var count = 0
+        var titles: UnsafePointer<UInt8>?
+        return hasDocument && mdcore_outline(core, &count, &titles) != nil && count > 0
+    }
+
     var headings: [PageHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?
@@ -100,7 +106,7 @@ final class PageView: UIScrollView {
         guard hasDocument, mdcore_heading_top(core, index, &top) else { return }
         updatePageArea()
         let y = top - safeAreaInsets.top - Self.headingRoom
-        setContentOffset(CGPoint(x: 0, y: min(max(y, offsetRange.lowerBound), offsetRange.upperBound)), animated: true)
+        setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: true)
     }
 
     override func layoutSubviews() {
