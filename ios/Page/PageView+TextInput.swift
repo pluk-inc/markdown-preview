@@ -501,8 +501,11 @@ extension PageView: UITextInput {
         return state
     }
 
-    func format(_ change: (UnsafeMutableRawPointer) -> Bool) {
-        editSelection { _ = change(core) }
+    @discardableResult
+    func format(_ change: (UnsafeMutableRawPointer) -> Bool) -> Bool {
+        var changed = false
+        editSelection { changed = change(core) }
+        return changed
     }
 
     func insertTable() {
@@ -521,7 +524,7 @@ extension PageView: UITextInput {
         return (text, SourceRange(from, to))
     }
 
-    func insertLink(text: String, target: String, in range: SourceRange) {
+    func insertLink(text: String, target: String, in range: SourceRange) -> Bool {
         format { core in
             withBytes(text) { text, textCount in
                 withBytes(target) { mdcore_format_link(core, text, textCount, $0, $1, range.from, range.to) }

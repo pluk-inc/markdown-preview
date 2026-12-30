@@ -142,13 +142,18 @@ final class DocumentViewController: UIViewController {
 
     private func editLink() {
         guard let selection = pageView.linkSelection else { return }
-        let alert = UIAlertController(title: String(localized: "Add Link"), message: nil, preferredStyle: .alert)
+        askForLink(text: selection.text, target: "", in: selection.range)
+    }
+
+    private func askForLink(text: String, target: String, in range: SourceRange, message: String? = nil) {
+        let alert = UIAlertController(title: String(localized: "Add Link"), message: message, preferredStyle: .alert)
         alert.addTextField {
             $0.placeholder = String(localized: "Text")
-            $0.text = selection.text
+            $0.text = text
         }
         alert.addTextField {
             $0.placeholder = "https://"
+            $0.text = target
             $0.keyboardType = .URL
             $0.autocapitalizationType = .none
             $0.autocorrectionType = .no
@@ -157,7 +162,8 @@ final class DocumentViewController: UIViewController {
         alert.addAction(UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
             guard let fields = alert?.textFields, let text = fields[0].text,
                   let target = fields[1].text?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return }
-            self?.pageView.insertLink(text: text, target: target, in: selection.range)
+            guard let self, !pageView.insertLink(text: text, target: target, in: range) else { return }
+            askForLink(text: text, target: target, in: range, message: String(localized: "This text cannot have a link."))
         })
         present(alert, animated: true)
     }
