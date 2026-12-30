@@ -73,6 +73,12 @@ final class PageView: UIScrollView {
         setNeedsLayout()
     }
 
+    var source: String {
+        var length = 0
+        guard hasDocument, let bytes = mdcore_source(core, &length) else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
     var headings: [PageHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?

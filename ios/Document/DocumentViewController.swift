@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 final class DocumentViewController: UIViewController {
@@ -11,8 +12,9 @@ final class DocumentViewController: UIViewController {
         title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"))
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"), menu: samplesMenu())
-    private lazy var editItem = UIBarButtonItem(
-        title: String(localized: "Edit"), image: UIImage(systemName: "square.and.pencil"))
+    private lazy var infoItem = UIBarButtonItem(
+        title: String(localized: "Info"), image: UIImage(systemName: "info"),
+        primaryAction: UIAction { [weak self] _ in self?.showInfo() })
     private lazy var shareItem = UIBarButtonItem(
         title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"),
         primaryAction: UIAction { [weak self] _ in self?.share() })
@@ -28,8 +30,8 @@ final class DocumentViewController: UIViewController {
         navigationItem.titleMenuProvider = { [weak self] suggested in
             UIMenu(children: suggested + (self?.titleActions ?? []))
         }
-        toolbarItems = [outlineItem, editItem, .flexibleSpace(), shareItem, findItem]
-        for item in [backItem, editItem, findItem] { item.isEnabled = false }
+        toolbarItems = [outlineItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        for item in [backItem, findItem] { item.isEnabled = false }
 
         let name = UserDefaults.standard.string(forKey: "sample") ?? "full"
         if let url = samples.first(where: { $0.deletingPathExtension().lastPathComponent == name }) ?? samples.first { show(url) }
@@ -74,11 +76,19 @@ final class DocumentViewController: UIViewController {
         let outline = OutlineViewController(headings: pageView.headings, current: pageView.currentHeading) { [weak self] index in
             self?.pageView.scroll(toHeading: index)
         }
-        let navigation = UINavigationController(rootViewController: outline)
-        navigation.modalPresentationStyle = .popover
-        navigation.preferredContentSize = CGSize(width: 340, height: 520)
-        navigation.popoverPresentationController?.sourceItem = outlineItem
-        navigation.popoverPresentationController?.adaptiveSheetPresentationController.detents = [.medium(), .large()]
-        present(navigation, animated: true)
+        presentPanel(UINavigationController(rootViewController: outline), from: outlineItem)
+    }
+
+    private func showInfo() {
+        guard let fileURL else { return }
+        presentPanel(UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source)), from: infoItem)
+    }
+
+    private func presentPanel(_ controller: UIViewController, from item: UIBarButtonItem) {
+        controller.modalPresentationStyle = .popover
+        controller.preferredContentSize = CGSize(width: 340, height: 520)
+        controller.popoverPresentationController?.sourceItem = item
+        controller.popoverPresentationController?.adaptiveSheetPresentationController.detents = [.medium(), .large()]
+        present(controller, animated: true)
     }
 }
