@@ -21,8 +21,13 @@ LIB="$OUT/libmdcore.a"
 ARCHS="${ARCHS:-$(uname -m)}"
 SDK="${PLATFORM_NAME:-macosx}"
 case "$SDK" in
-    macosx) MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}" ;;
-    iphoneos | iphonesimulator) MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-26.0}" ;;
+    macosx) MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}" os=macos suffix= subtarget= math=libmdcore_math.a ;;
+    iphoneos)
+        MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-26.0}" os=ios suffix=
+        subtarget=-subtarget:iphone math=ios/libmdcore_math.a ;;
+    iphonesimulator)
+        MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-26.0}" os=ios suffix=-simulator
+        subtarget=-subtarget:iphonesimulator math=ios_simulator/libmdcore_math.a ;;
     *) echo "error: the Markdown core has no build for $SDK" >&2; exit 1 ;;
 esac
 STAMP="$OUT/libmdcore.stamp"
@@ -108,12 +113,6 @@ SCRIPT
     echo "$STATE" > "$STAMP"
     exit 0
 fi
-
-case "$SDK" in
-    macosx) os=macos suffix= subtarget= math=libmdcore_math.a ;;
-    iphoneos) os=ios suffix= subtarget=-subtarget:iphone math=ios/libmdcore_math.a ;;
-    iphonesimulator) os=ios suffix=-simulator subtarget=-subtarget:iphonesimulator math=ios_simulator/libmdcore_math.a ;;
-esac
 
 xcrun -sdk "$SDK" metal -O2 -target "air64-apple-$os$MIN_OS$suffix" \
     "$SRC/src/renderer/shaders/quad.metal" -o "$WORK/src/renderer/quad.metallib"
