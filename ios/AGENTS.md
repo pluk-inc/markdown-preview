@@ -13,8 +13,8 @@ xcodebuild -project ios/md-preview.xcodeproj -scheme md-preview -destination 'ge
 The build compiles the core, so it needs `brew install odin`. The simulator
 needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
 `-document <name>` as a launch argument opens that file of the app's Documents
-folder; `xcrun simctl get_app_container <device> <bundle id> data` gives the
-folder. In the simulator, New Document fails with "DocumentManager error 1"
+folder: `Documents` in the folder that
+`xcrun simctl get_app_container <device> <bundle id> data` gives. In the simulator, New Document fails with "DocumentManager error 1"
 (also in Apple's Preview, iOS 27.3): test it on a device.
 
 Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac
