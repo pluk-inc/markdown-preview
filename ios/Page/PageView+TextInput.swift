@@ -478,9 +478,11 @@ extension PageView: UITextInput {
     private func edit(_ change: () -> Void) {
         characterToDelete = nil
         lineGoal = nil
+        let revision = mdcore_source_revision(core)
         inputDelegate?.textWillChange(self)
         change()
         inputDelegate?.textDidChange(self)
+        if mdcore_source_revision(core) != revision { sourceDidChange?() }
         caretDidMove()
     }
 

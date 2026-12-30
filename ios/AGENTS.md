@@ -2,7 +2,7 @@
 
 Read this before you change `ios/`. The page is drawn by the core: read
 `markdown-core/AGENTS.md` too. The app is UIKit, for iPhone and iPad, iOS 26
-and later. It is at its start: it shows the files of `samples/`.
+and later.
 
 ## Build
 
@@ -12,7 +12,10 @@ xcodebuild -project ios/md-preview.xcodeproj -scheme md-preview -destination 'ge
 
 The build compiles the core, so it needs `brew install odin`. The simulator
 needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
-`-sample <name>` as a launch argument opens that file of `samples/`.
+`-document <name>` as a launch argument opens that file of the app's Documents
+folder; `xcrun simctl get_app_container <device> <bundle id> data` gives the
+folder. In the simulator, New Document fails with "DocumentManager error 1"
+(also in Apple's Preview, iOS 27.3): test it on a device.
 
 Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac
 app. The id of the release build is not decided and not registered: ask before
@@ -52,6 +55,17 @@ you make a signed Release build.
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
   AppKit all through. What both need goes in the core.
+
+## Files
+
+- The launch screen, the browser, Recents and Rename are the system's:
+  `UIDocumentViewController` with its `launchOptions`. Give it a browser of our
+  own: with the one that it makes, the delegate gets no call.
+- `UIDocument` asks for the contents on its own queue when it saves. A document
+  leaves the page (`leavePage`) before the next one opens, so a late save does
+  not write the text of the other file.
+- `UIDocument` does not see a write that came while the app was in the
+  background without file coordination; `readOutsideChange` looks at the date.
 
 ## The page
 
