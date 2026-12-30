@@ -6,7 +6,7 @@ final class DocumentViewController: UIViewController {
     private var fileURL: URL?
 
     private lazy var outlineItem = UIBarButtonItem(
-        title: String(localized: "Table of Contents"), image: UIImage(systemName: "sidebar.leading"),
+        title: String(localized: "Table of Contents"), image: UIImage(systemName: "list.bullet.indent"),
         primaryAction: UIAction { [weak self] _ in self?.showOutline() })
     private lazy var backItem = UIBarButtonItem(
         title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"))
