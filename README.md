@@ -218,6 +218,8 @@ Pull requests are welcome. For larger changes, please open an issue first to dis
   <a href="https://amore.computer"><img src="docs/sponsors/amore-logo.png" height="54" alt="Amore" /></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="https://lokalise.com"><img src="docs/sponsors/lokalise-logo.png" height="54" alt="Lokalise" /></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://www.blacksmith.sh"><img src="docs/sponsors/blacksmith-logo.png" height="54" alt="CI powered by Blacksmith" /></a>
 </p>
 
 ## Support
@@ -227,6 +229,7 @@ Markdown Preview is free and MIT-licensed. If it saved you a browser tab, you ca
 ## Acknowledgments
 - [Amore](http://amore.computer/) — MacOS release automation (signing, notarization, DMG, hosting, appcast)
 - [Lokalise](https://lokalise.com) — Translation management for the app's languages
+- [Blacksmith](https://www.blacksmith.sh) — Machines for the CI checks
 - [swift-markdown](https://github.com/swiftlang/swift-markdown) — Markdown parser (Apple, cmark-gfm-backed)
 - [md4c](https://github.com/mity/md4c) — Markdown parser of the native renderer
 - [Pele](https://pele.run/) — Bundled renderer for Mermaid diagrams in `mermaid` fenced code blocks
