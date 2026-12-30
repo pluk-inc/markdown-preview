@@ -2,7 +2,7 @@ import MDCore
 import UIKit
 
 nonisolated final class RenderLoop: @unchecked Sendable {
-    var didDraw: (@MainActor () -> Void)?
+    var didDraw: (@MainActor (_ animates: Bool) -> Void)?
 
     private let core: UnsafeMutableRawPointer
     private let queue = DispatchQueue(label: "md-preview.page", qos: .userInteractive)
@@ -111,7 +111,7 @@ nonisolated final class RenderLoop: @unchecked Sendable {
             if animates { wantsFrame = true }
             return animates || revision != lastRevision
         }
-        if tellsHost { DispatchQueue.main.async { [weak self] in self?.didDraw?() } }
+        if tellsHost { DispatchQueue.main.async { [weak self] in self?.didDraw?(animates) } }
         if mdcore_wants_figures(core) { drawFigures() }
     }
 

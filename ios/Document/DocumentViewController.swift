@@ -234,23 +234,8 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func showNote(_ text: String, at rect: CGRect) {
-        let label = UILabel()
-        label.text = text
-        label.font = .preferredFont(forTextStyle: .subheadline)
-        label.numberOfLines = 0
-        label.translatesAutoresizingMaskIntoConstraints = false
-        let controller = UIViewController()
-        controller.view.addSubview(label)
-        let area = controller.view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: area.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: area.trailingAnchor, constant: -16),
-            label.topAnchor.constraint(equalTo: area.topAnchor, constant: 12),
-            label.bottomAnchor.constraint(lessThanOrEqualTo: area.bottomAnchor, constant: -12),
-        ])
-        let width = min(pageView.bounds.width - 32, 340)
-        let height = label.sizeThatFits(CGSize(width: width - 32, height: .greatestFiniteMagnitude)).height
-        controller.preferredContentSize = CGSize(width: width, height: height + 24)
+        let controller = UIHostingController(rootView: NoteView(text: text))
+        controller.sizingOptions = .preferredContentSize
         controller.modalPresentationStyle = .popover
         controller.popoverPresentationController?.sourceView = pageView
         controller.popoverPresentationController?.sourceRect = rect

@@ -271,13 +271,8 @@ extension PageView: UITextInput {
     func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
 
     private func sourceRects(_ from: Int, _ to: Int) -> [CGRect] {
-        var rects = [mdcore_rect](repeating: mdcore_rect(), count: 32)
-        var count = mdcore_source_rects(core, from, to, &rects, rects.count)
-        if count > rects.count {
-            rects = [mdcore_rect](repeating: mdcore_rect(), count: count)
-            count = min(mdcore_source_rects(core, from, to, &rects, count), count)
-        }
-        return rects[..<max(count, 0)].map { CGRect(x: $0.x + pageX, y: $0.y, width: $0.width, height: $0.height) }
+        var buffer = [mdcore_rect](repeating: mdcore_rect(), count: 32)
+        return coreList(of: mdcore_rect(), into: &buffer) { mdcore_source_rects(core, from, to, $0, $1) }.map { CGRect(x: $0.x + pageX, y: $0.y, width: $0.width, height: $0.height) }
     }
 
     func firstRect(for range: UITextRange) -> CGRect {
@@ -542,13 +537,10 @@ extension PageView: UITextInput {
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
-        case #selector(cut(_:)), #selector(paste(_:)), #selector(select(_:)): guard isEditing else { return false }
-        default: break
-        }
-        switch action {
-        case #selector(copy(_:)), #selector(cut(_:)): return mdcore_has_selection(core)
-        case #selector(paste(_:)): return UIPasteboard.general.hasStrings
-        case #selector(select(_:)): return hasText && !mdcore_has_selection(core)
+        case #selector(copy(_:)): return mdcore_has_selection(core)
+        case #selector(cut(_:)): return isEditing && mdcore_has_selection(core)
+        case #selector(paste(_:)): return isEditing && UIPasteboard.general.hasStrings
+        case #selector(select(_:)): return isEditing && hasText && !mdcore_has_selection(core)
         case #selector(selectAll(_:)): return hasText && (selectedTextRange as? SourceRange)?.isEqual(SourceRange(0, sourceLength)) != true
         default: return super.canPerformAction(action, withSender: sender)
         }

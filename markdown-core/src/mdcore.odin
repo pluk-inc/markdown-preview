@@ -199,7 +199,8 @@ Ctx :: struct {
 	// How far the last placing of the caret moved its code block
 	// sideways (`layout.code_reveal`); 0 for no move.
 	caret_shift:     f32,
-	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`), the text of a footnote, the target of a link
+	source_out:      [dynamic]u8, // the bytes that a call gives the host: the source (`mdcore_source`)
+	text_out:        [dynamic]u8, // and each other text: a footnote, the target of a link, the text of a code block
 	svg_out:         [dynamic]u8, // the SVG of a formula (`mdcore_formula_svg`): its own, so no other call ends it
 	// The headings and their texts, for `mdcore_outline`.
 	outline:         [dynamic]Host_Heading,
@@ -914,6 +915,7 @@ mdcore_destroy :: proc "c" (handle: rawptr) {
 	delete(ctx.find_matches)
 	delete(ctx.bounce_quads)
 	delete(ctx.source_out)
+	delete(ctx.text_out)
 	delete(ctx.svg_out)
 	delete(ctx.paper_pages)
 	delete(ctx.outline)
@@ -5459,10 +5461,10 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 		return nil
 	}
 	// A copy: the document can have other links after the next change.
-	clear(&ctx.source_out)
-	append(&ctx.source_out, ctx.doc.links[link].address)
-	length^ = c.long(len(ctx.source_out))
-	return raw_data(ctx.source_out)
+	clear(&ctx.text_out)
+	append(&ctx.text_out, ctx.doc.links[link].address)
+	length^ = c.long(len(ctx.text_out))
+	return raw_data(ctx.text_out)
 }
 
 // A code block of the page, for the host: the same as
@@ -5539,13 +5541,13 @@ mdcore_code_text :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -> [^
 		return nil
 	}
 	// A copy: the document can have other blocks after the next change.
-	clear(&ctx.source_out)
-	append(&ctx.source_out, ..code)
-	if len(ctx.source_out) == 0 {
-		reserve(&ctx.source_out, 1)
+	clear(&ctx.text_out)
+	append(&ctx.text_out, ..code)
+	if len(ctx.text_out) == 0 {
+		reserve(&ctx.text_out, 1)
 	}
-	length^ = c.long(len(ctx.source_out))
-	return raw_data(ctx.source_out)
+	length^ = c.long(len(ctx.text_out))
+	return raw_data(ctx.text_out)
 }
 
 // See the header.
@@ -5569,20 +5571,20 @@ mdcore_table_markdown :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) 
 	if rows == 0 {
 		return nil
 	}
-	clear(&ctx.source_out)
+	clear(&ctx.text_out)
 	// A table of raw HTML has no rows of pipes: its own HTML, which is
 	// the same table where it opens.
 	if !document.markdown_table(b) {
 		start := document.block_start(&ctx.doc, block)
-		append(&ctx.source_out, ..ctx.doc.source[start:document.block_lines_end(&ctx.doc, block)])
-		table_definitions(&ctx.doc, &ctx.source_out)
-		length^ = c.long(len(ctx.source_out))
-		return raw_data(ctx.source_out)
+		append(&ctx.text_out, ..ctx.doc.source[start:document.block_lines_end(&ctx.doc, block)])
+		table_definitions(&ctx.doc, &ctx.text_out)
+		length^ = c.long(len(ctx.text_out))
+		return raw_data(ctx.text_out)
 	}
-	document.cells_source(&ctx.doc, block, {rows = {0, rows - 1}, columns = {0, b.columns - 1}}, &ctx.source_out)
-	table_definitions(&ctx.doc, &ctx.source_out)
-	length^ = c.long(len(ctx.source_out))
-	return raw_data(ctx.source_out)
+	document.cells_source(&ctx.doc, block, {rows = {0, rows - 1}, columns = {0, b.columns - 1}}, &ctx.text_out)
+	table_definitions(&ctx.doc, &ctx.text_out)
+	length^ = c.long(len(ctx.text_out))
+	return raw_data(ctx.text_out)
 }
 
 // After a table alone: what its cells can use from the rest of the
@@ -5676,13 +5678,13 @@ mdcore_code_language :: proc "c" (handle: rawptr, id: c.long, length: ^c.long) -
 		return nil
 	}
 	// A copy: the source is another one after the next change.
-	clear(&ctx.source_out)
-	append(&ctx.source_out, ..ctx.doc.source[start:end])
-	if len(ctx.source_out) == 0 {
-		reserve(&ctx.source_out, 1)
+	clear(&ctx.text_out)
+	append(&ctx.text_out, ..ctx.doc.source[start:end])
+	if len(ctx.text_out) == 0 {
+		reserve(&ctx.text_out, 1)
 	}
-	length^ = c.long(len(ctx.source_out))
-	return raw_data(ctx.source_out)
+	length^ = c.long(len(ctx.text_out))
+	return raw_data(ctx.text_out)
 }
 
 // See the header.
@@ -6390,13 +6392,13 @@ mdcore_note_text :: proc "c" (handle: rawptr, number: c.long, length: ^c.long) -
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	hold(ctx)
-	clear(&ctx.source_out)
+	clear(&ctx.text_out)
 	length^ = 0
-	if !document.note_text(&ctx.doc, int(number), &ctx.source_out) {
+	if !document.note_text(&ctx.doc, int(number), &ctx.text_out) {
 		return nil
 	}
-	length^ = c.long(len(ctx.source_out))
-	return raw_data(ctx.source_out)
+	length^ = c.long(len(ctx.text_out))
+	return raw_data(ctx.text_out)
 }
 
 // See the header.
@@ -7281,15 +7283,15 @@ mdcore_figure_source :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	clear(&ctx.source_out)
+	clear(&ctx.text_out)
 	if int(block) >= 0 && int(block) < ctx.doc.count {
 		b := document.block_at(&ctx.doc, int(block))
 		if b.kind == .Code && b.figure != 0 {
 			// As the web page copies it: no white space at its end.
-			append(&ctx.source_out, strings.trim_right_space(string(b.text.bytes)))
+			append(&ctx.text_out, strings.trim_right_space(string(b.text.bytes)))
 		}
 	}
-	return out_bytes(&ctx.source_out, length)
+	return out_bytes(&ctx.text_out, length)
 }
 
 // See the header.
@@ -7299,9 +7301,9 @@ mdcore_figure_markup :: proc "c" (handle: rawptr, block: c.long, length: ^c.long
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
-	clear(&ctx.source_out)
-	append(&ctx.source_out, layout.figure_markup(&ctx.page, int(block)))
-	return out_bytes(&ctx.source_out, length)
+	clear(&ctx.text_out)
+	append(&ctx.text_out, layout.figure_markup(&ctx.page, int(block)))
+	return out_bytes(&ctx.text_out, length)
 }
 
 // See the header.

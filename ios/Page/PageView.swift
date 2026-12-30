@@ -12,7 +12,7 @@ final class PageView: UIScrollView {
     private let canvas = PageCanvas()
     private let tasks: TaskBoxes
     private let blockScrollers: BlockScrollers
-    private var controlsArea: (range: ClosedRange<CGFloat>, revision: Int, x: CGFloat)?
+    private var controlsArea: (range: ClosedRange<CGFloat>, layout: Int, source: Int, x: CGFloat)?
 
     private struct Geometry: Equatable {
         var size: CGSize
@@ -53,6 +53,7 @@ final class PageView: UIScrollView {
     var autocapitalizationType: UITextAutocapitalizationType = .sentences
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no
+    private let noKeyboard = UIView()
     private let textInteraction = UITextInteraction(for: .editable)
     private let readInteraction = UITextInteraction(for: .nonEditable)
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(pageTapped))
@@ -75,7 +76,10 @@ final class PageView: UIScrollView {
         contentInsetAdjustmentBehavior = .never
         alwaysBounceVertical = true
         addSubview(canvas)
-        loop.didDraw = { [weak self] in self?.updatePageArea() }
+        loop.didDraw = { [weak self] animates in
+            if animates { self?.controlsArea = nil }
+            self?.updatePageArea()
+        }
         tasks.toggled = { [weak self] in self?.setTask(onLine: $0, checked: $1) }
         blockScrollers.didScroll = { [weak self] in self?.requestFrame() }
         textInteraction.textInput = self
@@ -125,6 +129,7 @@ final class PageView: UIScrollView {
             setMarkdown(markdown)
             inputDelegate?.textDidChange(self)
             caretDidMove()
+            if !isEditing { caretDidChange?() }
         }
     }
 
@@ -174,7 +179,7 @@ final class PageView: UIScrollView {
     var pageX: CGFloat { canvas.frame.minX }
 
     override var canBecomeFirstResponder: Bool { hasDocument }
-    override var inputView: UIView? { isEditing ? nil : UIView() }
+    override var inputView: UIView? { isEditing ? nil : noKeyboard }
     override var inputAccessoryView: UIView? { isEditing ? editingBar : nil }
 
     func beginEditing() {
@@ -202,12 +207,10 @@ final class PageView: UIScrollView {
         isEditing = false
         addInteraction(readInteraction)
         tap.isEnabled = true
-        controlsArea = nil
         updateControls()
     }
 
     func pageDidChange() {
-        controlsArea = nil
         updatePageArea()
         requestFrame()
     }
@@ -216,7 +219,7 @@ final class PageView: UIScrollView {
         pageDidChange()
         for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
         if !isTracking { keepCaretInView() }
-        caretDidChange?()
+        if isEditing { caretDidChange?() }
     }
 
     private func keepCaretInView() {
@@ -327,10 +330,11 @@ final class PageView: UIScrollView {
 
     private func updateControls() {
         let height = bounds.height, y = contentOffset.y, x = canvas.frame.minX
-        if let area = controlsArea, area.revision == layoutRevision, area.x == x, !mdcore_animates(core),
+        let source = mdcore_source_revision(core)
+        if let area = controlsArea, area.layout == layoutRevision, area.source == source, area.x == x,
            area.range.contains(y - height / 4), area.range.contains(y + height * 1.25) { return }
         let range = (y - height)...(y + height * 2)
-        controlsArea = (range, layoutRevision, x)
+        controlsArea = (range, layoutRevision, source, x)
         tasks.update(in: self, x: x, range: range)
         blockScrollers.update(in: self, x: x, range: range)
     }

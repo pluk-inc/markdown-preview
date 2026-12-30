@@ -107,7 +107,5 @@ you make a signed Release build.
   `inputView` in place of the keyboard.
 - Check boxes (`TaskBoxes`) and wide code blocks and tables (`BlockScrollers`)
   are system controls above the canvas. The core only gives their places.
-- `mdcore_link_at` and `mdcore_note_text` write over the text of
-  `mdcore_source`: set `sourceCopy` to nil after them.
 - A link to another file works only where the app can read that file: the
   document picker gives access to the one file that the reader opened.

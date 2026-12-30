@@ -64,7 +64,6 @@ extension PageView {
 
     private func coreText(_ read: (UnsafeMutablePointer<Int>) -> UnsafePointer<CChar>?) -> String? {
         var length = 0
-        defer { sourceCopy = nil }
         return read(&length).map { String(decoding: UnsafeRawBufferPointer(start: $0, count: length), as: UTF8.self) }
     }
 }

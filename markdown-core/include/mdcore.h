@@ -645,8 +645,7 @@ bool mdcore_can_undo(void *ctx);
 bool mdcore_can_redo(void *ctx);
 
 // The text of the document as it is now, UTF-8: what a host saves after
-// edits. The pointer is good until the next call of this, of
-// mdcore_note_text or of mdcore_link_at.
+// edits. The pointer is good until the next call of this.
 const char *mdcore_source(void *ctx, long *length);
 
 // A heading of the document: its level (1 to 6), the source line where it
@@ -1268,7 +1267,7 @@ mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note, m
 // Links. The target of the link that a point of the page is on, as the
 // document has it (UTF-8, not resolved: "https://…", "other.md#part",
 // "#heading"), for a host that opens it. The pointer is good until the
-// next call of this, of mdcore_note_text or of mdcore_source. NULL for a
+// next call of this or of mdcore_note_text. NULL for a
 // point on no link.
 const char *mdcore_link_at(void *ctx, double x, double y, long *length);
 // Code blocks. A line of code is one line, as wide as its text: a long
@@ -1307,14 +1306,14 @@ long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out)
 const char *mdcore_table_markdown(void *ctx, long id, long *length);
 // The text of a code block, with no fence lines (UTF-8, not ended by a
 // zero byte), for Copy. It is good until the next call of this, of
-// mdcore_code_language, of mdcore_link_at, of mdcore_note_text or of
-// mdcore_source. NULL for no such block.
+// mdcore_code_language, of mdcore_link_at or of
+// mdcore_note_text. NULL for no such block.
 const char *mdcore_code_text(void *ctx, long id, long *length);
 // The language of a code block as its source has it: the first word of
 // the line of its fence, in the letters of the source (UTF-8, not ended
 // by a zero byte; length 0 for a fence with no language). It is good
-// until the next call of this, of mdcore_code_text, of mdcore_link_at, of
-// mdcore_note_text or of mdcore_source. NULL for no such block, and for
+// until the next call of this, of mdcore_code_text, of mdcore_link_at or of
+// mdcore_note_text. NULL for no such block, and for
 // code by its indent. The core draws no name of the language on the card
 // of a code block: a host that shows it asks here, and changes it with
 // mdcore_code_set_language (the lines of a fence do not show in Edit
@@ -1564,7 +1563,7 @@ bool mdcore_animates(void *ctx);
 void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
-// next call of this, of mdcore_source or of mdcore_link_at. NULL for no
+// next call of this or of mdcore_link_at. NULL for no
 // such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
