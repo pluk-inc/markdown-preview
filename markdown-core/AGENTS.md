@@ -323,6 +323,11 @@ Things that cost time before:
     of its own: the `main` below it has one.
   The folders are set in the workflows, not in the repository. Start one by
   hand in Xcode: Integrate > md-preview > Start Build.
+- `.github/workflows/macos.yml` runs the same two builds on Blacksmith Macs,
+  with the same scripts, beside Xcode Cloud until its times are proven.
+  Its app build takes `libmdcore.a` from a cache when no source of the core
+  changed. A pull request can read only its own caches and those of `main`,
+  so the app build on `main` also fills the package cache of the tests.
 - No GitHub job tests on a Mac: a job often waited 7 to 20 minutes for one,
   or got none. Only the release of the macOS app runs there
   (`macos-release.yml`, on `xcode-27`). On Linux, "core
