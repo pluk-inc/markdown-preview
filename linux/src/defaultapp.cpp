@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <algorithm>
 
 namespace {
 
@@ -18,8 +19,11 @@ QString ownEntry() {
         const QString line = QString::fromUtf8(entry.readLine()).trimmed();
         if (!line.startsWith("Exec="))
             continue;
-        const QFileInfo installed(QStandardPaths::findExecutable(QProcess::splitCommand(line.mid(5)).value(0)));
-        const bool own = installed.canonicalFilePath() == QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+        const QString running = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
+        const QStringList words = QProcess::splitCommand(line.mid(5));
+        const bool own = std::any_of(words.begin(), words.end(), [&](const QString &word) {
+            return QFileInfo(QStandardPaths::findExecutable(word)).canonicalFilePath() == running;
+        });
         return own ? path : QString();
     }
     return {};
