@@ -22,7 +22,7 @@ permissions:
 jobs:
   test:
     name: worker test
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     defaults:
       run:
         working-directory: server/share-worker
@@ -50,7 +50,7 @@ jobs:
     environment:
       name: share-worker
       url: https://md-preview.app/s/
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     concurrency: share-worker-deploy
     defaults:
       run:

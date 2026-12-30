@@ -26,7 +26,7 @@ permissions:
 jobs:
   test:
     name: core ${{ matrix.check }} (${{ matrix.target }})
-    runs-on: ${{ matrix.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.target == 'arm64' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-4vcpu-ubuntu-2404' }}
     container:
       image: ghcr.io/pluk-inc/markdown-preview-core-linux:1
       credentials:
