@@ -401,7 +401,7 @@ plain_blockless_make :: proc(src: []u8, doc: ^document.Document, front: int) -> 
 	if front >= len(src) {
 		return
 	}
-	document.html_of_blockless(doc, &html)
+	document.html_ranges_of(doc, &html)
 	// A piece also with no HTML (only definitions of links): it has no
 	// looks, and the next lines do not parse all of the source again.
 	piece.start, piece.end = front, len(src)

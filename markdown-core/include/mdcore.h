@@ -1468,6 +1468,13 @@ void mdcore_forget_code_views(void *ctx);
 // lays that part of the page out, so the page can be another height after
 // this (mdcore_page_area). False for no such heading.
 bool mdcore_heading_top(void *ctx, long index, double *y);
+// The height of the page of the place that raw HTML names: a tag with the
+// `id` (`<a id="part"></a>`), or else an "<a>" with the `name`. The name is
+// UTF-8 of `length` bytes, with no "#" and no percent encoding; large and
+// small letters differ, as in a browser. It lays out as mdcore_heading_top
+// does. False for no such tag. It can parse all of the source, so a host
+// asks when the reader follows a link, not at each frame.
+bool mdcore_anchor_top(void *ctx, const unsigned char *name, long length, double *y);
 // The heights where all of the headings start, in the same order, in one
 // walk of the document (mdcore_heading_top walks to its heading each
 // time): up to `capacity` of them in `out`. It lays out what is not laid

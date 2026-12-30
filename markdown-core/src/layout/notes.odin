@@ -213,6 +213,28 @@ heading_top :: proc(l: ^Layout, index: int) -> (y: f64, changed: bool, ok: bool)
 	return block_top(l, block)
 }
 
+anchor_top :: proc(l: ^Layout, name: string) -> (y: f64, changed: bool, ok: bool) {
+	if l.doc == nil || l.doc.count == 0 {
+		return
+	}
+	_, shows := document.named_place(l.doc, name) or_return
+	return address_top(l, document.address_of(l.doc, shows))
+}
+
+address_top :: proc(l: ^Layout, at: document.Address) -> (y: f64, changed: bool, ok: bool) {
+	y, changed, ok = block_top(l, at.block)
+	start := document.Address{block = at.block}
+	if !ok || at == start {
+		return
+	}
+	_, first, _, has_first := caret_y(l, start, false)
+	_, line, _, has_line := caret_y(l, at, false)
+	if has_line && (!has_first || line != first) {
+		y = line
+	}
+	return
+}
+
 // The tops of all of the headings, in the order of `heading_top`, in one
 // walk: up to `len(out)` of them. Returns how many headings there are.
 heading_tops :: proc(l: ^Layout, out: []f64) -> (count: int, changed: bool) {

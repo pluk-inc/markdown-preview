@@ -3183,7 +3183,7 @@ private slots:
         QByteArray markdown = "# First\n\n- [x] done\n- [ ] open\n\n[go](#last)\n\n";
         for (int i = 0; i < 300; ++i)
             markdown += "A line of text.\n\n";
-        markdown += "## Last\n\nThe end.\n";
+        markdown += "<a id=\"Mark\"></a>\n## Last\n\nThe end.\n";
         QVERIFY(write(dir.filePath("a.md"), markdown));
         backend.open(dir.filePath("a.md"));
         QVERIFY(page->isVisible());
@@ -3245,6 +3245,10 @@ private slots:
         QCOMPARE(page->contentY(), page->contentTop());
         QVERIFY(page->goToHeading("last"));
         QVERIFY(page->contentY() > 4000);
+        const qreal last = page->contentY();
+        QVERIFY(page->goToHeading("top"));
+        QVERIFY(page->goToHeading("Mark"));
+        QCOMPARE(page->contentY(), last);
         QVERIFY(!page->goToHeading("nowhere"));
 
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);

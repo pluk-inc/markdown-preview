@@ -115,7 +115,7 @@ test_html_of_a_document_with_no_block :: proc(t: ^testing.T) {
 	testing.expect_value(t, doc.count, 0)
 	html: [dynamic][2]int
 	defer delete(html)
-	html_of_blockless(&doc, &html)
+	html_ranges_of(&doc, &html)
 	testing.expect_value(t, len(html), 1)
 	if len(html) == 1 {
 		testing.expect_value(t, string(doc.source[html[0][0]:html[0][1]]), "<!-- note -->\n")

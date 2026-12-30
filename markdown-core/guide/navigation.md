@@ -37,7 +37,9 @@ These came from the maintainer. Do not undo one without asking.
   this document. A place of this document is a heading, by its text as
   GitHub writes it in an address; the app makes that from the outline
   of the core and asks for the height of the heading by its number
-  (`mdcore_heading_top`), so the core has no rule for such names. The
+  (`mdcore_heading_top`), so the core has no rule for such names. A name
+  that the source itself has, in a tag of raw HTML, is the core's to find
+  ("Places that raw HTML names"). The
   pointer is a hand over a link (in Edit Mode with Command down). The
   link under a point is found on the line that the point is on, between
   the two ends of the text of that line, so a link that goes on in the
@@ -59,6 +61,19 @@ These came from the maintainer. Do not undo one without asking.
   the host asks for the target a tenth of a second after the pointer
   came to a link, not at each move, because that call can wait for a
   frame.
+- **Places that raw HTML names** (2026-12-30, #1003,
+  `document/named_place.odin`, `mdcore_anchor_top`). A link to `#part`
+  goes to the tag with the `id` "part", else to an `<a>` with that `name`,
+  else to a heading, else to the top for "top": the order of a browser,
+  with large and small letters different for the first two. Generated
+  reports need it, since their headings change and their ids do not. The
+  parser says which bytes are raw HTML, so a tag in code or in a comment
+  is no place, nor one in text that it hides (`html_shown`, "<script>").
+  The page goes to what shows after the tag, and the view of the source to
+  the line of the tag. No list of the names is kept: a
+  followed link looks at the bytes for the name (0.6 ms for 1 MB), and only
+  when it can be there parses all of the source (7 ms for 1 MB). Opening,
+  scrolling, and typing do nothing for it.
 - **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
   `mdcore_find`). The search is in the text that the page shows (the
   text of each block and of each cell of a table), not in the source: a
@@ -154,6 +169,10 @@ These came from the maintainer. Do not undo one without asking.
 
 ## Open work
 
+- **Links to a place that raw HTML names, in an export**: a PDF and an EPUB
+  of the native renderer still go only to headings (`PaperLink`). A call
+  that gives all of the names of a document at one time is needed first:
+  `mdcore_anchor_top` parses the source for each link.
 - **Footnotes, the open parts**: a definition whose first line starts a
   list (`[^a]: - item`) shows no number, since the item has the place
   of its mark; the mark `[^label]: ` of a definition does not show at the

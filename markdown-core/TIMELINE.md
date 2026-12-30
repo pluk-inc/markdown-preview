@@ -2717,3 +2717,6 @@ not rewrite the history.
 - **2026-12-29** — The macOS app, its Xcode project, tests, scripts, and
   changelog are in `macos/`, beside `linux/`. Paths of the app in the older
   entries here start at the top of the repository.
+- **2026-12-30** — A link to `#part` goes to the tag of raw HTML with that
+  `id` or `name` before it looks for a heading (#1003,
+  `document/named_place.odin`).
