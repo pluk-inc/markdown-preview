@@ -5,7 +5,7 @@ The macOS app has its own in [`macos/CHANGELOG.md`](../macos/CHANGELOG.md).
 
 ## [0.1.0] – 2026-12-30 – First beta for Linux
 
-The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, for Arch, Omarchy, and other distributions with snap. It is a beta: please [report what does not work](https://github.com/pluk-inc/markdown-preview/issues).
+The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, for Arch and other distributions with snap. It is a beta: please [report what does not work](https://github.com/pluk-inc/markdown-preview/issues).
 
 ### Added
 
