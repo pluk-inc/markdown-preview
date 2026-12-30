@@ -1,5 +1,7 @@
+import ImageIO
 import MDCore
 import UIKit
+import UniformTypeIdentifiers
 
 final class PagePictures {
     var didChangePixels: (() -> Void)?
@@ -38,10 +40,29 @@ final class PagePictures {
 
     func play() { animator.play() }
 
-    func file(at point: CGPoint) -> URL? {
+    func open(at point: CGPoint, with open: @escaping (URL) -> Void) {
         var image = mdcore_image()
-        guard mdcore_image_at(core, point.x, point.y, &image), let bytes = image.address else { return nil }
-        return file(of: String(decoding: UnsafeRawBufferPointer(start: bytes, count: image.address_length), as: UTF8.self))
+        guard mdcore_image_at(core, point.x, point.y, &image), let bytes = image.address else { return }
+        let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: image.address_length), as: UTF8.self)
+        if let file = file(of: address) { return open(file) }
+        let longest = max(image.width, image.height, 1)
+        let width = Int((image.width / longest * Self.previewSize).rounded(.up))
+        let height = Int((image.height / longest * Self.previewSize).rounded(.up))
+        Task { [weak self, store] in
+            guard let pixels = await store.pixels(of: address, width: width, height: height),
+                  let file = await Self.copy(pixels), let self, store === self.store else { return }
+            open(file)
+        }
+    }
+
+    private static let previewSize = 4096.0
+
+    @concurrent private static func copy(_ pixels: NativeImageStore.Pixels) async -> URL? {
+        let file = URL.temporaryDirectory.appending(path: "Picture.png")
+        guard let image = pixels.cgImage,
+              let output = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(output, image, nil)
+        return CGImageDestinationFinalize(output) ? file : nil
     }
 
     private func file(of address: String) -> URL? {

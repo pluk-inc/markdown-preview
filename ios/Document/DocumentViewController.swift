@@ -77,6 +77,7 @@ final class DocumentViewController: UIDocumentViewController {
         guard !isOpen, let closed = shownDocument else { return }
         closed.leavePage()
         shownDocument = nil
+        missedFiles = []
         pageView.close()
     }
 

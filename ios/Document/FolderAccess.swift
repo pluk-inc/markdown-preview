@@ -65,6 +65,8 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
         controller.present(picker, animated: true)
     }
 
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { wanted = nil }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let picked = urls.first, let wanted else { return }
         self.wanted = nil
