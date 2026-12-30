@@ -96,6 +96,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Select Xcode and get its Metal compiler
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app
+          xcodebuild -downloadComponent MetalToolchain
+
       - name: Install Odin and sentry-cli
         run: |
           brew install odin
@@ -127,7 +132,6 @@ jobs:
           path: macos/md-preview.xcodeproj
           scheme: md-preview
           bundle-id: ${{ env.BUNDLE_ID }}
-          xcode-path: /Applications/Xcode_27.3.app
           marketing-version: ${{ needs.check.outputs.version }}
           build-number: ${{ needs.check.outputs.build }}
           release-notes: ${{ steps.notes.outputs.text }}
@@ -198,7 +202,7 @@ jobs:
           macos/scripts/release-info "$GITHUB_REF_NAME" /tmp/release
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" /tmp/dmg/Markdown-Preview.dmg --clobber
-            gh release edit "$GITHUB_REF_NAME" --draft=false
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$PRERELEASE"
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease="$PRERELEASE" \

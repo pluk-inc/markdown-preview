@@ -68,7 +68,7 @@ A release published with `--draft` or `--skip-github` has no GitHub release, so 
 
 ### Publish from GitHub
 
-`.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a GitHub Mac (`xcode-27`, with the Xcode that `xcode-path` names), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
+`.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a GitHub Mac (`xcode-27`, with the Xcode that the workflow selects), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
 
 **Until a draft run has made a DMG that a person installed and checked, publish with `macos/scripts/release.sh`.** Remove this paragraph after the first release from GitHub.
 
