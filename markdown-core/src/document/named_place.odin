@@ -60,7 +60,8 @@ hidden_end :: proc(source: string, range_end, at: int, tag: Html_Tag) -> int {
 		}
 		paragraph = next
 	}
-	return html_hidden_end(source[:paragraph], at, tag)
+	end = html_hidden_end(source[:paragraph], at, tag)
+	return end < paragraph ? end : range_end
 }
 
 @(private = "file")
