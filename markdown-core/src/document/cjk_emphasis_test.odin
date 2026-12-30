@@ -31,6 +31,7 @@ test_emphasis_ends_between_punctuation_and_a_cjk_character :: proc(t: ^testing.T
 			{"这是**“引号”**后面\n", "这是“引号”后面", "“引号”", {.Bold}},
 			{"**\"b\"**Ａ社\n", "\"b\"Ａ社", "\"b\"", {.Bold}},
 			{"한국어**(강조)**를\n", "한국어(강조)를", "(강조)", {.Bold}},
+			{"*中文**（重点）**后面*\n", "中文（重点）后面", "（重点）", {.Bold, .Italic}},
 		}) {
 		expect_styled(t, c)
 	}

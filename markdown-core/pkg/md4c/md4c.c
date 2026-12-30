@@ -1011,8 +1011,8 @@ struct MD_UNICODE_FOLD_INFO_tag {
     #define ISUNICODEWHITESPACE(off)        ISWHITESPACE(off)
     #define ISUNICODEWHITESPACEBEFORE(off)  ISWHITESPACE((off)-1)
 
-    #define ISCJK(off)                      FALSE
-    #define ISCJKBEFORE(off)                FALSE
+    #define ISCJK(off)                      false
+    #define ISCJKBEFORE(off)                false
     #define ISUNICODEPUNCT(off)             ISPUNCT(off)
     #define ISUNICODEPUNCTBEFORE(off)       ISPUNCT((off)-1)
 
