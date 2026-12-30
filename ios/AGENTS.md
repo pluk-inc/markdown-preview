@@ -14,8 +14,9 @@ The build compiles the core, so it needs `brew install odin`. The simulator
 needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
 `-sample <name>` as a launch argument opens that file of `samples/`.
 
-The project has no development team yet, and the bundle ids are not final. Ask
-before you set one or register an id.
+Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac
+app. The id of the release build is not decided and not registered: ask before
+you make a signed Release build.
 
 ## Decisions
 
