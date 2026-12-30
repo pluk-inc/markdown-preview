@@ -127,14 +127,14 @@ final class FormatBar: UIView {
         guard let state = page?.formatting else { return [] }
         let headings = [String(localized: "Body"), String(localized: "Title"), String(localized: "Heading"), String(localized: "Subheading")]
         let isTask = state.list == Int32(MDCORE_LIST_TASK.rawValue)
-        let isPlain = state.block == Int32(MDCORE_BLOCK_NONE.rawValue)
+        let isCode = state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
+        let isText = !isCode && state.block != Int32(MDCORE_BLOCK_TABLE.rawValue)
         let levels = headings.enumerated().map { level, title in
             UIAction(title: title, attributes: isTask && level > 0 ? .disabled : [],
-                     state: isPlain && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
+                     state: isText && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
                 self?.page?.format { mdcore_format_heading($0, Int32(level)) }
             }
         }
-        let isCode = state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
         let quote = UIAction(title: String(localized: "Quote"), image: UIImage(systemName: "text.quote"), state: state.quote ? .on : .off) { [weak self] _ in
             self?.page?.format { mdcore_format_quote($0) }
         }
