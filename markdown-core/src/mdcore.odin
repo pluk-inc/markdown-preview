@@ -4447,7 +4447,7 @@ mdcore_image_wanted :: proc "c" (handle: rawptr, length, pixel_width, pixel_heig
 
 @(export)
 mdcore_image_removed :: proc "c" (handle: rawptr, length: ^c.long) -> [^]u8 {
-	context = runtime.default_context()
+	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
 	hold(ctx)
