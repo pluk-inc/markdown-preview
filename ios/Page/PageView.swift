@@ -15,7 +15,7 @@ final class PageView: UIScrollView {
 
     private var geometry: Geometry?
     private var hasDocument = false
-    private var goesToTop = false
+    private var frameOffset: CGFloat?
     private var styleIsStale = true
     private var isInBackground = false
     private var layoutRevision = 0
@@ -60,7 +60,7 @@ final class PageView: UIScrollView {
             mdcore_set_markdown(core, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count)
         }
         hasDocument = true
-        goesToTop = true
+        mdcore_forget_history(core)
         geometry = nil
         setNeedsLayout()
     }
@@ -74,7 +74,7 @@ final class PageView: UIScrollView {
         } else {
             placeCanvas()
             mdcore_note_scroll(core, contentOffset.y)
-            loop.requestFrame(at: contentOffset.y)
+            if frameOffset != contentOffset.y { requestFrame() }
         }
         tasks.update(in: self, x: canvas.frame.minX, revision: layoutRevision)
     }
@@ -84,8 +84,13 @@ final class PageView: UIScrollView {
         setNeedsLayout()
     }
 
+    private func requestFrame() {
+        frameOffset = contentOffset.y
+        loop.requestFrame(at: contentOffset.y)
+    }
+
     private func relayout(_ next: Geometry) {
-        let barGrowth = next.insets.top - (geometry?.insets.top ?? next.insets.top)
+        let previous = geometry
         geometry = next
         if styleIsStale {
             styleIsStale = false
@@ -100,10 +105,10 @@ final class PageView: UIScrollView {
             mdcore_set_top_inset(core, next.insets.top)
             mdcore_resize(core, canvas.bounds.width, canvas.bounds.height, next.scale)
             updatePageArea()
-            return goesToTop ? offsetRange.lowerBound
-                : min(max(offset - barGrowth, offsetRange.lowerBound), offsetRange.upperBound)
+            guard let previous else { return offsetRange.lowerBound }
+            return clamped(offset - (next.insets.top - previous.insets.top))
         }
-        goesToTop = false
+        frameOffset = y
         updatePageArea()
         if contentOffset.y != y { contentOffset.y = y }
         placeCanvas()
@@ -112,6 +117,10 @@ final class PageView: UIScrollView {
     private var offsetRange: ClosedRange<CGFloat> {
         let top = -contentInset.top
         return top...max(top, contentSize.height + contentInset.bottom - bounds.height)
+    }
+
+    private func clamped(_ y: CGFloat) -> CGFloat {
+        min(max(y, offsetRange.lowerBound), offsetRange.upperBound)
     }
 
     private func placeCanvas() {
@@ -137,6 +146,7 @@ final class PageView: UIScrollView {
 
     @objc private func willEnterForeground() {
         isInBackground = false
+        frameOffset = nil
         loop.resume()
         setNeedsLayout()
     }

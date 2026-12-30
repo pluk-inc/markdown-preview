@@ -2,21 +2,21 @@ import MDCore
 import UIKit
 
 nonisolated final class RenderLoop: @unchecked Sendable {
-    nonisolated(unsafe) var didDraw: (@MainActor () -> Void)?
+    var didDraw: (@MainActor () -> Void)?
 
-    nonisolated(unsafe) private let core: UnsafeMutableRawPointer
+    private let core: UnsafeMutableRawPointer
     private let queue = DispatchQueue(label: "md-preview.page", qos: .userInteractive)
     private let figures = DispatchQueue(label: "md-preview.figures", qos: .userInitiated)
     private let frameLock = NSLock()
     private let state = NSLock()
-    nonisolated(unsafe) private var scrollY = 0.0
-    nonisolated(unsafe) private var wantsFrame = false
-    nonisolated(unsafe) private var isQueued = false
-    nonisolated(unsafe) private var isPaused = false
-    nonisolated(unsafe) private var isClosed = false
-    nonisolated(unsafe) private var transactionsPending = 0
-    nonisolated(unsafe) private var figuresQueued = false
-    nonisolated(unsafe) private var lastRevision = -1
+    private var scrollY = 0.0
+    private var wantsFrame = false
+    private var isQueued = false
+    private var isPaused = false
+    private var isClosed = false
+    private var transactionsPending = 0
+    private var figuresQueued = false
+    private var lastRevision = -1
 
     init(core: UnsafeMutableRawPointer) {
         self.core = core
@@ -69,10 +69,7 @@ nonisolated final class RenderLoop: @unchecked Sendable {
     }
 
     func close() {
-        state.withLock {
-            isClosed = true
-            wantsFrame = false
-        }
+        state.withLock { isClosed = true }
         mdcore_stop_figures(core)
         figures.sync {}
         queue.sync {}
@@ -113,7 +110,6 @@ nonisolated final class RenderLoop: @unchecked Sendable {
             return animates || revision != lastRevision
         }
         if tellsHost { DispatchQueue.main.async { [weak self] in self?.didDraw?() } }
-        if animates { schedule() }
         if mdcore_wants_figures(core) { drawFigures() }
     }
 
