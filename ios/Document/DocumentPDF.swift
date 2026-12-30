@@ -11,6 +11,7 @@ enum DocumentPDF {
     }
 
     private static let pagesAtOnce = 4
+    private static let keptPictureBytes = 64 << 20
 
     private static let layoutBytesPerByte = 160
 
@@ -20,12 +21,20 @@ enum DocumentPDF {
     }
 
     static func write(_ markdown: Data, name: String, folder: URL, to file: URL) async throws {
+        let images = NativeImageStore(assetBase: folder, loadsWebImages: true)
+        try await withTaskCancellationHandler {
+            try await write(markdown, name: name, folder: folder, images: images, to: file)
+        } onCancel: {
+            Task.detached { await images.close() }
+        }
+    }
+
+    private static func write(_ markdown: Data, name: String, folder: URL, images: NativeImageStore, to file: URL) async throws {
         guard hasRoom(for: markdown) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: String(localized: "This document is too large for a PDF.")])
         }
         guard let core = mdcore_create(nil) else { throw CocoaError(.fileWriteUnknown) }
         let context = PaperPages.Core(ctx: core)
-        let images = NativeImageStore(assetBase: folder, loadsWebImages: true)
         defer {
             Task.detached {
                 await images.close()
@@ -56,17 +65,14 @@ enum DocumentPDF {
         for start in stride(from: 0, to: all.count, by: pagesAtOnce) {
             let part = start..<min(start + pagesAtOnce, all.count)
             try await pages.loadPictures(of: Array(all[part]), scale: scale * pixelsPerPoint, compressesPhotos: true)
-            let pictures = pages.pictures.mapValues { Drawn(picture: $0) }
+            try Task.checkCancellation()
+            let pictures = pages.pictures
             await PaperPages.offMain {
-                for page in part { writer.add(page: page, all[page], pictures: pictures.mapValues(\.picture)) }
+                for page in part { writer.add(page: page, all[page], pictures: pictures) }
             }
-            pages.dropPictures(keep: Set(lastUse.lazy.filter { $0.value >= part.upperBound }.map(\.key)))
+            pages.dropPictures(keep: Set(lastUse.lazy.filter { $0.value >= part.upperBound }.map(\.key)), limit: keptPictureBytes)
         }
         await PaperPages.offMain { writer.finish() }
-    }
-
-    nonisolated private struct Drawn: @unchecked Sendable {
-        let picture: PaperPages.Picture
     }
 
     nonisolated private final class Writer: @unchecked Sendable {

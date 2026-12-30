@@ -40,8 +40,13 @@ final class PaperPages {
         var y: CGFloat
     }
 
-    /// The pixels of a picture, and the size that was asked for.
-    typealias Picture = (image: CGImage, width: Int, height: Int)
+    nonisolated struct Picture: @unchecked Sendable {
+        let image: CGImage
+        let width: Int
+        let height: Int
+
+        var bytes: Int { image.bytesPerRow * image.height }
+    }
 
     /// How long a print waits for the sizes of pictures of the web. Then
     /// it lays out with no picture for the ones that did not come.
@@ -76,9 +81,12 @@ final class PaperPages {
 
     func take(_ laid: [Page]) { pages = laid }
 
-    /// For a host that draws the pages one time, one after the other, and
-    /// does not keep the pictures of all of them in memory.
-    func dropPictures(keep: Set<String>) { pictures = pictures.filter { keep.contains($0.key) } }
+    func dropPictures(keep: Set<String>, limit: Int) {
+        var room = limit
+        let kept = pictures.filter { keep.contains($0.key) }.sorted { $0.value.bytes < $1.value.bytes }
+            .prefix { room -= $0.value.bytes; return room >= 0 }
+        pictures = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+    }
 
     func clear() {
         pages = []
@@ -187,8 +195,7 @@ final class PaperPages {
 
     /// Reads the pixels of the pictures of the pages, each at the largest
     /// size that a page has it, all at once. Before the panel shows:
-    /// `NSView.draw` cannot wait. With `compressesPhotos`
-    /// a photo stays a JPEG in the PDF, which is many times smaller.
+    /// `NSView.draw` cannot wait.
     func loadPictures(of pages: [Page], scale: CGFloat, compressesPhotos: Bool = false) async throws {
         // The largest width and the largest height that a page has each
         // picture at: a tag of HTML can give it another shape.
@@ -227,7 +234,7 @@ final class PaperPages {
             }
             for _ in 0..<Self.decodesAtOnce { start() }
             for await (address, width, height, image) in group {
-                if let image { pictures[address] = (image, width, height) }
+                if let image { pictures[address] = Picture(image: image, width: width, height: height) }
                 start()
             }
         }
@@ -302,7 +309,6 @@ final class PaperPages {
 }
 
 extension NativeImageStore.Pixels {
-    /// The picture as a JPEG, which a PDF takes as it is.
     nonisolated fileprivate var photo: CGImage? {
         let data = NSMutableData()
         guard let image = cgImage, let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return cgImage }

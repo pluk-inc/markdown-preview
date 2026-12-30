@@ -61,7 +61,6 @@ actor NativeImageStore {
         let bytesPerRow: Int
         /// For one picture of an animation.
         var animation: Animation?
-        /// The file is a photo (JPEG, HEIC): a PDF can keep it as a JPEG.
         var isPhoto = false
 
         /// The format of the bytes, for CoreGraphics.
