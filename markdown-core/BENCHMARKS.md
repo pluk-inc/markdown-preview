@@ -5765,3 +5765,20 @@ the same work.
 | A step of the caret (CPU ms) | 0.422 | 0.349 | +89.5 %, marked |
 | All of the document laid out (CPU ms) | 1414 | 845 | -39.5 %, marked |
 | Heap with all of the document laid out (MB) | 49.7 | 43.2 | marked |
+
+## A link to a place that raw HTML names (2026-12-30, #1003)
+
+Opening, scrolling, and typing do nothing for these names: `core.py --documents
+short,long`, the cases `open`, `scroll`, `type`, and `change`, against `e0b7eb44`,
+has instructions between -1.2 % and +1.3 % of the base for each number, and the
+same heap. The Mac had load from other programs, so the times moved both ways.
+`app.py` was not run: the host view changed only where it follows a link.
+
+The search runs when a reader follows a link to `#name`. The `long` document, one
+time and ten times, with a tag added at its end; the median of nine calls:
+
+| `mdcore_anchor_top` (ms) | 1.1 MB | 11.4 MB |
+| --- | --- | --- |
+| No tag | 0.57 | 4.83 |
+| A tag with another name | 0.48 | 4.95 |
+| The tag of the link (a parse of all of the source) | 7.67 | 72.0 |

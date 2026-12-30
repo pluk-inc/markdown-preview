@@ -2768,14 +2768,16 @@ final class NativeRendererView: NSView {
         return String(decoding: UnsafeRawBufferPointer(start: target, count: length), as: UTF8.self)
     }
 
-    /// Goes to the place that a fragment of an address names: a heading,
-    /// by its text as an address has it, or the top of the page. False
-    /// for a fragment of no place.
+    /// Goes to the place that a fragment of an address names: a tag of raw
+    /// HTML with that `id` or `name`, else a heading, by its text as an
+    /// address has it, or the top of the page. False for a fragment of no
+    /// place.
     @discardableResult
     func scroll(toFragment fragment: String) -> Bool {
-        // The heading can be in the part of a large document that is
+        // The place can be in the part of a large document that is
         // not read yet.
         finishLoading()
+        if scroll(toAnchor: fragment) { return true }
         switch MarkdownLinkTarget.place(forFragment: fragment, titles: outlineHeadings().map(\.title)) {
         case .heading(let heading):
             return scroll(toHeading: heading)
@@ -2787,18 +2789,31 @@ final class NativeRendererView: NSView {
         }
     }
 
+    private func scroll(toAnchor name: String) -> Bool {
+        var target = 0.0
+        let bytes = Array(name.utf8)
+        guard hasDocument, mdcore_anchor_top(ctx, bytes, bytes.count, &target) else { return false }
+        scroll(toPlace: target)
+        return true
+    }
+
     /// Scrolls to a heading, counted from 0 in the order of the outline.
     /// False for no such heading.
     @discardableResult
     func scroll(toHeading index: Int) -> Bool {
         var target = 0.0
         guard hasDocument, mdcore_heading_top(ctx, index, &target) else { return false }
+        scroll(toPlace: target)
+        return true
+    }
+
+    /// Scrolls to a height of the page that the core just gave.
+    private func scroll(toPlace target: Double) {
         endScrollAnimation()
         // The page can have another height with that part laid out.
         updatePageArea()
         scroll(toY: target - topInset - Self.headingRoom)
         setNeedsDraw()
-        return true
     }
 
     /// Room above a heading that the view goes to: the room of the web

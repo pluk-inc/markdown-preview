@@ -28,10 +28,9 @@ piece_marks_destroy :: proc(marks: ^Piece_Marks) {
 	marks^ = {}
 }
 
-// The ranges of raw HTML of a document with no block, as offsets of
-// the source: the page hides that HTML (comments, "<script>"), and the
-// source shows it. One parse of all of the source.
-html_of_blockless :: proc(doc: ^Document, html: ^[dynamic][2]int) {
+// The ranges of raw HTML of a document, as offsets of the source. One
+// parse of all of the source.
+html_ranges_of :: proc(doc: ^Document, html: ^[dynamic][2]int) {
 	// (The document of the parse owns its text: a copy.)
 	text := make([]u8, len(doc.source))
 	copy(text, doc.source)

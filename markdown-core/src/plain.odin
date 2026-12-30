@@ -268,13 +268,18 @@ plain_heading_top :: proc(ctx: ^Ctx, index: int) -> (y: f64, ok: bool) {
 		return
 	}
 	block := document.heading_block(&ctx.doc, index) or_return
-	line := source.line_of(&ctx.plain, document.block_start(&ctx.doc, block))
+	return plain_line_top(ctx, document.block_start(&ctx.doc, block)), true
+}
+
+@(private)
+plain_line_top :: proc(ctx: ^Ctx, offset: int) -> (y: f64) {
+	line := source.line_of(&ctx.plain, offset)
 	y = source.line_top(&ctx.plain, line)
 	if source.lay_out(&ctx.plain, y - f64(ctx.height), y + f64(ctx.height), y) {
 		layout_changed(ctx)
 		ctx.display_valid = false
 	}
-	return source.line_top(&ctx.plain, line), true
+	return source.line_top(&ctx.plain, line)
 }
 
 // The top and the height of the page of the source.

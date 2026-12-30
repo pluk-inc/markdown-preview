@@ -6311,6 +6311,35 @@ mdcore_heading_top :: proc "c" (handle: rawptr, index: c.long, y: ^f64) -> bool 
 
 // See the header.
 @(export)
+mdcore_anchor_top :: proc "c" (handle: rawptr, name: [^]u8, length: c.long, y: ^f64) -> bool {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	name := string(name[:max(int(length), 0)])
+	if ctx.plain_on {
+		if !ctx.plain_valid {
+			return false
+		}
+		tag, _ := document.named_place(&ctx.doc, name) or_return
+		y^ = plain_line_top(ctx, tag)
+		return true
+	}
+	if !ctx.layout_valid {
+		return false
+	}
+	take_place(ctx)
+	fold_slide_end(ctx)
+	top, changed, ok := layout.anchor_top(&ctx.page, name)
+	if changed {
+		layout_changed(ctx)
+	}
+	y^ = top
+	return ok
+}
+
+// See the header.
+@(export)
 mdcore_heading_tops :: proc "c" (handle: rawptr, out: [^]f64, capacity: c.long) -> c.long {
 	context = base.core_context()
 	ctx := cast(^Ctx)handle
