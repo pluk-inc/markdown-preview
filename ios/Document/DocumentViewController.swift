@@ -8,6 +8,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var startsEditing = false
     private var pendingFragment: String?
     private var previewedFile: URL?
+    private let folderAccess = FolderAccess()
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
@@ -49,6 +50,8 @@ final class DocumentViewController: UIDocumentViewController {
         pageView.editingBar = formatBar
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
+        pageView.pictureTapped = { [weak self] file in self?.openFile(file) { self?.preview(file) } }
+        pageView.pictures.didMissFile = { [weak self] in self?.offerFolder() }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
         formatBar.editLink = { [weak self] in self?.editLink() }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
@@ -76,6 +79,7 @@ final class DocumentViewController: UIDocumentViewController {
         guard let document = document as? MarkdownDocument else { return }
         shownDocument?.leavePage()
         shownDocument = document
+        _ = folderAccess.canRead(document.fileURL.deletingLastPathComponent())
         document.show(in: pageView)
         setEditing(startsEditing, animated: true)
         startsEditing = false
@@ -209,8 +213,8 @@ final class DocumentViewController: UIDocumentViewController {
         guard let folder = document?.fileURL.deletingLastPathComponent() else { return }
         switch MarkdownLinkTarget.resolve(href: link, assetBase: folder) {
         case .fragment(let fragment): pageView.scroll(toFragment: fragment)
-        case .markdownFile(let file): openFile(file) { open(URL(filePath: file.path), fragment: file.fragment?.removingPercentEncoding) }
-        case .file(let file): openFile(file) { preview(file) }
+        case .markdownFile(let file): openFile(file) { [weak self] in self?.open(URL(filePath: file.path), fragment: file.fragment?.removingPercentEncoding) }
+        case .file(let file): openFile(file) { [weak self] in self?.preview(file) }
         case .external(let address):
             switch ExternalLinkPolicy.decision(for: address, defaults: .standard) {
             case .open: openOutside(address)
@@ -241,14 +245,28 @@ final class DocumentViewController: UIDocumentViewController {
         present(alert, animated: true)
     }
 
-    private func openFile(_ file: URL, then open: () -> Void) {
-        guard FileManager.default.isReadableFile(atPath: file.path) else {
-            var code = CocoaError.fileReadNoPermission
-            do { _ = try file.checkResourceIsReachable() } catch CocoaError.fileReadNoSuchFile { code = .fileNoSuchFile } catch {}
-            showError(CocoaError(code, userInfo: [NSFilePathErrorKey: file.path]), in: self)
-            return
+    private func openFile(_ file: URL, then open: @escaping () -> Void) {
+        let folder = file.deletingLastPathComponent()
+        if !folderAccess.canRead(folder) {
+            folderAccess.ask(for: folder, in: self) { [weak self] in
+                self?.reloadPictures()
+                self?.openFile(file, then: open)
+            }
+        } else if FileManager.default.isReadableFile(atPath: file.path) {
+            open()
+        } else {
+            showError(CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file.path]), in: self)
         }
-        open()
+    }
+
+    private func offerFolder() {
+        guard let folder = document?.fileURL.deletingLastPathComponent(), !folderAccess.canRead(folder) else { return }
+        folderAccess.offer(folder, in: self) { [weak self] in self?.reloadPictures() }
+    }
+
+    private func reloadPictures() {
+        pageView.pictures.open(folder: document?.fileURL.deletingLastPathComponent())
+        pageView.pageDidChange()
     }
 
     private func preview(_ file: URL) {

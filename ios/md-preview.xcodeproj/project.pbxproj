@@ -15,9 +15,19 @@
 		105000000000000000000022 /* ExternalLinkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExternalLinkPolicy.swift; path = "../macos/md-preview/Rendering/ExternalLinkPolicy.swift"; sourceTree = SOURCE_ROOT; };
 		105000000000000000000021 /* MarkdownAssetResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000020 /* MarkdownAssetResolution.swift */; };
 		105000000000000000000023 /* ExternalLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000022 /* ExternalLinkPolicy.swift */; };
+		105000000000000000000024 /* NativeImageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeImageStore.swift; path = "../macos/md-preview/Features/NativeRenderer/NativeImageStore.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000026 /* NativeImageAnimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeImageAnimator.swift; path = "../macos/md-preview/Features/NativeRenderer/NativeImageAnimator.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000028 /* NativeSVGDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeSVGDrawing.swift; path = "../macos/md-preview/Features/NativeRenderer/NativeSVGDrawing.swift"; sourceTree = SOURCE_ROOT; };
+		10500000000000000000002C /* WebPictureDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WebPictureDownload.swift; path = "../macos/md-preview/Rendering/WebPictureDownload.swift"; sourceTree = SOURCE_ROOT; };
+		10500000000000000000002E /* SecureWebAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SecureWebAddress.swift; path = "../macos/md-preview/Rendering/SecureWebAddress.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000025 /* NativeImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000024 /* NativeImageStore.swift */; };
+		105000000000000000000027 /* NativeImageAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000026 /* NativeImageAnimator.swift */; };
+		105000000000000000000029 /* NativeSVGDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000028 /* NativeSVGDrawing.swift */; };
+		10500000000000000000002D /* WebPictureDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10500000000000000000002C /* WebPictureDownload.swift */; };
+		10500000000000000000002F /* SecureWebAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10500000000000000000002E /* SecureWebAddress.swift */; };
 		105000000000000000000016 /* DocumentCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000014 /* DocumentCounts.swift */; };
 		105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000015 /* MarkdownFrontmatter.swift */; };
-		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
+		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, 105000000000000000000024 /* NativeImageStore.swift */, 105000000000000000000026 /* NativeImageAnimator.swift */, 105000000000000000000028 /* NativeSVGDrawing.swift */, 10500000000000000000002C /* WebPictureDownload.swift */, 10500000000000000000002E /* SecureWebAddress.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
 		105000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -103,6 +113,11 @@
 			files = (
 				105000000000000000000016 /* DocumentCounts.swift in Sources */,
 				105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */,
+				105000000000000000000025 /* NativeImageStore.swift in Sources */,
+				105000000000000000000027 /* NativeImageAnimator.swift in Sources */,
+				105000000000000000000029 /* NativeSVGDrawing.swift in Sources */,
+				10500000000000000000002D /* WebPictureDownload.swift in Sources */,
+				10500000000000000000002F /* SecureWebAddress.swift in Sources */,
 				105000000000000000000021 /* MarkdownAssetResolution.swift in Sources */,
 				105000000000000000000023 /* ExternalLinkPolicy.swift in Sources */,
 			);

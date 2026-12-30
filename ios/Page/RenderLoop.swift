@@ -106,10 +106,11 @@ nonisolated final class RenderLoop: @unchecked Sendable {
     private func afterFrame() {
         let animates = mdcore_animates(core)
         let revision = mdcore_layout_revision(core)
+        let wantsImages = mdcore_wants_images(core)
         let tellsHost = state.withLock {
             defer { lastRevision = revision }
             if animates { wantsFrame = true }
-            return animates || revision != lastRevision
+            return animates || wantsImages || revision != lastRevision
         }
         if tellsHost { DispatchQueue.main.async { [weak self] in self?.didDraw?(animates) } }
         if mdcore_wants_figures(core) { drawFigures() }

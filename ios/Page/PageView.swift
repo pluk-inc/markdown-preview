@@ -12,6 +12,10 @@ final class PageView: UIScrollView {
     private let canvas = PageCanvas()
     private let tasks: TaskBoxes
     private let blockScrollers: BlockScrollers
+    private(set) lazy var pictures = PagePictures(core: core) { [weak self] in
+        guard let self else { return false }
+        return !isInBackground && window != nil && !UIAccessibility.isReduceMotionEnabled
+    }
     private var controlsArea: (range: ClosedRange<CGFloat>, layout: Int, source: Int, x: CGFloat)?
 
     private struct Geometry: Equatable {
@@ -43,6 +47,7 @@ final class PageView: UIScrollView {
     var caretDidChange: (() -> Void)?
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
+    var pictureTapped: ((URL) -> Void)?
     var noteTapped: ((String, CGRect) -> Void)?
     var noteReturns: [Int: CGFloat] = [:]
     private(set) lazy var coreUndoManager = {
@@ -79,6 +84,11 @@ final class PageView: UIScrollView {
         loop.didDraw = { [weak self] animates in
             if animates { self?.controlsArea = nil }
             self?.updatePageArea()
+            self?.pictures.load()
+        }
+        pictures.didChange = { [weak self] in
+            self?.updatePageArea()
+            self?.requestFrame()
         }
         tasks.toggled = { [weak self] in self?.setTask(onLine: $0, checked: $1) }
         blockScrollers.didScroll = { [weak self] in
@@ -113,8 +123,9 @@ final class PageView: UIScrollView {
         mdcore_destroy(core)
     }
 
-    func open(_ markdown: Data) {
+    func open(_ markdown: Data, folder: URL?) {
         setMarkdown(markdown)
+        pictures.open(folder: folder)
         hasDocument = true
         mdcore_forget_history(core)
         mdcore_select_none(core)
@@ -124,7 +135,7 @@ final class PageView: UIScrollView {
     }
 
     func close() {
-        open(Data())
+        open(Data(), folder: nil)
         hasDocument = false
         sourceCopy = nil
         updatePageArea()
@@ -286,6 +297,7 @@ final class PageView: UIScrollView {
     private func requestFrame() {
         frameOffset = contentOffset.y
         loop.requestFrame(at: contentOffset.y)
+        pictures.play()
     }
 
     private func relayout(_ next: Geometry) {
@@ -298,9 +310,8 @@ final class PageView: UIScrollView {
             backgroundColor = style.pageColor
         }
         placeCanvas()
-        let offset = contentOffset.y
-        mdcore_note_scroll(core, offset)
-        let moved = offset - (next.insets.top - (previous ?? next).insets.top)
+        let moved = previous.map { contentOffset.y - (next.insets.top - $0.insets.top) } ?? -next.insets.top
+        mdcore_note_scroll(core, previous == nil ? moved : contentOffset.y)
         let y = loop.drawWithTransaction {
             mdcore_set_top_inset(core, next.insets.top)
             mdcore_note_scroll(core, moved)
@@ -311,6 +322,7 @@ final class PageView: UIScrollView {
         frameOffset = y
         updatePageArea()
         if contentOffset.y != y { contentOffset.y = y }
+        mdcore_note_scroll(core, contentOffset.y)
         placeCanvas()
     }
 
