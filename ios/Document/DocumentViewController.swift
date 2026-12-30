@@ -212,13 +212,33 @@ final class DocumentViewController: UIDocumentViewController {
         case .markdownFile(let file): openFile(file) { open(URL(filePath: file.path), fragment: file.fragment?.removingPercentEncoding) }
         case .file(let file): openFile(file) { preview(file) }
         case .external(let address):
-            guard ExternalLinkPolicy.isExternal(address) else { return }
-            UIApplication.shared.open(address) { [weak self] opened in
-                guard let self, !opened else { return }
-                showMessage(String(localized: "No application can open this link"), in: self)
+            switch ExternalLinkPolicy.decision(for: address, defaults: .standard) {
+            case .open: openOutside(address)
+            case .confirm: confirm(address)
+            case .blocked: break
             }
         case nil: break
         }
+    }
+
+    private func openOutside(_ address: URL) {
+        UIApplication.shared.open(address) { [weak self] opened in
+            guard let self, !opened else { return }
+            showMessage(String(localized: "No application can open this link"), in: self)
+        }
+    }
+
+    private func confirm(_ address: URL) {
+        let scheme = (address.scheme ?? "").lowercased() + ":"
+        let alert = UIAlertController(title: String(localized: "Allow this document to open “\(scheme)”?"),
+                                      message: address.absoluteString, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Allow"), style: .default) { [weak self] _ in self?.openOutside(address) })
+        alert.addAction(UIAlertAction(title: String(localized: "Always Allow"), style: .default) { [weak self] _ in
+            ExternalLinkPolicy.remember(address, defaults: .standard)
+            self?.openOutside(address)
+        })
+        present(alert, animated: true)
     }
 
     private func openFile(_ file: URL, then open: () -> Void) {
