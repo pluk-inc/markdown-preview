@@ -168,7 +168,7 @@ The macOS and the Linux app have their own versions and changelogs: `macos/Versi
 
 To prepare a release PR, start from latest `main`, update both `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `macos/Version.xcconfig`, and add the matching `macos/CHANGELOG.md` entry with contributor credits. Submit these together in a ready PR; see the [release-process skill](.agents/skills/release-process/SKILL.md) for naming and validation.
 
-Two ways publish a prepared release. On GitHub, push the tag `vX.Y.Z` on the merged release commit, and approve the run of [`macos-release.yml`](.github/workflows/macos-release.yml). A run that you start by hand makes a draft that readers do not get.
+Two ways publish a prepared release. On GitHub, push the tag `vX.Y.Z` on the merged release commit, and approve the run of [`macos-release.yml`](.github/workflows/macos-release.yml). A run that you start by hand only checks the signing keys; with its `draft` option, it also makes a draft that readers do not get, for a build that is not published yet.
 
 On a Mac, run the following from a clean working tree. This builds, notarizes, uploads, tags, and publishes the release:
 

@@ -11,6 +11,11 @@ on:
     tags:
       - v*
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Also build the app and send it to Amore as a draft
+        type: boolean
+        default: false
 
 concurrency:
   group: macos-release-${{ github.event.pull_request.number || 'publish' }}
@@ -70,6 +75,7 @@ jobs:
     timeout-minutes: 90
     env:
       BUNDLE_ID: sh.pluk.md-preview
+      CODESIGN_IDENTITY: "Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)"
       SENTRY_CLI: 3.8.4
       SENTRY_CLI_SHA256: b13d1efc827ba06b202e539c44e3ba3633b9b3f028e415de3392f320225ed91b
     steps:
@@ -96,12 +102,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Select Xcode and get its Metal compiler
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+
+      - name: Check that the keys belong to this app
+        env:
+          ASC_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+          ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          DEV_ID_CERT_P12: ${{ secrets.DEV_ID_CERT_P12 }}
+          DEV_ID_CERT_PASSWORD: ${{ secrets.DEV_ID_CERT_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: macos/scripts/check-release-keys
+
+      - name: Get the Metal compiler of Xcode
+        if: github.event_name == 'push' || inputs.draft
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.3.app
           xcodebuild -downloadComponent MetalToolchain
 
       - name: Install Odin and sentry-cli
+        if: github.event_name == 'push' || inputs.draft
         run: |
           brew install odin
           odin version
@@ -110,6 +130,7 @@ jobs:
           install -m 755 /tmp/sentry-cli /opt/homebrew/bin/sentry-cli
 
       - name: Write the tokens that the build reads from files
+        if: github.event_name == 'push' || inputs.draft
         env:
           POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -119,6 +140,7 @@ jobs:
           printf '[auth]\ntoken=%s\n' "$SENTRY_AUTH_TOKEN" > ~/.sentryclirc
 
       - name: Read the release notes
+        if: github.event_name == 'push' || inputs.draft
         id: notes
         run: |
           macos/scripts/release-info "v${{ needs.check.outputs.version }}" /tmp/release
@@ -126,6 +148,7 @@ jobs:
           { echo "text<<$mark"; cat /tmp/release/notes.md; echo "$mark"; } >> "$GITHUB_OUTPUT"
 
       - name: Build, sign, notarize, and send the app to Amore
+        if: github.event_name == 'push' || inputs.draft
         id: amore
         uses: AmoreComputer/release-action@b33f4a19fe9da3c40229fdd7b96b95a1667f8970
         with:
@@ -138,7 +161,7 @@ jobs:
           channel: ${{ contains(needs.check.outputs.version, '-') && 'beta' || '' }}
           draft: ${{ github.event_name != 'push' }}
           cache: false
-          codesign-identity: "Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)"
+          codesign-identity: ${{ env.CODESIGN_IDENTITY }}
           dev-id-cert-p12: ${{ secrets.DEV_ID_CERT_P12 }}
           dev-id-cert-password: ${{ secrets.DEV_ID_CERT_PASSWORD }}
           sparkle-private-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -148,6 +171,7 @@ jobs:
           amore-token: ${{ secrets.AMORE_TOKEN }}
 
       - name: Download the DMG
+        if: github.event_name == 'push' || inputs.draft
         env:
           URL: ${{ steps.amore.outputs.download-url }}
         run: |
@@ -155,12 +179,14 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o /tmp/dmg/Markdown-Preview.dmg "$URL"
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' || inputs.draft
         with:
           name: dmg
           path: /tmp/dmg/Markdown-Preview.dmg
           if-no-files-found: error
 
       - name: Check the app in the DMG
+        if: github.event_name == 'push' || inputs.draft
         env:
           VERSION: ${{ needs.check.outputs.version }}
           BUILD: ${{ needs.check.outputs.build }}

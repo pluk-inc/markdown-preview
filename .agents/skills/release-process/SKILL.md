@@ -72,7 +72,8 @@ A release published with `--draft` or `--skip-github` has no GitHub release, so 
 
 **Until a draft run has made a DMG that a person installed and checked, publish with `macos/scripts/release.sh`.** Remove this paragraph after the first release from GitHub.
 
-- **Draft**: start the workflow by hand on `main` (`gh workflow run macos-release.yml`). It signs, notarizes, and uploads the version of `macos/Version.xcconfig` as an Amore draft, and attaches the DMG to the run. Readers do not get it.
+- **Check the keys**: start the workflow by hand on `main` (`gh workflow run macos-release.yml`). It stops after `macos/scripts/check-release-keys`, which also runs before each build: the update key belongs to `SUPublicEDKey`, the certificate opens, has not expired, and Apple confirms it, and Apple's notary service accepts the API key. Do this after a secret changes.
+- **Draft**: the same with `-f draft=true`, and only for a build number that is not published: Amore's download address has the version and the build in it, so a draft of a published build could replace the live DMG. It signs, notarizes, and uploads the version of `macos/Version.xcconfig` as an Amore draft, and attaches the DMG to the run. Readers do not get it.
 - **Publish**, when that is requested and the release PR is merged: tag that commit `vX.Y.Z` and push the tag. **Pushing the tag publishes**, after the maintainer approves the run in the environment `macos-release`. Never approve it for them.
 
 The run stops if the tag, `macos/Version.xcconfig`, and `macos/CHANGELOG.md` do not agree, or if the tag is not on `main`. It publishes nothing if the build number is already in the live update feed: `macos/scripts/release.sh` pushes the same tag after it publishes, and starts the workflow too. A version with a `-` goes to the beta channel and is a GitHub pre-release. The check of the app in the DMG comes after Amore has the release, so a failure there on a tag means a rollback, not a retry.
