@@ -1999,7 +1999,6 @@ mdcore_end_undo_group :: proc "c" (handle: rawptr) {
 	history.seal(&ctx.history)
 }
 
-// See the header.
 @(export)
 mdcore_set_undo_gap :: proc "c" (handle: rawptr, seconds: f64) {
 	context = base.core_context()

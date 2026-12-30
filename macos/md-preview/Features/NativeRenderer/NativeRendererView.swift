@@ -1510,7 +1510,7 @@ final class NativeRendererView: NSView {
     func selectSource(from: Int, to: Int) {
         guard isEditable, hasCaret else { return }
         finishLoading()
-        guard mdcore_select_range(ctx, from, to) else { return }
+        guard mdcore_select_range(ctx, from, to, false) else { return }
         caretWasSet()
         caretDidMove()
         updateCaretIndicator()

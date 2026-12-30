@@ -2732,3 +2732,8 @@ not rewrite the history.
   app itself comes in `ios/`.
 - **2026-12-30** — The iOS app in `ios/` shows a document with the core:
   scroll, light and dark, diagrams, math (`ios/AGENTS.md`).
+- **2026-12-31** — Text input of iOS on the source of the document. New calls:
+  `mdcore_source_move`, and `mdcore_set_undo_gap`: the wait that starts a new
+  step of Undo is 0.8 s there, because the keys of a screen come slower than the
+  0.3 s of a hardware keyboard. `mdcore_source_at` and `mdcore_select_range`
+  have the side of a line that wraps.

@@ -82,7 +82,6 @@ History :: struct {
 	in_command: bool, // the command has a step
 	// The next command starts a group: the caret went to another place.
 	sealed:     bool,
-	// The wait that starts a group, in place of GAP; 0 for GAP.
 	gap:        f64,
 }
 
