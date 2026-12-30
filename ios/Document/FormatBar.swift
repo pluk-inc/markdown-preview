@@ -32,6 +32,7 @@ final class FormatBar: UIView {
         glass.clipsToBounds = true
         scroll.showsHorizontalScrollIndicator = false
         addSubview(glass)
+        addInteraction(UILargeContentViewerInteraction())
         glass.contentView.addSubview(scroll)
         row.distribution = .fillEqually
         scroll.addSubview(row)
