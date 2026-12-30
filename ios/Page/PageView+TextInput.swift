@@ -476,7 +476,7 @@ extension PageView: UITextInput {
     }
 
     private func edit(_ change: () -> Void) {
-        guard !isLocked else { return }
+        guard isEditing, !isLocked else { return }
         characterToDelete = nil
         lineGoal = nil
         let revision = mdcore_source_revision(core)
@@ -541,7 +541,10 @@ extension PageView: UITextInput {
     override var undoManager: UndoManager? { isEditing ? coreUndoManager : super.undoManager }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        guard isEditing else { return super.canPerformAction(action, withSender: sender) }
+        switch action {
+        case #selector(cut(_:)), #selector(paste(_:)), #selector(select(_:)): guard isEditing else { return false }
+        default: break
+        }
         switch action {
         case #selector(copy(_:)), #selector(cut(_:)): return mdcore_has_selection(core)
         case #selector(paste(_:)): return UIPasteboard.general.hasStrings
@@ -553,7 +556,7 @@ extension PageView: UITextInput {
 
     override func copy(_ sender: Any?) {
         var length = 0
-        guard let bytes = mdcore_selection_source(core, &length), length > 0 else { return }
+        guard let bytes = isEditing ? mdcore_selection_source(core, &length) : mdcore_selection_reader_copy(core, &length), length > 0 else { return }
         UIPasteboard.general.string = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
     }
 

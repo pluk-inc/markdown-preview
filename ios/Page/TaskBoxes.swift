@@ -2,11 +2,20 @@ import MDCore
 import UIKit
 
 final class TaskBoxes {
+    private final class Box: UIButton {
+        static let reach: CGFloat = 10
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            bounds.insetBy(dx: -Self.reach, dy: -Self.reach).contains(point)
+        }
+    }
+
+    var toggled: ((Int, Bool) -> Void)?
+
     private let core: UnsafeMutableRawPointer
     private var buffer = [mdcore_task](repeating: mdcore_task(), count: 32)
-    private var shown: [Int: UIImageView] = [:]
-    private var spare: [UIImageView] = []
-    private var covered: (range: ClosedRange<CGFloat>, revision: Int, x: CGFloat)?
+    private var shown: [Int: Box] = [:]
+    private var spare: [Box] = []
 
     private static let empty = UIImage(systemName: "circle")
     private static let checked = UIImage(systemName: "checkmark.circle.fill")
@@ -15,13 +24,7 @@ final class TaskBoxes {
         self.core = core
     }
 
-    func update(in page: UIScrollView, x: CGFloat, revision: Int) {
-        let height = page.bounds.height, y = page.contentOffset.y
-        if let covered, covered.revision == revision, covered.x == x,
-           covered.range.contains(y - height / 4), covered.range.contains(y + height * 1.25) { return }
-        let range = (y - height)...(y + height * 2)
-        covered = (range, revision, x)
-
+    func update(in page: UIScrollView, x: CGFloat, range: ClosedRange<CGFloat>) {
         var count = mdcore_tasks(core, range.lowerBound, range.upperBound, &buffer, buffer.count)
         if count > buffer.count {
             buffer = [mdcore_task](repeating: mdcore_task(), count: count)
@@ -35,17 +38,25 @@ final class TaskBoxes {
             shown[line] = nil
         }
         for task in tasks {
-            let box = shown[task.line] ?? spare.popLast() ?? {
-                let box = UIImageView()
-                box.contentMode = .scaleAspectFit
-                page.addSubview(box)
-                return box
-            }()
+            let box = shown[task.line] ?? spare.popLast() ?? makeBox(in: page)
             shown[task.line] = box
+            box.tag = task.line
             box.isHidden = false
-            box.image = task.checked ? Self.checked : Self.empty
+            box.isSelected = task.checked
             box.tintColor = task.checked ? .tintColor : .tertiaryLabel
             box.frame = CGRect(x: x + task.x, y: task.y, width: task.size, height: task.size)
         }
+    }
+
+    private func makeBox(in page: UIScrollView) -> Box {
+        let box = Box(type: .custom)
+        box.setBackgroundImage(Self.empty, for: .normal)
+        box.setBackgroundImage(Self.checked, for: .selected)
+        box.accessibilityLabel = String(localized: "Checkbox")
+        box.addAction(UIAction { [weak self, weak box] _ in
+            if let box { self?.toggled?(box.tag, !box.isSelected) }
+        }, for: .touchUpInside)
+        page.addSubview(box)
+        return box
     }
 }

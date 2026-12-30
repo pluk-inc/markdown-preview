@@ -1861,11 +1861,12 @@ bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, lon
 // the bytes that a copy in Edit Mode takes (mdcore_selection_source), so
 // bold text that is all selected comes with its "**", and a range that
 // mdcore_select_range set can read back other. A caret is an empty range
-// at it. No side effect. False for no caret.
+// at it. No side effect. False for no caret and no selection.
 bool mdcore_selection_range(void *ctx, long *from, long *to);
 // Selects a range of the source, with the caret at `to`, which can be
 // before `from`; an empty range puts the caret there. The marks of the source at the caret show, as
-// after a move of the caret. False for no caret (Read mode) and for a
+// after a move of the caret. With no caret (Read mode) it selects the text
+// of the range, and an empty range ends the selection. False for a
 // range that is not in the source: nothing changes then. `upstream`: the
 // caret is at the end of a line that wraps there, not at the start of the
 // next one, which has the same offset.

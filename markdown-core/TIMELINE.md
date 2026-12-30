@@ -2737,3 +2737,5 @@ not rewrite the history.
   step of Undo is 0.8 s there, because the keys of a screen come slower than the
   0.3 s of a hardware keyboard. `mdcore_source_at` and `mdcore_select_range`
   have the side of a line that wraps.
+- **2026-12-31** — `mdcore_select_range` and `mdcore_selection_range` work with
+  no caret too: iOS selects text in Read mode through them.

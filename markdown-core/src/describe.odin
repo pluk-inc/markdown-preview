@@ -444,9 +444,6 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 		from^, to^ = c.long(first), c.long(last)
 		return true
 	}
-	if ctx.caret < 0 {
-		return false
-	}
 	// The bytes that a copy takes (`document.copy_range`): a client hears
 	// the source of the text that shows as selected, with the marks of an
 	// element or a block that is all in it.
@@ -455,6 +452,9 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 		if from, to, copied := document.copy_range(&ctx.doc, start, end); copied {
 			first, last = from, to
 		}
+	}
+	if first < 0 {
+		return false
 	}
 	from^, to^ = c.long(first), c.long(last)
 	return true
@@ -481,12 +481,21 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long, upstream: boo
 		ctx.caret_upstream = upstream
 		return true
 	}
-	if ctx.caret < 0 || ctx.doc.count == 0 {
+	if ctx.doc.count == 0 {
 		return false
+	}
+	hold(ctx)
+	if ctx.caret < 0 {
+		ctx.selection = {}
+		if from != to {
+			ctx.selection = {anchor = source_address(ctx, int(from)), focus = source_address(ctx, int(to)), active = true}
+		}
+		front_rows_end(ctx)
+		show_selection(ctx)
+		return true
 	}
 	// A move of the caret: typing after it is a step of Undo of its own.
 	history.seal(&ctx.history)
-	hold(ctx)
 	select_held(ctx, int(from), int(to))
 	ctx.caret_upstream = upstream
 	return true
