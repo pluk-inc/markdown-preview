@@ -7,7 +7,7 @@ struct PageHeading {
 }
 
 final class PageView: UIScrollView {
-    private let core: UnsafeMutableRawPointer
+    let core: UnsafeMutableRawPointer
     private let loop: RenderLoop
     private let canvas = PageCanvas()
     private let tasks: TaskBoxes
@@ -19,6 +19,7 @@ final class PageView: UIScrollView {
     }
 
     private static let headingRoom: CGFloat = 8
+    private static let caretRoom: CGFloat = 16
     private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
@@ -27,6 +28,30 @@ final class PageView: UIScrollView {
     private var styleIsStale = true
     private var isInBackground = false
     private var layoutRevision = 0
+
+    weak var inputDelegate: UITextInputDelegate?
+    lazy var tokenizer: UITextInputTokenizer = PageTokenizer(page: self)
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    var markedText: MarkedText?
+    var characterToDelete: SourceRange?
+    private(set) lazy var coreUndoManager = {
+        let manager = CoreUndoManager()
+        manager.page = self
+        return manager
+    }()
+    var autocapitalizationType: UITextAutocapitalizationType = .sentences
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
+    private let textInteraction = UITextInteraction(for: .editable)
+    private var keyboardHeight: CGFloat = 0
+
+    private(set) var isEditing = false {
+        didSet {
+            guard isEditing != oldValue else { return }
+            styleIsStale = true
+            setNeedsLayout()
+        }
+    }
 
     init() {
         let layer = canvas.metalLayer
@@ -51,6 +76,8 @@ final class PageView: UIScrollView {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(didEnterBackground),
                            name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardWillChange),
+                           name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(willEnterForeground),
                            name: UIApplication.willEnterForegroundNotification, object: nil)
     }
@@ -109,6 +136,65 @@ final class PageView: UIScrollView {
         setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: true)
     }
 
+    var pageX: CGFloat { canvas.frame.minX }
+
+    override var canBecomeFirstResponder: Bool { isEditing }
+
+    func beginEditing() {
+        guard hasDocument, !isEditing else { return }
+        isEditing = true
+        layoutIfNeeded()
+        mdcore_caret_show(core, false)
+        let top = contentOffset.y + safeAreaInsets.top
+        mdcore_caret_set_in(core, top, max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom))
+        textInteraction.textInput = self
+        addInteraction(textInteraction)
+        becomeFirstResponder()
+        caretDidMove(toldBySystem: false)
+    }
+
+    func endEditing() {
+        guard isEditing else { return }
+        markedText = nil
+        resignFirstResponder()
+        removeInteraction(textInteraction)
+        mdcore_caret_clear(core)
+        isEditing = false
+    }
+
+    func caretDidMove(toldBySystem: Bool) {
+        updatePageArea()
+        loop.requestFrame(at: contentOffset.y)
+        if !toldBySystem {
+            inputDelegate?.selectionWillChange(self)
+            inputDelegate?.selectionDidChange(self)
+        }
+        for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
+        if !isTracking { keepCaretInView() }
+    }
+
+    private func keepCaretInView() {
+        var x = 0.0, y = 0.0, height = 0.0
+        guard mdcore_caret_rect(core, &x, &y, &height) else { return }
+        let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
+        let bottom = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
+        var target = contentOffset.y
+        if y < top { target -= top - y } else if y + height > bottom { target += y + height - bottom }
+        target = min(max(target, offsetRange.lowerBound), offsetRange.upperBound)
+        if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
+    }
+
+    private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight) }
+
+    @objc private func keyboardWillChange(_ notification: Notification) {
+        guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let inWindow = window.convert(frame, from: window.screen.coordinateSpace)
+        let bottom = superview.map { $0.convert(self.frame, to: window).maxY } ?? window.bounds.maxY
+        keyboardHeight = max(0, bottom - inWindow.minY)
+        updatePageArea()
+        if isEditing { keepCaretInView() }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard hasDocument, !isInBackground, window != nil, bounds.width > 0, bounds.height > 0 else { return }
@@ -138,7 +224,7 @@ final class PageView: UIScrollView {
         geometry = next
         if styleIsStale {
             styleIsStale = false
-            let style = PageStyle(traits: traitCollection)
+            let style = PageStyle(traits: traitCollection, isEditing: isEditing)
             style.apply(to: core)
             backgroundColor = style.pageColor
         }
@@ -177,8 +263,11 @@ final class PageView: UIScrollView {
     private func updatePageArea() {
         var top = 0.0, height = 0.0
         layoutRevision = mdcore_page_area(core, &top, &height)
-        let insets = UIEdgeInsets(top: safeAreaInsets.top - top, left: 0, bottom: safeAreaInsets.bottom, right: 0)
-        if contentInset != insets { contentInset = insets }
+        let insets = UIEdgeInsets(top: safeAreaInsets.top - top, left: 0, bottom: bottomInset, right: 0)
+        if contentInset != insets {
+            contentInset = insets
+            verticalScrollIndicatorInsets.bottom = bottomInset - safeAreaInsets.bottom
+        }
         let size = CGSize(width: 0, height: top + height)
         if contentSize != size { contentSize = size }
         tasks.update(in: self, x: canvas.frame.minX, revision: layoutRevision)

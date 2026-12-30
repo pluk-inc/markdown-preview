@@ -26,7 +26,16 @@ you make a signed Release build.
   the center with its menu, and More at the top; two groups of glass buttons
   at the bottom. The outline button is in the bottom bar, not at the top left
   as in Preview, and the group at the right is Info, Share, Find (maintainer,
-  2026-12-31). The place of Edit is not decided.
+  2026-12-31). Edit is beside the outline button, as a plain pencil: the one
+  with a square reads as "new document".
+- No Undo and Redo buttons (maintainer, 2026-12-31): `CoreUndoManager` gives
+  the history of the core to the gestures and keys of the system.
+- `PageTokenizer` gives the lines of the layout. With the tokenizer of the
+  system, a tap after the end of a line goes to the next block.
+- `SourcePosition` and `SourceRange` need `isEqual`: UIKit compares them, and
+  walks to the end of the document without it. UIKit selects a character
+  before it deletes it; `characterToDelete` holds that selection back, so the
+  core makes its own delete and Undo takes back the whole run.
 - Files of the Mac app that use only Foundation are in the target by
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is

@@ -12,6 +12,11 @@ final class DocumentViewController: UIViewController {
         title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"))
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"), menu: samplesMenu())
+    private lazy var editItem = UIBarButtonItem(
+        title: String(localized: "Edit"), image: UIImage(systemName: "pencil"),
+        primaryAction: UIAction { [weak self] _ in self?.setEditing(true, animated: true) })
+    private lazy var doneItem = UIBarButtonItem(
+        systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
     private lazy var infoItem = UIBarButtonItem(
         title: String(localized: "Info"), image: UIImage(systemName: "info"),
         primaryAction: UIAction { [weak self] _ in self?.showInfo() })
@@ -26,11 +31,11 @@ final class DocumentViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.leftBarButtonItem = backItem
-        navigationItem.rightBarButtonItem = moreItem
+        updateBar()
         navigationItem.titleMenuProvider = { [weak self] suggested in
             UIMenu(children: suggested + (self?.titleActions ?? []))
         }
-        toolbarItems = [outlineItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
         for item in [backItem, findItem] { item.isEnabled = false }
 
         let name = UserDefaults.standard.string(forKey: "sample") ?? "full"
@@ -40,6 +45,18 @@ final class DocumentViewController: UIViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         navigationController?.setToolbarHidden(false, animated: false)
+    }
+
+    override func setEditing(_ editing: Bool, animated: Bool) {
+        super.setEditing(editing, animated: animated)
+        updateBar()
+        navigationController?.setToolbarHidden(editing, animated: animated)
+        if editing { pageView.beginEditing() } else { pageView.endEditing() }
+        outlineItem.isEnabled = !pageView.headings.isEmpty
+    }
+
+    private func updateBar() {
+        navigationItem.rightBarButtonItems = isEditing ? [doneItem] : [moreItem]
     }
 
     private var titleActions: [UIAction] {
@@ -59,6 +76,7 @@ final class DocumentViewController: UIViewController {
 
     private func show(_ url: URL) {
         guard let markdown = try? Data(contentsOf: url) else { return }
+        setEditing(false, animated: false)
         fileURL = url
         navigationItem.title = url.deletingPathExtension().lastPathComponent
         pageView.open(markdown)
