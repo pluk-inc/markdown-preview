@@ -24,7 +24,8 @@ you make a signed Release build.
 ## Decisions
 
 - Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
-  a bar of actions above the keyboard. Only the Edit button starts Edit Mode.
+  a bar of actions above the keyboard. Only the Edit button starts Edit Mode, and a
+  new document opens in it.
 - The bars of the document screen are like those of Preview: back, the title in
   the center with its menu, and More at the top; two groups of glass buttons
   at the bottom. The outline button is in the bottom bar, not at the top left
@@ -60,9 +61,13 @@ you make a signed Release build.
 - The launch screen, the browser, Recents and Rename are the system's:
   `UIDocumentViewController` with its `launchOptions`. Give it a browser of our
   own: with the one that it makes, the delegate gets no call.
-- `UIDocument` asks for the contents on its own queue when it saves. A document
-  takes its text from the page when it closes, so a late save does not write
-  the text of the next file.
+- `UIDocument` asks for the contents on the main queue or on another one when it
+  saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
+  its text from the page before the next one shows (`leavePage`), so a late save
+  does not write the text of the next file. The text is saved before the close,
+  because a document whose save fails in `close` is closed all the same.
+- No edit is possible while the file is read again (`isLocked`): the text of the
+  file would take its place.
 - `UIDocument` does not see a write that came while the app was in the
   background without file coordination; `readOutsideChange` looks at the date.
 

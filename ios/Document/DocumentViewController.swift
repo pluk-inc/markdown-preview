@@ -4,6 +4,7 @@ import UIKit
 final class DocumentViewController: UIDocumentViewController {
     private let pageView = PageView()
     private var startsEditing = false
+    private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
     private lazy var outlineItem = item(outlineAction())
@@ -57,23 +58,29 @@ final class DocumentViewController: UIDocumentViewController {
     override func documentDidOpen() {
         super.documentDidOpen()
         guard let document = document as? MarkdownDocument else { return }
+        shownDocument?.leavePage()
+        shownDocument = document
         document.show(in: pageView)
         setEditing(startsEditing, animated: true)
         startsEditing = false
     }
 
     func open(_ url: URL, startsEditing: Bool = false) {
-        document?.close()
         setEditing(false, animated: false)
-        self.startsEditing = startsEditing
-        document = MarkdownDocument(fileURL: url)
+        Task {
+            if isOpen {
+                guard await savesDocument() else { return }
+                await document?.close()
+            }
+            self.startsEditing = startsEditing
+            document = MarkdownDocument(fileURL: url)
+        }
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
         updateBar(animated: animated)
         if editing { pageView.beginEditing() } else { pageView.endEditing() }
-        outlineItem.isEnabled = pageView.hasHeadings
     }
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
@@ -95,7 +102,10 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func updateEditingItems() {
-        guard isEditing else { return }
+        guard isEditing else {
+            outlineItem.isEnabled = pageView.hasHeadings
+            return
+        }
         formatBar.update()
         let isHidden = !pageView.coreUndoManager.canUndo
         if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
@@ -145,12 +155,14 @@ final class DocumentViewController: UIDocumentViewController {
     private func share(from item: UIBarButtonItem) {
         guard let document else { return }
         Task {
-            if await document.autosave() {
-                share(document.fileURL, from: item)
-            } else {
-                showError(CocoaError(.fileWriteUnknown), in: self)
-            }
+            if await savesDocument() { share(document.fileURL, from: item) }
         }
+    }
+
+    private func savesDocument() async -> Bool {
+        guard let document, await !document.autosave() else { return true }
+        showError((document as? MarkdownDocument)?.lastError ?? CocoaError(.fileWriteUnknown), in: self)
+        return false
     }
 
     private func share(_ url: URL, from item: UIBarButtonItem) {

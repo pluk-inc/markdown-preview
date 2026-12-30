@@ -1,15 +1,32 @@
 import UIKit
 
 final class MarkdownDocument: UIDocument {
-    private var stored = Data()
-    private weak var page: PageView?
+    @MainActor
+    private final class Content {
+        var stored = Data()
+        weak var page: PageView?
+
+        nonisolated init() {}
+    }
+
+    private let content = Content()
+    private(set) var lastError: Error?
 
     @MainActor
     func show(in page: PageView) {
-        self.page = page
-        page.open(stored)
-        stored = Data()
+        content.page = page
+        page.isLocked = false
+        page.open(content.stored)
+        content.stored = Data()
         page.sourceDidChange = { [weak self] in self?.updateChangeCount(.done) }
+    }
+
+    @MainActor
+    func leavePage() {
+        guard let page = content.page else { return }
+        content.stored = page.sourceData
+        page.sourceDidChange = nil
+        content.page = nil
     }
 
     @MainActor
@@ -19,29 +36,30 @@ final class MarkdownDocument: UIDocument {
         revert(toContentsOf: fileURL)
     }
 
-    override func close(completionHandler: (@Sendable (Bool) -> Void)? = nil) {
-        if let page {
-            stored = Self.onMain {
-                page.sourceDidChange = nil
-                return page.sourceData
-            }
-            self.page = nil
-        }
-        super.close(completionHandler: completionHandler)
-    }
-
     override func contents(forType typeName: String) throws -> Any {
-        let page = page
-        return Self.onMain { page?.sourceData } ?? stored
+        let content = content
+        return Self.onMain { content.page?.sourceData ?? content.stored }
     }
 
     override func load(fromContents contents: Any, ofType typeName: String?) throws {
         guard let data = contents as? Data, String(validating: data, as: UTF8.self) != nil else { throw CocoaError(.fileReadCorruptFile) }
-        guard let page else {
-            stored = data
-            return
+        let content = content
+        Self.onMain {
+            if let page = content.page { page.replaceSource(data) } else { content.stored = data }
         }
-        Self.onMain { page.replaceSource(data) }
+    }
+
+    override func disableEditing() { lockPage(true) }
+    override func enableEditing() { lockPage(false) }
+
+    private func lockPage(_ isLocked: Bool) {
+        let content = content
+        Self.onMain { content.page?.isLocked = isLocked }
+    }
+
+    override func handleError(_ error: Error, userInteractionPermitted: Bool) {
+        lastError = error
+        super.handleError(error, userInteractionPermitted: userInteractionPermitted)
     }
 
     private static func onMain<T: Sendable>(_ body: @MainActor @Sendable () -> T) -> T {

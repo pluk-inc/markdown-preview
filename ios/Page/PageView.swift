@@ -52,6 +52,7 @@ final class PageView: UIScrollView {
     private var keyboardHeight: CGFloat = 0
 
     private(set) var isEditing = false
+    var isLocked = false
 
     init() {
         let layer = canvas.metalLayer
