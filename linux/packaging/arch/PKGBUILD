@@ -32,7 +32,7 @@ build() {
 }
 
 check() {
-  ctest --test-dir build --output-on-failure
+  ctest -j8 --test-dir build --output-on-failure
 }
 
 package() {

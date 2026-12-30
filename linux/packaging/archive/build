@@ -37,7 +37,7 @@ export PATH="$work/odin:$PATH"
 cmake -S "$repository/linux" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt" \
     -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' -DPACKAGE_KIND=archive
 cmake --build "$work/build" -j"$(nproc)"
-LD_LIBRARY_PATH="$qt/lib" ctest --test-dir "$work/build" --output-on-failure --no-tests=error
+LD_LIBRARY_PATH="$qt/lib" ctest -j8 --test-dir "$work/build" --output-on-failure --no-tests=error
 
 app="$work/markdown-preview"
 rm -rf "$app"

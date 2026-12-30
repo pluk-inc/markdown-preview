@@ -20,6 +20,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  MDCORE_SEPARATE_MODULES: ${{ github.event_name == 'pull_request' && '1' || '' }}
+
 jobs:
   check:
     name: linux version
@@ -101,6 +104,12 @@ jobs:
             printf '%s\n' "$POSTHOG_PROJECT_TOKEN" > linux/posthog-token
           fi
 
+      - name: Build the core of a pull request the fast way
+        if: github.event_name == 'pull_request'
+        run: |
+          sed -i 's|^    build-environment:$|&\n      - MDCORE_SEPARATE_MODULES: "1"|' snap/snapcraft.yaml
+          grep -A1 '^    build-environment:$' snap/snapcraft.yaml | grep MDCORE_SEPARATE_MODULES
+
       - name: Build the snap
         id: build
         uses: canonical/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79
@@ -153,7 +162,7 @@ jobs:
           POSTHOG_PROJECT_TOKEN: ${{ github.ref_type == 'tag' && secrets.POSTHOG_PROJECT_TOKEN || '' }}
         run: |
           mkdir /tmp/work /tmp/pages
-          docker run --rm -e POSTHOG_PROJECT_TOKEN -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 \
+          docker run --rm -e POSTHOG_PROJECT_TOKEN -e MDCORE_SEPARATE_MODULES -v "$PWD:/source:ro" -v /tmp/work:/work ubuntu:24.04 \
             /source/linux/packaging/archive/build /work
 
       - uses: actions/upload-artifact@v7

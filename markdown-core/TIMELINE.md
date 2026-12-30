@@ -2723,3 +2723,6 @@ not rewrite the history.
 - **2026-12-30** — The Mac tests and the app build also run on Blacksmith
   (`.github/workflows/macos.yml`). With the packages and the core from a
   cache, the app build job took 89 s in place of 294 to 410 s.
+- **2026-12-30** — The Linux jobs of a pull request compile each package of
+  the core on its own (`MDCORE_SEPARATE_MODULES`): 5 s, not 114 s, on a Mac.
+  The compile used one processor, so a larger machine did not help.
