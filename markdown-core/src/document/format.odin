@@ -679,7 +679,8 @@ heading_mark :: proc(level: int) -> string {
 // the start of the text of each line that the range has a part of: the
 // other lines stay a paragraph.
 //
-// False, with no edit: a block that is no heading and no paragraph, a
+// False, with no edit: a block that is no heading and no paragraph, the
+// text of a task (the parser reads no heading after its mark), a
 // block that has the level, and a later line of a paragraph that would
 // leave its quote or its list item as a heading.
 heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int, from, to: int, allocator := context.allocator) -> (edit: Edit, from_after, to_after: int, ok: bool) {
@@ -692,7 +693,7 @@ heading_edit :: proc(doc: ^Document, block: int, lines: []Text_Line, level: int,
 	first := lines[0]
 	switch {
 	case b.kind == .Paragraph:
-		if level == 0 {
+		if level == 0 || b.task_mark != 0 {
 			return
 		}
 		for line, i in lines {

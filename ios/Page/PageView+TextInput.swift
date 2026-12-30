@@ -507,15 +507,15 @@ extension PageView: UITextInput {
 
     func insertTable() {
         format { core in
-            withBytes(String(localized: "Column 1")) { first, firstCount in
-                withBytes(String(localized: "Column 2")) { mdcore_insert_table(core, first, firstCount, $0, $1) }
+            withBytes(String(localized: "Column \(1)")) { first, firstCount in
+                withBytes(String(localized: "Column \(2)")) { mdcore_insert_table(core, first, firstCount, $0, $1) }
             }
         }
     }
 
     var linkSelection: (text: String, range: SourceRange)? {
         var from = 0, to = 0, length = 0
-        let bytes = mdcore_link_selection(core, false, &from, &to, &length)
+        let bytes = mdcore_link_selection(core, true, &from, &to, &length)
         guard from >= 0 else { return nil }
         let text = String(decoding: UnsafeRawBufferPointer(start: bytes, count: bytes == nil ? 0 : length), as: UTF8.self)
         return (text, SourceRange(from, to))
