@@ -3,6 +3,7 @@ import UIKit
 
 final class DocumentViewController: UIDocumentViewController {
     private let pageView = PageView()
+    private var opening: Task<Void, Never>?
     private var startsEditing = false
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
@@ -67,7 +68,9 @@ final class DocumentViewController: UIDocumentViewController {
 
     func open(_ url: URL, startsEditing: Bool = false) {
         setEditing(false, animated: false)
-        Task {
+        let previous = opening
+        opening = Task {
+            await previous?.value
             if isOpen {
                 guard await savesDocument() else { return }
                 await document?.close()
