@@ -163,6 +163,22 @@ extension PageView: UITextInput {
         }
     }
 
+    private func character(from offset: Int, isForward: Bool) -> Int? {
+        withSource { source in
+            var reach = 32
+            while true {
+                let from = isForward ? offset : max(0, offset - reach), to = isForward ? min(source.count, offset + reach) : offset
+                guard from < to, to <= source.count else { return nil }
+                var start = from
+                if !isForward { while start < to, start > 0, source[start] & 0xc0 == 0x80 { start += 1 } }
+                let text = String(decoding: source[start..<to], as: UTF8.self)
+                let length = isForward ? text.prefix(1).utf8.count : text.suffix(1).utf8.count
+                if length < (to - start) - 4 || (isForward ? to == source.count : from == 0) { return isForward ? offset + length : offset - length }
+                reach *= 4
+            }
+        }
+    }
+
     func text(in range: UITextRange) -> String? {
         guard let range = range as? SourceRange else { return nil }
         return withSource { source in
@@ -199,8 +215,13 @@ extension PageView: UITextInput {
 
     func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
         switch direction {
-        case .left: return self.position(from: position, offset: -offset)
-        case .right: return self.position(from: position, offset: offset)
+        case .left, .right:
+            guard var at = (position as? SourcePosition)?.offset else { return nil }
+            for _ in 0..<offset {
+                guard let next = character(from: at, isForward: direction == .right) else { return nil }
+                at = next
+            }
+            return offset == 0 ? position : SourcePosition(at)
         case .up, .down:
             guard let position = position as? SourcePosition else { return nil }
             var at = position.offset, isUpstream = position.isUpstream
@@ -306,7 +327,7 @@ extension PageView: UITextInput {
     }
 
     func characterRange(at point: CGPoint) -> UITextRange? {
-        guard let start = closestPosition(to: point), let end = position(from: start, offset: 1) else { return nil }
+        guard let start = closestPosition(to: point), let end = position(from: start, in: .right, offset: 1) else { return nil }
         return textRange(from: start, to: end)
     }
 
