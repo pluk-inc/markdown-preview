@@ -13,6 +13,17 @@ struct PageStyle {
     private static let padding: CGFloat = 20
     private static let columnWidth: CGFloat = 700
 
+    static func paper(height: CGFloat) -> PageStyle {
+        var style = PageStyle(traits: UITraitCollection {
+            $0.userInterfaceStyle = .light
+            $0.preferredContentSizeCategory = .large
+        })
+        style.style.paper = height
+        style.style.column_width = 0
+        style.style.page_padding = 0
+        return style
+    }
+
     init(traits: UITraitCollection) {
         let isDark = traits.userInterfaceStyle == .dark
         let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: Self.bodySize, compatibleWith: traits)

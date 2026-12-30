@@ -16,14 +16,16 @@ final class TaskBoxes {
     private var buffer = [mdcore_task](repeating: mdcore_task(), count: 32)
     private lazy var pool = ViewPool<Box> { [weak self] in
         let box = Box(type: .custom)
-        box.setBackgroundImage(UIImage(systemName: "circle"), for: .normal)
-        box.setBackgroundImage(UIImage(systemName: "checkmark.circle.fill"), for: .selected)
+        box.setBackgroundImage(TaskBoxes.image(checked: false), for: .normal)
+        box.setBackgroundImage(TaskBoxes.image(checked: true), for: .selected)
         box.accessibilityLabel = String(localized: "Checkbox")
         box.addAction(UIAction { [weak box] _ in
             if let box { self?.toggled?(box.tag, !box.isSelected) }
         }, for: .touchUpInside)
         return box
     }
+
+    static func image(checked: Bool) -> UIImage { UIImage(systemName: checked ? "checkmark.circle.fill" : "circle")! }
 
     init(core: UnsafeMutableRawPointer) {
         self.core = core

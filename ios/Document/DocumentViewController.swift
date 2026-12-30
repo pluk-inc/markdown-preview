@@ -21,8 +21,8 @@ final class DocumentViewController: UIDocumentViewController {
     private lazy var doneItem = UIBarButtonItem(
         systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
     private lazy var infoItem = item(infoAction())
-    private lazy var shareItem = item(shareAction())
-    private lazy var editingShareItem = item(shareAction())
+    private lazy var shareItem = shareBarItem()
+    private lazy var editingShareItem = shareBarItem()
     private lazy var undoItem = item(undoAction())
     private lazy var formatBar = FormatBar(page: pageView)
     private lazy var findItem = item(findAction())
@@ -134,7 +134,7 @@ final class DocumentViewController: UIDocumentViewController {
         navigationItem.renameDelegate = isEditing ? nil : renameDelegate
         navigationItem.titleView = isEditing ? UIView() : nil
         navigationItem.titleMenuProvider = isEditing ? nil : { [weak self] suggested in
-            UIMenu(children: suggested + (self.map { [$0.shareAction()] } ?? []))
+            UIMenu(children: suggested + (self.map { [$0.shareMenu()] } ?? []))
         }
     }
 
@@ -151,7 +151,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var moreActions: [UIMenuElement] {
         let history = pageView.coreUndoManager
         return [
-            [editAction(isOn: isEditing), infoAction(), shareAction(), findAction()],
+            [editAction(isOn: isEditing), infoAction(), shareMenu(), findAction()],
             [undoAction(isEnabled: isEditing && history.canUndo),
              action(String(localized: "Redo"), "arrow.uturn.forward", isEnabled: isEditing && history.canRedo) { page, _ in page.pageView.redo() }],
             [outlineAction(isEnabled: pageView.hasHeadings)],
@@ -181,7 +181,16 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func infoAction() -> UIAction { action(String(localized: "Info"), "info") { $0.showInfo(from: $1) } }
 
-    private func shareAction() -> UIAction { action(String(localized: "Share"), "square.and.arrow.up") { $0.share(from: $1) } }
+    private func shareMenu() -> UIMenu {
+        UIMenu(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"), children: [
+            action(String(localized: "Markdown Document"), "doc.text") { page, _ in page.shareMarkdown() },
+            action(String(localized: "PDF Document"), "doc.richtext") { page, _ in page.sharePDF() },
+        ])
+    }
+
+    private func shareBarItem() -> UIBarButtonItem {
+        UIBarButtonItem(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"), menu: shareMenu())
+    }
 
     private func undoAction(isEnabled: Bool = true) -> UIAction {
         action(String(localized: "Undo"), "arrow.uturn.backward", isEnabled: isEnabled) { page, _ in page.pageView.undo() }
@@ -189,11 +198,33 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.pageView.find(nil) } }
 
-    private func share(from item: UIBarButtonItem) {
+    private func shareMarkdown() {
         guard let document else { return }
         Task {
-            if await savesDocument() { share(document.fileURL, from: item) }
+            if await savesDocument() { share(document.fileURL) }
         }
+    }
+
+    private func sharePDF() {
+        guard let file = document?.fileURL else { return }
+        let name = file.deletingPathExtension().lastPathComponent, folder = file.deletingLastPathComponent()
+        let markdown = pageView.sourceData
+        setsShare(enabled: false)
+        Task {
+            defer { setsShare(enabled: true) }
+            do {
+                let pdf = try await DocumentPDF.data(of: markdown, name: name, folder: folder)
+                let copy = URL.temporaryDirectory.appending(path: name + ".pdf")
+                try pdf.write(to: copy)
+                share(copy)
+            } catch {
+                showError(error, in: self)
+            }
+        }
+    }
+
+    private func setsShare(enabled: Bool) {
+        for item in [shareItem, editingShareItem] { item.isEnabled = enabled }
     }
 
     private func savesDocument() async -> Bool {
@@ -202,9 +233,9 @@ final class DocumentViewController: UIDocumentViewController {
         return false
     }
 
-    private func share(_ url: URL, from item: UIBarButtonItem) {
+    private func share(_ url: URL) {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceItem = item
+        controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
         present(controller, animated: true)
     }
 
