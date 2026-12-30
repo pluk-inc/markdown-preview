@@ -149,6 +149,7 @@ run.
   | `long` | 1.1 MB | `short` 128 times. After its first copy each word and glyph is one that the caches have, so it shows the cost of size, not of new text |
   | `prose` | 1 MB | each block kind in an order and with words that do not repeat |
   | `cjk` | 290 KB | Chinese and Japanese text from 3,000 characters: new glyphs on each screen |
+  | `cjk-bold` | 290 KB | the text of `cjk` with bold text in each sentence that has punctuation at its marks and no blank after it. Only by name |
   | `table` | 190 KB | one table of 2,000 rows |
   | `paragraph` | 60 KB | one paragraph with no empty line |
   | `real` | 270 KB | three documents of this repository as they were at one commit |
@@ -5720,3 +5721,47 @@ Millions of instructions, and MB for the heap.
 | To the end: layout and first frame there | 52.4 | 64.6 |
 | All of the document laid out | 805 | 824 |
 | Heap with all of the document laid out | 8.6 | 9.5 |
+
+## Bold text that ends beside a CJK character (2026-12-30, #936)
+
+The parser looks for a CJK character at a run of two or more "*" that has
+punctuation beside it. Base `961ef6e2`, a MacBook Pro with M5 Max that had load
+from other programs, so read the instructions before the times.
+
+`core.py --documents short,long,cjk`, the cases `open`, `change`, `type`, and
+`layout`: no difference that counts. The parse, short / long / cjk: 0.089 / 5.81 /
+0.288 ms (the base 0.099 / 5.89 / 0.288), instructions +0.9 % / +0.6 % / +4.4 % (the
+last with a spread of 23 %).
+
+`app.py`, two times, since the first run marked one time: `short` to the
+committed frame, 350 to 371 ms, with the same instructions. The second run marked
+nothing.
+
+| Short / long document | Base | Change | Base, again | Change, again |
+| --- | --- | --- | --- | --- |
+| To the committed frame (ms) | 350 / 365 | 371 / 410 | 360 / 408 | 371 / 419 |
+| Instructions, 6 s after the frame (millions) | 2819 / 3288 | 2817 / 3260 | 2899 / 3323 | 2905 / 3329 |
+| Memory then (MB) | 74.2 / 94.4 | 74.8 / 94.4 | 74.2 / 94.3 | 74.4 / 94.4 |
+
+The cases `scroll`, `end`, and `select`, against `d532112d` with the same three
+documents, four runs of each build in turns: no difference that counts. The
+instructions of a scroll frame are between -0.5 % and +0.0 % of the base on long
+and cjk, and the heap after the scroll passes between -0.1 % and +0.2 % on all
+three.
+
+None of those documents has bold text beside a CJK character, so `corpus.py` has
+`cjk-bold` now: 293 KB with 2,861 of them. Against `d532112d`, four runs of each
+build in turns, the cases `open`, `change`, `type`, and `layout`. The two builds
+show another page here (bold text, and no asterisks), so only the parse compares
+the same work.
+
+| `cjk-bold` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Parse (ms) | 0.786 | 0.836 | +8.5 %, marked |
+| Layout of the first view and its frame, fonts and glyphs new (ms) | 103 | 103 | -0.2 % |
+| A change of the text in its middle (ms) | 8.19 | 8.26 | +1.3 % |
+| A typed character in the middle / at the end (CPU ms) | 0.429 / 0.792 | 0.408 / 0.826 | -6.8 % / -4.2 %, marked |
+| A typed character at a caret that a click put in the view (CPU ms) | 2.29 | 2.97 | +48.2 %, marked |
+| A step of the caret (CPU ms) | 0.422 | 0.349 | +89.5 %, marked |
+| All of the document laid out (CPU ms) | 1414 | 845 | -39.5 %, marked |
+| Heap with all of the document laid out (MB) | 49.7 | 43.2 | marked |
