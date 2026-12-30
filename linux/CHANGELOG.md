@@ -10,7 +10,6 @@ The first Markdown Preview for Linux: a fast, native reader and editor for Markd
 ### Added
 
 - **A Native Page.** Open a Markdown file and read it at the full rate of your display, with tables, callouts, footnotes, math, and colored code. The page reloads when another program changes the file ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
-- **At Home in Omarchy.** Colors, fonts, corners, and light or dark follow your Omarchy theme as you change it, and every action has a key ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
 - **Edit Mode.** Edit in the page or in its Markdown source, with undo, a formatting bar, and a warning when the file changed on the disk ([#937](https://github.com/pluk-inc/markdown-preview/pull/937)).
 - **Code Blocks.** Copy a block, wrap its lines, scroll it sideways, and pick its language from a pill at its corner ([#941](https://github.com/pluk-inc/markdown-preview/pull/941)).
 - **Tables.** Drag the edge of a column to resize it, double-click it to fit the header, and copy a whole table as Markdown from the pill above it. While editing, add, move, and delete rows and columns from the handles on its edges or the right-click menu ([#960](https://github.com/pluk-inc/markdown-preview/pull/960), [#961](https://github.com/pluk-inc/markdown-preview/pull/961)).
