@@ -39,7 +39,7 @@ Or grab the latest signed and notarized DMG from the [Releases](https://github.c
 
 ### Linux (beta)
 
-The Linux app is a **beta**, made for [Omarchy](https://omarchy.org), so expect rough edges and [report what does not work](https://github.com/pluk-inc/markdown-preview/issues). It has its own versions and [changelog](linux/CHANGELOG.md). The screenshots and features below are those of the macOS app.
+The Linux app is a **beta**, so expect rough edges and [report what does not work](https://github.com/pluk-inc/markdown-preview/issues). It has its own versions and [changelog](linux/CHANGELOG.md). The screenshots and features below are those of the macOS app.
 
 Download a package from the [Linux releases](https://github.com/pluk-inc/markdown-preview/releases?q=Linux&expanded=true), then install it from the folder it is in:
 
@@ -48,7 +48,7 @@ Download a package from the [Linux releases](https://github.com/pluk-inc/markdow
 | Omarchy, Arch (x86_64) | `.pkg.tar.zst` | `sudo pacman -U ./markdown-preview-*.pkg.tar.zst` |
 | Others with snap (x86_64, ARM64) | `.snap` for your processor | `sudo snap install --dangerous ./markdown-preview_*.snap` |
 
-`--dangerous` is what snap asks for with a file that is not from its store. The packages do not update themselves yet. On Omarchy, use the Arch package: the snap runs in a sandbox and does not follow your theme.
+`--dangerous` is what snap asks for with a file that is not from its store. The packages do not update themselves yet. On [Omarchy](https://omarchy.org) the app follows your theme, but only from the Arch package: the snap runs in a sandbox.
 
 ## Screenshots
 

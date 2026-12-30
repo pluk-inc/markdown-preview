@@ -1,9 +1,8 @@
 # Markdown Preview for Linux
 
 A Qt Quick window around the Markdown core of this repository
-(`markdown-core/`), made for Omarchy: it opens a file, scrolls it, edits it,
-follows a change of the file, and takes its colors from the Omarchy theme. It is
-a beta: the About box, the changelog, and the GitHub release say so.
+(`markdown-core/`): it opens a file, scrolls it, edits it, and follows a change
+of the file. On Omarchy it also takes its colors from the theme. It is a beta: the About box, the changelog, and the GitHub release say so.
 
 Not here yet: settings, and animated PNG pictures and SVG pictures that CSS
 animates (they show and do not move).

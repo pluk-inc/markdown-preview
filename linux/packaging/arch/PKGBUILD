@@ -2,7 +2,7 @@
 pkgname=markdown-preview
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Fast, native reader and editor for Markdown files, made for Omarchy (beta)'
+pkgdesc='Fast, native reader and editor for Markdown files (beta)'
 arch=(x86_64 aarch64)
 url='https://github.com/pluk-inc/markdown-preview'
 license=(MIT OFL-1.1)
