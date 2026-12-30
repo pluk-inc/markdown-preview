@@ -13,7 +13,7 @@ final class DocumentViewController: UIViewController {
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"), menu: samplesMenu())
     private lazy var editItem = UIBarButtonItem(
-        title: String(localized: "Edit"), image: UIImage(systemName: "pencil"),
+        title: String(localized: "Edit"), image: UIImage(systemName: "highlighter"),
         primaryAction: UIAction { [weak self] _ in self?.setEditing(true, animated: true) })
     private lazy var doneItem = UIBarButtonItem(
         systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
