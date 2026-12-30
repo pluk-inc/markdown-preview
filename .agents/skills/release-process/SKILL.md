@@ -13,13 +13,13 @@ The macOS app and the Linux app have their own version numbers, changelogs, tags
 | Changelog | `macos/CHANGELOG.md` | `linux/CHANGELOG.md` |
 | Tag | `vX.Y.Z` | `linux-vX.Y.Z` |
 | Branch and PR title | `release/X.Y.Z`, `Release X.Y.Z (N)` | `release/linux-X.Y.Z`, `Release Linux X.Y.Z` |
-| Published with | `macos/scripts/release.sh` | the steps below |
+| Published with | the tag, or `macos/scripts/release.sh` on a Mac | the tag |
 
 A change belongs in the changelog of each app whose readers notice it, in words for that app; a change in `markdown-core/` is often in both. The macOS app shows only releases whose tag starts with `v` in What's New, so never tag a Linux release `vX.Y.Z`.
 
 To prepare a Linux release PR, start from latest `main`, set X.Y.Z in `linux/CMakeLists.txt` and as `pkgver` in `linux/packaging/arch/PKGBUILD`, and give the entry in `linux/CHANGELOG.md` the heading `## [X.Y.Z] – date – title` (the first release renames `[Unreleased]`). Change nothing else, and check that the version, the heading, and the PR title agree.
 
-GitHub builds and publishes the Linux app; the macOS app is still released from a Mac. To publish Linux X.Y.Z, when that is requested and its release PR is merged, tag that commit `linux-vX.Y.Z` and push the tag. **Pushing the tag publishes.** `.github/workflows/linux-release.yml` then:
+GitHub builds and publishes the Linux app. To publish Linux X.Y.Z, when that is requested and its release PR is merged, tag that commit `linux-vX.Y.Z` and push the tag. **Pushing the tag publishes.** `.github/workflows/linux-release.yml` then:
 
 1. stops if the tag, `linux/CMakeLists.txt`, the PKGBUILD, and the changelog do not agree;
 2. builds and tests the Arch package, and builds the snap for x86_64 and aarch64 and opens a file in each;
@@ -60,18 +60,31 @@ Do not run `macos/scripts/release.sh`, including `--draft`, just to prepare the 
 
 ### Release notes after an update
 
-There is no announcement to prepare. After an update, the update capsule says "Updated to X.Y.Z" once, with a What's New button and a close button; left alone, it is gone at the next launch. While it shows, the app downloads the GitHub releases between the version the reader ran before and this one, so a reader who skipped releases sees all of them. What's New opens them as a read-only Markdown tab laid out like a changelog page (a date, the release title, the version, the intro, and the items in columns with "Shipped by" and their PR links); closing the capsule throws them away. Nothing ships in the app. Help › Release Notes and the page's "Previous releases" link open every release. The release bodies are the `macos/CHANGELOG.md` entries that `macos/scripts/release.sh` passes to `gh release create`, so the changelog entry is what readers read, and a fix to a published entry is made on its GitHub release. Keep the entry's layout: an intro paragraph, then `### Added` / `### Changed` / `### Fixed` lists of `- **Title.** Text ([#123](…)).` bullets, then `### Contributors`. A `### Highlights` list before `### Added` is optional: the page gives each of its items the full width, above the columns.
+There is no announcement to prepare. After an update, the update capsule says "Updated to X.Y.Z" once, with a What's New button and a close button; left alone, it is gone at the next launch. While it shows, the app downloads the GitHub releases between the version the reader ran before and this one, so a reader who skipped releases sees all of them. What's New opens them as a read-only Markdown tab laid out like a changelog page (a date, the release title, the version, the intro, and the items in columns with "Shipped by" and their PR links); closing the capsule throws them away. Nothing ships in the app. Help › Release Notes and the page's "Previous releases" link open every release. The release bodies are the `macos/CHANGELOG.md` entries that the workflow and `macos/scripts/release.sh` pass to `gh release create`, so the changelog entry is what readers read, and a fix to a published entry is made on its GitHub release. Keep the entry's layout: an intro paragraph, then `### Added` / `### Changed` / `### Fixed` lists of `- **Title.** Text ([#123](…)).` bullets, then `### Contributors`. A `### Highlights` list before `### Added` is optional: the page gives each of its items the full width, above the columns.
 
 Give each release a short title after the date in its heading: `## [0.0.71] – 2026-11-10 – Sharper tables, steadier search`. Two to five words of plain description, sentence case, no period, about the release's biggest changes. `release.sh` uses it as the GitHub release name, and the app shows it as the release's title; without one, the release is named `Markdown Preview X.Y.Z` and the app makes a title from the first item titles. Propose the title with the changelog entry and let the user confirm it.
 
 A release published with `--draft` or `--skip-github` has no GitHub release, so it is missing from the notes; when What's New finds no release for the running version, it opens every release instead. The code is in `macos/md-preview/Features/Updates/` (`ReleaseNotes.swift`, `ReleaseNotesFormatter.swift`, `ReleaseNotesPolicy.swift`, and the `.updated` step of the capsule) and the page style in `markdown-core/src/layout/release.odin` and, for the classic renderer, `MarkdownHTML.releaseNotesCSS`.
+
+### Publish from GitHub
+
+`.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a GitHub Mac (`xcode-27`, with the Xcode that `xcode-path` names), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
+
+**Until a draft run has made a DMG that a person installed and checked, publish with `macos/scripts/release.sh`.** Remove this paragraph after the first release from GitHub.
+
+- **Draft**: start the workflow by hand on `main` (`gh workflow run macos-release.yml`). It signs, notarizes, and uploads the version of `macos/Version.xcconfig` as an Amore draft, and attaches the DMG to the run. Readers do not get it.
+- **Publish**, when that is requested and the release PR is merged: tag that commit `vX.Y.Z` and push the tag. **Pushing the tag publishes**, after the maintainer approves the run in the environment `macos-release`. Never approve it for them.
+
+The run stops if the tag, `macos/Version.xcconfig`, and `macos/CHANGELOG.md` do not agree, or if the tag is not on `main`. It publishes nothing if the build number is already in the live update feed: `macos/scripts/release.sh` pushes the same tag after it publishes, and starts the workflow too. A version with a `-` goes to the beta channel and is a GitHub pre-release. The check of the app in the DMG comes after Amore has the release, so a failure there on a tag means a rollback, not a retry.
+
+If only the job `macos github release` fails, run that job again: the update is already out. The secrets are in the environment `macos-release`: `AMORE_TOKEN` (scope Release), `ASC_API_ISSUER`, `ASC_API_KEY`, `ASC_API_KEY_ID`, `DEV_ID_CERT_P12`, `DEV_ID_CERT_PASSWORD`, `SENTRY_AUTH_TOKEN` (an organization token, for the dSYM upload), and `SPARKLE_PRIVATE_KEY` (the existing key: a new one breaks every update). `POSTHOG_PROJECT_TOKEN` is a repository secret. Never set or read them for the maintainer.
 
 ### How `macos/scripts/release.sh` actually works
 Read this before running it — the script ships the update, it doesn't just prepare a PR.
 
 **Preflight** (checked in this order, before anything is changed):
 - the working tree must be **clean** — commit everything, including the `macos/CHANGELOG.md` entry, before running the script;
-- a `## [X.Y.Z]` entry must already exist in `macos/CHANGELOG.md` for the version being released (the script only validates and extracts it — it never writes the entry itself; that's the `changelog-maintenance` skill's job, see below);
+- a `## [X.Y.Z]` entry must already exist in `macos/CHANGELOG.md` for the version being released (the script only validates it and extracts it with `macos/scripts/release-info` — it never writes the entry itself; that's the `changelog-maintenance` skill's job, see below);
 - the Xcode project and a `macos/Secrets.xcconfig` with a `POSTHOG_PROJECT_TOKEN` must be there: git ignores that file and the build includes it only if it exists, so a release without it would have no usage analytics and no error;
 - `amore` must be logged in (`amore whoami`);
 - unless `--skip-github` or `--draft`, the `gh` CLI must be installed and authenticated, and an `origin` remote must exist — if there's no `origin`, the script falls back to `--skip-github` on its own with a warning.
