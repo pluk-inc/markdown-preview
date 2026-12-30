@@ -19,7 +19,7 @@ on:
       - .github/workflows/macos.yml
 
 concurrency:
-  group: macos-${{ github.event.pull_request.number || github.ref }}
+  group: macos-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -328,7 +328,7 @@ Things that cost time before:
   Its app build takes `libmdcore.a` from a cache when no source of the core
   changed. A pull request can read only its own caches and those of `main`,
   so the app build on `main` also fills the package cache of the tests.
-- No GitHub job tests on a Mac: a job often waited 7 to 20 minutes for one,
+- No job tests on a Mac of GitHub: a job often waited 7 to 20 minutes for one,
   or got none. Only the release of the macOS app runs there
   (`macos-release.yml`, on `xcode-27`). On Linux, "core
   test" runs the tests of the core that work there, and "core pictures"
