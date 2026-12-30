@@ -22,6 +22,10 @@ you make a signed Release build.
 
 - Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
   a bar of actions above the keyboard. Only the Edit button starts Edit Mode.
+- The bars of the document screen are those of Preview: outline, back, the
+  title in the center with its menu, and More at the top; two groups of glass
+  buttons at the bottom. The title is not at the left edge (maintainer,
+  2026-12-31).
 - The page view is new code and not shared with the Mac app, whose view is
   AppKit all through. What both need goes in the core.
 

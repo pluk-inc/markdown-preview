@@ -6,6 +6,7 @@
 	objectVersion = 77;
 	objects = {
 		10500000000000000000000A /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+		10500000000000000000000F /* Document */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Document; sourceTree = "<group>"; };
 		10500000000000000000000B /* Page */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Page; sourceTree = "<group>"; };
 		10500000000000000000000C /* samples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = samples; path = ../samples; sourceTree = "<group>"; };
 		10500000000000000000000D /* Markdown Preview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Markdown Preview.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -36,6 +37,7 @@
 			isa = PBXGroup;
 			children = (
 				10500000000000000000000A /* App */,
+				10500000000000000000000F /* Document */,
 				10500000000000000000000B /* Page */,
 				10500000000000000000000C /* samples */,
 				105000000000000000000004 /* Products */,
@@ -64,6 +66,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				10500000000000000000000A /* App */,
+				10500000000000000000000F /* Document */,
 				10500000000000000000000B /* Page */,
 			);
 			name = "md-preview";
