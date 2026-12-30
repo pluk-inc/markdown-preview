@@ -63,7 +63,7 @@ Do these without being asked, in order:
    one: a fix found later in a lower PR has to be merged up through every PR
    above it. Do not save it for one run over the whole stack.
 2. Run the checks CI runs for the macOS app (`macos/ci_scripts/ci_post_xcodebuild.sh`,
-   on Xcode Cloud; each check runs only for a PR that changes its folders, so
+   on Blacksmith and Xcode Cloud; each check runs only for a PR that changes its folders, so
    a PR without that check is not a failure):
    ```bash
    swift test --package-path macos/tests/swift-tests --parallel
