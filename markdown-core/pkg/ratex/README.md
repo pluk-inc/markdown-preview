@@ -40,3 +40,7 @@ native page shows such a formula as its source in the color of an
 error. `\includegraphics` has no layout in the two renderers. The
 library has what that KaTeX has not: chemistry (`\ce`, `\pu`) and proof
 trees.
+
+`Cargo.toml` keeps the symbols of the build scripts and macros
+(`strip = "none"`): they run inside the compiler, and macOS 27 does not load a
+stripped one ("mis-aligned LINKEDIT string pool").

@@ -8,8 +8,6 @@
 #
 # The "Build Markdown Core" phase of the app target runs this before the
 # link, with Xcode's ARCHS and MACOSX_DEPLOYMENT_TARGET in the environment.
-# With PLATFORM_NAME=iphoneos or iphonesimulator, as Xcode sets it, it builds
-# for iOS (arm64 only) and reads IPHONEOS_DEPLOYMENT_TARGET.
 # It needs the Odin compiler (`brew install odin`) and Xcode's C and Metal
 # compilers. On Linux it needs Odin, `cc`, and `ar`, and builds for the
 # machine that it runs on.
