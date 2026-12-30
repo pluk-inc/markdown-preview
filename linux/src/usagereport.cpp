@@ -53,7 +53,7 @@ UsageReport::System UsageReport::System::here() {
     system.desktop = plain(qEnvironmentVariable("XDG_CURRENT_DESKTOP"), "A-Za-z0-9:._-");
     system.displayServer = plain(QGuiApplication::platformName(), "a-z0-9-");
     system.qt = QString::fromLatin1(qVersion());
-    system.package = qEnvironmentVariableIsSet("SNAP") ? QStringLiteral("snap") : QStringLiteral("system");
+    system.package = QStringLiteral(PACKAGE_KIND);
     system.architecture = plain(QSysInfo::currentCpuArchitecture(), "a-z0-9_");
     const QLocale locale = QLocale::system();
     const QString region = QLocale::territoryToCode(locale.territory());

@@ -3,6 +3,12 @@
 The Linux app has its own version numbers and releases (tags `linux-vX.Y.Z`).
 The macOS app has its own in [`macos/CHANGELOG.md`](../macos/CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+
+- **One Download for Every Distribution.** A single archive brings everything the app needs, so it installs on Fedora, Debian, Ubuntu, Arch, and other recent distributions, without a password.
+
 ## [0.1.0] – 2026-12-30 – First beta for Linux
 
 The first Markdown Preview for Linux: a fast, native reader and editor for Markdown files, for Arch and other distributions with snap. It is a beta: please [report what does not work](https://github.com/pluk-inc/markdown-preview/issues).
