@@ -208,12 +208,12 @@ Pull requests are welcome. For larger changes, please open an issue first to dis
 3. Keep PRs focused; one logical change per PR.
 4. Match the existing Swift style (no formatter is enforced; mirror nearby code).
 
-<h2 align="center" style="color: #8a8a8a;">Special Sponsor</h2>
+<h2 align="center" style="color: #8a8a8a;">Sponsors</h2>
 
 <br />
 
 <p align="center">
-  <a href="https://www.blacksmith.sh"><img src="docs/sponsors/blacksmith-logo.png" height="110" alt="CI powered by Blacksmith" /></a>
+  <a href="https://www.blacksmith.sh"><img src="docs/sponsors/blacksmith-logo.png" height="140" alt="CI powered by Blacksmith" /></a>
 </p>
 
 <p align="center">
