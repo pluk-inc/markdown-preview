@@ -67,6 +67,7 @@ final class PageView: UIScrollView {
 
     private(set) var isEditing = false
     var isLocked = false
+    var findsWordStart = false
 
     init() {
         let layer = canvas.metalLayer
@@ -99,6 +100,7 @@ final class PageView: UIScrollView {
         textInteraction.textInput = self
         readInteraction.textInput = self
         addInteraction(readInteraction)
+        finder.optionsMenuProvider = { [weak self] _ in self?.findOptions() }
         addInteraction(finder)
         addGestureRecognizer(tap)
         registerForTraitChanges([
@@ -136,11 +138,13 @@ final class PageView: UIScrollView {
         noteReturns = [:]
         geometry = nil
         setNeedsLayout()
+        becomeFirstResponder()
     }
 
     func close() {
         finder.dismissFindNavigator()
         open(Data(), folder: nil)
+        _ = resignFirstResponder()
         hasDocument = false
         sourceCopy = nil
         updatePageArea()
@@ -213,8 +217,7 @@ final class PageView: UIScrollView {
         isEditing = true
         layoutIfNeeded()
         mdcore_caret_show(core, false)
-        let top = contentOffset.y + safeAreaInsets.top
-        mdcore_caret_set_in(core, top, max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom))
+        placeCaretInView()
         tap.isEnabled = false
         removeInteraction(readInteraction)
         addInteraction(textInteraction)
@@ -223,22 +226,29 @@ final class PageView: UIScrollView {
         changeSelection { caretDidMove() }
     }
 
+    func placeCaretInView() {
+        let top = contentOffset.y + safeAreaInsets.top
+        mdcore_caret_set_in(core, top, max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom))
+    }
+
     func endEditing() {
         guard isEditing else { return }
         markedText = nil
-        resignFirstResponder()
+        _ = resignFirstResponder()
         removeInteraction(textInteraction)
         mdcore_caret_clear(core)
         mdcore_select_none(core)
         isEditing = false
         addInteraction(readInteraction)
         tap.isEnabled = true
+        becomeFirstResponder()
         updateControls()
     }
 
     func pageDidChange() {
         updatePageArea()
         requestFrame()
+        if finder.isFindNavigatorVisible { finder.updateResultCount() }
     }
 
     func caretDidMove() {
@@ -261,18 +271,20 @@ final class PageView: UIScrollView {
         } else if !mdcore_caret_rect(core, &x, &y, &height) {
             return
         }
-        let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
-        let bottom = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
+        let shown = shownRange
         var target = contentOffset.y
-        if y < top { target -= top - y } else if y + height > bottom { target += y + height - bottom }
+        if y < shown.lowerBound { target -= shown.lowerBound - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }
 
+    private var shownRange: ClosedRange<CGFloat> {
+        let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
+        return top...max(top, contentOffset.y + bounds.height - bottomInset - Self.caretRoom)
+    }
+
     func reveal(top: CGFloat, height: CGFloat) {
-        let first = contentOffset.y + safeAreaInsets.top + Self.caretRoom
-        let last = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
-        guard top < first || top + height > last else { return }
+        guard top < shownRange.lowerBound || top + height > shownRange.upperBound else { return }
         let y = top - safeAreaInsets.top - (bounds.height - safeAreaInsets.top - bottomInset) / 3
         setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: false)
     }
@@ -285,7 +297,7 @@ final class PageView: UIScrollView {
         let bottom = superview.map { $0.convert(self.frame, to: window).maxY } ?? window.bounds.maxY
         keyboardHeight = inWindow.maxY < bottom ? 0 : max(0, bottom - inWindow.minY)
         updatePageArea()
-        if isEditing { keepCaretInView() }
+        if isEditing, isFirstResponder { keepCaretInView() }
     }
 
     override func layoutSubviews() {
@@ -380,7 +392,6 @@ final class PageView: UIScrollView {
         let source = mdcore_source_revision(core)
         if let area = controlsArea, area.layout == layoutRevision, area.source == source, area.x == x,
            area.range.contains(y - height / 4), area.range.contains(y + height * 1.25) { return }
-        if let area = controlsArea, area.source != source { updateFindCount() }
         let range = (y - height)...(y + height * 2)
         controlsArea = (range, layoutRevision, source, x)
         tasks.update(in: self, x: x, range: range)
