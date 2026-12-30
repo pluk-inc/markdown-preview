@@ -24,7 +24,7 @@ jobs:
   build:
     name: core image (${{ matrix.target }})
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ matrix.target == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.target == 'arm64' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 20
     strategy:
       matrix:
@@ -45,7 +45,7 @@ jobs:
   publish:
     name: core image
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
       - name: Sign in to the registry

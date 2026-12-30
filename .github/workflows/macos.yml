@@ -1,0 +1,103 @@
+name: macOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - macos/**
+      - markdown-core/**
+      - tests/**
+      - samples/**
+      - .github/workflows/macos.yml
+  push:
+    branches: [main]
+    paths:
+      - macos/**
+      - markdown-core/**
+      - tests/**
+      - samples/**
+      - .github/workflows/macos.yml
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: macos/md-preview.xcodeproj
+  DERIVED_DATA: /tmp/derived-data
+
+jobs:
+  test:
+    name: macos tests
+    if: github.event_name != 'push'
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Odin
+        run: macos/ci_scripts/ci_post_clone.sh
+
+      - name: Fetch the Swift packages of an earlier run
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.DERIVED_DATA }}/SourcePackages
+          key: macos-packages-${{ hashFiles('macos/md-preview.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - name: Build the service of the web pictures
+        run: |
+          xcodebuild -version
+          xcodebuild build -project "$PROJECT" -scheme macos-tests -destination generic/platform=macOS \
+            -derivedDataPath "$DERIVED_DATA" -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO
+
+      - name: Test the app and the core
+        env:
+          CI_XCODEBUILD_ACTION: build
+          MDP_CHECKS: swift core
+        run: macos/ci_scripts/ci_post_xcodebuild.sh
+
+  app:
+    name: macos app
+    if: github.event_name != 'pull_request'
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Odin
+        run: macos/ci_scripts/ci_post_clone.sh
+
+      - name: Name the compilers
+        id: tools
+        run: echo "key=$(xcodebuild -version | tail -1 | awk '{print $NF}')-$(odin version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the Swift packages of an earlier run
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.DERIVED_DATA }}/SourcePackages
+          key: macos-packages-${{ hashFiles('macos/md-preview.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - name: Fetch the core that an earlier run built from the same source
+        id: core
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.a
+            ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.stamp
+          key: macos-core-${{ steps.tools.outputs.key }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
+
+      - name: Mark the fetched core as newer than the checkout
+        if: steps.core.outputs.cache-hit == 'true'
+        run: find "$DERIVED_DATA/Build" -name libmdcore.a -exec touch {} +
+
+      - name: Build the app
+        run: |
+          xcodebuild build -project "$PROJECT" -scheme md-preview -destination generic/platform=macOS \
+            -derivedDataPath "$DERIVED_DATA" -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO
