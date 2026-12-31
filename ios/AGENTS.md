@@ -17,8 +17,9 @@ it runs no tests. It starts for the files of `macos/` that the project uses by n
 add a new one to its paths.
 `-document <name>` as a launch argument opens that file of the app's Documents
 folder: `Documents` in the folder that
-`xcrun simctl get_app_container <device> <bundle id> data` gives. In the simulator, New Document fails with "DocumentManager error 1"
-(also in Apple's Preview, iOS 27.3): test it on a device.
+`xcrun simctl get_app_container <device> <bundle id> data` gives. In the simulator, New Document and the "+" of the list sometimes fail with
+"DocumentManager error 1" after they made the file (also in Apple's Preview, iOS 27.3):
+test them on a device.
 
 Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac app.
 The release build is `sh.pluk.md-preview.ios` (maintainer, 2026-12-31), for
@@ -124,7 +125,9 @@ data, needs an entry, or the upload is refused.
   nil, so test it on a device.
 - The open list has the title "<app name> Recents". Another process draws it from
   `CFBundleDisplayName`: `CFBundleName` and `title` of the browser change nothing.
-  An iPhone cuts it off, also with the app name "Markdown".
+  The name below the icon is "Markdown" (maintainer, 2026-12-31), which fits on an iPad;
+  an iPhone still cuts the title off. A "+" of our own makes room for it there, but it
+  needs a correction by hand to be in the center, so the maintainer chose the system's.
 - `UIDocument` asks for the contents on the main queue or on another one when it
   saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
   its text from the page before the next one shows (`leavePage`), so a late save
