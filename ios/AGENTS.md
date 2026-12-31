@@ -63,12 +63,15 @@ you make a signed Release build.
   own: with the one that it makes, the delegate gets no call.
 - The app opens only Markdown files (a decision of the maintainer), not `.txt` as
   the Mac app does: the type of plain text lets the reader pick CSV and code too.
-- New Document is also a button of our own in the bar of the browser: a document
-  icon in a circle of its own, with no grid button in the bar (maintainer,
-  2026-12-31). `allowsDocumentCreation` is off to hide the "+" of the system; the
-  button of the launch screen works without it. `createDocumentAction` does
-  nothing from the bar, so `makeDocument` writes the file in the Documents
-  folder. The space of one point gives the button its circle: with 0 it goes into
+- New Document is also a button of our own in the bar of the browser: a square
+  with a pencil in glass of its own, with no grid button in the bar (maintainer,
+  2026-12-31). The browser leaves more room on the side of "…", so `imageInsets`
+  centers the icon. They also set the width: when the glass is less than about
+  53 points wide, the browser hides the button, so it cannot be a full circle.
+  `allowsDocumentCreation` is off to hide the "+" of the system; the button of
+  the launch screen works without it. `createDocumentAction` does nothing from
+  the bar, so `makeDocument` writes the file in the Documents folder. The space
+  of one point gives the button its own glass: with 0 it goes into
   "…" at full height. The system has no way to hide the grid button: on an iPhone
   there is no room left for it, on an iPad it shows.
 - `UIDocument` asks for the contents on the main queue or on another one when it

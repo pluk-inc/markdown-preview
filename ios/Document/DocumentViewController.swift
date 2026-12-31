@@ -33,8 +33,10 @@ final class DocumentViewController: UIDocumentViewController {
         browser.delegate = self
         browser.shouldShowFileExtensions = true
         browser.allowsDocumentCreation = false
-        let newItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.makeDocument() })
+        let newItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.makeDocument() })
         newItem.accessibilityLabel = newDocument.title
+        let isRightToLeft = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft
+        newItem.imageInsets = UIEdgeInsets(top: 0, left: isRightToLeft ? 6 : -2, bottom: 0, right: isRightToLeft ? -4 : 4)
         browser.additionalTrailingNavigationBarButtonItems = [.fixedSpace(1), newItem]
         launchOptions.browserViewController = browser
         pageView.frame = view.bounds
