@@ -37,6 +37,13 @@ you make a signed Release build.
   Mac toolbar: Info, Share and Edit in one group, then Find, with More beside it.
   Edit alone in the center looks wrong (maintainer, 2026-12-31). A narrow iPad
   window has the two bars of the iPhone.
+- On an iPad the outline is a sidebar that stays open beside the text in both
+  modes, and the app keeps the choice (`showsOutline`). It is the first column of
+  a `UISplitViewController`, which only an iPad has. A narrow window collapses the
+  split view; its sidebar is taken out before that, because UIKit would put the page
+  on top of it with a second back button. The panel of the iPhone shows then.
+  It follows the page through `headingInView`, which never waits for a frame;
+  `currentHeading` does, so a scroll must not ask for it.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).

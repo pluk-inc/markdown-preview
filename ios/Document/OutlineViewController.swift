@@ -1,17 +1,15 @@
 import UIKit
 
 final class OutlineViewController: UITableViewController {
-    private let headings: [PageHeading]
-    private let current: Int?
+    private var headings: [PageHeading] = []
+    private(set) var current: Int?
+    private var topLevel = 1
     private let select: (Int) -> Void
-    private let topLevel: Int
 
-    init(headings: [PageHeading], current: Int?, select: @escaping (Int) -> Void) {
-        self.headings = headings
-        self.current = current
+    init(select: @escaping (Int) -> Void) {
         self.select = select
-        topLevel = headings.map(\.level).min() ?? 1
         super.init(style: .plain)
+        title = String(localized: "Table of Contents")
     }
 
     @available(*, unavailable)
@@ -19,10 +17,6 @@ final class OutlineViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = String(localized: "Table of Contents")
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
         tableView.backgroundColor = .clear
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "heading")
     }
@@ -30,6 +24,28 @@ final class OutlineViewController: UITableViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         if let current { tableView.scrollToRow(at: IndexPath(row: current, section: 0), at: .middle, animated: false) }
+    }
+
+    func show(_ headings: [PageHeading], current: Int?) {
+        let current = current.flatMap { headings.indices.contains($0) ? $0 : nil }
+        guard headings != self.headings || current != self.current else { return }
+        let before = (headings: self.headings, current: self.current, topLevel: topLevel)
+        self.headings = headings
+        self.current = current
+        topLevel = headings.map(\.level).min() ?? 1
+        guard isViewLoaded else { return }
+        let hasSameRows = headings.count == before.headings.count && topLevel == before.topLevel
+        if hasSameRows {
+            let changed = headings.indices.filter {
+                headings[$0] != before.headings[$0] || ($0 == current) != ($0 == before.current)
+            }
+            tableView.reconfigureRows(at: changed.map { IndexPath(row: $0, section: 0) })
+        } else {
+            tableView.reloadData()
+        }
+        guard view.window != nil, let current, current != before.current,
+              !tableView.isTracking, !tableView.isDecelerating else { return }
+        tableView.scrollToRow(at: IndexPath(row: current, section: 0), at: .none, animated: hasSameRows)
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { headings.count }
@@ -49,7 +65,7 @@ final class OutlineViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        dismiss(animated: true)
+        tableView.deselectRow(at: indexPath, animated: true)
         select(indexPath.row)
     }
 }

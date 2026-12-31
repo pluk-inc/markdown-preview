@@ -14,6 +14,13 @@ final class DocumentViewController: UIDocumentViewController {
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
+    private(set) lazy var sidebar = {
+        let outline = OutlineViewController { [weak self] in self?.pageView.scroll(toHeading: $0) }
+        outline.tableView.separatorStyle = .none
+        return outline
+    }()
+    private var outlineUpdate: Task<Void, Never>?
+
     private lazy var outlineItem = item(outlineAction())
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"),
@@ -51,6 +58,7 @@ final class DocumentViewController: UIDocumentViewController {
         setContentScrollView(pageView)
         pageView.editingBar = formatBar
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
+        pageView.pageDidUpdate = { [weak self] in self?.updateOutlineSoon() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
         pageView.pictureTapped = { [weak self] file, isCopy in
             if isCopy { self?.preview(file, isCopy: true) } else { self?.openFile(file) { self?.preview(file) } }
@@ -65,7 +73,6 @@ final class DocumentViewController: UIDocumentViewController {
             if !folderAccess.isEmpty, shownDocument != nil { showPictures() }
         }
         navigationItem.leftItemsSupplementBackButton = true
-        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (page: DocumentViewController, _: UITraitCollection) in page.updateBar(animated: false) }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -126,21 +133,67 @@ final class DocumentViewController: UIDocumentViewController {
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
 
-    private var hasOneBar: Bool { traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular }
+    private var hasOneBar: Bool { splitViewController?.isCollapsed == false }
+
+    private var wantsSidebar: Bool {
+        get { UserDefaults.standard.bool(forKey: "showsOutline") }
+        set { UserDefaults.standard.set(newValue, forKey: "showsOutline") }
+    }
+
+    private var showsSidebar: Bool { hasOneBar && isOpen && wantsSidebar }
+
+    private var canShowOutline: Bool { showsSidebar || pageView.hasHeadings }
+
+    private func placeSidebar() {
+        guard hasOneBar, let split = splitViewController else { return }
+        let mode: UISplitViewController.DisplayMode = showsSidebar ? .oneBesideSecondary : .secondaryOnly
+        if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
+    }
+
+    private func updateOutline() {
+        guard hasOneBar, isOpen else { return }
+        outlineItem.isEnabled = canShowOutline
+        guard showsSidebar else { return }
+        switch pageView.headingInView {
+        case .heading(let index): sidebar.show(pageView.headings, current: index)
+        case .none: sidebar.show(pageView.headings, current: nil)
+        case .busy:
+            sidebar.show(pageView.headings, current: sidebar.current)
+            updateOutlineSoon()
+        }
+    }
+
+    private func updateOutlineSoon() {
+        guard outlineUpdate == nil, hasOneBar, isOpen else { return }
+        outlineUpdate = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            self?.outlineUpdate = nil
+            self?.updateOutline()
+        }
+    }
+
+    private func toggleSidebar() {
+        wantsSidebar.toggle()
+        updateOutline()
+        UIView.animate(withDuration: 0.3) {
+            self.placeSidebar()
+            self.splitViewController?.view.layoutIfNeeded()
+        }
+    }
 
     private func updateBar(animated: Bool) {
+        updateOutline()
+        placeSidebar()
         navigationController?.setToolbarHidden(!isOpen || isEditing || hasOneBar, animated: animated)
         guard isOpen else { return }
         navigationItem.style = hasOneBar ? .editor : .navigator
         toolbarItems = hasOneBar ? [] : [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        navigationItem.leftBarButtonItems = hasOneBar ? [outlineItem] : []
         if isEditing {
-            navigationItem.leftBarButtonItems = []
             navigationItem.rightBarButtonItems = [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem]
         } else if hasOneBar {
-            navigationItem.leftBarButtonItems = [outlineItem]
             navigationItem.rightBarButtonItems = [moreItem, findItem, .fixedSpace(0), editItem, shareItem, infoItem]
         } else {
-            navigationItem.leftBarButtonItems = []
             navigationItem.rightBarButtonItems = [moreItem]
         }
         navigationItem.documentProperties = nil
@@ -156,7 +209,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func updateEditingItems() {
         guard isEditing else {
-            outlineItem.isEnabled = pageView.hasHeadings
+            outlineItem.isEnabled = canShowOutline
             return
         }
         formatBar.update()
@@ -170,7 +223,7 @@ final class DocumentViewController: UIDocumentViewController {
             [editAction(isOn: isEditing), infoAction(), shareMenu(), findAction()],
             [undoAction(isEnabled: isEditing && history.canUndo),
              action(String(localized: "Redo"), "arrow.uturn.forward", isEnabled: isEditing && history.canRedo) { page, _ in page.pageView.redo() }],
-            [outlineAction(isEnabled: pageView.hasHeadings)],
+            [outlineAction(isEnabled: canShowOutline)],
         ].map { UIMenu(options: .displayInline, children: $0) }
     }
 
@@ -406,9 +459,15 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func showOutline(from item: UIBarButtonItem) {
-        let outline = OutlineViewController(headings: pageView.headings, current: pageView.currentHeading) { [weak self] index in
+        guard !hasOneBar else { return toggleSidebar() }
+        let outline = OutlineViewController { [weak self] index in
+            self?.dismiss(animated: true)
             self?.pageView.scroll(toHeading: index)
         }
+        outline.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            self?.dismiss(animated: true)
+        })
+        outline.show(pageView.headings, current: pageView.currentHeading)
         presentPanel(UINavigationController(rootViewController: outline), from: item)
     }
 
@@ -423,6 +482,20 @@ final class DocumentViewController: UIDocumentViewController {
         controller.popoverPresentationController?.sourceItem = item
         controller.popoverPresentationController?.adaptiveSheetPresentationController.detents = [.medium(), .large()]
         present(controller, animated: true)
+    }
+}
+
+extension DocumentViewController: UISplitViewControllerDelegate {
+    func splitViewController(_ split: UISplitViewController, topColumnForCollapsingToProposedTopColumn column: UISplitViewController.Column) -> UISplitViewController.Column {
+        split.setViewController(nil, for: .primary)
+        return .secondary
+    }
+
+    func splitViewControllerDidCollapse(_ split: UISplitViewController) { updateBar(animated: false) }
+
+    func splitViewControllerDidExpand(_ split: UISplitViewController) {
+        split.setViewController(sidebar, for: .primary)
+        updateBar(animated: false)
     }
 }
 
