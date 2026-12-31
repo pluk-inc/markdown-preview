@@ -319,7 +319,7 @@ final class NativePaperSession {
             try Task.checkCancellation()
             let given = answers
             if await Self.offMain({
-                if !given.isEmpty { NativeRendererView.give(given, to: core.ctx) }
+                if !given.isEmpty { NativeImageStore.give(given, to: core.ctx) }
                 return mdcore_paper_lay_out(core.ctx)
             }) { return }
             var addresses: [String] = []

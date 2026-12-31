@@ -12,6 +12,10 @@ final class PageView: UIScrollView {
     private let canvas = PageCanvas()
     private let tasks: TaskBoxes
     private let blockScrollers: BlockScrollers
+    private(set) lazy var pictures = PagePictures(core: core) { [weak self] in
+        guard let self else { return false }
+        return !isInBackground && window != nil && !UIAccessibility.isReduceMotionEnabled
+    }
     private var controlsArea: (range: ClosedRange<CGFloat>, layout: Int, source: Int, x: CGFloat)?
 
     private struct Geometry: Equatable {
@@ -43,6 +47,7 @@ final class PageView: UIScrollView {
     var caretDidChange: (() -> Void)?
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
+    var pictureTapped: ((_ file: URL, _ isCopy: Bool) -> Void)?
     var noteTapped: ((String, CGRect) -> Void)?
     var noteReturns: [Int: CGFloat] = [:]
     private(set) lazy var coreUndoManager = {
@@ -80,6 +85,11 @@ final class PageView: UIScrollView {
             if animates { self?.controlsArea = nil }
             self?.updatePageArea()
         }
+        loop.didFinishFrame = { [weak self] in self?.pictures.play() }
+        pictures.hasAnimation = { [weak self] in self?.loop.tellEachFrame($0) }
+        loop.didWantImages = { [weak self] in self?.pictures.load() }
+        pictures.didChangePixels = { [weak self] in self?.requestFrame() }
+        pictures.didChangeSizes = { [weak self] in self?.pageDidChange() }
         tasks.toggled = { [weak self] in self?.setTask(onLine: $0, checked: $1) }
         blockScrollers.didScroll = { [weak self] in
             self?.requestFrame()
@@ -101,6 +111,8 @@ final class PageView: UIScrollView {
                            name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWillChange),
                            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(reduceMotionDidChange),
+                           name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(willEnterForeground),
                            name: UIApplication.willEnterForegroundNotification, object: nil)
     }
@@ -113,8 +125,9 @@ final class PageView: UIScrollView {
         mdcore_destroy(core)
     }
 
-    func open(_ markdown: Data) {
+    func open(_ markdown: Data, folder: URL?) {
         setMarkdown(markdown)
+        pictures.open(folder: folder)
         hasDocument = true
         mdcore_forget_history(core)
         mdcore_select_none(core)
@@ -124,7 +137,7 @@ final class PageView: UIScrollView {
     }
 
     func close() {
-        open(Data())
+        open(Data(), folder: nil)
         hasDocument = false
         sourceCopy = nil
         updatePageArea()
@@ -278,6 +291,13 @@ final class PageView: UIScrollView {
         updateControls()
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        pictures.play()
+    }
+
+    @objc private func reduceMotionDidChange() { pictures.play() }
+
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         setNeedsLayout()
@@ -297,6 +317,7 @@ final class PageView: UIScrollView {
             style.apply(to: core)
             backgroundColor = style.pageColor
         }
+        if previous == nil { contentOffset.y = -next.insets.top }
         placeCanvas()
         let offset = contentOffset.y
         mdcore_note_scroll(core, offset)
@@ -312,6 +333,7 @@ final class PageView: UIScrollView {
         updatePageArea()
         if contentOffset.y != y { contentOffset.y = y }
         placeCanvas()
+        pictures.play()
     }
 
     var offsetRange: ClosedRange<CGFloat> {

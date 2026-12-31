@@ -16,7 +16,7 @@ final class MarkdownDocument: UIDocument {
     func show(in page: PageView) {
         content.page = page
         page.isLocked = false
-        page.open(content.stored)
+        page.open(content.stored, folder: fileURL.deletingLastPathComponent())
         content.stored = Data()
         page.sourceDidChange = { [weak self] in self?.updateChangeCount(.done) }
     }
