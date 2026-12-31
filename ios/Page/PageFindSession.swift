@@ -5,6 +5,7 @@ final class PageFindSession: UIFindSession {
     private weak var page: PageView?
     private var query = ""
     private var isAtFirst = false
+    private(set) var match: (top: CGFloat, height: CGFloat)?
 
     init(page: PageView) {
         self.page = page
@@ -46,6 +47,7 @@ final class PageFindSession: UIFindSession {
             mdcore_find(page.core, $0, query.utf8.count, page.findsWordStart, backwards, !UIAccessibility.isReduceMotionEnabled,
                         &index, &total, &top, &height)
         }
+        match = isFound ? (top, height) : nil
         page.pageDidChange()
         if isFound { page.reveal(top: top, height: height) }
     }

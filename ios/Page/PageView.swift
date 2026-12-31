@@ -292,8 +292,12 @@ final class PageView: UIScrollView {
         return top...max(top, contentOffset.y + bounds.height - bottomInset - Self.caretRoom)
     }
 
+    private func shows(top: CGFloat, height: CGFloat) -> Bool {
+        top >= shownRange.lowerBound && top + height <= shownRange.upperBound
+    }
+
     func reveal(top: CGFloat, height: CGFloat) {
-        guard top < shownRange.lowerBound || top + height > shownRange.upperBound else { return }
+        guard !shows(top: top, height: height) else { return }
         let room = bounds.height - safeAreaInsets.top - bottomInset
         let above = max(0, min(room / 3, room - height - Self.caretRoom))
         setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
@@ -305,8 +309,10 @@ final class PageView: UIScrollView {
         guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let inWindow = window.convert(frame, from: window.screen.coordinateSpace)
         let bottom = superview.map { $0.convert(self.frame, to: window).maxY } ?? window.bounds.maxY
+        let match = (finder.activeFindSession as? PageFindSession)?.match.flatMap { shows(top: $0.top, height: $0.height) ? $0 : nil }
         keyboardHeight = inWindow.maxY < bottom ? 0 : max(0, bottom - inWindow.minY)
         updatePageArea()
+        if let match { reveal(top: match.top, height: match.height) }
         if isEditing, isFirstResponder { keepCaretInView() }
     }
 
