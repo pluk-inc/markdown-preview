@@ -641,24 +641,20 @@ arc_segments :: proc(out: ^[dynamic]Segment, from: [2]f64, radius_x, radius_y, a
 // The parts of a shape that is made of points and curves: a path, a
 // rectangle, a line, a polyline, a polygon. False for another element.
 shape_segments :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Segment) -> bool {
+	get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
+		value, _ := live_number(s, id, key)
+		return value
+	}
 	switch s.doc.elements[id].ident {
 	case "path":
 		d, _ := live(s, id, "d")
 		path_segments(d, out)
 	case "line":
-		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
-			text, _ := live(s, id, key)
-			return number(text)
-		}
 		append(out, Segment{kind = .Move, p = {get(s, id, "x1"), get(s, id, "y1"), 0, 0, 0, 0}})
 		append(out, Segment{kind = .Line, p = {get(s, id, "x2"), get(s, id, "y2"), 0, 0, 0, 0}})
 	case "rect":
 		// The way SVG makes the outline of a rectangle (its dashes start
 		// there): from the end of the top left corner, to the right.
-		get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
-			text, _ := live(s, id, key)
-			return number(text)
-		}
 		x, y, w, h := get(s, id, "x"), get(s, id, "y"), get(s, id, "width"), get(s, id, "height")
 		if w <= 0 || h <= 0 {
 			return true
@@ -1261,16 +1257,22 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 			}
 		}
 	}
+	for target in ([3][2]string{{"mask", "mask"}, {"filter", "filter"}, {"clip-path", "clipPath"}}) {
+		if element, known := referred(s, id, target[0]); known && s.doc.elements[element].ident != target[1] {
+			unknown(s, fmt.tprintf("a %s that is another element", target[0]))
+		}
+	}
 	if _, has_mask := referred(s, id, "mask"); has_mask {
 		s.masked += 1
 	}
-	if el.ident == "image" {
-		for key in ([4]string{"x", "y", "width", "height"}) {
+	switch el.ident {
+	case "rect", "circle", "ellipse", "line", "image", "svg":
+		for key in ([13]string{"x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2"}) {
 			text, has := attr(s, id, key)
 			t := strings.trim_space(text)
 			t = strings.trim_suffix(strings.trim_suffix(t, "px"), "%")
-			if _, is_number := strconv.parse_f64(t); has && !is_number {
-				unknown(s, "a place of an image in other units")
+			if _, is_number := strconv.parse_f64(t); id != 0 && has && !is_number {
+				unknown(s, fmt.tprintf("%s %s", key, text))
 			}
 		}
 	}
@@ -1672,10 +1674,10 @@ needs_pixels :: proc(s: ^Svg) -> bool {
 
 image_of :: proc(s: ^Svg, id: xml.Element_ID) -> (image: ^Svg, place: [4]f64, inner: Matrix, ok: bool) {
 	image = s.images[id] or_return
-	x, _ := live_length(s, id, "x", s.viewport.x)
-	y, _ := live_length(s, id, "y", s.viewport.y)
-	width, has_width := live_length(s, id, "width", s.viewport.x)
-	height, has_height := live_length(s, id, "height", s.viewport.y)
+	x, _ := live_number(s, id, "x")
+	y, _ := live_number(s, id, "y")
+	width, has_width := live_number(s, id, "width")
+	height, has_height := live_number(s, id, "height")
 	switch {
 	case !has_width && !has_height:
 		width, height = image.size.x, image.size.y
@@ -1846,10 +1848,10 @@ opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
 }
 
 viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, view: [2]f64, ok: bool) {
-	x, _ := live_length(s, id, "x", s.viewport.x)
-	y, _ := live_length(s, id, "y", s.viewport.y)
-	width, has_width := live_length(s, id, "width", s.viewport.x)
-	height, has_height := live_length(s, id, "height", s.viewport.y)
+	x, _ := live_number(s, id, "x")
+	y, _ := live_number(s, id, "y")
+	width, has_width := live_number(s, id, "width")
+	height, has_height := live_number(s, id, "height")
 	if !has_width {
 		width = s.viewport.x
 	}
@@ -1893,15 +1895,20 @@ attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> 
 	return has ? number(value, fallback) : fallback
 }
 
-live_length :: proc(s: ^Svg, id: xml.Element_ID, key: string, all: f64) -> (value: f64, has: bool) {
-	text := live(s, id, key) or_return
-	return number(text) * (strings.has_suffix(strings.trim_space(text), "%") ? all : 1), true
-}
-
 live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, has: bool) {
-	written: string
-	written, has = live(s, id, key)
-	return number(written), has
+	text := live(s, id, key) or_return
+	value = number(text)
+	if strings.has_suffix(strings.trim_space(text), "%") {
+		switch key {
+		case "x", "x1", "x2", "cx", "rx", "width":
+			value *= s.viewport.x
+		case "y", "y1", "y2", "cy", "ry", "height":
+			value *= s.viewport.y
+		case:
+			value *= math.hypot(s.viewport.x, s.viewport.y) / math.SQRT_TWO
+		}
+	}
+	return value, true
 }
 
 referred :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (element: xml.Element_ID, known: bool) {

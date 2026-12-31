@@ -925,6 +925,14 @@ test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
 	source := `<svg width="50" height="50"><rect width="25" height="50" fill="#f00"/></svg>`
 	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
 	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+	whole := `<svg width="100" height="100"><rect width="100%" height="50%" fill="#f00"/><circle cx="50%" cy="75%" r="10%" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, whole, 0, 90, 40), RED)
+	testing.expect_value(t, pixel(t, whole, 0, 90, 60), CLEAR)
+	testing.expect_value(t, pixel(t, whole, 0, 50, 82), RED)
+	testing.expect_value(t, pixel(t, whole, 0, 50, 90), CLEAR)
+	metric, metric_opened := open(transmute([]u8)string(`<svg viewBox="0 0 9 9"><rect width="9mm" height="9"/></svg>`))
+	testing.expect(t, !metric_opened, "a shape in millimeters")
+	close(metric)
 }
 
 @(test)
@@ -1069,4 +1077,11 @@ test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
 	masked, masked_opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 9 9"><mask id="m"/>%s</svg>`, masks))
 	testing.expect(t, !masked_opened, "200 masks")
 	close(masked)
+	group := `<svg viewBox="0 0 9 9"><defs><g id="m"><rect width="9" height="9"/></g></defs><rect width="9" height="9" %s="url(#m)"/></svg>`
+	for key in ([3]string{"mask", "filter", "clip-path"}) {
+		source, _ := strings.replace(group, "%s", key, 1, context.temp_allocator)
+		wrong, wrong_opened := open(transmute([]u8)source)
+		testing.expectf(t, !wrong_opened, "a %s that is a group", key)
+		close(wrong)
+	}
 }

@@ -186,8 +186,8 @@ segments_add :: proc(ctx: Ref, segments: []Segment) {
 // is no shape.
 shape_add :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) -> bool {
 	get :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> f64 {
-		text, _ := live(s, id, key)
-		return number(text)
+		value, _ := live_number(s, id, key)
+		return value
 	}
 	segments: [dynamic]Segment
 	segments.allocator = context.temp_allocator
