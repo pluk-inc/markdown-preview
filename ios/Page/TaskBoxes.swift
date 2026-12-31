@@ -2,48 +2,38 @@ import MDCore
 import UIKit
 
 final class TaskBoxes {
+    private final class Box: UIButton {
+        static let reach: CGFloat = 10
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            bounds.insetBy(dx: -Self.reach, dy: -Self.reach).contains(point)
+        }
+    }
+
+    var toggled: ((Int, Bool) -> Void)?
+
     private let core: UnsafeMutableRawPointer
     private var buffer = [mdcore_task](repeating: mdcore_task(), count: 32)
-    private var shown: [Int: UIImageView] = [:]
-    private var spare: [UIImageView] = []
-    private var covered: (range: ClosedRange<CGFloat>, revision: Int, x: CGFloat)?
-
-    private static let empty = UIImage(systemName: "circle")
-    private static let checked = UIImage(systemName: "checkmark.circle.fill")
+    private lazy var pool = ViewPool<Box> { [weak self] in
+        let box = Box(type: .custom)
+        box.setBackgroundImage(UIImage(systemName: "circle"), for: .normal)
+        box.setBackgroundImage(UIImage(systemName: "checkmark.circle.fill"), for: .selected)
+        box.accessibilityLabel = String(localized: "Checkbox")
+        box.addAction(UIAction { [weak box] _ in
+            if let box { self?.toggled?(box.tag, !box.isSelected) }
+        }, for: .touchUpInside)
+        return box
+    }
 
     init(core: UnsafeMutableRawPointer) {
         self.core = core
     }
 
-    func update(in page: UIScrollView, x: CGFloat, revision: Int) {
-        let height = page.bounds.height, y = page.contentOffset.y
-        if let covered, covered.revision == revision, covered.x == x,
-           covered.range.contains(y - height / 4), covered.range.contains(y + height * 1.25) { return }
-        let range = (y - height)...(y + height * 2)
-        covered = (range, revision, x)
-
-        var count = mdcore_tasks(core, range.lowerBound, range.upperBound, &buffer, buffer.count)
-        if count > buffer.count {
-            buffer = [mdcore_task](repeating: mdcore_task(), count: count)
-            count = min(mdcore_tasks(core, range.lowerBound, range.upperBound, &buffer, count), count)
-        }
-        let tasks = buffer[..<count]
-        let lines = Set(tasks.map(\.line))
-        for (line, box) in shown where !lines.contains(line) {
-            box.isHidden = true
-            spare.append(box)
-            shown[line] = nil
-        }
-        for task in tasks {
-            let box = shown[task.line] ?? spare.popLast() ?? {
-                let box = UIImageView()
-                box.contentMode = .scaleAspectFit
-                page.addSubview(box)
-                return box
-            }()
-            shown[task.line] = box
-            box.isHidden = false
-            box.image = task.checked ? Self.checked : Self.empty
+    func update(in page: UIScrollView, x: CGFloat, range: ClosedRange<CGFloat>) {
+        let tasks = coreList(of: mdcore_task(), into: &buffer) { mdcore_tasks(core, range.lowerBound, range.upperBound, $0, $1) }
+        pool.show(tasks.map(\.line), in: page) { index, box in
+            let task = tasks[index]
+            box.isSelected = task.checked
             box.tintColor = task.checked ? .tintColor : .tertiaryLabel
             box.frame = CGRect(x: x + task.x, y: task.y, width: task.size, height: task.size)
         }

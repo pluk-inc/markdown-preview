@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 import UIKit
 
@@ -5,6 +6,8 @@ final class DocumentViewController: UIDocumentViewController {
     private let pageView = PageView()
     private var opening: Task<Void, Never>?
     private var startsEditing = false
+    private var pendingFragment: String?
+    private var previewedFile: URL?
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
@@ -45,6 +48,8 @@ final class DocumentViewController: UIDocumentViewController {
         setContentScrollView(pageView)
         pageView.editingBar = formatBar
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
+        pageView.linkTapped = { [weak self] in self?.follow($0) }
+        pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
         formatBar.editLink = { [weak self] in self?.editLink() }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -60,6 +65,10 @@ final class DocumentViewController: UIDocumentViewController {
 
     override func navigationItemDidUpdate() {
         if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
+        guard !isOpen, let closed = shownDocument else { return }
+        closed.leavePage()
+        shownDocument = nil
+        pageView.close()
     }
 
     override func documentDidOpen() {
@@ -70,9 +79,14 @@ final class DocumentViewController: UIDocumentViewController {
         document.show(in: pageView)
         setEditing(startsEditing, animated: true)
         startsEditing = false
+        if let pendingFragment {
+            view.layoutIfNeeded()
+            pageView.scroll(toFragment: pendingFragment)
+        }
+        pendingFragment = nil
     }
 
-    func open(_ url: URL, startsEditing: Bool = false) {
+    func open(_ url: URL, startsEditing: Bool = false, fragment: String? = nil) {
         setEditing(false, animated: false)
         let previous = opening
         opening = Task {
@@ -82,6 +96,7 @@ final class DocumentViewController: UIDocumentViewController {
                 await document?.close()
             }
             self.startsEditing = startsEditing
+            pendingFragment = fragment
             document = MarkdownDocument(fileURL: url)
         }
     }
@@ -181,9 +196,76 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func showError(_ error: Error, in controller: UIViewController) {
-        let alert = UIAlertController(title: error.localizedDescription, message: nil, preferredStyle: .alert)
+        showMessage(error.localizedDescription, in: controller)
+    }
+
+    private func showMessage(_ message: String, in controller: UIViewController) {
+        let alert = UIAlertController(title: message, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         controller.present(alert, animated: true)
+    }
+
+    private func follow(_ link: String) {
+        guard let folder = document?.fileURL.deletingLastPathComponent() else { return }
+        switch MarkdownLinkTarget.resolve(href: link, assetBase: folder) {
+        case .fragment(let fragment): pageView.scroll(toFragment: fragment)
+        case .markdownFile(let file): openFile(file) { open(URL(filePath: file.path), fragment: file.fragment?.removingPercentEncoding) }
+        case .file(let file): openFile(file) { preview(file) }
+        case .external(let address):
+            switch ExternalLinkPolicy.decision(for: address, defaults: .standard) {
+            case .open: openOutside(address)
+            case .confirm: confirm(address)
+            case .blocked: break
+            }
+        case nil: break
+        }
+    }
+
+    private func openOutside(_ address: URL) {
+        UIApplication.shared.open(address) { [weak self] opened in
+            guard let self, !opened else { return }
+            showMessage(String(localized: "No application can open this link"), in: self)
+        }
+    }
+
+    private func confirm(_ address: URL) {
+        let scheme = (address.scheme ?? "").lowercased() + ":"
+        let alert = UIAlertController(title: String(localized: "Allow this document to open “\(scheme)”?"),
+                                      message: address.absoluteString, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Allow"), style: .default) { [weak self] _ in self?.openOutside(address) })
+        alert.addAction(UIAlertAction(title: String(localized: "Always Allow"), style: .default) { [weak self] _ in
+            ExternalLinkPolicy.remember(address, defaults: .standard)
+            self?.openOutside(address)
+        })
+        present(alert, animated: true)
+    }
+
+    private func openFile(_ file: URL, then open: () -> Void) {
+        guard FileManager.default.isReadableFile(atPath: file.path) else {
+            var code = CocoaError.fileReadNoPermission
+            do { _ = try file.checkResourceIsReachable() } catch CocoaError.fileReadNoSuchFile { code = .fileNoSuchFile } catch {}
+            showError(CocoaError(code, userInfo: [NSFilePathErrorKey: file.path]), in: self)
+            return
+        }
+        open()
+    }
+
+    private func preview(_ file: URL) {
+        previewedFile = file
+        let preview = QLPreviewController()
+        preview.dataSource = self
+        present(preview, animated: true)
+    }
+
+    private func showNote(_ text: String, at rect: CGRect) {
+        let controller = UIHostingController(rootView: NoteView(text: text))
+        controller.sizingOptions = .preferredContentSize
+        controller.modalPresentationStyle = .popover
+        controller.popoverPresentationController?.sourceView = pageView
+        controller.popoverPresentationController?.sourceRect = rect
+        controller.popoverPresentationController?.delegate = self
+        present(controller, animated: true)
     }
 
     private func editLink() {
@@ -273,4 +355,13 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
     func documentBrowser(_ controller: UIDocumentBrowserViewController, failedToImportDocumentAt url: URL, error: Error?) {
         if let error { showError(error, in: controller) }
     }
+}
+
+extension DocumentViewController: QLPreviewControllerDataSource {
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewedFile! as NSURL }
+}
+
+extension DocumentViewController: UIPopoverPresentationControllerDelegate {
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
 }

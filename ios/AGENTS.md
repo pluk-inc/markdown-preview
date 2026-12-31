@@ -99,3 +99,14 @@ you make a signed Release build.
 - iOS ends an app that uses the GPU in the background, and it changes the size
   of the views there for its pictures. So no frame and no layout runs between
   `didEnterBackground` and `willEnterForeground`.
+
+## Reading
+
+- Read mode has the selection of the system (`UITextInteraction` for text that
+  is not editable), so the page is the first responder there too, with an empty
+  `inputView` in place of the keyboard.
+- Check boxes (`TaskBoxes`) and wide code blocks and tables (`BlockScrollers`)
+  are system controls above the canvas. The core has their places and their
+  state (checked, scrolled), and each control gives its change to the core.
+- A link to another file works only where the app can read that file: the
+  document picker gives access to the one file that the reader opened.

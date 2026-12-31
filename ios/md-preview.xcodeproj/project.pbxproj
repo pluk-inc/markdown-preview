@@ -11,9 +11,13 @@
 		10500000000000000000000D /* Markdown Preview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Markdown Preview.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		105000000000000000000014 /* DocumentCounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DocumentCounts.swift; path = "../macos/md-preview/Features/Inspector/DocumentCounts.swift"; sourceTree = SOURCE_ROOT; };
 		105000000000000000000015 /* MarkdownFrontmatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkdownFrontmatter.swift; path = "../macos/md-preview/Rendering/MarkdownFrontmatter.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000020 /* MarkdownAssetResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkdownAssetResolution.swift; path = "../macos/md-preview/Rendering/MarkdownAssetResolution.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000022 /* ExternalLinkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExternalLinkPolicy.swift; path = "../macos/md-preview/Rendering/ExternalLinkPolicy.swift"; sourceTree = SOURCE_ROOT; };
+		105000000000000000000021 /* MarkdownAssetResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000020 /* MarkdownAssetResolution.swift */; };
+		105000000000000000000023 /* ExternalLinkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000022 /* ExternalLinkPolicy.swift */; };
 		105000000000000000000016 /* DocumentCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000014 /* DocumentCounts.swift */; };
 		105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000015 /* MarkdownFrontmatter.swift */; };
-		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
+		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
 		105000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -99,6 +103,8 @@
 			files = (
 				105000000000000000000016 /* DocumentCounts.swift in Sources */,
 				105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */,
+				105000000000000000000021 /* MarkdownAssetResolution.swift in Sources */,
+				105000000000000000000023 /* ExternalLinkPolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
