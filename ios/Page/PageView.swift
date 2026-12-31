@@ -39,6 +39,7 @@ final class PageView: UIScrollView {
     var characterToDelete: SourceRange?
     var editingBar: UIView?
     var caretDidChange: (() -> Void)?
+    var sourceDidChange: (() -> Void)?
     private(set) lazy var coreUndoManager = {
         let manager = CoreUndoManager()
         manager.page = self
@@ -51,6 +52,7 @@ final class PageView: UIScrollView {
     private var keyboardHeight: CGFloat = 0
 
     private(set) var isEditing = false
+    var isLocked = false
 
     init() {
         let layer = canvas.metalLayer
@@ -91,18 +93,34 @@ final class PageView: UIScrollView {
     }
 
     func open(_ markdown: Data) {
-        markdown.withUnsafeBytes { bytes in
-            mdcore_set_markdown(core, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count)
-        }
+        setMarkdown(markdown)
         hasDocument = true
         mdcore_forget_history(core)
         geometry = nil
         setNeedsLayout()
     }
 
-    var source: String {
-        hasDocument ? withSource { String(decoding: $0, as: UTF8.self) } : ""
+    func replaceSource(_ markdown: Data) {
+        let isSame = withSource { source in markdown.withUnsafeBytes { $0.elementsEqual(UnsafeRawBufferPointer(source)) } }
+        guard !isSame else { return }
+        changeSelection {
+            inputDelegate?.textWillChange(self)
+            markedText = nil
+            setMarkdown(markdown)
+            inputDelegate?.textDidChange(self)
+            caretDidMove()
+        }
     }
+
+    private func setMarkdown(_ markdown: Data) {
+        markdown.withUnsafeBytes { bytes in
+            mdcore_set_markdown(core, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count)
+        }
+    }
+
+    var source: String { withSource { String(decoding: $0, as: UTF8.self) } }
+
+    var sourceData: Data { withSource { Data(buffer: $0) } }
 
     var hasHeadings: Bool {
         var count = 0

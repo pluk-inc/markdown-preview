@@ -1,13 +1,14 @@
 import SwiftUI
 import UIKit
 
-final class DocumentViewController: UIViewController {
+final class DocumentViewController: UIDocumentViewController {
     private let pageView = PageView()
-    private var fileURL: URL?
+    private var opening: Task<Void, Never>?
+    private var startsEditing = false
+    private weak var shownDocument: MarkdownDocument?
+    private weak var renameDelegate: UINavigationItemRenameDelegate?
 
     private lazy var outlineItem = item(outlineAction())
-    private lazy var backItem = UIBarButtonItem(
-        title: String(localized: "Documents"), image: UIImage(systemName: "chevron.backward"), menu: samplesMenu())
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.moreActions ?? []) }]))
@@ -21,37 +22,88 @@ final class DocumentViewController: UIViewController {
     private lazy var formatBar = FormatBar(page: pageView)
     private lazy var findItem = item(findAction())
 
-    override func loadView() { view = pageView }
-
     override func viewDidLoad() {
         super.viewDidLoad()
-        navigationItem.leftBarButtonItem = backItem
-        updateBar()
+        launchOptions.title = String(localized: "Markdown Preview")
+        if #available(iOS 27, *) { launchOptions.subtitle = String(localized: "Choose a document to display and edit.") }
+        let newDocument = LaunchOptions.createDocumentAction(withIntent: .default)
+        newDocument.title = String(localized: "New Document")
+        launchOptions.primaryAction = newDocument
+        let browser = UIDocumentBrowserViewController(forOpening: nil)
+        browser.delegate = self
+        browser.shouldShowFileExtensions = true
+        browser.allowsDocumentCreation = false
+        let newItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.makeDocument() })
+        newItem.accessibilityLabel = newDocument.title
+        let isRightToLeft = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft
+        newItem.imageInsets = UIEdgeInsets(top: 0, left: isRightToLeft ? 6 : -2, bottom: 0, right: isRightToLeft ? -4 : 4)
+        browser.additionalTrailingNavigationBarButtonItems = [.fixedSpace(1), newItem]
+        launchOptions.browserViewController = browser
+        pageView.frame = view.bounds
+        pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.insertSubview(pageView, at: 0)
+        setContentScrollView(pageView)
         pageView.editingBar = formatBar
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         formatBar.editLink = { [weak self] in self?.editLink() }
+        NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
+                                               name: UIApplication.willEnterForegroundNotification, object: nil)
         toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
-
-        let name = UserDefaults.standard.string(forKey: "sample") ?? "full"
-        if let url = samples.first(where: { $0.deletingPathExtension().lastPathComponent == name }) ?? samples.first { show(url) }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
-        navigationController?.setToolbarHidden(false, animated: false)
+        updateBar(animated: false)
+    }
+
+    @objc private func willEnterForeground() { (document as? MarkdownDocument)?.readOutsideChange() }
+
+    override func navigationItemDidUpdate() {
+        if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
+    }
+
+    override func documentDidOpen() {
+        super.documentDidOpen()
+        guard let document = document as? MarkdownDocument else { return }
+        shownDocument?.leavePage()
+        shownDocument = document
+        document.show(in: pageView)
+        setEditing(startsEditing, animated: true)
+        startsEditing = false
+    }
+
+    func open(_ url: URL, startsEditing: Bool = false) {
+        setEditing(false, animated: false)
+        let previous = opening
+        opening = Task {
+            await previous?.value
+            if isOpen {
+                guard await savesDocument() else { return }
+                await document?.close()
+            }
+            self.startsEditing = startsEditing
+            document = MarkdownDocument(fileURL: url)
+        }
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
-        updateBar()
-        navigationController?.setToolbarHidden(editing, animated: animated)
+        updateBar(animated: animated)
         if editing { pageView.beginEditing() } else { pageView.endEditing() }
-        outlineItem.isEnabled = pageView.hasHeadings
     }
 
-    private func updateBar() {
+    private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
+
+    private func updateBar(animated: Bool) {
+        navigationController?.setToolbarHidden(!isOpen || isEditing, animated: animated)
+        guard isOpen else { return }
+        navigationItem.style = .navigator
+        navigationItem.documentProperties = nil
+        navigationItem.title = document?.fileURL.lastPathComponent
         navigationItem.rightBarButtonItems = isEditing ? [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem] : [moreItem]
         updateEditingItems()
+        renameDelegate = navigationItem.renameDelegate ?? renameDelegate
+        navigationItem.renameDelegate = isEditing ? nil : renameDelegate
         navigationItem.titleView = isEditing ? UIView() : nil
         navigationItem.titleMenuProvider = isEditing ? nil : { [weak self] suggested in
             UIMenu(children: suggested + (self.map { [$0.shareAction()] } ?? []))
@@ -59,7 +111,10 @@ final class DocumentViewController: UIViewController {
     }
 
     private func updateEditingItems() {
-        guard isEditing else { return }
+        guard isEditing else {
+            outlineItem.isEnabled = pageView.hasHeadings
+            return
+        }
         formatBar.update()
         let isHidden = !pageView.coreUndoManager.canUndo
         if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
@@ -106,38 +161,29 @@ final class DocumentViewController: UIViewController {
 
     private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass", isEnabled: false) { _, _ in } }
 
-    private var samples: [URL] {
-        [nil, "samples"].flatMap { Bundle.main.urls(forResourcesWithExtension: "md", subdirectory: $0) ?? [] }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-    }
-
-    private func samplesMenu() -> UIMenu {
-        UIMenu(title: String(localized: "Samples"), children: samples.map { url in
-            UIAction(title: url.deletingPathExtension().lastPathComponent) { [weak self] _ in self?.show(url) }
-        })
-    }
-
-    private func show(_ url: URL) {
-        guard let markdown = try? Data(contentsOf: url) else { return }
-        setEditing(false, animated: false)
-        fileURL = url
-        navigationItem.title = url.lastPathComponent
-        pageView.open(markdown)
-        outlineItem.isEnabled = pageView.hasHeadings
-    }
-
     private func share(from item: UIBarButtonItem) {
-        guard let fileURL else { return }
-        let copy = FileManager.default.temporaryDirectory.appending(path: fileURL.lastPathComponent)
-        do {
-            try Data(pageView.source.utf8).write(to: copy, options: .atomic)
-        } catch {
-            present(UIAlertController(error: error), animated: true)
-            return
+        guard let document else { return }
+        Task {
+            if await savesDocument() { share(document.fileURL, from: item) }
         }
-        let controller = UIActivityViewController(activityItems: [copy], applicationActivities: nil)
+    }
+
+    private func savesDocument() async -> Bool {
+        guard let document, await !document.autosave() else { return true }
+        showError((document as? MarkdownDocument)?.lastError ?? CocoaError(.fileWriteUnknown), in: self)
+        return false
+    }
+
+    private func share(_ url: URL, from item: UIBarButtonItem) {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = item
         present(controller, animated: true)
+    }
+
+    private func showError(_ error: Error, in controller: UIViewController) {
+        let alert = UIAlertController(title: error.localizedDescription, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        controller.present(alert, animated: true)
     }
 
     private func editLink() {
@@ -176,7 +222,7 @@ final class DocumentViewController: UIViewController {
     }
 
     private func showInfo(from item: UIBarButtonItem) {
-        guard let fileURL else { return }
+        guard let fileURL = document?.fileURL else { return }
         presentPanel(UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source)), from: item)
     }
 
@@ -189,9 +235,42 @@ final class DocumentViewController: UIViewController {
     }
 }
 
-private extension UIAlertController {
-    convenience init(error: Error) {
-        self.init(title: error.localizedDescription, message: nil, preferredStyle: .alert)
-        addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
+    private func makeDocument() {
+        let name = String(localized: "Untitled"), folder = URL.documentsDirectory
+        var file = folder.appending(path: name + ".md"), number = 2
+        while FileManager.default.fileExists(atPath: file.path) {
+            file = folder.appending(path: "\(name) \(number).md")
+            number += 1
+        }
+        do {
+            try Data().write(to: file, options: .withoutOverwriting)
+            open(file, startsEditing: true)
+        } catch {
+            showError(error, in: self)
+        }
+    }
+
+    func documentBrowser(_ controller: UIDocumentBrowserViewController, didPickDocumentsAt urls: [URL]) {
+        if let url = urls.first { open(url) }
+    }
+
+    func documentBrowser(_ controller: UIDocumentBrowserViewController,
+                         didRequestDocumentCreationWithHandler handler: @escaping (URL?, UIDocumentBrowserViewController.ImportMode) -> Void) {
+        let url = FileManager.default.temporaryDirectory.appending(path: String(localized: "Untitled") + ".md")
+        do {
+            try Data().write(to: url)
+            handler(url, .move)
+        } catch {
+            handler(nil, .none)
+        }
+    }
+
+    func documentBrowser(_ controller: UIDocumentBrowserViewController, didImportDocumentAt source: URL, toDestinationURL url: URL) {
+        open(url, startsEditing: true)
+    }
+
+    func documentBrowser(_ controller: UIDocumentBrowserViewController, failedToImportDocumentAt url: URL, error: Error?) {
+        if let error { showError(error, in: controller) }
     }
 }

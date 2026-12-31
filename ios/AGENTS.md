@@ -2,7 +2,7 @@
 
 Read this before you change `ios/`. The page is drawn by the core: read
 `markdown-core/AGENTS.md` too. The app is UIKit, for iPhone and iPad, iOS 26
-and later. It is at its start: it shows the files of `samples/`.
+and later.
 
 ## Build
 
@@ -12,7 +12,10 @@ xcodebuild -project ios/md-preview.xcodeproj -scheme md-preview -destination 'ge
 
 The build compiles the core, so it needs `brew install odin`. The simulator
 needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
-`-sample <name>` as a launch argument opens that file of `samples/`.
+`-document <name>` as a launch argument opens that file of the app's Documents
+folder: `Documents` in the folder that
+`xcrun simctl get_app_container <device> <bundle id> data` gives. In the simulator, New Document fails with "DocumentManager error 1"
+(also in Apple's Preview, iOS 27.3): test it on a device.
 
 Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac
 app. The id of the release build is not decided and not registered: ask before
@@ -21,7 +24,8 @@ you make a signed Release build.
 ## Decisions
 
 - Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
-  a bar of actions above the keyboard. Only the Edit button starts Edit Mode.
+  a bar of actions above the keyboard. Only the Edit button starts Edit Mode, and a
+  new document opens in it.
 - The bars of the document screen are like those of Preview: back, the title in
   the center with its menu, and More at the top; two groups of glass buttons
   at the bottom. The outline button is in the bottom bar, not at the top left
@@ -32,8 +36,7 @@ you make a signed Release build.
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
 - "…" has the actions of the document, never a list of files (maintainer,
-  2026-12-31). The samples are in the menu of the back button until the app
-  opens real files.
+  2026-12-31).
 - Undo is a button beside Share in Edit Mode, only when there is a change to
   take back; Redo is only in "…" (maintainer, 2026-12-31). `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
@@ -52,6 +55,34 @@ you make a signed Release build.
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
   AppKit all through. What both need goes in the core.
+
+## Files
+
+- The launch screen, the browser, Recents and Rename are the system's:
+  `UIDocumentViewController` with its `launchOptions`. Give it a browser of our
+  own: with the one that it makes, the delegate gets no call.
+- The app opens only Markdown files (a decision of the maintainer), not `.txt` as
+  the Mac app does: the type of plain text lets the reader pick CSV and code too.
+- New Document is also a button of our own in the bar of the browser: a square
+  with a pencil in glass of its own, with no grid button in the bar (maintainer,
+  2026-12-31). The browser leaves more room on the side of "…", so `imageInsets`
+  centers the icon. They also set the width: when the glass is less than about
+  53 points wide, the browser hides the button, so it cannot be a full circle.
+  `allowsDocumentCreation` is off to hide the "+" of the system; the button of
+  the launch screen works without it. `createDocumentAction` does nothing from
+  the bar, so `makeDocument` writes the file in the Documents folder. The space
+  of one point gives the button its own glass: with 0 it goes into
+  "…" at full height. The system has no way to hide the grid button: on an iPhone
+  there is no room left for it, on an iPad it shows.
+- `UIDocument` asks for the contents on the main queue or on another one when it
+  saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
+  its text from the page before the next one shows (`leavePage`), so a late save
+  does not write the text of the next file. The text is saved before the close,
+  because a document whose save fails in `close` is closed all the same.
+- No edit is possible while the file is read again (`isLocked`): the text of the
+  file would take its place.
+- `UIDocument` does not see a write that came while the app was in the
+  background without file coordination; `readOutsideChange` looks at the date.
 
 ## The page
 
