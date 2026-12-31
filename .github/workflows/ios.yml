@@ -7,6 +7,21 @@ on:
       - ios/**
       - markdown-core/**
       - macos/md-preview/AppIcon.icon/**
+      - macos/md-preview/Features/Inspector/DocumentCounts.swift
+      - macos/md-preview/Features/NativeRenderer/CoreWords.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageAnimator.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageStore.swift
+      - macos/md-preview/Features/NativeRenderer/NativeSVGDrawing.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperLink.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperMarks.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperPages.swift
+      - macos/md-preview/Rendering/CalloutTitles.swift
+      - macos/md-preview/Rendering/EPUBExport.swift
+      - macos/md-preview/Rendering/ExternalLinkPolicy.swift
+      - macos/md-preview/Rendering/MarkdownAssetResolution.swift
+      - macos/md-preview/Rendering/MarkdownFrontmatter.swift
+      - macos/md-preview/Rendering/SecureWebAddress.swift
+      - macos/md-preview/Rendering/WebPictureDownload.swift
       - macos/ci_scripts/ci_post_clone.sh
       - .github/workflows/ios.yml
   push:
@@ -15,6 +30,21 @@ on:
       - ios/**
       - markdown-core/**
       - macos/md-preview/AppIcon.icon/**
+      - macos/md-preview/Features/Inspector/DocumentCounts.swift
+      - macos/md-preview/Features/NativeRenderer/CoreWords.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageAnimator.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageStore.swift
+      - macos/md-preview/Features/NativeRenderer/NativeSVGDrawing.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperLink.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperMarks.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperPages.swift
+      - macos/md-preview/Rendering/CalloutTitles.swift
+      - macos/md-preview/Rendering/EPUBExport.swift
+      - macos/md-preview/Rendering/ExternalLinkPolicy.swift
+      - macos/md-preview/Rendering/MarkdownAssetResolution.swift
+      - macos/md-preview/Rendering/MarkdownFrontmatter.swift
+      - macos/md-preview/Rendering/SecureWebAddress.swift
+      - macos/md-preview/Rendering/WebPictureDownload.swift
       - macos/ci_scripts/ci_post_clone.sh
       - .github/workflows/ios.yml
 
