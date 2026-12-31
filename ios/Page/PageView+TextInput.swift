@@ -233,7 +233,7 @@ extension PageView: UITextInput {
             guard let position = position as? SourcePosition else { return nil }
             var at = position.offset, isUpstream = position.isUpstream
             let goal = lineGoal?.offset == at ? lineGoal : nil
-            var x = goal?.x ?? -1
+            var x = goal?.x ?? (lineGoal?.step?.from == at ? lineGoal!.x : -1)
             let move = direction == .up ? MDCORE_MOVE_UP : MDCORE_MOVE_DOWN
             for _ in 0..<offset {
                 let next = mdcore_source_move(core, at, move, &x, &isUpstream)
