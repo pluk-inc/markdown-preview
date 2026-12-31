@@ -35,6 +35,7 @@ final class PageView: UIScrollView {
     private var styleIsStale = true
     private var isInBackground = false
     private var layoutRevision = 0
+    private var jump: ((inout Double) -> Bool)?
 
     weak var inputDelegate: UITextInputDelegate?
     lazy var tokenizer: UITextInputTokenizer = PageTokenizer(page: self)
@@ -85,6 +86,7 @@ final class PageView: UIScrollView {
         super.init(frame: .zero)
         contentInsetAdjustmentBehavior = .never
         alwaysBounceVertical = true
+        delegate = self
         addSubview(canvas)
         loop.didDraw = { [weak self] animates in
             if animates { self?.controlsArea = nil }
@@ -168,6 +170,7 @@ final class PageView: UIScrollView {
     }
 
     private func setMarkdown(_ markdown: Data) {
+        jump = nil
         markdown.withUnsafeBytes { bytes in
             mdcore_set_markdown(core, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count)
         }
@@ -212,13 +215,25 @@ final class PageView: UIScrollView {
     }
 
     func scroll(toHeading index: Int) {
-        var top = 0.0
-        if hasDocument, mdcore_heading_top(core, index, &top) { scroll(toPlace: top) }
+        guard hasDocument else { return }
+        scroll(toPlace: { [core] in mdcore_heading_top(core, index, &$0) })
     }
 
-    func scroll(toPlace top: CGFloat) {
+    @discardableResult
+    func scroll(toPlace place: @escaping (inout Double) -> Bool) -> Bool {
+        jump = nil
+        var top = 0.0
+        guard place(&top) else { return false }
         updatePageArea()
-        let y = top - safeAreaInsets.top - Self.headingRoom
+        let y = clamped(top - safeAreaInsets.top - Self.headingRoom)
+        guard abs(y - contentOffset.y) > 0.5 else { return true }
+        scroll(toOffset: y)
+        jump = place
+        return true
+    }
+
+    func scroll(toOffset y: CGFloat) {
+        jump = nil
         setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: true)
     }
 
@@ -301,7 +316,9 @@ final class PageView: UIScrollView {
         var target = contentOffset.y
         if y < shown.lowerBound { target -= shown.lowerBound - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
-        if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
+        guard abs(target - contentOffset.y) > 0.5 else { return }
+        jump = nil
+        contentOffset.y = target
     }
 
     private var shownRange: ClosedRange<CGFloat> {
@@ -314,6 +331,7 @@ final class PageView: UIScrollView {
     }
 
     func reveal(top: CGFloat, height: CGFloat) {
+        jump = nil
         guard !shows(top: top, height: height) else { return }
         let room = bounds.height - safeAreaInsets.top - bottomInset
         let above = max(0, min(room / 3, room - height - Self.caretRoom))
@@ -446,6 +464,14 @@ final class PageView: UIScrollView {
         loop.resume()
         setNeedsLayout()
     }
+}
+
+extension PageView: UIScrollViewDelegate {
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        if let jump { scroll(toPlace: jump) }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { jump = nil }
 }
 
 private final class PageCanvas: UIView {
