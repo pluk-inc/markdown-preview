@@ -279,7 +279,7 @@ final class PageView: UIScrollView {
         addInteraction(readInteraction)
         tap.isEnabled = true
         becomeFirstResponder()
-        updateControls()
+        pageDidChange()
     }
 
     func pageDidChange() {
@@ -403,10 +403,10 @@ final class PageView: UIScrollView {
             updatePageArea()
             return previous == nil ? offsetRange.lowerBound : clamped(moved)
         }
-        frameOffset = y
         updatePageArea()
         if contentOffset.y != y { contentOffset.y = y }
         placeCanvas()
+        requestFrame()
         pictures.play()
     }
 

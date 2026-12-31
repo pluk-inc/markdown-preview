@@ -57,6 +57,12 @@ final class DocumentViewController: UIDocumentViewController {
         view.insertSubview(pageView, at: 0)
         setContentScrollView(pageView)
         pageView.editingBar = formatBar
+        if #available(iOS 27.1, *) {
+            undoItem.axisBehavior = .horizontalOnly
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (page: DocumentViewController, _: UITraitCollection) in
+                page.updateBar(animated: false)
+            }
+        }
         pageView.caretDidChange = { [weak self] in self?.updateEditingItems() }
         pageView.pageDidUpdate = { [weak self] in self?.updateOutlineSoon() }
         pageView.linkTapped = { [weak self] in self?.follow($0) }
@@ -137,6 +143,9 @@ final class DocumentViewController: UIDocumentViewController {
 
     private var split: DocumentSplitViewController? { splitViewController as? DocumentSplitViewController }
     private var isNarrow: Bool { split?.isNarrow == true }
+    private var hasBarAtSide: Bool {
+        if #available(iOS 27.1, *) { traitCollection.verticalBarEdge != .unspecified } else { false }
+    }
     private var showsSidebarOverPage = false
 
     private var wantsSidebar: Bool {
@@ -184,9 +193,14 @@ final class DocumentViewController: UIDocumentViewController {
         navigationController?.setToolbarHidden(!isOpen || isEditing || !isNarrow, animated: animated)
         guard isOpen else { return }
         navigationItem.style = isNarrow ? .navigator : .editor
-        toolbarItems = isNarrow ? [editItem, .flexibleSpace(), infoItem, shareItem, findItem] : []
-        if isEditing {
+        toolbarItems = hasBarAtSide ? [editItem] : isNarrow ? [editItem, .flexibleSpace(), infoItem, shareItem, findItem] : []
+        if #available(iOS 27.1, *) { moreItem.axisBehavior = isEditing ? .horizontalOnly : .automatic }
+        if isEditing, hasBarAtSide {
+            navigationItem.rightBarButtonItems = [doneItem, moreItem, .fixedSpace(0), undoItem]
+        } else if isEditing {
             navigationItem.rightBarButtonItems = [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem]
+        } else if hasBarAtSide {
+            navigationItem.rightBarButtonItems = [moreItem, findItem, shareItem, infoItem]
         } else if !isNarrow {
             navigationItem.rightBarButtonItems = [moreItem, findItem, .fixedSpace(0), editItem, shareItem, infoItem]
         } else {
