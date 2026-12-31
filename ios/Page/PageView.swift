@@ -294,8 +294,9 @@ final class PageView: UIScrollView {
 
     func reveal(top: CGFloat, height: CGFloat) {
         guard top < shownRange.lowerBound || top + height > shownRange.upperBound else { return }
-        let y = top - safeAreaInsets.top - (bounds.height - safeAreaInsets.top - bottomInset) / 3
-        setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: false)
+        let room = bounds.height - safeAreaInsets.top - bottomInset
+        let above = max(0, min(room / 3, room - height - Self.caretRoom))
+        setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
 
     private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight) }
