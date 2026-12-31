@@ -1,6 +1,11 @@
 import MDCore
 import UIKit
 
+struct PageHeading {
+    let level: Int
+    let title: String
+}
+
 final class PageView: UIScrollView {
     private let core: UnsafeMutableRawPointer
     private let loop: RenderLoop
@@ -12,6 +17,9 @@ final class PageView: UIScrollView {
         var insets: UIEdgeInsets
         var scale: CGFloat
     }
+
+    private static let headingRoom: CGFloat = 8
+    private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
     private var hasDocument = false
@@ -63,6 +71,42 @@ final class PageView: UIScrollView {
         mdcore_forget_history(core)
         geometry = nil
         setNeedsLayout()
+    }
+
+    var source: String {
+        var length = 0
+        guard hasDocument, let bytes = mdcore_source(core, &length) else { return "" }
+        return String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+
+    var hasHeadings: Bool {
+        var count = 0
+        var titles: UnsafePointer<UInt8>?
+        return hasDocument && mdcore_outline(core, &count, &titles) != nil && count > 0
+    }
+
+    var headings: [PageHeading] {
+        var count = 0
+        var titles: UnsafePointer<UInt8>?
+        guard hasDocument, let headings = mdcore_outline(core, &count, &titles), let titles else { return [] }
+        return UnsafeBufferPointer(start: headings, count: count).map { heading in
+            let title = UnsafeBufferPointer(start: titles + heading.title_start, count: heading.title_end - heading.title_start)
+            return PageHeading(level: heading.level, title: String(decoding: title, as: UTF8.self))
+        }
+    }
+
+    var currentHeading: Int? {
+        let line = contentOffset.y + safeAreaInsets.top + Self.headingReach
+        let heading = loop.betweenFrames { mdcore_heading_at(core, line) }
+        return heading >= 0 ? heading : nil
+    }
+
+    func scroll(toHeading index: Int) {
+        var top = 0.0
+        guard hasDocument, mdcore_heading_top(core, index, &top) else { return }
+        updatePageArea()
+        let y = top - safeAreaInsets.top - Self.headingRoom
+        setContentOffset(CGPoint(x: 0, y: clamped(y)), animated: true)
     }
 
     override func layoutSubviews() {

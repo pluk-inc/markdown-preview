@@ -22,6 +22,13 @@ you make a signed Release build.
 
 - Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
   a bar of actions above the keyboard. Only the Edit button starts Edit Mode.
+- The bars of the document screen are like those of Preview: back, the title in
+  the center with its menu, and More at the top; two groups of glass buttons
+  at the bottom. The outline button is in the bottom bar, not at the top left
+  as in Preview, and the group at the right is Info, Share, Find (maintainer,
+  2026-12-31). The place of Edit is not decided.
+- Files of the Mac app that use only Foundation are in the target by
+  reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
   AppKit all through. What both need goes in the core.
 
