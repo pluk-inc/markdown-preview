@@ -226,7 +226,10 @@ final class PageView: UIScrollView {
         guard place(&top) else { return false }
         updatePageArea()
         let y = clamped(top - safeAreaInsets.top - Self.headingRoom)
-        guard abs(y - contentOffset.y) > 0.5 else { return true }
+        guard abs(y - contentOffset.y) > 0.5 else {
+            setContentOffset(CGPoint(x: 0, y: y), animated: false)
+            return true
+        }
         scroll(toOffset: y)
         jump = place
         return true
