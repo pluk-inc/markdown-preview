@@ -5818,3 +5818,26 @@ the memory of the GPU, so a number on a device is higher.
 A page with twelve photos of 12 megapixels has 33 MB open, and its PDF takes 1.1 s
 with 71 MB at the highest. The layout of all of a document for paper is what costs
 the memory of a PDF, so the app does not start one that has no room.
+
+## A PDF keeps the text of one page (2026-12-31)
+
+Each read of a page of paper shaped its lines, and nothing released them, so the
+shaped text of the full document was in memory at the end. Now a page releases the
+text of the others. The PDFs have the same bytes as before but for their date.
+
+The iOS app, a Release build on an iPhone 14 Pro, one run of each: time (s) / highest
+memory (MB).
+
+| Document | Before | After |
+| --- | --- | --- |
+| README, 31 KB | 0.9 / 156 | 0.9 / 143 |
+| 1 MB, 714 pages | 3.1 / 307 | 3.6 / 180 |
+| 10 MB, 7395 pages | 25.3 / 1960 | 33.9 / 371 |
+
+The time is higher because a page is shaped once for its pictures and once more when
+it is drawn. Pictures of the web are part of these times, which change by some
+seconds between runs. 657 MB stayed after the PDF of 10 MB before, 233 MB now.
+
+The same build with no PDF: a document opens in 0.11 to 0.14 s (31 KB and 1 MB) and
+0.20 s (10 MB), with 73 to 81 MB and 130 MB of memory, and the app's part of a typed
+key is 3 to 6 ms.

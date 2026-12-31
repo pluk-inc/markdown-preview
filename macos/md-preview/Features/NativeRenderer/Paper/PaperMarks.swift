@@ -26,7 +26,7 @@ nonisolated struct PaperMarks: Sendable {
 
     let headings: [PaperPages.Heading]
     /// The links of the pages of the file, by page of the layout.
-    let links: [Int: [PaperPages.Link]]
+    var links: [Int: [PaperPages.Link]]
     let assetBase: URL?
     /// Where the text starts on a page of the PDF, and its scale.
     let origin: CGPoint
