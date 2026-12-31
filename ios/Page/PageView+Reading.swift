@@ -27,28 +27,25 @@ extension PageView {
 
     private func followNote(_ number: Int, isDefinition: Bool, at point: CGPoint) {
         if isDefinition, let back = noteReturns.removeValue(forKey: number) {
-            setContentOffset(CGPoint(x: 0, y: clamped(back)), animated: true)
+            scroll(toOffset: back)
             return
         }
-        var top = 0.0
-        if mdcore_note_top(core, number, isDefinition ? 1 : 0, &top) {
-            if !isDefinition { noteReturns[number] = contentOffset.y }
-            scroll(toPlace: top)
+        let start = contentOffset.y
+        let isOnPage = scroll(toPlace: { [core] in mdcore_note_top(core, number, isDefinition ? 1 : 0, &$0) })
+        if isOnPage {
+            if !isDefinition { noteReturns[number] = start }
         } else if let text = coreText({ mdcore_note_text(core, number, $0) }) {
             noteTapped?(text, CGRect(origin: point, size: .zero).insetBy(dx: -8, dy: -8))
         }
     }
 
     func scroll(toFragment fragment: String) {
-        var top = 0.0
         let name = Array(fragment.utf8)
-        if mdcore_anchor_top(core, name, name.count, &top) {
-            scroll(toPlace: top)
-            return
-        }
+        let isAnchor = scroll(toPlace: { [core] in mdcore_anchor_top(core, name, name.count, &$0) })
+        if isAnchor { return }
         switch MarkdownLinkTarget.place(forFragment: fragment, titles: headings.map(\.title)) {
         case .heading(let index): scroll(toHeading: index)
-        case .top: setContentOffset(CGPoint(x: 0, y: offsetRange.lowerBound), animated: true)
+        case .top: scroll(toOffset: offsetRange.lowerBound)
         case nil: break
         }
     }

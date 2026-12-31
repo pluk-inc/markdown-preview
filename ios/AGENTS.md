@@ -112,6 +112,9 @@ you make a signed Release build.
   of the views there for its pictures. So no frame and no layout runs between
   `didEnterBackground` and `willEnterForeground`.
 
+- A long jump passes pictures that load on the way and change the heights, so
+  `scroll(toPlace:)` keeps the question and asks again when the scroll ends.
+
 ## Reading
 
 - Read mode has the selection of the system (`UITextInteraction` for text that
