@@ -62,8 +62,6 @@ nonisolated final class RenderLoop: @unchecked Sendable {
         CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 
-    func betweenFrames<T>(_ body: () -> T) -> T { frameLock.withLock(body) }
-
     func pause() {
         state.withLock { isPaused = true }
         queue.sync {}

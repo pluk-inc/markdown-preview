@@ -30,29 +30,29 @@ you make a signed Release build.
   a change there changes both apps.
 - The bars of the document screen are like those of Preview: back, the title in
   the center with its menu, and More at the top; two groups of glass buttons
-  at the bottom. The outline button is in the bottom bar, not at the top left
-  as in Preview, and the group at the right is Info, Share, Find (maintainer,
-  2026-12-31). Edit is beside the outline button, with the highlighter icon of the
-  Mac app.
+  at the bottom. The sidebar button is before back, and the group at the right is
+  Info, Share, Find (maintainer, 2026-12-31). Edit is alone at the left, with the
+  highlighter icon of the Mac app.
 - On an iPad all of these buttons are in the top bar, and there is no bottom bar:
   the sidebar button, back and the title at the left, and at the right the order of the
   Mac toolbar: Info, Share and Edit in one group, then Find, with More beside it.
   Edit alone in the center looks wrong (maintainer, 2026-12-31). A narrow iPad
   window has the two bars of the iPhone.
-- On an iPad the outline is a sidebar that stays open beside the text in both
-  modes, and the app keeps the choice (`showsOutline`). It looks like the sidebar of
-  Preview, with the headings in place of its pictures of pages (maintainer,
-  2026-12-31): the button is the split view's own, before back, or at the top of the
-  open column. The button is there for a document with no headings too: UIKit does
-  not always show it when `displayModeButtonVisibility` changes with the page open.
-  It is the first column of a split view, which only an iPad has. UIKit also opens
-  and closes the column by itself while a window changes its size, so
-  `DocumentSplitViewController` tells when that is, and only a change at another
-  time is the reader's choice. A narrow window collapses the
-  split view; its sidebar is taken out before that, because UIKit would put the page
-  on top of it with a second back button. The panel of the iPhone shows then.
-  It follows the page through `headingInView`, which never waits for a frame;
-  `currentHeading` does, so a scroll must not ask for it.
+- The outline is a sidebar with the look of Preview's, with the headings in place of
+  its pictures of pages (maintainer, 2026-12-31). The button is the split view's own.
+  It is there for a document with no headings too: UIKit does not always show it when
+  `displayModeButtonVisibility` changes with the page open.
+- In a wide window the sidebar is beside the page in both modes, and the app keeps the
+  choice (`showsOutline`). On an iPhone and in a narrow iPad window it is over the
+  page: it starts closed, closes after a tap on a heading, and takes the keyboard away
+  (maintainer, 2026-12-31, after a trial against a panel from the bottom).
+- The split view always has a regular width, so it never collapses: a collapsed one
+  has no sidebar over the page, only a second screen. The page has the true width.
+  UIKit also opens and closes the column by itself while a window changes its size, so
+  `DocumentSplitViewController` tells when that is, and only a change at another time
+  is the reader's choice.
+- The sidebar follows the page through `headingInView`, which never waits for a frame.
+  An HTML heading is one only in Read mode, so the list changes with the mode.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
