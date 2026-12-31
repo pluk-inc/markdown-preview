@@ -105,6 +105,17 @@ test_a_wait_starts_a_group :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_a_host_sets_the_wait_that_starts_a_group :: proc(t: ^testing.T) {
+	x: Text
+	defer free_text(&x)
+	x.h.gap = 0.8
+	type(&x, "a", 0)
+	type(&x, "b", 0.7)
+	type(&x, "c", 1.6)
+	testing.expect_value(t, len(x.h.groups), 2)
+}
+
+@(test)
 test_a_caret_that_went_away_starts_a_group :: proc(t: ^testing.T) {
 	x: Text
 	defer free_text(&x)

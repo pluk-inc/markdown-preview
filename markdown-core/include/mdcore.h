@@ -634,6 +634,9 @@ bool mdcore_redo(void *ctx);
 // puts in the place of the text of an input method (a paste), which
 // would else go on in the step of that text.
 void mdcore_end_undo_group(void *ctx);
+// The wait in seconds after which typed text is a step of Undo of its
+// own; 0 for the 0.3 s of a hardware keyboard.
+void mdcore_set_undo_gap(void *ctx, double seconds);
 // Ends the history: for another document, also one with the same text
 // (two empty files).
 void mdcore_forget_history(void *ctx);
@@ -1863,8 +1866,18 @@ bool mdcore_selection_range(void *ctx, long *from, long *to);
 // Selects a range of the source, with the caret at `to`, which can be
 // before `from`; an empty range puts the caret there. The marks of the source at the caret show, as
 // after a move of the caret. False for no caret (Read mode) and for a
-// range that is not in the source: nothing changes then.
-bool mdcore_select_range(void *ctx, long from, long to);
+// range that is not in the source: nothing changes then. `upstream`: the
+// caret is at the end of a line that wraps there, not at the start of the
+// next one, which has the same offset.
+bool mdcore_select_range(void *ctx, long from, long to, bool upstream);
+// The offset of the source where a caret at `offset` goes with a move. No
+// caret moves. -1 for no place to go to, in the view of the source, and
+// for an offset with no layout. A move up or down goes to the x `*goal`;
+// when that is below 0, it is the x of the offset, and is given back for
+// the next move of the run. NULL for no run. `*upstream` is the side of the
+// offset, as mdcore_select_range has it (the caret's own side counts too),
+// and then of the result. NULL for a host that does not need it.
+long mdcore_source_move(void *ctx, long offset, mdcore_move move, double *goal, bool *upstream);
 // The rectangles of a range of the source, as mdcore_block_range_rects
 // gives them (x in the view, y in document space): one for each line
 // of the text of the range, and the frame of each block or cell that is
@@ -1875,8 +1888,9 @@ bool mdcore_select_range(void *ctx, long from, long to);
 long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long capacity);
 // The offset of the source where a caret at a point goes (x in the view,
 // y in document space), in what is laid out. No caret moves. -1 for no
-// text there.
-long mdcore_source_at(void *ctx, double x, double y);
+// text there. `*upstream` is the side, as mdcore_select_range has it; NULL
+// for a host that does not need it.
+long mdcore_source_at(void *ctx, double x, double y, bool *upstream);
 
 // SVG drawings that the core draws itself: the kind that an export tool
 // writes, with an animation in it (groups, shapes, gradients, masks of

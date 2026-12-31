@@ -64,7 +64,8 @@ These came from the maintainer. Do not undo one without asking.
   each step back through the one way that the source changes, so the
   layout, the caret, and the marks at the caret work as for each other
   edit. Steps of typed or deleted characters in a row less than 0.3 s
-  apart go on in one group, as the forms of the text of an input method
+  apart (the iOS app sets 0.8 s: with 0.3 s, an Undo of text from
+  the glass keyboard took back one letter) go on in one group, as the forms of the text of an input method
   do; a move of the caret ends a group, and so does a line break that
   is typed. A new text from the host (a file that another app changed)
   ends the history: its steps are of a source that is no more. The

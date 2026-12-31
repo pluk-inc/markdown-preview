@@ -1999,6 +1999,15 @@ mdcore_end_undo_group :: proc "c" (handle: rawptr) {
 	history.seal(&ctx.history)
 }
 
+@(export)
+mdcore_set_undo_gap :: proc "c" (handle: rawptr, seconds: f64) {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	ctx.history.gap = seconds
+}
+
 // See the header.
 @(export)
 mdcore_forget_history :: proc "c" (handle: rawptr) {
