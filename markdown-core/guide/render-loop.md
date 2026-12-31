@@ -57,8 +57,8 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   update cycle, stack of 2026-12-02). The run loop calls only the
   observers that it had when the callout started, and then sleeps: so
   `resumeAfterTransaction` wakes the main run loop after it adds the
-  observer. macOS has no commit handler of a transaction
-  (`CATransaction.addCommitHandler` is in the iOS SDK only). A refresh
+  observer. No SDK has a public commit handler of a
+  transaction (iOS 27.3 neither), so the iOS app does the same. A refresh
   in that wait returns early only when a frame is wanted (the observer
   starts the link for it); with nothing wanted it counts as idle, so the
   link stops.
@@ -88,6 +88,9 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   scrolled tabs this took the surfaces from 311–339 MB to 141–170 MB,
   below main with two drawables (226–240 MB). The next frame makes them
   again.
+- `mdcore_release_drawables` also waits until the last frame is scheduled (an
+  empty command buffer after it): iOS refuses the frame of an app that is in
+  the background by then.
 - A frame of the loop takes a drawable first and the scroll offset
   after it (`mdcore_wait_for_drawable`). The compositor of the system
   sometimes shows no new frame for 50 to 70 ms (see `TIMELINE.md`,

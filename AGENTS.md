@@ -1,13 +1,14 @@
 # Markdown Preview — agent guide
 
 A macOS app, with a Quick Look extension, and a Linux app that show and edit
-Markdown files. Read the guide of the part before you work on it:
+Markdown files, and an iOS app at its start. Read the guide of the part before you work on it:
 
 - `macos/`: `macos/AGENTS.md`. It has the build, the look at the app on
   screen, the translations, signing, and the releases.
-- `markdown-core/`, the native renderer of both apps: `markdown-core/AGENTS.md`,
+- `markdown-core/`, the native renderer of all the apps: `markdown-core/AGENTS.md`,
   then the file of your subject in `markdown-core/guide/`. Keep them current.
   Its numbers over time are in `markdown-core/BENCHMARKS.md`.
+- `ios/`: `ios/AGENTS.md`.
 - `linux/`: `linux/README.md`. To open the app on this Mac ("spin the Linux
   version"), run `linux/bin/mac [file or folder]`.
 - `server/`: the Workers of the share links and of the update feed.

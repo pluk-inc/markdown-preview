@@ -2730,3 +2730,5 @@ not rewrite the history.
   simulator) with no change of its source: `build.sh` reads the platform
   from `PLATFORM_NAME`, and `pkg/ratex` has the library for both. The iOS
   app itself comes in `ios/`.
+- **2026-12-30** — The iOS app in `ios/` shows a document with the core:
+  scroll, light and dark, diagrams, math (`ios/AGENTS.md`).

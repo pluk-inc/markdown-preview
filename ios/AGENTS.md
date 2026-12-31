@@ -1,0 +1,42 @@
+# iOS app: agent guide
+
+Read this before you change `ios/`. The page is drawn by the core: read
+`markdown-core/AGENTS.md` too. The app is UIKit, for iPhone and iPad, iOS 26
+and later. It is at its start: it shows the files of `samples/`.
+
+## Build
+
+```bash
+xcodebuild -project ios/md-preview.xcodeproj -scheme md-preview -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+```
+
+The build compiles the core, so it needs `brew install odin`. The simulator
+needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
+`-sample <name>` as a launch argument opens that file of `samples/`.
+
+Test builds are `sh.pluk.md-preview.ios.dev`, signed by the team of the Mac
+app. The id of the release build is not decided and not registered: ask before
+you make a signed Release build.
+
+## Decisions
+
+- Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
+  a bar of actions above the keyboard. Only the Edit button starts Edit Mode.
+- The page view is new code and not shared with the Mac app, whose view is
+  AppKit all through. What both need goes in the core.
+
+## The page
+
+- The Metal layer is in the scroll view, and `layoutSubviews` keeps it over
+  the part that shows. It does not move on the screen, so a frame that comes
+  late shows older text and does not shake.
+- The page of the core can start above or below 0 (`mdcore_page_area`), so
+  `PageView` sets `contentInset` itself: the safe area less the top of the
+  page. The automatic adjustment of UIKit is off for that reason.
+- There is no display link: a scroll view scrolls one time for each refresh,
+  and each step asks for a frame. `RenderLoop` draws the newest one on its
+  queue. A frame for a new size or style is drawn on the main thread with its
+  transaction, and the queue waits for the end of that transaction.
+- iOS ends an app that uses the GPU in the background, and it changes the size
+  of the views there for its pictures. So no frame and no layout runs between
+  `didEnterBackground` and `willEnterForeground`.
