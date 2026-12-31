@@ -100,6 +100,9 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><style>rect{fill:red}</style><rect width="5" height="5"/></svg>`,
 		`<svg viewBox="0 0 10 10"><style>a:hover rect,rect{fill:red}</style><rect width="5" height="5"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur in="SourceAlpha" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f" x="0" width="1"><feGaussianBlur stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect:not(:hover){fill:red}</style><rect width="5" height="5"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1 2"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><g filter="url(#f)"><rect width="5" height="5" filter="url(#f)"/></g></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><mask id="m"><rect width="5" height="5" filter="url(#f)"/></mask><rect width="5" height="5" mask="url(#m)"/></svg>`,
@@ -942,7 +945,7 @@ test_a_gradient_in_parts_of_its_shape :: proc(t: ^testing.T) {
 
 @(test)
 test_the_bounds_of_a_curve :: proc(t: ^testing.T) {
-	source := `<svg viewBox="0 0 100 100"><path d="M0 0C0 40 60 40 60 0"/><circle cx="50" cy="40" r="10"/></svg>`
+	source := `<svg viewBox="0 0 100 100"><path d="M0 0C0 40 60 40 60 0"/><circle cx="50" cy="40" r="10"/><path d="M0 0L0 100ZC100 -100 0 -100 0 0"/></svg>`
 	s, ok := open(transmute([]u8)source)
 	testing.expect(t, ok)
 	defer close(s)
@@ -952,6 +955,8 @@ test_the_bounds_of_a_curve :: proc(t: ^testing.T) {
 	low, high = bounds_of(s, 2)
 	testing.expect_value(t, low, [2]f64{40, 30})
 	testing.expect_value(t, high, [2]f64{60, 50})
+	low, _ = bounds_of(s, 3)
+	testing.expect_value(t, low.y, -75)
 }
 
 @(test)
@@ -960,6 +965,8 @@ test_a_mask_of_light :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, source, 0, 20, 80), RED)
 	testing.expect_value(t, pixel(t, source, 0, 55, 80), CLEAR)
 	testing.expect_value(t, pixel(t, source, 0, 90, 80), CLEAR)
+	styled := `<svg viewBox="0 0 100 100"><mask id="m" mask-type="alpha" style="mask-type:luminance"><rect width="100" height="100"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, styled, 0, 50, 50), CLEAR)
 }
 
 @(test)
@@ -980,6 +987,9 @@ test_a_blur_is_soft_and_ends_with_its_element :: proc(t: ^testing.T) {
 	testing.expect(t, edge > 100 && edge < 160)
 	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
 	testing.expect_value(t, pixel(t, source, 0, 95, 95), BLUE)
+	bounded := `<svg viewBox="0 0 100 100"><filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="50" height="100"><feGaussianBlur stdDeviation="4"/></filter><rect x="30" y="30" width="40" height="40" fill="#f00" filter="url(#f)"/></svg>`
+	testing.expect(t, pixel(t, bounded, 0, 48, 50)[3] > 240)
+	testing.expect_value(t, pixel(t, bounded, 0, 52, 50), CLEAR)
 }
 
 @(test)
@@ -1029,4 +1039,14 @@ test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
 	s, ok := open(transmute([]u8)deep)
 	testing.expect(t, !ok, "a drawing in a drawing in a drawing")
 	close(s)
+	full := fmt.tprintf(`<svg viewBox="0 0 100 100"><image x="50%%" width="50%%" height="100%%" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	testing.expect_value(t, pixel(t, full, 0, 95, 50), RED)
+	testing.expect_value(t, pixel(t, full, 0, 45, 50), CLEAR)
+	blurs := strings.repeat(`<rect width="1" height="1" filter="url(#f)"/>`, 20, context.temp_allocator)
+	soft := base64.encode(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 9 9"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter>%s</svg>`, blurs))
+	defer delete(soft)
+	image := fmt.tprintf(`<image width="9" height="9" href="data:image/svg+xml;base64,%s"/>`, soft)
+	many, opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 100 100">%s%s</svg>`, image, image))
+	testing.expect(t, !opened, "40 blurs in two images")
+	close(many)
 }

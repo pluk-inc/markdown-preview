@@ -1011,18 +1011,19 @@ Mask_Kind :: enum {
 
 mask_kind :: proc(s: ^Svg, id: xml.Element_ID) -> Mask_Kind {
 	type, _ := attr(s, id, "mask-type")
-	style, _ := attr(s, id, "style")
-	return type == "alpha" || strings.contains(style, "alpha") ? .Cover : .Light
+	if style, _ := attr(s, id, "style"); strings.contains(style, "mask-type") {
+		type = style
+	}
+	return strings.contains(type, "alpha") ? .Cover : .Light
 }
 
-// A blur is a picture of all of the drawing: with no limit, a small file
-// takes seconds for one draw.
+@(private)
+BLURS_MOST :: 32
+
 @(private)
 check_blur :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind) {
-	BLURS_MOST :: 32
 	s.blurs += 1
 	if s.blurs > BLURS_MOST {
-		unknown(s, "many blurs")
 		return
 	}
 	if masked != .None {
@@ -1050,7 +1051,7 @@ only_hover :: proc(sheet: string) -> bool {
 		}
 		selectors := rule[:open]
 		for selector in strings.split_iterator(&selectors, ",") {
-			if !strings.contains(selector, ":hover") {
+			if !strings.contains(selector, ":hover") || strings.contains(selector, "(") {
 				return false
 			}
 		}
@@ -1168,6 +1169,10 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 			if a.val != "spacing" {
 				unknown(s, fmt.tprintf("lengthAdjust %s", a.val))
 			}
+		case "in":
+			if el.ident == "feGaussianBlur" && a.val != "SourceGraphic" {
+				unknown(s, fmt.tprintf("a blur of %s", a.val))
+			}
 		case "stdDeviation":
 			if deviation, is_number := strconv.parse_f64(strings.trim_space(a.val)); !is_number || !(deviation >= 0) {
 				unknown(s, "a blur that is not one number")
@@ -1249,10 +1254,22 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 			unknown(s, "an image with a mask or a blur in a mask")
 		}
 	}
-	if el.ident == "filter" && len(el.value) > 1 {
+	if el.ident == "filter" {
+		blurs := false
 		for value in el.value {
-			if part, is_element := value.(xml.Element_ID); is_element && s.doc.elements[part].ident == "feGaussianBlur" {
-				unknown(s, "a blur with other filters")
+			if part, is_element := value.(xml.Element_ID); is_element {
+				blurs ||= s.doc.elements[part].ident == "feGaussianBlur"
+			}
+		}
+		if blurs && len(el.value) > 1 {
+			unknown(s, "a blur with other filters")
+		}
+		units, _ := attr(s, id, "filterUnits")
+		for key in ([4]string{"x", "y", "width", "height"}) {
+			text, has := attr(s, id, key)
+			_, is_number := strconv.parse_f64(text)
+			if blurs && (units == "userSpaceOnUse" ? !is_number : has) {
+				unknown(s, "the bounds of a blur in parts of its element")
 			}
 		}
 	}
@@ -1532,6 +1549,9 @@ open :: proc(bytes: []u8, empty_images := false, in_image := false) -> (s: ^Svg,
 		images_open(s)
 	}
 	check(s, 0, .None)
+	if s.blurs > BLURS_MOST {
+		unknown(s, "many blurs")
+	}
 	// The time of its animation. All that start again have one time (a
 	// loop), and one that plays one time is at its end before the loop
 	// starts: then a time of the loop says all. Each other mix of times
@@ -1621,10 +1641,10 @@ needs_pixels :: proc(s: ^Svg) -> bool {
 
 image_of :: proc(s: ^Svg, id: xml.Element_ID) -> (image: ^Svg, place: [4]f64, inner: Matrix, ok: bool) {
 	image = s.images[id] or_return
-	x, _ := live_number(s, id, "x")
-	y, _ := live_number(s, id, "y")
-	width, has_width := live_number(s, id, "width")
-	height, has_height := live_number(s, id, "height")
+	x, _ := live_length(s, id, "x", s.viewport.x)
+	y, _ := live_length(s, id, "y", s.viewport.y)
+	width, has_width := live_length(s, id, "width", s.viewport.x)
+	height, has_height := live_length(s, id, "height", s.viewport.y)
 	switch {
 	case !has_width && !has_height:
 		width, height = image.size.x, image.size.y
@@ -1657,13 +1677,17 @@ bounds_of :: proc(s: ^Svg, id: xml.Element_ID) -> (low, high: [2]f64) {
 	segments := make([dynamic]Segment, context.temp_allocator)
 	shape_segments(s, id, &segments)
 	low, high = max(f64), min(f64)
-	last: [2]f64
+	last, start: [2]f64
 	for segment in segments {
 		p := segment.p
 		switch segment.kind {
 		case .Close:
+			last = start
 		case .Move, .Line:
 			last = {p[0], p[1]}
+			if segment.kind == .Move {
+				start = last
+			}
 			low, high = linalg.min(low, last), linalg.max(high, last)
 		case .Cubic:
 			end := [2]f64{p[4], p[5]}
@@ -1692,8 +1716,6 @@ bounds_of :: proc(s: ^Svg, id: xml.Element_ID) -> (low, high: [2]f64) {
 	return
 }
 
-// The space that a gradient has its numbers in, for a shape that it
-// paints. False for one that paints nothing.
 gradient_space :: proc(s: ^Svg, gradient, shape: xml.Element_ID) -> (m: Matrix, ok: bool) {
 	written, _ := attr(s, gradient, "gradientTransform")
 	m = transform_of(written)
@@ -1793,16 +1815,16 @@ opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
 }
 
 viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, view: [2]f64, ok: bool) {
-	x, _ := live_number(s, id, "x")
-	y, _ := live_number(s, id, "y")
-	side :: proc(s: ^Svg, id: xml.Element_ID, key: string, all: f64) -> f64 {
-		text, has := live(s, id, key)
-		if !has {
-			return all
-		}
-		return number(text) * (strings.has_suffix(strings.trim_space(text), "%") ? all : 1)
+	x, _ := live_length(s, id, "x", s.viewport.x)
+	y, _ := live_length(s, id, "y", s.viewport.y)
+	width, has_width := live_length(s, id, "width", s.viewport.x)
+	height, has_height := live_length(s, id, "height", s.viewport.y)
+	if !has_width {
+		width = s.viewport.x
 	}
-	width, height := side(s, id, "width", s.viewport.x), side(s, id, "height", s.viewport.y)
+	if !has_height {
+		height = s.viewport.y
+	}
 	if width <= 0 || height <= 0 {
 		return
 	}
@@ -1837,6 +1859,11 @@ attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> 
 	return has ? number(value, fallback) : fallback
 }
 
+live_length :: proc(s: ^Svg, id: xml.Element_ID, key: string, all: f64) -> (value: f64, has: bool) {
+	text := live(s, id, key) or_return
+	return number(text) * (strings.has_suffix(strings.trim_space(text), "%") ? all : 1), true
+}
+
 live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, has: bool) {
 	written: string
 	written, has = live(s, id, key)
@@ -1865,6 +1892,18 @@ blur_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (deviation: f64, has:
 	return deviation, blur_size(deviation) >= 2
 }
 
+blur_region :: proc(s: ^Svg, id: xml.Element_ID) -> (region: [4]f64, has: bool) {
+	filter := referred(s, id, "filter") or_return
+	units, _ := attr(s, filter, "filterUnits")
+	if units != "userSpaceOnUse" {
+		return
+	}
+	for key, i in ([4]string{"x", "y", "width", "height"}) {
+		region[i] = attr_number(s, filter, key, 0)
+	}
+	return region, true
+}
+
 deviation_of :: proc(s: ^Svg, m: Matrix, part: xml.Element_ID) -> f64 {
 	return attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(determinant(m)))
 }
@@ -1873,7 +1912,6 @@ blur_size :: proc(deviation: f64) -> int {
 	return int(math.floor(min(deviation, 16384) * 3 * math.sqrt(math.TAU) / 4 + 0.5))
 }
 
-// Blurs a picture of 4 bytes for each pixel, only where it has something.
 blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: f64) {
 	x0, y0, x1, y1 := w, h, 0, 0
 	for y in 0 ..< h {
@@ -1895,8 +1933,6 @@ blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: f64) {
 	}
 }
 
-// Writes the light of each pixel, one byte for each, `step` bytes apart.
-// `out` can be the pixels: no byte is written before it is read.
 light_of :: proc(pixels: [^]u8, w, h, row: int, out: [^]u8, step, out_row: int) {
 	for y in 0 ..< h {
 		for x in 0 ..< w {

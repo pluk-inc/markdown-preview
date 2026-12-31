@@ -220,7 +220,6 @@ alpha_context :: proc(s: ^Svg) -> Ref {
 	return CGBitmapContextCreate(nil, c.size_t(s.width), c.size_t(s.height), 8, c.size_t(s.width), nil, ALPHA_ONLY)
 }
 
-// A context of the size of the picture with its colors, as the picture is.
 color_context :: proc(s: ^Svg, pixels: [^]u8 = nil, row := 0) -> Ref {
 	ctx := CGBitmapContextCreate(pixels, c.size_t(s.width), c.size_t(s.height), 8, c.size_t(row > 0 ? row : s.width * 4), Ref(s.platform), ALPHA_PREMULTIPLIED_FIRST | BYTE_ORDER_32_LITTLE)
 	if ctx == nil {
@@ -288,6 +287,10 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 		// covered; this element then shows only there.
 		light := mask_kind(s, mask) == .Light
 		cover := light ? color_context(s) : alpha_context(s)
+		if cover == nil {
+			s.failed = true
+			return
+		}
 		CGContextConcatCTM(cover, CGContextGetCTM(ctx))
 		for value in s.doc.elements[mask].value {
 			if child, is_element := value.(xml.Element_ID); is_element {
@@ -316,10 +319,17 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	deviation, blurred := blur_of(s, CGContextGetCTM(ctx), id)
 	if blurred {
 		ctx = color_context(s)
+		if ctx == nil {
+			s.failed = true
+			return
+		}
 		CGContextConcatCTM(ctx, CGContextGetCTM(outside))
 	}
 	defer if blurred {
 		blur_colors(CGBitmapContextGetData(ctx), s.width, s.height, s.width * 4, deviation)
+		if region, has := blur_region(s, id); has {
+			CGContextClipToRect(outside, {{region[0], region[1]}, {region[2], region[3]}})
+		}
 		CGContextConcatCTM(outside, CGAffineTransformInvert(CGContextGetCTM(outside)))
 		show(s, ctx, outside)
 		CGContextRelease(ctx)
@@ -367,7 +377,9 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 		if image, place, inner, shows := image_of(s, id); shows {
 			CGContextClipToRect(ctx, {{place[0], place[1]}, {place[2], place[3]}})
 			CGContextConcatCTM(ctx, inner)
+			image.failed = false
 			draw_element(image, ctx, 0)
+			s.failed |= image.failed
 		}
 	case "text":
 		draw_text(s, ctx, id)
@@ -591,6 +603,7 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 		}
 	}
 	s.width, s.height = width, height
+	s.failed = false
 	ctx := color_context(s, pixels, row)
 	if ctx == nil {
 		return false
@@ -603,7 +616,7 @@ draw :: proc(s: ^Svg, time: f64, width, height: int, pixels: [^]u8, row: int, vi
 	CGContextConcatCTM(ctx, {sx, 0, 0, -sy, -box[0] * sx, f64(height) + box[1] * sy})
 	draw_element(s, ctx, 0)
 	free_all(context.temp_allocator)
-	return true
+	return !s.failed
 }
 
 // Draws the view box into the rectangle (x, y, w, h) of a context of

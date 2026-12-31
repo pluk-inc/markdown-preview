@@ -272,6 +272,11 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 			blur_colors(pixels, s.width, s.height, int(cairo.image_surface_get_stride(soft)), deviation)
 			cairo.surface_mark_dirty(soft)
 		}
+		if region, has := blur_region(s, id); has {
+			cairo.new_path(outside)
+			cairo.rectangle(outside, region[0], region[1], region[2], region[3])
+			cairo.clip(outside)
+		}
 		cairo.identity_matrix(outside)
 		cairo.set_source_surface(outside, soft, 0, 0)
 		cairo.paint(outside)
