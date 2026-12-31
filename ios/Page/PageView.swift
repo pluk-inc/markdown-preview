@@ -307,6 +307,7 @@ final class PageView: UIScrollView {
     }
 
     private func keepCaretInView() {
+        jump = nil
         var x = 0.0, y = 0.0, height = 0.0
         if markedText != nil, let selection = selectedTextRange {
             let caret = caretRect(for: selection.end)
@@ -319,9 +320,7 @@ final class PageView: UIScrollView {
         var target = contentOffset.y
         if y < shown.lowerBound { target -= shown.lowerBound - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
-        guard abs(target - contentOffset.y) > 0.5 else { return }
-        jump = nil
-        contentOffset.y = target
+        if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }
 
     private var shownRange: ClosedRange<CGFloat> {
