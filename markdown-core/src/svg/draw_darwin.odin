@@ -316,6 +316,11 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 	defer if mask_data != nil {
 		CGContextRelease(mask_data)
 	}
+	region, bounded := blur_region(s, id)
+	bounds := Rect{{region[0], region[1]}, {region[2], region[3]}}
+	if bounded {
+		CGContextClipToRect(ctx, bounds)
+	}
 	deviation, blurred := blur_of(s, CGContextGetCTM(ctx), id)
 	if blurred {
 		ctx = color_context(s)
@@ -324,12 +329,12 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 			return
 		}
 		CGContextConcatCTM(ctx, CGContextGetCTM(outside))
+		if bounded {
+			CGContextClipToRect(ctx, bounds)
+		}
 	}
 	defer if blurred {
 		blur_colors(CGBitmapContextGetData(ctx), s.width, s.height, s.width * 4, deviation)
-		if region, has := blur_region(s, id); has {
-			CGContextClipToRect(outside, {{region[0], region[1]}, {region[2], region[3]}})
-		}
 		CGContextConcatCTM(outside, CGAffineTransformInvert(CGContextGetCTM(outside)))
 		show(s, ctx, outside)
 		CGContextRelease(ctx)

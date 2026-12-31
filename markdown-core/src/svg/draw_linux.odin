@@ -185,6 +185,12 @@ shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, o
 	return true
 }
 
+clip_to :: proc(cr: ^cairo.Context, place: [4]f64) {
+	cairo.new_path(cr)
+	cairo.rectangle(cr, place[0], place[1], place[2], place[3])
+	cairo.clip(cr)
+}
+
 draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	el := &s.doc.elements[id]
 	style := &s.styles[id]
@@ -257,12 +263,19 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	}
 	m: Matrix
 	cairo.get_matrix(cr, &m)
+	region, bounded := blur_region(s, id)
+	if bounded {
+		clip_to(cr, region)
+	}
 	deviation, blurred := blur_of(s, m, id)
 	soft: ^cairo.Surface
 	if blurred {
 		soft = cairo.image_surface_create(.Argb32, i32(s.width), i32(s.height))
 		cr = cairo.create(soft)
 		cairo.set_matrix(cr, &m)
+		if bounded {
+			clip_to(cr, region)
+		}
 	}
 	defer if blurred {
 		s.failed |= cairo.status(cr) != 0
@@ -271,11 +284,6 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		if pixels := cairo.image_surface_get_data(soft); pixels != nil {
 			blur_colors(pixels, s.width, s.height, int(cairo.image_surface_get_stride(soft)), deviation)
 			cairo.surface_mark_dirty(soft)
-		}
-		if region, has := blur_region(s, id); has {
-			cairo.new_path(outside)
-			cairo.rectangle(outside, region[0], region[1], region[2], region[3])
-			cairo.clip(outside)
 		}
 		cairo.identity_matrix(outside)
 		cairo.set_source_surface(outside, soft, 0, 0)
@@ -306,9 +314,7 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		} else if el.ident == "svg" {
 			place, inner, view := viewport_of(s, id) or_break
 			s.viewport = view
-			cairo.new_path(cr)
-			cairo.rectangle(cr, place[0], place[1], place[2], place[3])
-			cairo.clip(cr)
+			clip_to(cr, place)
 			if !concat(cr, inner) {
 				return
 			}
@@ -320,9 +326,7 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		}
 	case "image":
 		image, place, inner := image_of(s, id) or_break
-		cairo.new_path(cr)
-		cairo.rectangle(cr, place[0], place[1], place[2], place[3])
-		cairo.clip(cr)
+		clip_to(cr, place)
 		if !concat(cr, inner) {
 			return
 		}

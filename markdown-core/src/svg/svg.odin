@@ -1893,6 +1893,7 @@ blur_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (deviation: f64, has:
 }
 
 blur_region :: proc(s: ^Svg, id: xml.Element_ID) -> (region: [4]f64, has: bool) {
+	blur_part(s, id) or_return
 	filter := referred(s, id, "filter") or_return
 	units, _ := attr(s, filter, "filterUnits")
 	if units != "userSpaceOnUse" {

@@ -988,8 +988,12 @@ test_a_blur_is_soft_and_ends_with_its_element :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
 	testing.expect_value(t, pixel(t, source, 0, 95, 95), BLUE)
 	bounded := `<svg viewBox="0 0 100 100"><filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="50" height="100"><feGaussianBlur stdDeviation="4"/></filter><rect x="30" y="30" width="40" height="40" fill="#f00" filter="url(#f)"/></svg>`
-	testing.expect(t, pixel(t, bounded, 0, 48, 50)[3] > 240)
+	near := pixel(t, bounded, 0, 48, 50)[3]
+	testing.expect(t, near > 120 && near < 200)
 	testing.expect_value(t, pixel(t, bounded, 0, 52, 50), CLEAR)
+	sharp, _ := strings.replace(bounded, `"4"`, `"0.1"`, 1, context.temp_allocator)
+	testing.expect_value(t, pixel(t, sharp, 0, 48, 50), RED)
+	testing.expect_value(t, pixel(t, sharp, 0, 52, 50), CLEAR)
 }
 
 @(test)
