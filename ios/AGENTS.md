@@ -54,6 +54,12 @@ data, needs an entry, or the upload is refused.
   Mac toolbar: Info, Share and Edit in one group, then Find, with More beside it.
   Edit alone in the center looks wrong (maintainer, 2026-12-31). A narrow iPad
   window has the two bars of the iPhone.
+- On an iPhone Duo the system puts the buttons in a column at the side
+  (`verticalBarEdge`), closed and open. As in Preview, Info, Share, Find and More are
+  at its top and Edit is at its bottom. With the keyboard, a closed Duo has room for
+  one button below back, and the system hides the others in its own "…": so in Edit
+  Mode only Done is in the column, and Undo and "…" stay in the top bar
+  (`axisBehavior`). Test it with `XCUIDevice.shared.hinge?.angle` (radians).
 - The outline is a sidebar with the look of Preview's, with the headings in place of
   its pictures of pages (maintainer, 2026-12-31). The button is the split view's own.
   It is there for a document with no headings too: UIKit does not always show it when
@@ -141,6 +147,8 @@ data, needs an entry, or the upload is refused.
   and each step asks for a frame. `RenderLoop` draws the newest one on its
   queue. A frame for a new size or style is drawn on the main thread with its
   transaction, and the queue waits for the end of that transaction.
+  The queue then draws it one time more: when a Duo opens or closes, the window goes
+  to its other screen, and the system loses the frame of that transaction.
 - iOS ends an app that uses the GPU in the background, and it changes the size
   of the views there for its pictures. So no frame and no layout runs between
   `didEnterBackground` and `willEnterForeground`.
