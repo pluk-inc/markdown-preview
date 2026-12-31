@@ -114,17 +114,17 @@ data, needs an entry, or the upload is refused.
   own: with the one that it makes, the delegate gets no call.
 - The app opens only Markdown files (a decision of the maintainer), not `.txt` as
   the Mac app does: the type of plain text lets the reader pick CSV and code too.
-- New Document is also a button of our own in the bar of the browser: a square
-  with a pencil in glass of its own, with no grid button in the bar (maintainer,
-  2026-12-31). The browser leaves more room on the side of "…", so `imageInsets`
-  centers the icon. They also set the width: when the glass is less than about
-  53 points wide, the browser hides the button, so it cannot be a full circle.
-  `allowsDocumentCreation` is off to hide the "+" of the system; the button of
-  the launch screen works without it. `createDocumentAction` does nothing from
-  the bar, so `makeDocument` writes the file in the Documents folder. The space
-  of one point gives the button its own glass: with 0 it goes into
-  "…" at full height. The system has no way to hide the grid button: on an iPhone
-  there is no room left for it, on an iPad it shows.
+- The bar of the browser is the system's (maintainer, 2026-12-31): the closed list has
+  the grid button and no way to make a document, and the "+" comes when the list is
+  open over the whole screen. `allowsDocumentCreation` gives this; a button in
+  `additionalTrailingNavigationBarButtonItems` shows in both and hides the grid.
+- The launch screen has no subtitle, and its second button makes a document from the
+  text on the clipboard (maintainer, 2026-12-31).
+  iOS asks for permission first. In a simulator that question fails and the text is
+  nil, so test it on a device.
+- The open list has the title "<app name> Recents". Another process draws it from
+  `CFBundleDisplayName`: `CFBundleName` and `title` of the browser change nothing.
+  An iPhone cuts it off, also with the app name "Markdown".
 - `UIDocument` asks for the contents on the main queue or on another one when it
   saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
   its text from the page before the next one shows (`leavePage`), so a late save

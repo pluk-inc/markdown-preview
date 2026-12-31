@@ -38,19 +38,13 @@ final class DocumentViewController: UIDocumentViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         launchOptions.title = String(localized: "Markdown Preview")
-        if #available(iOS 27, *) { launchOptions.subtitle = String(localized: "Choose a document to display and edit.") }
         let newDocument = LaunchOptions.createDocumentAction(withIntent: .default)
         newDocument.title = String(localized: "New Document")
         launchOptions.primaryAction = newDocument
+        launchOptions.secondaryAction = UIAction(title: String(localized: "New from Clipboard")) { [weak self] _ in self?.makeDocumentFromClipboard() }
         let browser = UIDocumentBrowserViewController(forOpening: nil)
         browser.delegate = self
         browser.shouldShowFileExtensions = true
-        browser.allowsDocumentCreation = false
-        let newItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.makeDocument() })
-        newItem.accessibilityLabel = newDocument.title
-        let isRightToLeft = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft
-        newItem.imageInsets = UIEdgeInsets(top: 0, left: isRightToLeft ? 6 : -2, bottom: 0, right: isRightToLeft ? -4 : 4)
-        browser.additionalTrailingNavigationBarButtonItems = [.fixedSpace(1), newItem]
         launchOptions.browserViewController = browser
         pageView.frame = view.bounds
         pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -485,11 +479,15 @@ extension DocumentViewController: UISplitViewControllerDelegate {
 }
 
 extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
-    private func makeDocument() {
+    private func makeDocumentFromClipboard() {
+        guard UIPasteboard.general.hasStrings else {
+            return showMessage(String(localized: "There is no text on the clipboard."), in: self)
+        }
+        guard let text = UIPasteboard.general.string else { return }
         let file = FileActions.freeFile(String(localized: "Untitled"), type: "md", in: .documentsDirectory)
         do {
-            try Data().write(to: file, options: .withoutOverwriting)
-            open(file, startsEditing: true)
+            try Data(text.utf8).write(to: file, options: .withoutOverwriting)
+            open(file)
         } catch {
             showError(error, in: self)
         }
