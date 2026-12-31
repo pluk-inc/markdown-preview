@@ -69,6 +69,7 @@ Svg :: struct {
 	empty_images: bool,
 	images:    map[xml.Element_ID]^Svg,
 	blurs:     int,
+	masked:    int,
 	viewport:  [2]f64,
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
@@ -1019,6 +1020,8 @@ mask_kind :: proc(s: ^Svg, id: xml.Element_ID) -> Mask_Kind {
 
 @(private)
 BLURS_MOST :: 32
+@(private)
+MASKED_MOST :: 128
 
 @(private)
 check_region :: proc(s: ^Svg, id: xml.Element_ID, units_key: string) {
@@ -1258,11 +1261,25 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 			}
 		}
 	}
+	if _, has_mask := referred(s, id, "mask"); has_mask {
+		s.masked += 1
+	}
+	if el.ident == "image" {
+		for key in ([4]string{"x", "y", "width", "height"}) {
+			text, has := attr(s, id, key)
+			t := strings.trim_space(text)
+			t = strings.trim_suffix(strings.trim_suffix(t, "px"), "%")
+			if _, is_number := strconv.parse_f64(t); has && !is_number {
+				unknown(s, "a place of an image in other units")
+			}
+		}
+	}
 	if _, blurred := blur_part(s, id); blurred {
 		check_blur(s, id, masked)
 	}
 	if image, has := s.images[id]; has {
 		s.blurs += image.blurs
+		s.masked += image.masked
 		if masked != .None && needs_pixels(image) {
 			unknown(s, "an image with a mask or a blur in a mask")
 		}
@@ -1562,6 +1579,9 @@ open :: proc(bytes: []u8, empty_images := false, in_image := false) -> (s: ^Svg,
 	check(s, 0, .None)
 	if s.blurs > BLURS_MOST {
 		unknown(s, "many blurs")
+	}
+	if s.masked > MASKED_MOST {
+		unknown(s, "many masks")
 	}
 	// The time of its animation. All that start again have one time (a
 	// loop), and one that plays one time is at its end before the loop

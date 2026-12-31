@@ -1061,4 +1061,12 @@ test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
 	many, opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 100 100">%s%s</svg>`, image, image))
 	testing.expect(t, !opened, "40 blurs in two images")
 	close(many)
+	metric := fmt.tprintf(`<svg viewBox="0 0 100 100"><image width="10mm" height="9" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	other, other_opened := open(transmute([]u8)metric)
+	testing.expect(t, !other_opened, "an image in millimeters")
+	close(other)
+	masks := strings.repeat(`<rect width="1" height="1" mask="url(#m)"/>`, 200, context.temp_allocator)
+	masked, masked_opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 9 9"><mask id="m"/>%s</svg>`, masks))
+	testing.expect(t, !masked_opened, "200 masks")
+	close(masked)
 }

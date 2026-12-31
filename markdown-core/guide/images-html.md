@@ -119,5 +119,6 @@ These came from the maintainer. Do not undo one without asking.
 - The blur of an SVG is not cut at the default bounds of its filter (10 % around
   the element): the size of a text or a group is not known before it is drawn.
   Bounds in the units of the drawing are applied, and others are refused. A blur
-  takes a picture of all of the drawing, so the number of blurs has a limit
-  (`BLURS_MOST`): without it, a file of 1 KB took seconds for each draw.
+  and a mask take a picture of all of the drawing, so each has a limit
+  (`BLURS_MOST`, `MASKED_MOST`): without the one of blurs, a file of 1 KB took
+  seconds for each draw.
