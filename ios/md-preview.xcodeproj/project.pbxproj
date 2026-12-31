@@ -39,7 +39,9 @@
 		105000000000000000000039 /* CalloutTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000038 /* CalloutTitles.swift */; };
 		105000000000000000000016 /* DocumentCounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000014 /* DocumentCounts.swift */; };
 		105000000000000000000017 /* MarkdownFrontmatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105000000000000000000015 /* MarkdownFrontmatter.swift */; };
-		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, 105000000000000000000024 /* NativeImageStore.swift */, 105000000000000000000026 /* NativeImageAnimator.swift */, 105000000000000000000028 /* NativeSVGDrawing.swift */, 10500000000000000000002C /* WebPictureDownload.swift */, 10500000000000000000002E /* SecureWebAddress.swift */, 10500000000000000000002A /* PaperPages.swift */, 105000000000000000000030 /* PaperMarks.swift */, 105000000000000000000032 /* PaperLink.swift */, 105000000000000000000034 /* EPUBExport.swift */, 105000000000000000000036 /* CoreWords.swift */, 105000000000000000000038 /* CalloutTitles.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
+		105000000000000000000018 /* Shared with macos */ = {isa = PBXGroup; children = (10500000000000000000003A /* AppIcon.icon */, 105000000000000000000014 /* DocumentCounts.swift */, 105000000000000000000015 /* MarkdownFrontmatter.swift */, 105000000000000000000020 /* MarkdownAssetResolution.swift */, 105000000000000000000022 /* ExternalLinkPolicy.swift */, 105000000000000000000024 /* NativeImageStore.swift */, 105000000000000000000026 /* NativeImageAnimator.swift */, 105000000000000000000028 /* NativeSVGDrawing.swift */, 10500000000000000000002C /* WebPictureDownload.swift */, 10500000000000000000002E /* SecureWebAddress.swift */, 10500000000000000000002A /* PaperPages.swift */, 105000000000000000000030 /* PaperMarks.swift */, 105000000000000000000032 /* PaperLink.swift */, 105000000000000000000034 /* EPUBExport.swift */, 105000000000000000000036 /* CoreWords.swift */, 105000000000000000000038 /* CalloutTitles.swift */, ); name = "Shared with macos"; sourceTree = "<group>"; };
+		10500000000000000000003A /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = "../macos/md-preview/AppIcon.icon"; sourceTree = SOURCE_ROOT; };
+		10500000000000000000003B /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 10500000000000000000003A /* AppIcon.icon */; };
 		105000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -152,6 +154,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				10500000000000000000003B /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -189,6 +192,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"ARCHS[sdk=iphonesimulator*]" = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5P3TSMNV42;
@@ -218,6 +222,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				"ARCHS[sdk=iphonesimulator*]" = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5P3TSMNV42;

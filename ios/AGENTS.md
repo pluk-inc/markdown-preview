@@ -26,6 +26,8 @@ you make a signed Release build.
 - Read mode is like Apple's Preview, and Edit Mode is like Apple's Notes, with
   a bar of actions above the keyboard. Only the Edit button starts Edit Mode, and a
   new document opens in it.
+- The icon is the Mac's file, `macos/md-preview/AppIcon.icon` (maintainer, 2026-12-31):
+  a change there changes both apps.
 - The bars of the document screen are like those of Preview: back, the title in
   the center with its menu, and More at the top; two groups of glass buttons
   at the bottom. The outline button is in the bottom bar, not at the top left
