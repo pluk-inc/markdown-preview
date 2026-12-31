@@ -123,7 +123,8 @@ paint :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID, value: Paint, opacity: f64,
 	CGContextConcatCTM(ctx, space)
 	switch s.doc.elements[id].ident {
 	case "linearGradient":
-		CGContextDrawLinearGradient(ctx, gradient, {attr_number(s, id, "x1", 0), attr_number(s, id, "y1", 0)}, {attr_number(s, id, "x2", 1), attr_number(s, id, "y2", 0)}, GRADIENT_PAD)
+		from, to := gradient_line(s, id)
+		CGContextDrawLinearGradient(ctx, gradient, {from.x, from.y}, {to.x, to.y}, GRADIENT_PAD)
 	case "radialGradient":
 		focus, center, r := radial_of(s, id)
 		CGContextDrawRadialGradient(ctx, gradient, {focus.x, focus.y}, 0, {center.x, center.y}, r, GRADIENT_PAD)
@@ -373,8 +374,6 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 			CGContextClipToRect(ctx, {{place[0], place[1]}, {place[2], place[3]}})
 			CGContextConcatCTM(ctx, inner)
 			s.viewport = view
-		} else if el.ident == "svg" {
-			s.viewport = {s.box[2], s.box[3]}
 		}
 		for value in el.value {
 			if child, is_element := value.(xml.Element_ID); is_element {

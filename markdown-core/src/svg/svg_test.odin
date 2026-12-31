@@ -933,6 +933,18 @@ test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
 	metric, metric_opened := open(transmute([]u8)string(`<svg viewBox="0 0 9 9"><rect width="9mm" height="9"/></svg>`))
 	testing.expect(t, !metric_opened, "a shape in millimeters")
 	close(metric)
+	masked := `<svg width="100" height="100" mask="url(#m)"><mask id="m"><rect width="50%" height="100%" fill="#fff"/></mask><rect width="100" height="100" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, masked, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, masked, 0, 60, 50), CLEAR)
+	for ends in ([3]string{`x2="100%"`, `x2="100"`, ``}) {
+		source := strings.concatenate({`<svg width="100" height="100"><linearGradient id="g" gradientUnits="userSpaceOnUse" `, ends, `><stop offset="50%" stop-color="#f00"/><stop offset="50%" stop-color="#00f"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	}
+	round := `<svg width="100" height="100"><radialGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="50%" stop-color="#f00"/><stop offset="50%" stop-color="#00f"/></radialGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, round, 0, 60, 50), RED)
+	corner := `<svg width="100" height="100"><g style="--r:50px"><rect width="100" height="100" rx="var(--r)" fill="#f00"/></g></svg>`
+	testing.expect_value(t, pixel(t, corner, 0, 50, 50), RED)
+	testing.expect_value(t, pixel(t, corner, 0, 3, 3), CLEAR)
 }
 
 @(test)
@@ -944,7 +956,7 @@ test_a_gradient_in_parts_of_its_shape :: proc(t: ^testing.T) {
 	round := `<svg viewBox="0 0 100 100"><radialGradient id="g"><stop offset=".5" stop-color="#f00"/><stop offset=".5" stop-color="#00f"/></radialGradient><rect x="20" y="40" width="60" height="20" fill="url(#g)"/></svg>`
 	testing.expect_value(t, pixel(t, round, 0, 50, 50), RED)
 	testing.expect_value(t, pixel(t, round, 0, 25, 50), BLUE)
-	moved := `<svg viewBox="0 0 100 100"><linearGradient id="g" gradientUnits="userSpaceOnUse" gradientTransform="matrix(100 0 0 1 0 0)"><stop offset=".5" stop-color="#f00"/><stop offset=".5"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
+	moved := `<svg viewBox="0 0 100 100"><linearGradient id="g" gradientUnits="userSpaceOnUse" x2="1" gradientTransform="matrix(100 0 0 1 0 0)"><stop offset=".5" stop-color="#f00"/><stop offset=".5"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
 	testing.expect_value(t, pixel(t, moved, 0, 40, 50), RED)
 	testing.expect_value(t, pixel(t, moved, 0, 60, 50), [4]u8{0, 0, 0, 255})
 	flat := `<svg viewBox="0 0 100 100"><linearGradient id="g"><stop stop-color="#f00"/></linearGradient><path d="M0 50h100" stroke="url(#g)" stroke-width="20"/></svg>`

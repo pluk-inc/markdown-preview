@@ -1274,8 +1274,11 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 		s.masked += 1
 	}
 	switch el.ident {
-	case "rect", "circle", "ellipse", "line", "image", "svg":
-		for key in ([13]string{"x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2"}) {
+	case "rect", "circle", "ellipse", "line", "image", "svg", "linearGradient", "radialGradient":
+		for key in ([15]string{"x", "y", "width", "height", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "fx", "fy"}) {
+			if key == "rx" && s.styles[id].has_rx || key == "ry" && s.styles[id].has_ry {
+				continue
+			}
 			text, has := attr(s, id, key)
 			t := strings.trim_space(text)
 			t = strings.trim_suffix(strings.trim_suffix(t, "px"), "%")
@@ -1573,6 +1576,7 @@ open :: proc(bytes: []u8, empty_images := false, in_image := false) -> (s: ^Svg,
 	if _, says := attr(s, 0, "viewBox"); !says && s.size.x > 0 {
 		s.box = {0, 0, s.size.x, s.size.y}
 	}
+	s.viewport = {s.box[2], s.box[3]}
 	if s.box[2] <= 0 {
 		unknown(s, "no view box")
 	}
@@ -1781,13 +1785,15 @@ in_parts :: proc(s: ^Svg, gradient: xml.Element_ID) -> bool {
 }
 
 radial_of :: proc(s: ^Svg, gradient: xml.Element_ID) -> (focus, center: [2]f64, r: f64) {
-	middle, all := 0.0, 1.0
-	if in_parts(s, gradient) {
-		middle, all = 0.5, 0.5
+	center = {gradient_number(s, gradient, "cx", 0.5), gradient_number(s, gradient, "cy", 0.5)}
+	focus = center
+	if _, has := attr(s, gradient, "fx"); has {
+		focus.x = gradient_number(s, gradient, "fx", 0)
 	}
-	center = {attr_number(s, gradient, "cx", middle), attr_number(s, gradient, "cy", middle)}
-	focus = {attr_number(s, gradient, "fx", center.x), attr_number(s, gradient, "fy", center.y)}
-	return focus, center, attr_number(s, gradient, "r", all)
+	if _, has := attr(s, gradient, "fy"); has {
+		focus.y = gradient_number(s, gradient, "fy", 0)
+	}
+	return focus, center, gradient_number(s, gradient, "r", 0.5)
 }
 
 close :: proc(s: ^Svg) {
@@ -1910,16 +1916,34 @@ live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, ha
 	text := live(s, id, key) or_return
 	value = number(text)
 	if strings.has_suffix(strings.trim_space(text), "%") {
-		switch key {
-		case "x", "x1", "x2", "cx", "rx", "width":
-			value *= s.viewport.x
-		case "y", "y1", "y2", "cy", "ry", "height":
-			value *= s.viewport.y
-		case:
-			value *= math.hypot(s.viewport.x, s.viewport.y) / math.SQRT_TWO
-		}
+		value *= extent_of(s, key)
 	}
 	return value, true
+}
+
+extent_of :: proc(s: ^Svg, key: string) -> f64 {
+	switch key {
+	case "x", "x1", "x2", "cx", "fx", "rx", "width":
+		return s.viewport.x
+	case "y", "y1", "y2", "cy", "fy", "ry", "height":
+		return s.viewport.y
+	}
+	return math.hypot(s.viewport.x, s.viewport.y) / math.SQRT_TWO
+}
+
+gradient_number :: proc(s: ^Svg, gradient: xml.Element_ID, key: string, part: f64) -> f64 {
+	text, has := attr(s, gradient, key)
+	value := has ? number(text) : part
+	if !in_parts(s, gradient) && (!has || strings.has_suffix(strings.trim_space(text), "%")) {
+		value *= extent_of(s, key)
+	}
+	return value
+}
+
+gradient_line :: proc(s: ^Svg, gradient: xml.Element_ID) -> (from, to: [2]f64) {
+	from = {gradient_number(s, gradient, "x1", 0), gradient_number(s, gradient, "y1", 0)}
+	to = {gradient_number(s, gradient, "x2", 1), gradient_number(s, gradient, "y2", 0)}
+	return
 }
 
 referred :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (element: xml.Element_ID, known: bool) {

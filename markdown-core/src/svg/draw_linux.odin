@@ -52,7 +52,8 @@ gradient_of :: proc(s: ^Svg, id: xml.Element_ID, opacity: f64) -> ^cairo.Pattern
 	pattern: ^cairo.Pattern
 	switch s.doc.elements[id].ident {
 	case "linearGradient":
-		pattern = cairo.pattern_create_linear(attr_number(s, id, "x1", 0), attr_number(s, id, "y1", 0), attr_number(s, id, "x2", 1), attr_number(s, id, "y2", 0))
+		from, to := gradient_line(s, id)
+		pattern = cairo.pattern_create_linear(from.x, from.y, to.x, to.y)
 	case "radialGradient":
 		focus, center, r := radial_of(s, id)
 		pattern = cairo.pattern_create_radial(focus.x, focus.y, 0, center.x, center.y, r)
@@ -312,9 +313,7 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	case "svg", "g", "a":
 		around := s.viewport
 		defer s.viewport = around
-		if id == 0 {
-			s.viewport = {s.box[2], s.box[3]}
-		} else if el.ident == "svg" {
+		if el.ident == "svg" && id != 0 {
 			place, inner, view := viewport_of(s, id) or_break
 			s.viewport = view
 			clip_to(cr, place)
