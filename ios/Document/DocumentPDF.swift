@@ -14,10 +14,25 @@ enum DocumentPDF {
     private static let keptPictureBytes = 64 << 20
 
     private static let layoutBytesPerByte = 40
+    private static let shapedBytesPerByte = 130
 
     private static func hasRoom(for markdown: Data) -> Bool {
         let free = os_proc_available_memory()
-        return free == 0 || markdown.count * layoutBytesPerByte < free
+        return free == 0 || markdown.count * layoutBytesPerByte + longestParagraph(of: markdown) * shapedBytesPerByte < free
+    }
+
+    private static func longestParagraph(of markdown: Data) -> Int {
+        markdown.withUnsafeBytes { bytes in
+            var longest = 0, start = 0, lineStart = 0
+            while lineStart < bytes.count {
+                let line = bytes[lineStart...]
+                let end = line.firstIndex(of: UInt8(ascii: "\n")) ?? bytes.count
+                if bytes[lineStart..<end].allSatisfy({ $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") || $0 == UInt8(ascii: "\r") }) { start = end }
+                longest = max(longest, end - start)
+                lineStart = end + 1
+            }
+            return longest
+        }
     }
 
     static func write(_ markdown: Data, name: String, folder: URL, to file: URL) async throws {
