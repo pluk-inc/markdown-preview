@@ -17,13 +17,27 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UINavigationController(rootViewController: controller)
+        let page = UINavigationController(rootViewController: controller)
+        window.rootViewController = UIDevice.current.userInterfaceIdiom == .pad ? split(page) : page
         window.makeKeyAndVisible()
         self.window = window
         if let name = UserDefaults.standard.string(forKey: "document") {
             controller.open(.documentsDirectory.appending(path: name))
         }
         self.scene(scene, openURLContexts: options.urlContexts)
+    }
+
+    private func split(_ page: UINavigationController) -> UISplitViewController {
+        let split = UISplitViewController(style: .doubleColumn)
+        split.preferredSplitBehavior = .tile
+        split.preferredDisplayMode = .secondaryOnly
+        split.preferredPrimaryColumnWidth = 260
+        split.displayModeButtonVisibility = .never
+        split.presentsWithGesture = false
+        split.delegate = controller
+        split.setViewController(controller.sidebar, for: .primary)
+        split.setViewController(page, for: .secondary)
+        return split
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
