@@ -32,6 +32,10 @@ final class DocumentViewController: UIDocumentViewController {
         let browser = UIDocumentBrowserViewController(forOpening: nil)
         browser.delegate = self
         browser.shouldShowFileExtensions = true
+        browser.allowsDocumentCreation = false
+        let newItem = UIBarButtonItem(primaryAction: UIAction(image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.makeDocument() })
+        newItem.accessibilityLabel = newDocument.title
+        browser.additionalTrailingNavigationBarButtonItems = [.fixedSpace(1), newItem]
         launchOptions.browserViewController = browser
         pageView.frame = view.bounds
         pageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -230,6 +234,21 @@ final class DocumentViewController: UIDocumentViewController {
 }
 
 extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
+    private func makeDocument() {
+        let name = String(localized: "Untitled"), folder = URL.documentsDirectory
+        var file = folder.appending(path: name + ".md"), number = 2
+        while FileManager.default.fileExists(atPath: file.path) {
+            file = folder.appending(path: "\(name) \(number).md")
+            number += 1
+        }
+        do {
+            try Data().write(to: file, options: .withoutOverwriting)
+            open(file, startsEditing: true)
+        } catch {
+            showError(error, in: self)
+        }
+    }
+
     func documentBrowser(_ controller: UIDocumentBrowserViewController, didPickDocumentsAt urls: [URL]) {
         if let url = urls.first { open(url) }
     }
