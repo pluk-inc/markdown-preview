@@ -1066,7 +1066,7 @@ only_hover :: proc(sheet: string) -> bool {
 		}
 		selectors := rule[:open]
 		for selector in strings.split_iterator(&selectors, ",") {
-			if !strings.contains(selector, ":hover") || strings.contains(selector, "(") {
+			if !strings.contains(selector, ":hover") || strings.contains_any(selector, "([/\\@\"'") {
 				return false
 			}
 		}

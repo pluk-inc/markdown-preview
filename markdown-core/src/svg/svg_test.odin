@@ -103,6 +103,8 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur in="SourceAlpha" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f" x="0" width="1"><feGaussianBlur stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><style>rect:not(:hover){fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>/* :hover below */ rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect[id=":hover"]{fill:red}</style><rect id=":hover" width="5" height="5"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1 2"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><g filter="url(#f)"><rect width="5" height="5" filter="url(#f)"/></g></svg>`,
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><mask id="m"><rect width="5" height="5" filter="url(#f)"/></mask><rect width="5" height="5" mask="url(#m)"/></svg>`,
