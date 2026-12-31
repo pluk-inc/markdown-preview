@@ -64,7 +64,8 @@ final class DocumentViewController: UIDocumentViewController {
             await folderAccess.restore()
             if !folderAccess.isEmpty, shownDocument != nil { showPictures() }
         }
-        toolbarItems = [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        navigationItem.leftItemsSupplementBackButton = true
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (page: DocumentViewController, _: UITraitCollection) in page.updateBar(animated: false) }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -125,13 +126,25 @@ final class DocumentViewController: UIDocumentViewController {
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
 
+    private var hasOneBar: Bool { traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular }
+
     private func updateBar(animated: Bool) {
-        navigationController?.setToolbarHidden(!isOpen || isEditing, animated: animated)
+        navigationController?.setToolbarHidden(!isOpen || isEditing || hasOneBar, animated: animated)
         guard isOpen else { return }
-        navigationItem.style = .navigator
+        navigationItem.style = hasOneBar ? .editor : .navigator
+        toolbarItems = hasOneBar ? [] : [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        if isEditing {
+            navigationItem.leftBarButtonItems = []
+            navigationItem.rightBarButtonItems = [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem]
+        } else if hasOneBar {
+            navigationItem.leftBarButtonItems = [outlineItem]
+            navigationItem.rightBarButtonItems = [moreItem, findItem, .fixedSpace(0), editItem, shareItem, infoItem]
+        } else {
+            navigationItem.leftBarButtonItems = []
+            navigationItem.rightBarButtonItems = [moreItem]
+        }
         navigationItem.documentProperties = nil
         navigationItem.title = document?.fileURL.lastPathComponent
-        navigationItem.rightBarButtonItems = isEditing ? [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem] : [moreItem]
         updateEditingItems()
         renameDelegate = navigationItem.renameDelegate ?? renameDelegate
         navigationItem.renameDelegate = isEditing ? nil : renameDelegate

@@ -32,6 +32,11 @@ you make a signed Release build.
   as in Preview, and the group at the right is Info, Share, Find (maintainer,
   2026-12-31). Edit is beside the outline button, with the highlighter icon of the
   Mac app.
+- On an iPad all of these buttons are in the top bar, and there is no bottom bar:
+  back, outline and the title at the left, and at the right the order of the
+  Mac toolbar: Info, Share and Edit in one group, then Find, with More beside it.
+  Edit alone in the center looks wrong (maintainer, 2026-12-31). A narrow iPad
+  window has the two bars of the iPhone.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
