@@ -81,7 +81,10 @@ final class PageView: UIScrollView {
             self?.updatePageArea()
         }
         tasks.toggled = { [weak self] in self?.setTask(onLine: $0, checked: $1) }
-        blockScrollers.didScroll = { [weak self] in self?.requestFrame() }
+        blockScrollers.didScroll = { [weak self] in
+            self?.requestFrame()
+            self?.updateSelectionDisplay()
+        }
         textInteraction.textInput = self
         readInteraction.textInput = self
         addInteraction(readInteraction)
@@ -224,9 +227,13 @@ final class PageView: UIScrollView {
 
     func caretDidMove() {
         pageDidChange()
-        for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
+        updateSelectionDisplay()
         if !isTracking { keepCaretInView() }
         if isEditing { caretDidChange?() }
+    }
+
+    private func updateSelectionDisplay() {
+        for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
     }
 
     private func keepCaretInView() {
