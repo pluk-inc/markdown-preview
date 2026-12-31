@@ -350,6 +350,9 @@ final class PageView: UIScrollView {
     private func relayout(_ next: Geometry) {
         let previous = geometry
         geometry = next
+        if styleIsStale || previous?.size.width != next.size.width {
+            (finder.activeFindSession as? PageFindSession)?.match = nil
+        }
         if styleIsStale {
             styleIsStale = false
             let style = PageStyle(traits: traitCollection)

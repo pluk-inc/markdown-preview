@@ -5,7 +5,7 @@ final class PageFindSession: UIFindSession {
     private weak var page: PageView?
     private var query = ""
     private var isAtFirst = false
-    private(set) var match: (top: CGFloat, height: CGFloat)?
+    var match: (top: CGFloat, height: CGFloat)?
 
     init(page: PageView) {
         self.page = page
