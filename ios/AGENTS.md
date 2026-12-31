@@ -61,6 +61,8 @@ you make a signed Release build.
 - The launch screen, the browser, Recents and Rename are the system's:
   `UIDocumentViewController` with its `launchOptions`. Give it a browser of our
   own: with the one that it makes, the delegate gets no call.
+- The app opens only Markdown files (a decision of the maintainer), not `.txt` as
+  the Mac app does: the type of plain text lets the reader pick CSV and code too.
 - `UIDocument` asks for the contents on the main queue or on another one when it
   saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
   its text from the page before the next one shows (`leavePage`), so a late save
