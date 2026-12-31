@@ -948,6 +948,11 @@ test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
 	ellipse := `<svg width="100" height="100"><g style="--r:40px"><ellipse cx="50" cy="50" rx="var(--r)" ry="10" fill="#f00"/></g></svg>`
 	testing.expect_value(t, pixel(t, ellipse, 0, 85, 50), RED)
 	testing.expect_value(t, pixel(t, ellipse, 0, 50, 65), CLEAR)
+	for shape in ([2]string{`<ellipse cx="50" cy="50" ry="50"`, `<rect width="100" height="100"`}) {
+		source := strings.concatenate({`<svg width="100" height="100">`, shape, ` style="rx:1px" fill="#f00"><animate attributeName="rx" dur="1s" begin="0s" values="1;49" keyTimes="0;1" fill="freeze"/></`, shape[1] == 'e' ? "ellipse" : "rect", `></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 2, 90, 50), RED)
+		testing.expect_value(t, pixel(t, source, 2, 4, 4), CLEAR)
+	}
 }
 
 @(test)
