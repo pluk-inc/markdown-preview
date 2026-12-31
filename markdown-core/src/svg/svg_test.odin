@@ -945,6 +945,9 @@ test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
 	corner := `<svg width="100" height="100"><g style="--r:50px"><rect width="100" height="100" rx="var(--r)" fill="#f00"/></g></svg>`
 	testing.expect_value(t, pixel(t, corner, 0, 50, 50), RED)
 	testing.expect_value(t, pixel(t, corner, 0, 3, 3), CLEAR)
+	ellipse := `<svg width="100" height="100"><g style="--r:40px"><ellipse cx="50" cy="50" rx="var(--r)" ry="10" fill="#f00"/></g></svg>`
+	testing.expect_value(t, pixel(t, ellipse, 0, 85, 50), RED)
+	testing.expect_value(t, pixel(t, ellipse, 0, 50, 65), CLEAR)
 }
 
 @(test)

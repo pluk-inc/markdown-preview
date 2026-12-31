@@ -660,8 +660,7 @@ shape_segments :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Segment) -> b
 			return true
 		}
 		style := &s.styles[id]
-		rx := style.has_rx ? style.rx : get(s, id, "rx")
-		ry := style.has_ry ? style.ry : get(s, id, "ry")
+		rx, ry := get(s, id, "rx"), get(s, id, "ry")
 		_, has_rx := attr(s, id, "rx")
 		_, has_ry := attr(s, id, "ry")
 		has_rx ||= style.has_rx
@@ -1913,6 +1912,13 @@ attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> 
 }
 
 live_number :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (value: f64, has: bool) {
+	style := &s.styles[id]
+	if key == "rx" && style.has_rx {
+		return style.rx, true
+	}
+	if key == "ry" && style.has_ry {
+		return style.ry, true
+	}
 	text := live(s, id, key) or_return
 	value = number(text)
 	if strings.has_suffix(strings.trim_space(text), "%") {
