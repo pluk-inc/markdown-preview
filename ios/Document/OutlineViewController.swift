@@ -4,14 +4,11 @@ final class OutlineViewController: UITableViewController {
     private var headings: [PageHeading] = []
     private(set) var current: Int?
     private var topLevel = 1
-    private let isSidebar: Bool
     private let select: (Int) -> Void
 
-    init(isSidebar: Bool = false, select: @escaping (Int) -> Void) {
-        self.isSidebar = isSidebar
+    init(select: @escaping (Int) -> Void) {
         self.select = select
         super.init(style: .plain)
-        if !isSidebar { title = String(localized: "Table of Contents") }
     }
 
     @available(*, unavailable)
@@ -20,10 +17,8 @@ final class OutlineViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = .clear
-        if isSidebar {
-            tableView.separatorStyle = .none
-            tableView.traitOverrides.listEnvironment = .sidebar
-        }
+        tableView.separatorStyle = .none
+        tableView.traitOverrides.listEnvironment = .sidebar
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "heading")
     }
 
@@ -64,22 +59,17 @@ final class OutlineViewController: UITableViewController {
         content.text = heading.title
         content.textProperties.font = .preferredFont(forTextStyle: heading.level == topLevel ? .headline : .body)
         content.textProperties.numberOfLines = 0
-        content.textProperties.color = isCurrent && !isSidebar ? .tintColor : .label
-        content.directionalLayoutMargins.leading += CGFloat(heading.level - topLevel) * 16
-        if isSidebar { content.directionalLayoutMargins.leading += 10 }
+        content.textProperties.color = .label
+        content.directionalLayoutMargins.leading += 10 + CGFloat(heading.level - topLevel) * 16
         cell.contentConfiguration = content
-        if isSidebar {
-            cell.automaticallyUpdatesBackgroundConfiguration = false
-            cell.configurationUpdateHandler = { cell, state in
-                var state = state
-                state.isSelected = isCurrent
-                var background = UIBackgroundConfiguration.listCell().updated(for: state)
-                background.backgroundInsets.leading = 10
-                background.backgroundInsets.trailing = 10
-                cell.backgroundConfiguration = background
-            }
-        } else {
-            cell.backgroundColor = .clear
+        cell.automaticallyUpdatesBackgroundConfiguration = false
+        cell.configurationUpdateHandler = { cell, state in
+            var state = state
+            state.isSelected = isCurrent
+            var background = UIBackgroundConfiguration.listCell().updated(for: state)
+            background.backgroundInsets.leading = 10
+            background.backgroundInsets.trailing = 10
+            cell.backgroundConfiguration = background
         }
         cell.accessibilityTraits = isCurrent ? [.button, .selected] : .button
         return cell

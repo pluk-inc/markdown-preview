@@ -1,9 +1,39 @@
 import UIKit
 
 final class DocumentSplitViewController: UISplitViewController {
+    var widthDidChange: (() -> Void)?
+    private(set) var isNarrow = false
     private var resizes = 0
 
     var isResizing: Bool { resizes > 0 }
+
+    init(sidebar: UIViewController, page: UIViewController) {
+        super.init(style: .doubleColumn)
+        traitOverrides.horizontalSizeClass = .regular
+        preferredDisplayMode = .secondaryOnly
+        displayModeButtonVisibility = .always
+        presentsWithGesture = false
+        setViewController(sidebar, for: .primary)
+        setViewController(page, for: .secondary)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func follow(_ window: UIWindow) {
+        updateWidth(in: window)
+        window.registerForTraitChanges([UITraitHorizontalSizeClass.self]) { [weak self] (window: UIWindow, _) in
+            self?.updateWidth(in: window)
+        }
+    }
+
+    private func updateWidth(in window: UIWindow) {
+        isNarrow = UIDevice.current.userInterfaceIdiom == .phone || window.traitCollection.horizontalSizeClass == .compact
+        preferredSplitBehavior = isNarrow ? .overlay : .tile
+        preferredPrimaryColumnWidth = isNarrow ? 300 : 260
+        viewController(for: .secondary)?.traitOverrides.horizontalSizeClass = isNarrow ? .compact : .regular
+        widthDidChange?()
+    }
 
     override func willTransition(to traits: UITraitCollection, with coordinator: any UIViewControllerTransitionCoordinator) {
         follow(coordinator)

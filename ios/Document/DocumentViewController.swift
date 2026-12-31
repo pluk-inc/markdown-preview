@@ -15,10 +15,13 @@ final class DocumentViewController: UIDocumentViewController {
     private var propertiesSource: (file: URL, date: Date?)?
     private let fileActions = FileActions()
 
-    private(set) lazy var sidebar = OutlineViewController(isSidebar: true) { [weak self] in self?.pageView.scroll(toHeading: $0) }
+    private(set) lazy var sidebar = OutlineViewController { [weak self] in
+        guard let self else { return }
+        pageView.scroll(toHeading: $0)
+        if isNarrow { split?.hide(.primary) }
+    }
     private var outlineUpdate: Task<Void, Never>?
 
-    private lazy var outlineItem = item(outlineAction())
     private lazy var moreItem = UIBarButtonItem(
         title: String(localized: "More"), image: UIImage(systemName: "ellipsis"),
         menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.moreActions ?? []) }]))
@@ -132,20 +135,26 @@ final class DocumentViewController: UIDocumentViewController {
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
 
-    private var hasOneBar: Bool { splitViewController?.isCollapsed == false }
+    private var split: DocumentSplitViewController? { splitViewController as? DocumentSplitViewController }
+    private var isNarrow: Bool { split?.isNarrow == true }
+    private var showsSidebarOverPage = false
 
     private var wantsSidebar: Bool {
-        get { UserDefaults.standard.bool(forKey: "showsOutline") }
-        set { UserDefaults.standard.set(newValue, forKey: "showsOutline") }
+        get { isNarrow ? showsSidebarOverPage : UserDefaults.standard.bool(forKey: "showsOutline") }
+        set { if isNarrow { showsSidebarOverPage = newValue } else { UserDefaults.standard.set(newValue, forKey: "showsOutline") } }
     }
 
-    private var showsSidebar: Bool { hasOneBar && isOpen && wantsSidebar }
+    private var showsSidebar: Bool { isOpen && wantsSidebar }
 
-    private var canShowOutline: Bool { hasOneBar || pageView.hasHeadings }
+    func widthDidChange() {
+        showsSidebarOverPage = false
+        updateBar(animated: false)
+    }
 
     private func placeSidebar() {
-        guard let split = splitViewController else { return }
-        let mode: UISplitViewController.DisplayMode = isOpen && wantsSidebar ? .oneBesideSecondary : .secondaryOnly
+        guard let split else { return }
+        split.presentsWithGesture = isNarrow && isOpen
+        let mode: UISplitViewController.DisplayMode = !showsSidebar ? .secondaryOnly : isNarrow ? .oneOverSecondary : .oneBesideSecondary
         if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
     }
 
@@ -172,13 +181,13 @@ final class DocumentViewController: UIDocumentViewController {
     private func updateBar(animated: Bool) {
         placeSidebar()
         updateOutline()
-        navigationController?.setToolbarHidden(!isOpen || isEditing || hasOneBar, animated: animated)
+        navigationController?.setToolbarHidden(!isOpen || isEditing || !isNarrow, animated: animated)
         guard isOpen else { return }
-        navigationItem.style = hasOneBar ? .editor : .navigator
-        toolbarItems = hasOneBar ? [] : [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
+        navigationItem.style = isNarrow ? .navigator : .editor
+        toolbarItems = isNarrow ? [editItem, .flexibleSpace(), infoItem, shareItem, findItem] : []
         if isEditing {
             navigationItem.rightBarButtonItems = [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem]
-        } else if hasOneBar {
+        } else if !isNarrow {
             navigationItem.rightBarButtonItems = [moreItem, findItem, .fixedSpace(0), editItem, shareItem, infoItem]
         } else {
             navigationItem.rightBarButtonItems = [moreItem]
@@ -192,10 +201,7 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func updateEditingItems() {
-        guard isEditing else {
-            outlineItem.isEnabled = canShowOutline
-            return
-        }
+        guard isEditing else { return }
         formatBar.update()
         let isHidden = !pageView.coreUndoManager.canUndo
         if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
@@ -207,7 +213,6 @@ final class DocumentViewController: UIDocumentViewController {
             [editAction(isOn: isEditing), infoAction(), shareMenu(), findAction()],
             [undoAction(isEnabled: isEditing && history.canUndo),
              action(String(localized: "Redo"), "arrow.uturn.forward", isEnabled: isEditing && history.canRedo) { page, _ in page.pageView.redo() }],
-            [outlineAction(isEnabled: canShowOutline)],
         ].map { UIMenu(options: .displayInline, children: $0) }
     }
 
@@ -222,10 +227,6 @@ final class DocumentViewController: UIDocumentViewController {
         let item = UIBarButtonItem(primaryAction: action)
         item.isEnabled = !action.attributes.contains(.disabled)
         return item
-    }
-
-    private func outlineAction(isEnabled: Bool = true) -> UIAction {
-        action(String(localized: "Table of Contents"), "list.bullet.indent", isEnabled: isEnabled) { $0.showOutline(from: $1) }
     }
 
     private func editAction(isOn: Bool = false) -> UIAction {
@@ -448,54 +449,24 @@ final class DocumentViewController: UIDocumentViewController {
         present(alert, animated: true)
     }
 
-    private func showOutline(from item: UIBarButtonItem) {
-        guard !hasOneBar else {
-            if showsSidebar { splitViewController?.hide(.primary) } else { splitViewController?.show(.primary) }
-            return
-        }
-        let outline = OutlineViewController { [weak self] index in
-            self?.dismiss(animated: true)
-            self?.pageView.scroll(toHeading: index)
-        }
-        outline.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-            self?.dismiss(animated: true)
-        })
-        outline.show(pageView.headings, current: pageView.currentHeading)
-        presentPanel(UINavigationController(rootViewController: outline), from: item)
-    }
-
     private func showInfo(from item: UIBarButtonItem) {
         guard let fileURL = document?.fileURL else { return }
-        presentPanel(UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source)), from: item)
-    }
-
-    private func presentPanel(_ controller: UIViewController, from item: UIBarButtonItem) {
-        controller.modalPresentationStyle = .popover
-        controller.preferredContentSize = CGSize(width: 340, height: 520)
-        controller.popoverPresentationController?.sourceItem = item
-        controller.popoverPresentationController?.adaptiveSheetPresentationController.detents = [.medium(), .large()]
-        present(controller, animated: true)
+        let info = UIHostingController(rootView: DocumentInfoView(url: fileURL, markdown: pageView.source))
+        info.modalPresentationStyle = .popover
+        info.preferredContentSize = CGSize(width: 340, height: 520)
+        info.popoverPresentationController?.sourceItem = item
+        info.popoverPresentationController?.adaptiveSheetPresentationController.detents = [.medium(), .large()]
+        present(info, animated: true)
     }
 }
 
 extension DocumentViewController: UISplitViewControllerDelegate {
-    func splitViewController(_ split: UISplitViewController, topColumnForCollapsingToProposedTopColumn column: UISplitViewController.Column) -> UISplitViewController.Column {
-        split.setViewController(nil, for: .primary)
-        return .secondary
-    }
-
     func splitViewController(_ split: UISplitViewController, willChangeTo mode: UISplitViewController.DisplayMode) {
-        guard hasOneBar, isOpen, (split as? DocumentSplitViewController)?.isResizing == false else { return }
+        guard isOpen, self.split?.isResizing == false else { return }
         wantsSidebar = mode != .secondaryOnly
+        if isNarrow, wantsSidebar { view.endEditing(true) }
         placeSidebar()
         updateOutline()
-    }
-
-    func splitViewControllerDidCollapse(_ split: UISplitViewController) { updateBar(animated: false) }
-
-    func splitViewControllerDidExpand(_ split: UISplitViewController) {
-        split.setViewController(sidebar, for: .primary)
-        updateBar(animated: false)
     }
 }
 

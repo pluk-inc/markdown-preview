@@ -47,7 +47,7 @@ final class PageView: UIScrollView {
     var editingBar: UIView?
     var caretDidChange: (() -> Void)?
     var pageDidUpdate: (() -> Void)?
-    private var headingsCopy: (source: Int, headings: [PageHeading])?
+    private var headingsCopy: (revision: Int, headings: [PageHeading])?
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
     var pictureTapped: ((_ file: URL, _ isCopy: Bool) -> Void)?
@@ -180,14 +180,12 @@ final class PageView: UIScrollView {
 
     var sourceData: Data { withSource { Data(buffer: $0) } }
 
-    var hasHeadings: Bool { !headings.isEmpty }
-
     var headings: [PageHeading] {
         guard hasDocument else { return [] }
-        let source = mdcore_source_revision(core)
-        if let copy = headingsCopy, copy.source == source { return copy.headings }
+        let revision = mdcore_document_revision(core)
+        if let copy = headingsCopy, copy.revision == revision { return copy.headings }
         let headings = Self.headings(of: core)
-        headingsCopy = (source, headings)
+        headingsCopy = (revision, headings)
         return headings
     }
 
@@ -208,10 +206,6 @@ final class PageView: UIScrollView {
     var headingInView: HeadingInView {
         let heading = mdcore_heading_at(core, contentOffset.y + safeAreaInsets.top + Self.headingReach)
         return heading >= 0 ? .heading(heading) : heading == -1 ? .none : .busy
-    }
-
-    var currentHeading: Int? {
-        if case .heading(let index) = loop.betweenFrames({ headingInView }) { index } else { nil }
     }
 
     func scroll(toHeading index: Int) {
