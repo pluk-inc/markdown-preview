@@ -1,0 +1,94 @@
+name: iOS
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ios/**
+      - markdown-core/**
+      - macos/md-preview/AppIcon.icon/**
+      - macos/md-preview/Features/Inspector/DocumentCounts.swift
+      - macos/md-preview/Features/NativeRenderer/CoreWords.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageAnimator.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageStore.swift
+      - macos/md-preview/Features/NativeRenderer/NativeSVGDrawing.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperLink.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperMarks.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperPages.swift
+      - macos/md-preview/Rendering/CalloutTitles.swift
+      - macos/md-preview/Rendering/EPUBExport.swift
+      - macos/md-preview/Rendering/ExternalLinkPolicy.swift
+      - macos/md-preview/Rendering/MarkdownAssetResolution.swift
+      - macos/md-preview/Rendering/MarkdownFrontmatter.swift
+      - macos/md-preview/Rendering/SecureWebAddress.swift
+      - macos/md-preview/Rendering/WebPictureDownload.swift
+      - macos/ci_scripts/ci_post_clone.sh
+      - .github/workflows/ios.yml
+  push:
+    branches: [main]
+    paths:
+      - ios/**
+      - markdown-core/**
+      - macos/md-preview/AppIcon.icon/**
+      - macos/md-preview/Features/Inspector/DocumentCounts.swift
+      - macos/md-preview/Features/NativeRenderer/CoreWords.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageAnimator.swift
+      - macos/md-preview/Features/NativeRenderer/NativeImageStore.swift
+      - macos/md-preview/Features/NativeRenderer/NativeSVGDrawing.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperLink.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperMarks.swift
+      - macos/md-preview/Features/NativeRenderer/Paper/PaperPages.swift
+      - macos/md-preview/Rendering/CalloutTitles.swift
+      - macos/md-preview/Rendering/EPUBExport.swift
+      - macos/md-preview/Rendering/ExternalLinkPolicy.swift
+      - macos/md-preview/Rendering/MarkdownAssetResolution.swift
+      - macos/md-preview/Rendering/MarkdownFrontmatter.swift
+      - macos/md-preview/Rendering/SecureWebAddress.swift
+      - macos/md-preview/Rendering/WebPictureDownload.swift
+      - macos/ci_scripts/ci_post_clone.sh
+      - .github/workflows/ios.yml
+
+concurrency:
+  group: ios-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DERIVED_DATA: /tmp/derived-data
+
+jobs:
+  app:
+    name: ios app
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Odin
+        run: macos/ci_scripts/ci_post_clone.sh
+
+      - name: Name the compilers
+        id: tools
+        run: echo "key=$(xcodebuild -version | tail -1 | awk '{print $NF}')-$(odin version | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the core that an earlier run built from the same source
+        id: core
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.a
+            ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.stamp
+          key: ios-core-${{ steps.tools.outputs.key }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
+
+      - name: Mark the fetched core as newer than the checkout
+        if: steps.core.outputs.cache-hit == 'true'
+        run: find "$DERIVED_DATA/Build" -name libmdcore.a -exec touch {} +
+
+      - name: Build the app
+        run: |
+          xcodebuild build -project ios/md-preview.xcodeproj -scheme md-preview -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO
