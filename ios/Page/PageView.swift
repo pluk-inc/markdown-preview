@@ -179,10 +179,12 @@ final class PageView: UIScrollView {
         return hasDocument && mdcore_outline(core, &count, &titles) != nil && count > 0
     }
 
-    var headings: [PageHeading] {
+    var headings: [PageHeading] { hasDocument ? Self.headings(of: core) : [] }
+
+    static func headings(of core: UnsafeMutableRawPointer) -> [PageHeading] {
         var count = 0
         var titles: UnsafePointer<UInt8>?
-        guard hasDocument, let headings = mdcore_outline(core, &count, &titles), let titles else { return [] }
+        guard let headings = mdcore_outline(core, &count, &titles), let titles else { return [] }
         return UnsafeBufferPointer(start: headings, count: count).map { heading in
             let title = UnsafeBufferPointer(start: titles + heading.title_start, count: heading.title_end - heading.title_start)
             return PageHeading(level: heading.level, title: String(decoding: title, as: UTF8.self))

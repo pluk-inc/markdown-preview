@@ -12,6 +12,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// The core reads no file and no address: it asks for the picture of an
 /// image by the address that the image has in the source
@@ -60,6 +61,7 @@ actor NativeImageStore {
         let bytesPerRow: Int
         /// For one picture of an animation.
         var animation: Animation?
+        var isPhoto = false
 
         /// The format of the bytes, for CoreGraphics.
         static let bitmapInfo = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
@@ -378,10 +380,14 @@ actor NativeImageStore {
                 // The decoder gives the size that it has for the limit,
                 // with the proportions of the file. Each pixel is copied,
                 // in the form that the core takes.
-                return Self.bitmap(width: image.width, height: image.height) { context, all in
+                var pixels = Self.bitmap(width: image.width, height: image.height) { context, all in
                     context.interpolationQuality = .none
                     context.draw(image, in: all)
                 }
+                let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+                pixels?.isPhoto = (type == .jpeg || type == .heic) && properties?[kCGImagePropertyHasAlpha] as? Bool != true
+                return pixels
             #if canImport(AppKit)
             case .drawing(let drawing):
                 // A drawing is drawn at the size that is asked for.

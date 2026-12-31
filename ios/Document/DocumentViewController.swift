@@ -10,6 +10,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var previewed: (file: URL, isCopy: Bool)?
     private let folderAccess = FolderAccess()
     private var missedFiles: [URL] = []
+    private var exporting: Task<Void, Never>?
     private weak var shownDocument: MarkdownDocument?
     private weak var renameDelegate: UINavigationItemRenameDelegate?
 
@@ -21,8 +22,8 @@ final class DocumentViewController: UIDocumentViewController {
     private lazy var doneItem = UIBarButtonItem(
         systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
     private lazy var infoItem = item(infoAction())
-    private lazy var shareItem = item(shareAction())
-    private lazy var editingShareItem = item(shareAction())
+    private lazy var shareItem = shareBarItem()
+    private lazy var editingShareItem = shareBarItem()
     private lazy var undoItem = item(undoAction())
     private lazy var formatBar = FormatBar(page: pageView)
     private lazy var findItem = item(findAction())
@@ -77,6 +78,7 @@ final class DocumentViewController: UIDocumentViewController {
         if isEditing, !isOpen { setEditing(false, animated: false) } else { updateBar(animated: false) }
         if isOpen, let shown = shownDocument, pageView.pictures.folder != shown.fileURL.deletingLastPathComponent() { showPictures() }
         guard !isOpen, let closed = shownDocument else { return }
+        exporting?.cancel()
         closed.leavePage()
         shownDocument = nil
         missedFiles = []
@@ -86,6 +88,7 @@ final class DocumentViewController: UIDocumentViewController {
     override func documentDidOpen() {
         super.documentDidOpen()
         guard let document = document as? MarkdownDocument else { return }
+        exporting?.cancel()
         shownDocument?.leavePage()
         shownDocument = document
         missedFiles = []
@@ -134,7 +137,7 @@ final class DocumentViewController: UIDocumentViewController {
         navigationItem.renameDelegate = isEditing ? nil : renameDelegate
         navigationItem.titleView = isEditing ? UIView() : nil
         navigationItem.titleMenuProvider = isEditing ? nil : { [weak self] suggested in
-            UIMenu(children: suggested + (self.map { [$0.shareAction()] } ?? []))
+            UIMenu(children: suggested + (self.map { [$0.shareMenu()] } ?? []))
         }
     }
 
@@ -151,7 +154,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var moreActions: [UIMenuElement] {
         let history = pageView.coreUndoManager
         return [
-            [editAction(isOn: isEditing), infoAction(), shareAction(), findAction()],
+            [editAction(isOn: isEditing), infoAction(), shareMenu(), findAction()],
             [undoAction(isEnabled: isEditing && history.canUndo),
              action(String(localized: "Redo"), "arrow.uturn.forward", isEnabled: isEditing && history.canRedo) { page, _ in page.pageView.redo() }],
             [outlineAction(isEnabled: pageView.hasHeadings)],
@@ -181,7 +184,17 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func infoAction() -> UIAction { action(String(localized: "Info"), "info") { $0.showInfo(from: $1) } }
 
-    private func shareAction() -> UIAction { action(String(localized: "Share"), "square.and.arrow.up") { $0.share(from: $1) } }
+    private func shareMenu() -> UIMenu {
+        UIMenu(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"), children: [
+            action(String(localized: "Markdown Document"), "doc.text") { page, _ in page.shareMarkdown() },
+            action(String(localized: "PDF Document"), "doc.richtext", isEnabled: exporting == nil) { page, _ in page.sharePDF() },
+        ])
+    }
+
+    private func shareBarItem() -> UIBarButtonItem {
+        UIBarButtonItem(title: String(localized: "Share"), image: UIImage(systemName: "square.and.arrow.up"),
+                        menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.shareMenu().children ?? []) }]))
+    }
 
     private func undoAction(isEnabled: Bool = true) -> UIAction {
         action(String(localized: "Undo"), "arrow.uturn.backward", isEnabled: isEnabled) { page, _ in page.pageView.undo() }
@@ -189,10 +202,30 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.pageView.find(nil) } }
 
-    private func share(from item: UIBarButtonItem) {
+    private func shareMarkdown() {
         guard let document else { return }
         Task {
-            if await savesDocument() { share(document.fileURL, from: item) }
+            if await savesDocument() { share(document.fileURL) }
+        }
+    }
+
+    private func sharePDF() {
+        guard exporting == nil, let document else { return }
+        let source = document.fileURL, markdown = pageView.sourceData
+        let name = source.deletingPathExtension().lastPathComponent
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let copy = folder.appending(path: name + ".pdf")
+        exporting = Task {
+            defer { exporting = nil }
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try await DocumentPDF.write(markdown, name: name, folder: source.deletingLastPathComponent(), to: copy)
+                try Task.checkCancellation()
+                share(copy) { try? FileManager.default.removeItem(at: folder) }
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                if !Task.isCancelled { showError(error, in: self) }
+            }
         }
     }
 
@@ -202,10 +235,17 @@ final class DocumentViewController: UIDocumentViewController {
         return false
     }
 
-    private func share(_ url: URL, from item: UIBarButtonItem) {
+    private func share(_ url: URL, then didEnd: @escaping () -> Void = {}) {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceItem = item
-        present(controller, animated: true)
+        controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
+        controller.completionWithItemsHandler = { _, _, _, _ in didEnd() }
+        top(of: self).present(controller, animated: true)
+    }
+
+    private func top(of controller: UIViewController) -> UIViewController {
+        var top = controller
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
     }
 
     private func showError(_ error: Error, in controller: UIViewController) {
@@ -215,7 +255,7 @@ final class DocumentViewController: UIDocumentViewController {
     private func showMessage(_ message: String, in controller: UIViewController) {
         let alert = UIAlertController(title: message, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-        controller.present(alert, animated: true)
+        top(of: controller).present(alert, animated: true)
     }
 
     private func follow(_ link: String) {
