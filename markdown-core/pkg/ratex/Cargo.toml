@@ -27,3 +27,6 @@ opt-level = 3
 # formula (catch_unwind in src/lib.rs), not close the app.
 panic = "unwind"
 strip = "debuginfo"
+
+[profile.release.build-override]
+strip = "none"

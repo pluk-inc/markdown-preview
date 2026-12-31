@@ -17,7 +17,17 @@ OUT="${1:?usage: build.sh <output directory>}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 LIB="$OUT/libmdcore.a"
 ARCHS="${ARCHS:-$(uname -m)}"
-MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+SDK="${PLATFORM_NAME:-macosx}"
+case "$SDK" in
+    macosx) MIN_OS="${MACOSX_DEPLOYMENT_TARGET:-15.0}" os=macos suffix= subtarget= math=libmdcore_math.a ;;
+    iphoneos)
+        MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-26.0}" os=ios suffix=
+        subtarget=-subtarget:iphone math=ios/libmdcore_math.a ;;
+    iphonesimulator)
+        MIN_OS="${IPHONEOS_DEPLOYMENT_TARGET:-26.0}" os=ios suffix=-simulator
+        subtarget=-subtarget:iphonesimulator math=ios_simulator/libmdcore_math.a ;;
+    *) echo "error: the Markdown core has no build for $SDK" >&2; exit 1 ;;
+esac
 STAMP="$OUT/libmdcore.stamp"
 OPTIMIZATION="${MDCORE_OPTIMIZATION:-speed}"
 MODULES=
@@ -27,7 +37,7 @@ fi
 # The file list is part of the stamp, so a deleted source file also rebuilds.
 # Tests and their data (`*_test.odin`, `testdata/`, the oracle of the
 # diagram library) do not change the library, so they are not in the stamp.
-STATE="$ARCHS $MIN_OS $OPTIMIZATION$MODULES $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
+STATE="$SDK $ARCHS $MIN_OS $OPTIMIZATION$MODULES $(cd "$SRC" && find src pkg extensions -type f -not -path 'pkg/ratex/target/*' \
     -not -name '*_test.odin' -not -path '*/testdata/*' -not -path 'pkg/diagram/oracle/*' | sort | tr '\n' ' ')"
 
 # The public names of the parser are changed, so that a host app with its
@@ -102,25 +112,29 @@ SCRIPT
     exit 0
 fi
 
-xcrun -sdk macosx metal -O2 -mmacosx-version-min="$MIN_OS" \
+xcrun -sdk "$SDK" metal -O2 -target "air64-apple-$os$MIN_OS$suffix" \
     "$SRC/src/renderer/shaders/quad.metal" -o "$WORK/src/renderer/quad.metallib"
 
 set --
 for arch in $ARCHS; do
-    case "$arch" in
-        arm64) target=darwin_arm64 ;;
-        x86_64) target=darwin_amd64 ;;
-        *) echo "error: the Markdown core has no build for $arch" >&2; exit 1 ;;
+    case "$os $arch" in
+        *" arm64") target=darwin_arm64 ;;
+        "macos x86_64") target=darwin_amd64 ;;
+        *) echo "error: the Markdown core has no build for $os on $arch" >&2; exit 1 ;;
     esac
     odin build "$WORK/src" -build-mode:static -no-entry-point -o:"$OPTIMIZATION" $MODULES \
-        -target:"$target" -minimum-os-version:"$MIN_OS" -out:"$WORK/odin-$arch.a"
+        -target:"$target" $subtarget -minimum-os-version:"$MIN_OS" -out:"$WORK/odin-$arch.a"
     for file in md4c entity; do
-        xcrun -sdk macosx clang -c -O2 -arch "$arch" -mmacosx-version-min="$MIN_OS" \
+        xcrun -sdk "$SDK" clang -c -O2 -target "$arch-apple-$os$MIN_OS$suffix" \
             $MD4C_NAMES "$SRC/pkg/md4c/$file.c" -o "$WORK/$file-$arch.o"
     done
     # The layout of the formulas: a library that is in the repository
     # (pkg/ratex/README.md), so this build needs no Rust.
-    lipo -thin "$arch" "$SRC/pkg/ratex/lib/libmdcore_math.a" -output "$WORK/math-$arch.a"
+    if [ "$os" = macos ]; then
+        lipo -thin "$arch" "$SRC/pkg/ratex/lib/$math" -output "$WORK/math-$arch.a"
+    else
+        cp "$SRC/pkg/ratex/lib/$math" "$WORK/math-$arch.a"
+    fi
     libtool -static -no_warning_for_no_symbols -o "$WORK/libmdcore-$arch.a" \
         "$WORK/odin-$arch.a" "$WORK/md4c-$arch.o" "$WORK/entity-$arch.o" "$WORK/math-$arch.a"
     set -- "$@" "$WORK/libmdcore-$arch.a"
