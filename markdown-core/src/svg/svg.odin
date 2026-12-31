@@ -1177,7 +1177,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 			if len(el.value) == 1 {
 				_, has_parts = el.value[0].(xml.Element_ID)
 			}
-			if !is_number || !(length >= 0) || has_parts {
+			if !is_number || !(length > 0) || has_parts {
 				unknown(s, "a length of a text that is not one number for one run")
 			}
 		case "lengthAdjust":

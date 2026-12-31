@@ -110,6 +110,7 @@ test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><mask id="m"><rect width="5" height="5" filter="url(#f)"/></mask><rect width="5" height="5" mask="url(#m)"/></svg>`,
 		`<svg viewBox="0 0 10 10"><text textLength="9">a<tspan>b</tspan></text></svg>`,
 		`<svg viewBox="0 0 10 10"><text textLength="9" lengthAdjust="spacingAndGlyphs">ab</text></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="0">ab</text></svg>`,
 		// A shape of a clip path with a transform.
 		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5" transform="translate(3,0)"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9" fill="#000"/></svg>`,
 		// Times with no loop that the code plays.
