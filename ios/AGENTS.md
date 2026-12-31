@@ -108,6 +108,10 @@ you make a signed Release build.
 - Check boxes (`TaskBoxes`) and wide code blocks and tables (`BlockScrollers`)
   are system controls above the canvas. The core has their places and their
   state (checked, scrolled), and each control gives its change to the core.
+- Search is the find bar of the system (`UIFindInteraction`) with a session over
+  the core (`PageFindSession`). The bar asks for the next result by itself after
+  each new text, and the core is at the first match by then, so that call moves
+  nothing.
 - The document picker gives access to the one file that the reader opened. For
   its pictures and for links to other files, `FolderAccess` asks for the folder
   and keeps a bookmark of it. It asks one time for each folder and launch, and

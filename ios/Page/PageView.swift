@@ -30,7 +30,7 @@ final class PageView: UIScrollView {
     private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
-    private var hasDocument = false
+    private(set) var hasDocument = false
     private var frameOffset: CGFloat?
     private var styleIsStale = true
     private var isInBackground = false
@@ -61,11 +61,13 @@ final class PageView: UIScrollView {
     private let noKeyboard = UIView()
     private let textInteraction = UITextInteraction(for: .editable)
     private let readInteraction = UITextInteraction(for: .nonEditable)
+    private(set) lazy var finder = UIFindInteraction(sessionDelegate: self)
     private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(pageTapped))
     private var keyboardHeight: CGFloat = 0
 
     private(set) var isEditing = false
     var isLocked = false
+    var findsWordStart = false
 
     init() {
         let layer = canvas.metalLayer
@@ -98,6 +100,8 @@ final class PageView: UIScrollView {
         textInteraction.textInput = self
         readInteraction.textInput = self
         addInteraction(readInteraction)
+        finder.optionsMenuProvider = { [weak self] _ in self?.findOptions() }
+        addInteraction(finder)
         addGestureRecognizer(tap)
         registerForTraitChanges([
             UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
@@ -134,10 +138,13 @@ final class PageView: UIScrollView {
         noteReturns = [:]
         geometry = nil
         setNeedsLayout()
+        becomeFirstResponder()
     }
 
     func close() {
+        finder.dismissFindNavigator()
         open(Data(), folder: nil)
+        _ = resignFirstResponder()
         hasDocument = false
         sourceCopy = nil
         updatePageArea()
@@ -210,8 +217,7 @@ final class PageView: UIScrollView {
         isEditing = true
         layoutIfNeeded()
         mdcore_caret_show(core, false)
-        let top = contentOffset.y + safeAreaInsets.top
-        mdcore_caret_set_in(core, top, max(top, contentOffset.y + bounds.height - safeAreaInsets.bottom))
+        placeCaretInView()
         tap.isEnabled = false
         removeInteraction(readInteraction)
         addInteraction(textInteraction)
@@ -220,22 +226,38 @@ final class PageView: UIScrollView {
         changeSelection { caretDidMove() }
     }
 
+    private var shownText: ClosedRange<Double> {
+        let top = contentOffset.y + safeAreaInsets.top
+        return top...max(top, contentOffset.y + bounds.height - bottomInset)
+    }
+
+    var isCaretInView: Bool {
+        var x = 0.0, y = 0.0, height = 0.0
+        return mdcore_caret_rect(core, &x, &y, &height) && shownText.overlaps(y...(y + height))
+    }
+
+    func placeCaretInView() {
+        mdcore_caret_set_in(core, shownText.lowerBound, shownText.upperBound)
+    }
+
     func endEditing() {
         guard isEditing else { return }
         markedText = nil
-        resignFirstResponder()
+        _ = resignFirstResponder()
         removeInteraction(textInteraction)
         mdcore_caret_clear(core)
         mdcore_select_none(core)
         isEditing = false
         addInteraction(readInteraction)
         tap.isEnabled = true
+        becomeFirstResponder()
         updateControls()
     }
 
     func pageDidChange() {
         updatePageArea()
         requestFrame()
+        if finder.isFindNavigatorVisible { finder.updateResultCount() }
     }
 
     func caretDidMove() {
@@ -258,12 +280,27 @@ final class PageView: UIScrollView {
         } else if !mdcore_caret_rect(core, &x, &y, &height) {
             return
         }
-        let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
-        let bottom = contentOffset.y + bounds.height - bottomInset - Self.caretRoom
+        let shown = shownRange
         var target = contentOffset.y
-        if y < top { target -= top - y } else if y + height > bottom { target += y + height - bottom }
+        if y < shown.lowerBound { target -= shown.lowerBound - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
+    }
+
+    private var shownRange: ClosedRange<CGFloat> {
+        let top = contentOffset.y + safeAreaInsets.top + Self.caretRoom
+        return top...max(top, contentOffset.y + bounds.height - bottomInset - Self.caretRoom)
+    }
+
+    private func shows(top: CGFloat, height: CGFloat) -> Bool {
+        top >= shownRange.lowerBound && top + height <= shownRange.upperBound
+    }
+
+    func reveal(top: CGFloat, height: CGFloat) {
+        guard !shows(top: top, height: height) else { return }
+        let room = bounds.height - safeAreaInsets.top - bottomInset
+        let above = max(0, min(room / 3, room - height - Self.caretRoom))
+        setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
 
     private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight) }
@@ -272,9 +309,11 @@ final class PageView: UIScrollView {
         guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         let inWindow = window.convert(frame, from: window.screen.coordinateSpace)
         let bottom = superview.map { $0.convert(self.frame, to: window).maxY } ?? window.bounds.maxY
+        let match = (finder.activeFindSession as? PageFindSession)?.match.flatMap { shows(top: $0.top, height: $0.height) ? $0 : nil }
         keyboardHeight = inWindow.maxY < bottom ? 0 : max(0, bottom - inWindow.minY)
         updatePageArea()
-        if isEditing { keepCaretInView() }
+        if let match { reveal(top: match.top, height: match.height) }
+        if isEditing, isFirstResponder { keepCaretInView() }
     }
 
     override func layoutSubviews() {
@@ -311,6 +350,9 @@ final class PageView: UIScrollView {
     private func relayout(_ next: Geometry) {
         let previous = geometry
         geometry = next
+        if styleIsStale || previous?.size != next.size {
+            (finder.activeFindSession as? PageFindSession)?.match = nil
+        }
         if styleIsStale {
             styleIsStale = false
             let style = PageStyle(traits: traitCollection)

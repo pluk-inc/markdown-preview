@@ -187,7 +187,7 @@ final class DocumentViewController: UIDocumentViewController {
         action(String(localized: "Undo"), "arrow.uturn.backward", isEnabled: isEnabled) { page, _ in page.pageView.undo() }
     }
 
-    private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass", isEnabled: false) { _, _ in } }
+    private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.pageView.find(nil) } }
 
     private func share(from item: UIBarButtonItem) {
         guard let document else { return }
