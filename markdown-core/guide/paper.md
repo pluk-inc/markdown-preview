@@ -52,6 +52,12 @@ steps is the stack that starts with `feature/native-print-surface`.
   `mdcore_paper_lay_out`), the one place where the full document is:
   each page needs its final heights. A host does it off the main
   thread, and answers the sizes of pictures until the call says true.
+- Paper keeps the shaped text of one page at a time (`paper_page_ops`
+  calls `keep`): each read of a page (its pictures, its links, its
+  drawing) shapes the lines of that page again. So a host reads what it
+  needs of a page together, and not all pages for one thing and then all
+  of them for the next. Before, the text of all pages stayed, 130 bytes
+  for each byte of the document.
 - Pages are slices of the one layout, not a new layout for each page
   (`paper_pages`). Each rule is a band that a cut does not go through,
   in two levels: never through a record that cannot be cut (lines, rows

@@ -13,11 +13,11 @@ enum DocumentPDF {
     private static let pagesAtOnce = 4
     private static let keptPictureBytes = 64 << 20
 
-    private static let layoutBytesPerByte = 160
+    private static let mostBytesPerByte = 170
 
     private static func hasRoom(for markdown: Data) -> Bool {
         let free = os_proc_available_memory()
-        return free == 0 || markdown.count * layoutBytesPerByte < free
+        return free == 0 || markdown.count * mostBytesPerByte < free
     }
 
     static func write(_ markdown: Data, name: String, folder: URL, to file: URL) async throws {
@@ -55,8 +55,7 @@ enum DocumentPDF {
         let all = pages.pages
         let headings = pages.headings(outline: PageView.headings(of: core).map { ($0.level, $0.title) })
         let writer = await PaperPages.offMain {
-            let links = Dictionary(uniqueKeysWithValues: all.indices.map { ($0, PaperPages.links(ofPage: $0, of: context.ctx)) })
-            let marks = PaperMarks(headings: headings, links: links, assetBase: folder,
+            let marks = PaperMarks(headings: headings, links: Dictionary(uniqueKeysWithValues: all.indices.map { ($0, []) }), assetBase: folder,
                                    origin: CGPoint(x: margin, y: margin), scale: scale)
             return Writer(file: file, box: box, details: details, marks: marks, core: context)
         }
@@ -105,6 +104,7 @@ enum DocumentPDF {
             for task in content.tasks { image(checked: task.checked, size: task.rect.size).draw(in: task.rect) }
             UIGraphicsPopContext()
             pdf.restoreGState()
+            marks.links[page] = PaperPages.links(ofPage: page, of: core.ctx)
             marks.mark(page: page, number: page + 1, box: box, in: pdf)
             pdf.endPDFPage()
         }

@@ -148,9 +148,12 @@ you make a signed Release build.
 - The PDF has the pages, links, and outline of the Mac's PDF: `PaperPages` and
   `PaperMarks` are the Mac's files. `DocumentPDF` draws the pages off the main
   thread, and holds the pictures of a few pages at a time.
-- The core keeps the layout of all of a document for paper, about 130 bytes for
-  each byte of text. `DocumentPDF` asks for the free memory first, because iOS
-  ends an app that takes more.
+- A PDF takes about 25 bytes of memory for each byte of text: the records of the
+  layout, and the shaped text of the paragraphs on one page. A document that is a few
+  very long paragraphs takes up to 170. `DocumentPDF` asks for room for that first,
+  because iOS ends an app that takes more.
+- `PaperMarks.links` needs an entry for each page of the file from the start: a page
+  with none counts as not in the file, and a link to a heading there is left out.
 - A symbol image draws as a filled square in a PDF context, so the check boxes
   go in as bitmaps.
 
