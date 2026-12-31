@@ -12,6 +12,8 @@ xcodebuild -project ios/md-preview.xcodeproj -scheme md-preview -destination 'ge
 
 The build compiles the core, so it needs `brew install odin`. The simulator
 needs its runtime (`xcodebuild -downloadPlatform iOS`); a build does not.
+GitHub builds the Release app for a device, not signed (`.github/workflows/ios.yml`);
+it runs no tests.
 `-document <name>` as a launch argument opens that file of the app's Documents
 folder: `Documents` in the folder that
 `xcrun simctl get_app_container <device> <bundle id> data` gives. In the simulator, New Document fails with "DocumentManager error 1"
