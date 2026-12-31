@@ -967,6 +967,9 @@ test_a_mask_of_light :: proc(t: ^testing.T) {
 	testing.expect_value(t, pixel(t, source, 0, 90, 80), CLEAR)
 	styled := `<svg viewBox="0 0 100 100"><mask id="m" mask-type="alpha" style="mask-type:luminance"><rect width="100" height="100"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
 	testing.expect_value(t, pixel(t, styled, 0, 50, 50), CLEAR)
+	bounded := `<svg viewBox="0 0 100 100"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="100"><rect width="100" height="100" fill="#fff"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, bounded, 0, 25, 50), RED)
+	testing.expect_value(t, pixel(t, bounded, 0, 75, 50), CLEAR)
 }
 
 @(test)
@@ -994,6 +997,9 @@ test_a_blur_is_soft_and_ends_with_its_element :: proc(t: ^testing.T) {
 	sharp, _ := strings.replace(bounded, `"4"`, `"0.1"`, 1, context.temp_allocator)
 	testing.expect_value(t, pixel(t, sharp, 0, 48, 50), RED)
 	testing.expect_value(t, pixel(t, sharp, 0, 52, 50), CLEAR)
+	wide := `<svg viewBox="0 0 100 100"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><g transform="scale(4 1)"><rect x="10" y="40" width="5" height="20" fill="#f00" filter="url(#f)"/></g></svg>`
+	testing.expect(t, pixel(t, wide, 0, 30, 50)[3] > 10)
+	testing.expect_value(t, pixel(t, wide, 0, 50, 30), CLEAR)
 }
 
 @(test)
@@ -1026,6 +1032,8 @@ test_an_inner_drawing_with_no_size_fills_the_one_around_it :: proc(t: ^testing.T
 	source := `<svg viewBox="0 0 100 100"><svg viewBox="100 0 10 10"><rect x="100" width="5" height="10" fill="#f00"/></svg></svg>`
 	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
 	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+	empty := `<svg viewBox="0 0 100 100"><svg viewBox="0 0 0 0"><rect width="100" height="100" fill="#f00"/></svg></svg>`
+	testing.expect_value(t, pixel(t, empty, 0, 50, 50), CLEAR)
 }
 
 @(test)

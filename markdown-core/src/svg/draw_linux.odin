@@ -240,6 +240,9 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		m: Matrix
 		cairo.get_matrix(cr, &m)
 		cairo.set_matrix(inner, &m)
+		if region, has := region_of(s, mask, "maskUnits"); has {
+			clip_to(inner, region)
+		}
 		for value in s.doc.elements[mask].value {
 			if child, is_element := value.(xml.Element_ID); is_element {
 				draw_element(s, inner, child)

@@ -292,6 +292,9 @@ draw_element :: proc(s: ^Svg, ctx: Ref, id: xml.Element_ID) {
 			return
 		}
 		CGContextConcatCTM(cover, CGContextGetCTM(ctx))
+		if region, has := region_of(s, mask, "maskUnits"); has {
+			CGContextClipToRect(cover, {{region[0], region[1]}, {region[2], region[3]}})
+		}
 		for value in s.doc.elements[mask].value {
 			if child, is_element := value.(xml.Element_ID); is_element {
 				draw_element(s, cover, child)

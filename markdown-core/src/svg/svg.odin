@@ -1021,6 +1021,19 @@ mask_kind :: proc(s: ^Svg, id: xml.Element_ID) -> Mask_Kind {
 BLURS_MOST :: 32
 
 @(private)
+check_region :: proc(s: ^Svg, id: xml.Element_ID, units_key: string) {
+	if _, has := region_of(s, id, units_key); has {
+		return
+	}
+	for key in ([4]string{"x", "y", "width", "height"}) {
+		if _, says := attr(s, id, key); says {
+			unknown(s, "bounds that are not four numbers in the units of the drawing")
+			return
+		}
+	}
+}
+
+@(private)
 check_blur :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind) {
 	s.blurs += 1
 	if s.blurs > BLURS_MOST {
@@ -1264,14 +1277,12 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 		if blurs && len(el.value) > 1 {
 			unknown(s, "a blur with other filters")
 		}
-		units, _ := attr(s, id, "filterUnits")
-		for key in ([4]string{"x", "y", "width", "height"}) {
-			text, has := attr(s, id, key)
-			_, is_number := strconv.parse_f64(text)
-			if blurs && (units == "userSpaceOnUse" ? !is_number : has) {
-				unknown(s, "the bounds of a blur in parts of its element")
-			}
+		if blurs {
+			check_region(s, id, "filterUnits")
 		}
+	}
+	if el.ident == "mask" && mask_kind(s, id) == .Light {
+		check_region(s, id, "maskUnits")
 	}
 	// A run of a text is drawn with its text (`draw_text`), not as an
 	// element of its own: a clip, a mask, a filter, or a transform of an
@@ -1833,6 +1844,9 @@ viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matri
 	if !has_box {
 		return place, {1, 0, 0, 1, x, y}, {width, height}, true
 	}
+	if box[2] <= 0 || box[3] <= 0 {
+		return
+	}
 	return place, fitted(s, id, box, place), {box[2], box[3]}, true
 }
 
@@ -1886,34 +1900,35 @@ blur_part :: proc(s: ^Svg, id: xml.Element_ID) -> (part: xml.Element_ID, has: bo
 	return
 }
 
-blur_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (deviation: f64, has: bool) {
+blur_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (deviation: [2]f64, has: bool) {
 	part := blur_part(s, id) or_return
-	deviation = deviation_of(s, m, part)
-	return deviation, blur_size(deviation) >= 2
+	deviation = attr_number(s, part, "stdDeviation", 0) * [2]f64{math.hypot(m.a, m.c), math.hypot(m.b, m.d)}
+	return deviation, blur_size(max(deviation.x, deviation.y)) >= 2
 }
 
 blur_region :: proc(s: ^Svg, id: xml.Element_ID) -> (region: [4]f64, has: bool) {
 	blur_part(s, id) or_return
 	filter := referred(s, id, "filter") or_return
-	units, _ := attr(s, filter, "filterUnits")
+	return region_of(s, filter, "filterUnits")
+}
+
+region_of :: proc(s: ^Svg, id: xml.Element_ID, units_key: string) -> (region: [4]f64, has: bool) {
+	units, _ := attr(s, id, units_key)
 	if units != "userSpaceOnUse" {
 		return
 	}
 	for key, i in ([4]string{"x", "y", "width", "height"}) {
-		region[i] = attr_number(s, filter, key, 0)
+		text := attr(s, id, key) or_return
+		region[i] = strconv.parse_f64(text) or_return
 	}
 	return region, true
-}
-
-deviation_of :: proc(s: ^Svg, m: Matrix, part: xml.Element_ID) -> f64 {
-	return attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(determinant(m)))
 }
 
 blur_size :: proc(deviation: f64) -> int {
 	return int(math.floor(min(deviation, 16384) * 3 * math.sqrt(math.TAU) / 4 + 0.5))
 }
 
-blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: f64) {
+blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: [2]f64) {
 	x0, y0, x1, y1 := w, h, 0, 0
 	for y in 0 ..< h {
 		line := ([^]u32)(pixels[y * row:])[:w]
@@ -1927,8 +1942,8 @@ blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: f64) {
 	if x1 <= x0 {
 		return
 	}
-	reach := int(math.ceil(min(deviation * 3, f64(max(w, h))))) + 2
-	x0, y0, x1, y1 = max(x0 - reach, 0), max(y0 - reach, 0), min(x1 + reach, w), min(y1 + reach, h)
+	reach := [2]int{int(math.ceil(min(deviation.x * 3, f64(w)))) + 2, int(math.ceil(min(deviation.y * 3, f64(h)))) + 2}
+	x0, y0, x1, y1 = max(x0 - reach.x, 0), max(y0 - reach.y, 0), min(x1 + reach.x, w), min(y1 + reach.y, h)
 	for channel in 0 ..< 4 {
 		blur(pixels[y0 * row + x0 * 4 + channel:], x1 - x0, y1 - y0, 4, row, deviation)
 	}
@@ -1943,11 +1958,7 @@ light_of :: proc(pixels: [^]u8, w, h, row: int, out: [^]u8, step, out_row: int) 
 	}
 }
 
-blur :: proc(pixels: [^]u8, w, h, step, stride: int, deviation: f64) {
-	size := blur_size(min(deviation, f64(max(w, h))))
-	if size < 2 {
-		return
-	}
+blur :: proc(pixels: [^]u8, w, h, step, stride: int, deviation: [2]f64) {
 	line := make([]u8, max(w, h), context.temp_allocator)
 	pass :: proc(pixels: [^]u8, count, step: int, line: []u8, before, after: int) {
 		sum := 0
@@ -1968,15 +1979,24 @@ blur :: proc(pixels: [^]u8, w, h, step, stride: int, deviation: f64) {
 			pixels[i * step] = line[i]
 		}
 	}
-	half := size / 2
-	odd := size & 1 == 1
-	passes := [3][2]int{{half, odd ? half : half - 1}, {odd ? half : half - 1, half}, {half, half}}
-	for p in passes {
-		for y in 0 ..< h {
-			pass(pixels[y * stride:], w, step, line, p[0], p[1])
+	passes_of :: proc(deviation: f64) -> (passes: [3][2]int, some: bool) {
+		size := blur_size(deviation)
+		half := size / 2
+		odd := size & 1 == 1
+		return {{half, odd ? half : half - 1}, {odd ? half : half - 1, half}, {half, half}}, size >= 2
+	}
+	if passes, some := passes_of(min(deviation.x, f64(max(w, h)))); some {
+		for p in passes {
+			for y in 0 ..< h {
+				pass(pixels[y * stride:], w, step, line, p[0], p[1])
+			}
 		}
-		for x in 0 ..< w {
-			pass(pixels[x * step:], h, stride, line, p[0], p[1])
+	}
+	if passes, some := passes_of(min(deviation.y, f64(max(w, h)))); some {
+		for p in passes {
+			for x in 0 ..< w {
+				pass(pixels[x * step:], h, stride, line, p[0], p[1])
+			}
 		}
 	}
 }
@@ -1999,7 +2019,7 @@ shadow_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (shadow: Shadow, ha
 		shadow = {
 			dx    = dx * m.a + dy * m.c,
 			dy    = dx * m.b + dy * m.d,
-			blur  = deviation_of(s, m, part),
+			blur  = attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(determinant(m))),
 			color = {rgba.r, rgba.g, rgba.b, rgba.a * attr_number(s, part, "flood-opacity", 1)},
 		}
 		has = true
