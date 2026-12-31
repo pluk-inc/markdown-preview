@@ -52,6 +52,11 @@ you make a signed Release build.
 - Undo is a button beside Share in Edit Mode, only when there is a change to
   take back; Redo is only in "…" (maintainer, 2026-12-31). `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
+- The menu of the title is like that of Preview: the file with its picture, type and
+  size, then Duplicate, Move, Rename, Export and Print (maintainer, 2026-12-31). UIKit
+  gives these entries and their translations for the actions that
+  `DocumentViewController` has; Print also needs `UIApplicationSupportsPrintCommand`.
+  `renameDocument` of the browser adds the extension, so the name goes to it without.
 - The text is dark gray, not black (maintainer, 2026-12-31), but for Increase
   Contrast.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the
