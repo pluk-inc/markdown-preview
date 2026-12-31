@@ -569,21 +569,26 @@ extension DocumentViewController: UINavigationItemRenameDelegate {
         navigationItem.documentProperties = properties
     }
 
-    private func follow(to file: URL) {
+    private func follow(_ source: UIDocument?, to file: URL) {
         Task {
             for _ in 0..<10 where !isAt(file) { try? await Task.sleep(for: .milliseconds(50)) }
-            if isAt(file) { updateBar(animated: false) } else { open(file) }
+            if isAt(file) { updateBar(animated: false) } else { open(file, inPlaceOf: source) }
         }
+    }
+
+    private func open(_ file: URL, inPlaceOf source: UIDocument?) {
+        if isOpen, source === document { open(file) }
     }
 
     private func isAt(_ file: URL) -> Bool { document?.fileURL.standardizedFileURL == file.standardizedFileURL }
 
     override func duplicate(_ sender: Any?) {
+        let source = document
         withSavedFile { file in
             do {
-                self.open(try await FileActions.duplicate(file))
+                self.open(try await FileActions.duplicate(file), inPlaceOf: source)
             } catch let error as CocoaError where error.code == .fileWriteNoPermission {
-                self.fileActions.pickPlace(for: file, isCopy: true, in: self) { self.open($0) }
+                self.fileActions.pickPlace(for: file, isCopy: true, in: self) { self.open($0, inPlaceOf: source) }
             } catch {
                 self.showError(error, in: self)
             }
@@ -591,7 +596,8 @@ extension DocumentViewController: UINavigationItemRenameDelegate {
     }
 
     override func move(_ sender: Any?) {
-        withSavedFile { self.fileActions.pickPlace(for: $0, isCopy: false, in: self) { self.follow(to: $0) } }
+        let source = document
+        withSavedFile { self.fileActions.pickPlace(for: $0, isCopy: false, in: self) { self.follow(source, to: $0) } }
     }
 
     override func export(_ sender: Any?) {
@@ -621,12 +627,14 @@ extension DocumentViewController: UINavigationItemRenameDelegate {
 
     func navigationItem(_: UINavigationItem, didEndRenamingWith title: String) {
         updateBar(animated: false)
+        let source = document
         withSavedFile { file in
-            let ending = "." + file.pathExtension
+            let ending = "." + file.pathExtension, old = file.deletingPathExtension().lastPathComponent
+            guard title != old else { return }
             let name = title.hasSuffix(ending) ? String(title.dropLast(ending.count)) : title
-            guard !name.isEmpty, name + ending != file.lastPathComponent else { return }
+            guard !name.isEmpty, name != old else { return }
             do {
-                self.follow(to: try await self.launchOptions.browserViewController.renameDocument(at: file, proposedName: name))
+                self.follow(source, to: try await self.launchOptions.browserViewController.renameDocument(at: file, proposedName: name))
             } catch {
                 self.showError(error, in: self)
             }

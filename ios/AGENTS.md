@@ -57,6 +57,8 @@ you make a signed Release build.
   gives these entries and their translations for the actions that
   `DocumentViewController` has; Print also needs `UIApplicationSupportsPrintCommand`.
   `renameDocument` of the browser adds the extension, so the name goes to it without.
+  The Share button of the menu cannot wait for a save, so a change in Read mode and
+  the end of Edit Mode save at once.
 - The text is dark gray, not black (maintainer, 2026-12-31), but for Increase
   Contrast.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the
