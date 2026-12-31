@@ -22,7 +22,9 @@ The release build is `sh.pluk.md-preview.ios` (maintainer, 2026-12-31), for
 TestFlight and the App Store. Ask before you sign or upload one.
 
 App Store Connect refuses a build number that it has seen, so the archive gets the
-count of commits of `main`:
+count of commits. Make it only from `main` as it is on GitHub, in a clone with the
+full history: a branch can have the count of an older build, and a shallow clone
+counts 1.
 
 ```bash
 xcodebuild archive -project ios/md-preview.xcodeproj -scheme md-preview -destination generic/platform=iOS -archivePath <path>.xcarchive CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)
