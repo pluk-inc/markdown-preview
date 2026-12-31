@@ -26,10 +26,19 @@ you make a signed Release build.
   the center with its menu, and More at the top; two groups of glass buttons
   at the bottom. The outline button is in the bottom bar, not at the top left
   as in Preview, and the group at the right is Info, Share, Find (maintainer,
-  2026-12-31). Edit is beside the outline button, as a plain pencil: the one
-  with a square reads as "new document".
-- No Undo and Redo buttons (maintainer, 2026-12-31): `CoreUndoManager` gives
+  2026-12-31). Edit is beside the outline button, with the highlighter icon of the
+  Mac app.
+- In Edit Mode the title hides, Share and "…" are beside Done, and
+  `FormatBar` is one glass capsule above the keyboard that scrolls to the side
+  (maintainer, 2026-12-31).
+- "…" has the actions of the document, never a list of files (maintainer,
+  2026-12-31). The samples are in the menu of the back button until the app
+  opens real files.
+- Undo is a button beside Share in Edit Mode, only when there is a change to
+  take back; Redo is only in "…" (maintainer, 2026-12-31). `CoreUndoManager` gives
   the history of the core to the gestures and keys of the system.
+- The text is dark gray, not black (maintainer, 2026-12-31), but for Increase
+  Contrast.
 - `PageTokenizer` gives the lines of the layout. With the tokenizer of the
   system, a tap after the end of a line goes to the next block.
 - `SourcePosition` and `SourceRange` need `isEqual`: UIKit compares them, and

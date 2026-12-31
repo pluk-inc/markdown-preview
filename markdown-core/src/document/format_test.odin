@@ -163,6 +163,7 @@ test_a_heading_command_changes_the_level_of_a_block :: proc(t: ^testing.T) {
 		{"abc\n", 2, 1, "## a|bc\n"},
 		{"abc\n", 1, 0, "# |abc\n"},
 		{"abc\n", 0, 1, "refused"},
+		{"- [ ] abc\n", 2, 7, "refused"},
 		// Another level, and body text.
 		{"## abc\n", 3, 4, "### a|bc\n"},
 		{"### abc\n", 1, 5, "# a|bc\n"},

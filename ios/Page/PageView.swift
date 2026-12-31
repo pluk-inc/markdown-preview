@@ -37,6 +37,8 @@ final class PageView: UIScrollView {
     var sourceCopy: SourceCopy?
     var lineGoal: LineGoal?
     var characterToDelete: SourceRange?
+    var editingBar: UIView?
+    var caretDidChange: (() -> Void)?
     private(set) lazy var coreUndoManager = {
         let manager = CoreUndoManager()
         manager.page = self
@@ -135,6 +137,7 @@ final class PageView: UIScrollView {
     var pageX: CGFloat { canvas.frame.minX }
 
     override var canBecomeFirstResponder: Bool { isEditing }
+    override var inputAccessoryView: UIView? { isEditing ? editingBar : nil }
 
     func beginEditing() {
         guard hasDocument, !isEditing else { return }
@@ -163,6 +166,7 @@ final class PageView: UIScrollView {
         loop.requestFrame(at: contentOffset.y)
         for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
         if !isTracking { keepCaretInView() }
+        caretDidChange?()
     }
 
     private func keepCaretInView() {
