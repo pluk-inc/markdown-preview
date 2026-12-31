@@ -7,19 +7,25 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
     private static let home = URL.homeDirectory.standardizedFileURL
 
     private var folders: Set<URL> = []
+    private var accessed: [URL] = []
     private var offered: Set<URL> = []
     private var wanted: (folder: URL, didEnd: (Bool) -> Void)?
     private lazy var restoring = Task { @MainActor [bookmarks] in
         let known = await Task.detached {
-            bookmarks.map { bookmark -> (URL?, Data) in
+            bookmarks.map { bookmark -> (folder: URL?, bookmark: Data) in
                 var isStale = false
                 guard let folder = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &isStale),
                       folder.startAccessingSecurityScopedResource() else { return (nil, bookmark) }
-                return (folder.standardizedFileURL, isStale ? (try? folder.bookmarkData()) ?? bookmark : bookmark)
+                return (folder, isStale ? (try? folder.bookmarkData()) ?? bookmark : bookmark)
             }
         }.value
-        folders.formUnion(known.compactMap(\.0))
-        self.bookmarks = known.map(\.1)
+        accessed += known.compactMap(\.folder)
+        folders.formUnion(accessed.map(\.standardizedFileURL))
+        self.bookmarks = known.map(\.bookmark)
+    }
+
+    isolated deinit {
+        for folder in accessed { folder.stopAccessingSecurityScopedResource() }
     }
 
     private var bookmarks: [Data] {
@@ -73,6 +79,7 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
         let folder = picked.standardizedFileURL
         let isRight = Self.contains(folder, wanted.folder)
         if isRight, !folders.contains(folder), picked.startAccessingSecurityScopedResource() {
+            accessed.append(picked)
             folders.insert(folder)
             if let bookmark = try? picked.bookmarkData() { bookmarks.append(bookmark) }
         }
