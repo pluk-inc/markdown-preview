@@ -18,7 +18,10 @@ final class MarkdownDocument: UIDocument {
         page.isLocked = false
         page.open(content.stored, folder: fileURL.deletingLastPathComponent())
         content.stored = Data()
-        page.sourceDidChange = { [weak self] in self?.updateChangeCount(.done) }
+        page.sourceDidChange = { [weak self, weak page] in
+            self?.updateChangeCount(.done)
+            if page?.isEditing == false { self?.autosave() }
+        }
     }
 
     @MainActor

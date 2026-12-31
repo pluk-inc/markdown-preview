@@ -12,7 +12,8 @@ final class DocumentViewController: UIDocumentViewController {
     private var missedFiles: [URL] = []
     private var exporting: Task<Void, Never>?
     private weak var shownDocument: MarkdownDocument?
-    private weak var renameDelegate: UINavigationItemRenameDelegate?
+    private var propertiesSource: (file: URL, date: Date?)?
+    private let fileActions = FileActions()
 
     private(set) lazy var sidebar = {
         let outline = OutlineViewController { [weak self] in self?.pageView.scroll(toHeading: $0) }
@@ -126,8 +127,10 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     override func setEditing(_ editing: Bool, animated: Bool) {
+        let wasEditing = isEditing
         super.setEditing(editing, animated: animated)
         updateBar(animated: animated)
+        if wasEditing, !editing, isOpen { Task { if await savesDocument() { updateBar(animated: false) } } }
         if editing { pageView.beginEditing() } else { pageView.endEditing(); offerFolder() }
     }
 
@@ -196,15 +199,12 @@ final class DocumentViewController: UIDocumentViewController {
         } else {
             navigationItem.rightBarButtonItems = [moreItem]
         }
-        navigationItem.documentProperties = nil
+        updateFileHeader()
         navigationItem.title = document?.fileURL.lastPathComponent
         updateEditingItems()
-        renameDelegate = navigationItem.renameDelegate ?? renameDelegate
-        navigationItem.renameDelegate = isEditing ? nil : renameDelegate
+        navigationItem.renameDelegate = isEditing ? nil : self
         navigationItem.titleView = isEditing ? UIView() : nil
-        navigationItem.titleMenuProvider = isEditing ? nil : { [weak self] suggested in
-            UIMenu(children: suggested + (self.map { [$0.shareMenu()] } ?? []))
-        }
+        navigationItem.titleMenuProvider = isEditing ? nil : { UIMenu(children: $0) }
     }
 
     private func updateEditingItems() {
@@ -268,14 +268,20 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.pageView.find(nil) } }
 
-    private func shareMarkdown() {
+    private func withSavedFile(_ act: @escaping (URL) async -> Void) {
         guard let document else { return }
         Task {
-            if await savesDocument() { share(document.fileURL) }
+            if await savesDocument() { await act(document.fileURL) }
         }
     }
 
+    private func shareMarkdown() { withSavedFile { self.share($0) } }
+
     private func sharePDF() {
+        makePDF { [weak self] copy, isDone in self?.share(copy, then: isDone) }
+    }
+
+    private func makePDF(then use: @escaping (_ copy: URL, _ isDone: @escaping () -> Void) -> Void) {
         guard exporting == nil, let document else { return }
         let source = document.fileURL, markdown = pageView.sourceData
         let name = source.deletingPathExtension().lastPathComponent
@@ -287,7 +293,7 @@ final class DocumentViewController: UIDocumentViewController {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try await DocumentPDF.write(markdown, name: name, folder: source.deletingLastPathComponent(), to: copy)
                 try Task.checkCancellation()
-                share(copy) { try? FileManager.default.removeItem(at: folder) }
+                use(copy) { try? FileManager.default.removeItem(at: folder) }
             } catch {
                 try? FileManager.default.removeItem(at: folder)
                 if !Task.isCancelled { showError(error, in: self) }
@@ -501,12 +507,7 @@ extension DocumentViewController: UISplitViewControllerDelegate {
 
 extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
     private func makeDocument() {
-        let name = String(localized: "Untitled"), folder = URL.documentsDirectory
-        var file = folder.appending(path: name + ".md"), number = 2
-        while FileManager.default.fileExists(atPath: file.path) {
-            file = folder.appending(path: "\(name) \(number).md")
-            number += 1
-        }
+        let file = FileActions.freeFile(String(localized: "Untitled"), type: "md", in: .documentsDirectory)
         do {
             try Data().write(to: file, options: .withoutOverwriting)
             open(file, startsEditing: true)
@@ -551,4 +552,92 @@ extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewContro
 
 extension DocumentViewController: UIPopoverPresentationControllerDelegate {
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
+}
+
+extension DocumentViewController: UINavigationItemRenameDelegate {
+    private func updateFileHeader() {
+        guard !isEditing, let document else {
+            navigationItem.documentProperties = nil
+            propertiesSource = nil
+            return
+        }
+        let file = document.fileURL, date = document.fileModificationDate
+        if let source = propertiesSource, source == (file, date) { return }
+        propertiesSource = (file, date)
+        let properties = UIDocumentProperties(url: file)
+        properties.activityViewControllerProvider = { UIActivityViewController(activityItems: [file], applicationActivities: nil) }
+        navigationItem.documentProperties = properties
+    }
+
+    private func follow(_ source: UIDocument?, to file: URL) {
+        Task {
+            for _ in 0..<10 where !isAt(file) { try? await Task.sleep(for: .milliseconds(50)) }
+            if isAt(file) { updateBar(animated: false) } else { open(file, inPlaceOf: source) }
+        }
+    }
+
+    private func open(_ file: URL, inPlaceOf source: UIDocument?) {
+        if isOpen, source === document { open(file) }
+    }
+
+    private func isAt(_ file: URL) -> Bool { document?.fileURL.standardizedFileURL == file.standardizedFileURL }
+
+    override func duplicate(_ sender: Any?) {
+        let source = document
+        withSavedFile { file in
+            do {
+                self.open(try await FileActions.duplicate(file), inPlaceOf: source)
+            } catch let error as CocoaError where error.code == .fileWriteNoPermission {
+                self.fileActions.pickPlace(for: file, isCopy: true, in: self) { self.open($0, inPlaceOf: source) }
+            } catch {
+                self.showError(error, in: self)
+            }
+        }
+    }
+
+    override func move(_ sender: Any?) {
+        let source = document
+        withSavedFile { self.fileActions.pickPlace(for: $0, isCopy: false, in: self) { self.follow(source, to: $0) } }
+    }
+
+    override func export(_ sender: Any?) {
+        withSavedFile { self.fileActions.pickPlace(for: $0, isCopy: true, in: self) }
+    }
+
+    override func printContent(_ sender: Any?) {
+        makePDF { [weak self] copy, isDone in
+            guard let self else { return isDone() }
+            let printer = UIPrintInteractionController.shared, info = UIPrintInfo.printInfo()
+            info.jobName = copy.deletingPathExtension().lastPathComponent
+            printer.printInfo = info
+            printer.printingItem = copy
+            let top = CGRect(x: view.bounds.midX, y: view.safeAreaInsets.top, width: 1, height: 1)
+            let isShown = printer.present(from: top, in: view, animated: true) { _, _, _ in isDone() }
+            if !isShown { isDone() }
+        }
+    }
+
+    func navigationItem(_: UINavigationItem, willBeginRenamingWith title: String,
+                        selectedRange: Range<String.Index>) -> (String, Range<String.Index>) {
+        let name = document?.fileURL.deletingPathExtension().lastPathComponent ?? title
+        return (name, name.startIndex..<name.endIndex)
+    }
+
+    func navigationItem(_: UINavigationItem, shouldEndRenamingWith title: String) -> Bool { !title.isEmpty }
+
+    func navigationItem(_: UINavigationItem, didEndRenamingWith title: String) {
+        updateBar(animated: false)
+        let source = document
+        withSavedFile { file in
+            let ending = "." + file.pathExtension, old = file.deletingPathExtension().lastPathComponent
+            guard title != old else { return }
+            let name = title.hasSuffix(ending) ? String(title.dropLast(ending.count)) : title
+            guard !name.isEmpty, name != old else { return }
+            do {
+                self.follow(source, to: try await self.launchOptions.browserViewController.renameDocument(at: file, proposedName: name))
+            } catch {
+                self.showError(error, in: self)
+            }
+        }
+    }
 }
