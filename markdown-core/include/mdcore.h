@@ -1893,11 +1893,11 @@ long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long c
 long mdcore_source_at(void *ctx, double x, double y, bool *upstream);
 
 // SVG drawings that the core draws itself: the kind that an export tool
-// writes, with an animation in it (groups, shapes, gradients, masks of
-// cover, values that change with time). The system draws no animation of
+// writes, with an animation in it (groups, shapes, gradients, masks,
+// values that change with time), and the badges of a README. The system draws no animation of
 // an SVG and draws such a file wrong. This is a part of SVG:
 // mdcore_svg_open gives null for a file with something that the core
-// does not draw (text, styles, an arc), and for what is no SVG; the host
+// does not draw (`use`, a style sheet, a picture of pixels), and for what is no SVG; the host
 // draws that file in its own way. These calls need no mdcore context. A
 // drawing is used by one thread at a time.
 void *mdcore_svg_open(const void *bytes, long length);

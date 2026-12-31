@@ -74,9 +74,9 @@ steps is the stack that starts with `feature/native-print-surface`.
 - The core draws a page (`layout.paper_page_ops`, then
   `renderer.paper_draw`, `mdcore_paper_draw`) into the context that the
   host gives: fills, the shapes of icons and formulas, glyphs, lines of
-  text, and figures as vector paths (`svg.draw_into`; one with a mask as
-  pixels at three times its size, because a mask of the SVG drawer is a
-  bitmap). The host draws the pictures of images (`mdcore_paper_images`)
+  text, and figures as vector paths (`svg.draw_into`; one with a mask
+  or a blur as pixels at three times its size, because each is a bitmap in
+  the SVG drawer). The host draws the pictures of images (`mdcore_paper_images`)
   and the boxes of tasks (`mdcore_tasks`), as on screen, and the
   background. Traps that the PDF tests found: the text of paper takes
   the fill color of the context (`kCTForegroundColorFromContext`), or

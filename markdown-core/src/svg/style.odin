@@ -59,6 +59,7 @@ Style :: struct {
 	// The lengths of the dashes and the gaps of a stroke; none for a line
 	// with no gaps.
 	dashes:                           []f64,
+	even_odd, clip_even_odd:          bool,
 	cap:                              Cap,
 	join:                             Join,
 	// The color of `currentColor`.
@@ -688,6 +689,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 	switch el.ident {
 	case "svg", "g", "a", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "image", "defs", "mask", "clipPath":
 	case "stop":
+		style.stop_color = {0, 0, 0, 1}
 		if text, has := attr(s, id, "stop-color"); has {
 			value, resolved := resolve(text, vars, &s.expansion)
 			rgba, is_color := color_of(value)
@@ -771,6 +773,7 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 		"stroke-miterlimit", "fill-opacity", "stroke-opacity", "opacity", "color", "font", "font-size", "font-family",
 		"font-weight", "font-style", "text-anchor", "text-decoration", "baseline-shift", "display", "rx", "ry",
 		"max-width", "height", "width", "letter-spacing", "word-spacing", "text-transform", "direction", "mask-type",
+		"fill-rule", "clip-rule",
 	}
 	for d in decls {
 		if strings.has_prefix(d.name, "--") {
@@ -959,6 +962,22 @@ cascade :: proc(s: ^Svg, id: xml.Element_ID, parent: ^Style, parent_vars: ^Vars)
 			style.dash_offset = offset
 		} else {
 			bad(s, "stroke-dashoffset", value)
+		}
+	}
+	rules := [2]struct {
+		name:     string,
+		even_odd: ^bool,
+	}{{"fill-rule", &style.even_odd}, {"clip-rule", &style.clip_even_odd}}
+	for rule in rules {
+		if value, ok := get(s, id, decls[:], vars, rule.name); ok {
+			switch value {
+			case "nonzero":
+				rule.even_odd^ = false
+			case "evenodd":
+				rule.even_odd^ = true
+			case:
+				bad(s, rule.name, value)
+			}
 		}
 	}
 	if value, ok := get(s, id, decls[:], vars, "stroke-linecap"); ok {
@@ -1158,6 +1177,8 @@ valid_declaration :: proc(name, text: string) -> bool {
 		return value == "butt" || value == "round" || value == "square"
 	case "stroke-linejoin":
 		return value == "miter" || value == "round" || value == "bevel" || value == "miter-clip" || value == "arcs"
+	case "fill-rule", "clip-rule":
+		return value == "nonzero" || value == "evenodd"
 	case "text-anchor":
 		return value == "start" || value == "middle" || value == "end"
 	}

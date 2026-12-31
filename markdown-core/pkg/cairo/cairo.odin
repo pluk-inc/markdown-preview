@@ -27,6 +27,11 @@ Extend :: enum i32 {
 	Pad = 3,
 }
 
+Fill_Rule :: enum i32 {
+	Winding  = 0,
+	Even_Odd = 1,
+}
+
 Operator :: enum i32 {
 	Clear = 0,
 	Over  = 2,
@@ -57,6 +62,7 @@ foreign lib {
 	create :: proc(surface: ^Surface) -> ^Context ---
 	destroy :: proc(cr: ^Context) ---
 	status :: proc(cr: ^Context) -> i32 ---
+	set_fill_rule :: proc(cr: ^Context, rule: Fill_Rule) ---
 	set_operator :: proc(cr: ^Context, operator: Operator) ---
 	set_source_rgba :: proc(cr: ^Context, r, g, b, a: f64) ---
 	set_source_surface :: proc(cr: ^Context, surface: ^Surface, x, y: f64) ---
