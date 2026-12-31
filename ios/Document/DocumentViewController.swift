@@ -483,7 +483,7 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
         guard UIPasteboard.general.hasStrings else {
             return showMessage(String(localized: "There is no text on the clipboard."), in: self)
         }
-        guard let text = UIPasteboard.general.string else { return }
+        guard let text = UIPasteboard.general.strings?.first else { return }
         let file = FileActions.freeFile(String(localized: "Untitled"), type: "md", in: .documentsDirectory)
         do {
             try Data(text.utf8).write(to: file, options: .withoutOverwriting)
