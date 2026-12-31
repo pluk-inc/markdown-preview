@@ -308,7 +308,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func share(_ url: URL, then didEnd: @escaping () -> Void = {}) {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceItem = isEditing ? editingShareItem : shareItem
+        controller.popoverPresentationController?.sourceItem = !isEditing ? shareItem : hasBarAtSide ? moreItem : editingShareItem
         controller.completionWithItemsHandler = { _, _, _, _ in didEnd() }
         top(of: self).present(controller, animated: true)
     }
