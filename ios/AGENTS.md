@@ -35,13 +35,20 @@ you make a signed Release build.
   2026-12-31). Edit is beside the outline button, with the highlighter icon of the
   Mac app.
 - On an iPad all of these buttons are in the top bar, and there is no bottom bar:
-  back, outline and the title at the left, and at the right the order of the
+  the sidebar button, back and the title at the left, and at the right the order of the
   Mac toolbar: Info, Share and Edit in one group, then Find, with More beside it.
   Edit alone in the center looks wrong (maintainer, 2026-12-31). A narrow iPad
   window has the two bars of the iPhone.
 - On an iPad the outline is a sidebar that stays open beside the text in both
-  modes, and the app keeps the choice (`showsOutline`). It is the first column of
-  a `UISplitViewController`, which only an iPad has. A narrow window collapses the
+  modes, and the app keeps the choice (`showsOutline`). It looks like the sidebar of
+  Preview, with the headings in place of its pictures of pages (maintainer,
+  2026-12-31): the button is the split view's own, before back, or at the top of the
+  open column. The button is there for a document with no headings too: UIKit does
+  not always show it when `displayModeButtonVisibility` changes with the page open.
+  It is the first column of a split view, which only an iPad has. UIKit also opens
+  and closes the column by itself while a window changes its size, so
+  `DocumentSplitViewController` tells when that is, and only a change at another
+  time is the reader's choice. A narrow window collapses the
   split view; its sidebar is taken out before that, because UIKit would put the page
   on top of it with a second back button. The panel of the iPhone shows then.
   It follows the page through `headingInView`, which never waits for a frame;

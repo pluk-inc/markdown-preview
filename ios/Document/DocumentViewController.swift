@@ -15,11 +15,7 @@ final class DocumentViewController: UIDocumentViewController {
     private var propertiesSource: (file: URL, date: Date?)?
     private let fileActions = FileActions()
 
-    private(set) lazy var sidebar = {
-        let outline = OutlineViewController { [weak self] in self?.pageView.scroll(toHeading: $0) }
-        outline.tableView.separatorStyle = .none
-        return outline
-    }()
+    private(set) lazy var sidebar = OutlineViewController(isSidebar: true) { [weak self] in self?.pageView.scroll(toHeading: $0) }
     private var outlineUpdate: Task<Void, Never>?
 
     private lazy var outlineItem = item(outlineAction())
@@ -145,17 +141,15 @@ final class DocumentViewController: UIDocumentViewController {
 
     private var showsSidebar: Bool { hasOneBar && isOpen && wantsSidebar }
 
-    private var canShowOutline: Bool { showsSidebar || pageView.hasHeadings }
+    private var canShowOutline: Bool { hasOneBar || pageView.hasHeadings }
 
     private func placeSidebar() {
-        guard hasOneBar, let split = splitViewController else { return }
-        let mode: UISplitViewController.DisplayMode = showsSidebar ? .oneBesideSecondary : .secondaryOnly
+        guard let split = splitViewController else { return }
+        let mode: UISplitViewController.DisplayMode = isOpen && wantsSidebar ? .oneBesideSecondary : .secondaryOnly
         if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
     }
 
     private func updateOutline() {
-        guard hasOneBar, isOpen else { return }
-        outlineItem.isEnabled = canShowOutline
         guard showsSidebar else { return }
         switch pageView.headingInView {
         case .heading(let index): sidebar.show(pageView.headings, current: index)
@@ -167,7 +161,7 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func updateOutlineSoon() {
-        guard outlineUpdate == nil, hasOneBar, isOpen else { return }
+        guard outlineUpdate == nil, showsSidebar else { return }
         outlineUpdate = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(100))
             self?.outlineUpdate = nil
@@ -175,23 +169,13 @@ final class DocumentViewController: UIDocumentViewController {
         }
     }
 
-    private func toggleSidebar() {
-        wantsSidebar.toggle()
-        updateOutline()
-        UIView.animate(withDuration: 0.3) {
-            self.placeSidebar()
-            self.splitViewController?.view.layoutIfNeeded()
-        }
-    }
-
     private func updateBar(animated: Bool) {
-        updateOutline()
         placeSidebar()
+        updateOutline()
         navigationController?.setToolbarHidden(!isOpen || isEditing || hasOneBar, animated: animated)
         guard isOpen else { return }
         navigationItem.style = hasOneBar ? .editor : .navigator
         toolbarItems = hasOneBar ? [] : [outlineItem, editItem, .flexibleSpace(), infoItem, shareItem, findItem]
-        navigationItem.leftBarButtonItems = hasOneBar ? [outlineItem] : []
         if isEditing {
             navigationItem.rightBarButtonItems = [doneItem, .fixedSpace(0), moreItem, editingShareItem, .fixedSpace(0), undoItem]
         } else if hasOneBar {
@@ -465,7 +449,10 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func showOutline(from item: UIBarButtonItem) {
-        guard !hasOneBar else { return toggleSidebar() }
+        guard !hasOneBar else {
+            if showsSidebar { splitViewController?.hide(.primary) } else { splitViewController?.show(.primary) }
+            return
+        }
         let outline = OutlineViewController { [weak self] index in
             self?.dismiss(animated: true)
             self?.pageView.scroll(toHeading: index)
@@ -495,6 +482,13 @@ extension DocumentViewController: UISplitViewControllerDelegate {
     func splitViewController(_ split: UISplitViewController, topColumnForCollapsingToProposedTopColumn column: UISplitViewController.Column) -> UISplitViewController.Column {
         split.setViewController(nil, for: .primary)
         return .secondary
+    }
+
+    func splitViewController(_ split: UISplitViewController, willChangeTo mode: UISplitViewController.DisplayMode) {
+        guard hasOneBar, isOpen, (split as? DocumentSplitViewController)?.isResizing == false else { return }
+        wantsSidebar = mode != .secondaryOnly
+        placeSidebar()
+        updateOutline()
     }
 
     func splitViewControllerDidCollapse(_ split: UISplitViewController) { updateBar(animated: false) }

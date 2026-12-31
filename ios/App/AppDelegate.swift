@@ -28,12 +28,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func split(_ page: UINavigationController) -> UISplitViewController {
-        let split = UISplitViewController(style: .doubleColumn)
+        let split = DocumentSplitViewController(style: .doubleColumn)
         split.preferredSplitBehavior = .tile
         split.preferredDisplayMode = .secondaryOnly
         split.preferredPrimaryColumnWidth = 260
-        split.displayModeButtonVisibility = .never
         split.presentsWithGesture = false
+        split.displayModeButtonVisibility = .always
         split.delegate = controller
         split.setViewController(controller.sidebar, for: .primary)
         split.setViewController(page, for: .secondary)
