@@ -1041,11 +1041,19 @@ check_blur :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind) {
 	if masked != .None {
 		unknown(s, "a blur in a mask")
 	}
-	for e := id; e != 0; {
-		e = s.doc.elements[e].parent
+	if id != 0 && in_blur(s, s.doc.elements[id].parent) {
+		unknown(s, "a blur in a blur")
+	}
+}
+
+@(private)
+in_blur :: proc(s: ^Svg, id: xml.Element_ID) -> bool {
+	for e := id; ; e = s.doc.elements[e].parent {
 		if _, blurred := blur_part(s, e); blurred {
-			unknown(s, "a blur in a blur")
-			return
+			return true
+		}
+		if e == 0 {
+			return false
 		}
 	}
 }
@@ -1284,6 +1292,9 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) 
 		s.masked += image.masked
 		if masked != .None && needs_pixels(image) {
 			unknown(s, "an image with a mask or a blur in a mask")
+		}
+		if image.blurs > 0 && in_blur(s, id) {
+			unknown(s, "an image with a blur in a blur")
 		}
 	}
 	if el.ident == "filter" {

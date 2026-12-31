@@ -1084,4 +1084,10 @@ test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
 		testing.expectf(t, !wrong_opened, "a %s that is a group", key)
 		close(wrong)
 	}
+	for blurred in ([2]bool{false, true}) {
+		around := fmt.tprintf(`<svg viewBox="0 0 9 9"><filter id="b"><feGaussianBlur stdDeviation="1"/></filter><g%s>%s</g></svg>`, blurred ? ` filter="url(#b)"` : "", image)
+		nested, nested_opened := open(transmute([]u8)around)
+		testing.expect_value(t, nested_opened, !blurred)
+		close(nested)
+	}
 }
