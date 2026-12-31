@@ -47,7 +47,7 @@ final class PageView: UIScrollView {
     var editingBar: UIView?
     var caretDidChange: (() -> Void)?
     var pageDidUpdate: (() -> Void)?
-    private var headingsCopy: (source: Int, isEditing: Bool, headings: [PageHeading])?
+    private var headingsCopy: (revision: Int, headings: [PageHeading])?
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
     var pictureTapped: ((_ file: URL, _ isCopy: Bool) -> Void)?
@@ -182,10 +182,10 @@ final class PageView: UIScrollView {
 
     var headings: [PageHeading] {
         guard hasDocument else { return [] }
-        let source = mdcore_source_revision(core)
-        if let copy = headingsCopy, copy.source == source, copy.isEditing == isEditing { return copy.headings }
+        let revision = mdcore_document_revision(core)
+        if let copy = headingsCopy, copy.revision == revision { return copy.headings }
         let headings = Self.headings(of: core)
-        headingsCopy = (source, isEditing, headings)
+        headingsCopy = (revision, headings)
         return headings
     }
 

@@ -12,6 +12,7 @@ final class DocumentSplitViewController: UISplitViewController {
         traitOverrides.horizontalSizeClass = .regular
         preferredDisplayMode = .secondaryOnly
         displayModeButtonVisibility = .always
+        presentsWithGesture = false
         setViewController(sidebar, for: .primary)
         setViewController(page, for: .secondary)
     }
@@ -30,7 +31,6 @@ final class DocumentSplitViewController: UISplitViewController {
         isNarrow = UIDevice.current.userInterfaceIdiom == .phone || window.traitCollection.horizontalSizeClass == .compact
         preferredSplitBehavior = isNarrow ? .overlay : .tile
         preferredPrimaryColumnWidth = isNarrow ? 300 : 260
-        presentsWithGesture = isNarrow
         viewController(for: .secondary)?.traitOverrides.horizontalSizeClass = isNarrow ? .compact : .regular
         widthDidChange?()
     }

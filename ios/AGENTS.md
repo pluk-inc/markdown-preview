@@ -52,7 +52,8 @@ you make a signed Release build.
   `DocumentSplitViewController` tells when that is, and only a change at another time
   is the reader's choice.
 - The sidebar follows the page through `headingInView`, which never waits for a frame.
-  An HTML heading is one only in Read mode, so the list changes with the mode.
+  An HTML heading is source in Edit Mode while the caret is in it, so the list goes by
+  `mdcore_document_revision`: the revision of the source does not change then.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).

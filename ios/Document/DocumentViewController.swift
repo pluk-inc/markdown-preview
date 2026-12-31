@@ -153,6 +153,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func placeSidebar() {
         guard let split else { return }
+        split.presentsWithGesture = isNarrow && isOpen
         let mode: UISplitViewController.DisplayMode = !showsSidebar ? .secondaryOnly : isNarrow ? .oneOverSecondary : .oneBesideSecondary
         if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
     }
