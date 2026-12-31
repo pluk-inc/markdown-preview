@@ -1,9 +1,9 @@
-// SVG drawings of two kinds: the ones that an export tool writes, with
+// SVG drawings of three kinds: the ones that an export tool writes, with
 // an animation in them (groups, paths, ellipses, circles, rectangles,
 // transforms, gradients, masks of cover, a clip path, a drop shadow,
-// and values that change with time: `animate`, `animateTransform`), and
-// the ones of diagrams (`pkg/diagram`): text, styles with custom
-// properties, arcs, dashes. The system draws no animation of an SVG,
+// and values that change with time: `animate`, `animateTransform`), the
+// ones of diagrams (`pkg/diagram`): text, styles with custom properties,
+// arcs, dashes, and the badges of a README. The system draws no animation of an SVG,
 // draws the masks of such a file wrong, and reads no custom property,
 // so the core reads the file itself (the XML reader of Odin), finds
 // each value at a time, and draws with CoreGraphics and CoreText. No
@@ -11,7 +11,7 @@
 //
 // This is a part of SVG, not all of it. `open` looks at each element and
 // each attribute of a file and refuses a file with something that the
-// code does not draw (`use`, a mask of light, a filter of another kind):
+// code does not draw (`use`, a style sheet, a filter of another kind):
 // the host draws that file with the system, as before.
 //
 // This file reads a drawing and finds its values at a time, with no
@@ -20,9 +20,11 @@
 // draws it.
 package svg
 
+import "core:encoding/base64"
 import "core:encoding/xml"
 import "core:fmt"
 import "core:math"
+import "core:math/linalg"
 import "core:mem"
 import "core:mem/virtual"
 import "core:strconv"
@@ -65,6 +67,9 @@ Svg :: struct {
 	// drawing with a picture is refused, so the host draws it with the
 	// system, with the picture.
 	empty_images: bool,
+	images:    map[xml.Element_ID]^Svg,
+	blurs:     int,
+	viewport:  [2]f64,
 	// The memory of the styles, which goes with the drawing.
 	arena:     virtual.Arena,
 	allocator: mem.Allocator,
@@ -306,6 +311,21 @@ Matrix :: struct {
 	a, b, c, d, tx, ty: f64,
 }
 
+determinant :: proc(m: Matrix) -> f64 {
+	return m.a * m.d - m.b * m.c
+}
+
+within :: proc(m, outer: Matrix) -> Matrix {
+	return {
+		m.a * outer.a + m.b * outer.c,
+		m.a * outer.b + m.b * outer.d,
+		m.c * outer.a + m.d * outer.c,
+		m.c * outer.b + m.d * outer.d,
+		m.tx * outer.a + m.ty * outer.c + outer.tx,
+		m.tx * outer.b + m.ty * outer.d + outer.ty,
+	}
+}
+
 transform_of :: proc(text: string) -> Matrix {
 	t := Matrix{1, 0, 0, 1, 0, 0}
 	rest := text
@@ -358,14 +378,7 @@ transform_of :: proc(text: string) -> Matrix {
 			}
 		}
 		// The transform that is written first is the outer one.
-		t = {
-			m.a * t.a + m.b * t.c,
-			m.a * t.b + m.b * t.d,
-			m.c * t.a + m.d * t.c,
-			m.c * t.b + m.d * t.d,
-			m.tx * t.a + m.ty * t.c + t.tx,
-			m.tx * t.b + m.ty * t.d + t.ty,
-		}
+		t = within(m, t)
 		rest = rest[close + 1:]
 	}
 	return t
@@ -769,6 +782,7 @@ Text_Run :: struct {
 	// starts (`place_runs`).
 	width:        f64,
 	at:           [2]f64,
+	length:       f64,
 }
 
 // The runs of a `<text>`, in their order, with their spaces as a
@@ -851,6 +865,9 @@ text_runs :: proc(s: ^Svg, id: xml.Element_ID, out: ^[dynamic]Text_Run) {
 	space_before := true
 	start := len(out)
 	collect(s, id, &pending, out, &space_before)
+	if length, has := attr(s, id, "textLength"); has && len(out) == start + 1 {
+		out[start].length = number(length)
+	}
 	// No space at the end of a text, unless it is kept.
 	for i := len(out) - 1; i >= start; i -= 1 {
 		run := &out[i]
@@ -934,18 +951,20 @@ known := [?]struct {
 	{"line", {"x1", "y1", "x2", "y2"}, true},
 	{"polyline", {"points"}, true},
 	{"polygon", {"points"}, true},
-	{"text", {"x", "y", "dx", "dy"}, true},
+	{"text", {"x", "y", "dx", "dy", "textLength", "lengthAdjust"}, true},
 	{"tspan", {"x", "y", "dx", "dy"}, true},
 	// A picture from a file or the web is not drawn: the place stays
 	// empty in a figure, and `open` refuses any other drawing with one
-	// (`Svg.empty_images`).
+	// (`Svg.empty_images`). An SVG in the file is (`Svg.images`).
 	{"image", {"x", "y", "width", "height", "href", "xlink:href", "preserveAspectRatio"}, true},
-	{"linearGradient", {"gradientUnits", "spreadMethod", "x1", "y1", "x2", "y2"}, false},
-	{"radialGradient", {"gradientUnits", "spreadMethod", "cx", "cy", "r", "fx", "fy"}, false},
+	{"linearGradient", {"gradientUnits", "gradientTransform", "spreadMethod", "x1", "y1", "x2", "y2"}, false},
+	{"radialGradient", {"gradientUnits", "gradientTransform", "spreadMethod", "cx", "cy", "r", "fx", "fy"}, false},
 	{"stop", {"offset", "stop-color", "stop-opacity"}, false},
 	{"mask", {"x", "y", "width", "height", "maskUnits", "maskContentUnits", "style", "mask-type"}, false},
 	{"clipPath", {}, false},
 	{"filter", {"x", "y", "width", "height", "filterUnits"}, false},
+	{"feGaussianBlur", {"stdDeviation", "in", "result"}, false},
+	{"style", {"type"}, false},
 	{"feDropShadow", {"dx", "dy", "stdDeviation", "flood-color", "flood-opacity", "result", "in"}, false},
 	{"feColorMatrix", {"type", "values", "result", "in"}, false},
 	{"animate", {"attributeName", "dur", "begin", "calcMode", "values", "keyTimes", "keySplines", "fill", "repeatCount"}, false},
@@ -959,7 +978,7 @@ presentation := [?]string {
 	"style", "transform", "opacity", "display", "mask", "filter", "clip-path", "fill", "stroke", "stroke-width",
 	"stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
 	"fill-opacity", "stroke-opacity", "color", "font-size", "font-family", "font-weight", "font-style",
-	"text-anchor", "text-decoration", "baseline-shift", "xml:space",
+	"text-anchor", "text-decoration", "baseline-shift", "xml:space", "fill-rule", "clip-rule",
 }
 
 // What an attribute that says nothing to the picture is: a name, a class
@@ -968,7 +987,8 @@ presentation := [?]string {
 @(private)
 ignored :: proc(key: string) -> bool {
 	switch key {
-	case "id", "class", "role", "version", "rel", "target", "xmlns", "focusable", "tabindex", "lang", "xml:lang":
+	case "id", "class", "role", "version", "rel", "target", "xmlns", "focusable", "tabindex", "lang", "xml:lang",
+	     "text-rendering", "shape-rendering", "image-rendering", "line-height":
 		return true
 	}
 	return strings.has_prefix(key, "xmlns:") || strings.has_prefix(key, "data-") || strings.has_prefix(key, "aria-")
@@ -983,11 +1003,66 @@ unknown :: proc(s: ^Svg, what: string) {
 	s.unknown[strings.clone(what)] = 1
 }
 
+Mask_Kind :: enum {
+	None,
+	Cover,
+	Light,
+}
+
+mask_kind :: proc(s: ^Svg, id: xml.Element_ID) -> Mask_Kind {
+	type, _ := attr(s, id, "mask-type")
+	style, _ := attr(s, id, "style")
+	return type == "alpha" || strings.contains(style, "alpha") ? .Cover : .Light
+}
+
+// A blur is a picture of all of the drawing: with no limit, a small file
+// takes seconds for one draw.
+@(private)
+check_blur :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind) {
+	BLURS_MOST :: 32
+	s.blurs += 1
+	if s.blurs > BLURS_MOST {
+		unknown(s, "many blurs")
+		return
+	}
+	if masked != .None {
+		unknown(s, "a blur in a mask")
+	}
+	for e := id; e != 0; {
+		e = s.doc.elements[e].parent
+		if _, blurred := blur_part(s, e); blurred {
+			unknown(s, "a blur in a blur")
+			return
+		}
+	}
+}
+
+@(private)
+only_hover :: proc(sheet: string) -> bool {
+	rest := sheet
+	for rule in strings.split_iterator(&rest, "}") {
+		if strings.trim_space(rule) == "" {
+			continue
+		}
+		open := strings.index_byte(rule, '{')
+		if open < 0 {
+			return false
+		}
+		selectors := rule[:open]
+		for selector in strings.split_iterator(&selectors, ",") {
+			if !strings.contains(selector, ":hover") {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Looks at an element and at all in it: what the code does not draw is
 // noted (`Svg.unknown`). `masked`: the element is in a mask; `in_text`:
 // it is in a `<text>`.
 @(private)
-check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
+check :: proc(s: ^Svg, id: xml.Element_ID, masked: Mask_Kind, in_text := false) {
 	el := &s.doc.elements[id]
 	if el.kind != .Element {
 		return
@@ -1000,7 +1075,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 			break
 		}
 	}
-	if !found || (el.ident == "image" && !s.empty_images) {
+	if !found || (el.ident == "image" && !s.empty_images && id not_in s.images) {
 		unknown(s, fmt.tprintf("<%s>", el.ident))
 		return
 	}
@@ -1032,7 +1107,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 			if !drawn && a.val != "freeze" && a.val != "remove" {
 				unknown(s, fmt.tprintf("the fill %s", a.val))
 			}
-		case "transform":
+		case "transform", "gradientTransform":
 			rest := a.val
 			for {
 				open := strings.index(rest, "(")
@@ -1071,23 +1146,49 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 					break
 				}
 			}
-		case "gradientUnits", "maskUnits", "maskContentUnits":
+		case "gradientUnits":
+			if a.val != "userSpaceOnUse" && a.val != "objectBoundingBox" {
+				unknown(s, fmt.tprintf("%s %s", a.key, a.val))
+			}
+		case "maskUnits", "maskContentUnits":
 			if a.val != "userSpaceOnUse" {
 				unknown(s, fmt.tprintf("%s %s", a.key, a.val))
+			}
+		case "textLength":
+			t := strings.trim_space(strings.trim_suffix(strings.trim_space(a.val), "px"))
+			length, is_number := strconv.parse_f64(t)
+			has_parts := len(el.value) > 1
+			if len(el.value) == 1 {
+				_, has_parts = el.value[0].(xml.Element_ID)
+			}
+			if !is_number || !(length >= 0) || has_parts {
+				unknown(s, "a length of a text that is not one number for one run")
+			}
+		case "lengthAdjust":
+			if a.val != "spacing" {
+				unknown(s, fmt.tprintf("lengthAdjust %s", a.val))
+			}
+		case "stdDeviation":
+			if deviation, is_number := strconv.parse_f64(strings.trim_space(a.val)); !is_number || !(deviation >= 0) {
+				unknown(s, "a blur that is not one number")
 			}
 		case "spreadMethod":
 			if a.val != "pad" {
 				unknown(s, fmt.tprintf("spreadMethod %s", a.val))
 			}
 		case "mask-type":
-			if a.val != "alpha" {
-				unknown(s, "a mask of light")
+			if a.val != "alpha" && a.val != "luminance" {
+				unknown(s, fmt.tprintf("mask-type %s", a.val))
 			}
 		case "style":
 			// The style of a shape is read by `cascade`; a mask says only
-			// that it is a mask of cover.
-			if !drawn && strings.trim_space(a.val) != "mask-type: alpha" && strings.trim_space(a.val) != "mask-type:alpha" {
-				unknown(s, "a style")
+			// of what it is a mask.
+			if !drawn {
+				switch strings.trim_space(a.val) {
+				case "mask-type: alpha", "mask-type:alpha", "mask-type: luminance", "mask-type:luminance":
+				case:
+					unknown(s, "a style")
+				}
 			}
 		case "x", "y", "dx", "dy":
 			// A text can give each of its characters a place, and a place
@@ -1101,7 +1202,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 				}
 			}
 		case "preserveAspectRatio":
-			if id != 0 && el.ident == "svg" {
+			if id != 0 && (el.ident == "svg" || el.ident == "image") {
 				if _, _, ok := aspect_of(a.val); !ok {
 					unknown(s, fmt.tprintf("preserveAspectRatio %s", a.val))
 				}
@@ -1112,7 +1213,7 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 			if name, is_url := url_of(a.val); is_url {
 				if filter, has_filter := s.ids[name]; has_filter {
 					for value in s.doc.elements[filter].value {
-						if part, is_element := value.(xml.Element_ID); is_element && s.doc.elements[part].ident == "feColorMatrix" && !masked {
+						if part, is_element := value.(xml.Element_ID); is_element && s.doc.elements[part].ident == "feColorMatrix" && masked != .Cover {
 							unknown(s, "a color matrix out of a mask")
 						}
 					}
@@ -1139,12 +1240,20 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 			}
 		}
 	}
-	if el.ident == "mask" {
-		// A mask of cover says so; one that says nothing is of light.
-		type, has_type := attr(s, id, "mask-type")
-		style, _ := attr(s, id, "style")
-		if !(has_type && type == "alpha") && !strings.contains(style, "alpha") {
-			unknown(s, "a mask of light")
+	if _, blurred := blur_part(s, id); blurred {
+		check_blur(s, id, masked)
+	}
+	if image, has := s.images[id]; has {
+		s.blurs += image.blurs
+		if masked != .None && needs_pixels(image) {
+			unknown(s, "an image with a mask or a blur in a mask")
+		}
+	}
+	if el.ident == "filter" && len(el.value) > 1 {
+		for value in el.value {
+			if part, is_element := value.(xml.Element_ID); is_element && s.doc.elements[part].ident == "feGaussianBlur" {
+				unknown(s, "a blur with other filters")
+			}
 		}
 	}
 	// A run of a text is drawn with its text (`draw_text`), not as an
@@ -1178,21 +1287,17 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 					if _, moved := attr(s, child, "transform"); moved {
 						unknown(s, "a shape of a clip path with a transform")
 					}
+					if s.styles[child].clip_even_odd && len(el.value) > 1 {
+						unknown(s, "a clip path of more shapes with the even-odd rule")
+					}
 				case:
 					unknown(s, "a clip path with more than shapes")
 				}
 			}
 		}
 	}
-	// A gradient with no units has them as parts of the shape, which
-	// the code does not draw.
-	if el.ident == "linearGradient" || el.ident == "radialGradient" {
-		if _, has_units := attr(s, id, "gradientUnits"); !has_units {
-			unknown(s, "a gradient in parts of its shape")
-		}
-	}
 	// A mask in a mask can be the same mask again, with no end.
-	if masked {
+	if masked != .None {
 		if _, has_mask := attr(s, id, "mask"); has_mask {
 			unknown(s, "a mask in a mask")
 		}
@@ -1200,9 +1305,17 @@ check :: proc(s: ^Svg, id: xml.Element_ID, masked: bool, in_text := false) {
 	for value in el.value {
 		switch v in value {
 		case xml.Element_ID:
-			check(s, v, masked || el.ident == "mask", in_text || el.ident == "text")
+			inside := masked
+			if el.ident == "mask" {
+				inside = mask_kind(s, id)
+			}
+			check(s, v, inside, in_text || el.ident == "text")
 		case string:
-			if strings.trim(v, " \t\r\n") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
+			if el.ident == "style" {
+				if !only_hover(v) {
+					unknown(s, "a style sheet")
+				}
+			} else if strings.trim(v, " \t\r\n") != "" && el.ident != "title" && el.ident != "desc" && el.ident != "text" && el.ident != "tspan" {
 				unknown(s, "text")
 			}
 		}
@@ -1330,7 +1443,7 @@ keep_end_spaces :: proc(bytes: []u8, out: ^[dynamic]u8) -> (longest: int) {
 // Opens a drawing from the bytes of its file. False, with nothing open,
 // for what is no SVG and for a drawing with a part that this code does
 // not draw: the caller draws that one in another way.
-open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
+open :: proc(bytes: []u8, empty_images := false, in_image := false) -> (s: ^Svg, ok: bool) {
 	// The XML reader of some releases takes the spaces off the ends of a
 	// text, and a text of SVG can need them ("6H" then " + 6H" in another
 	// tspan): the copy has them as character references, which the
@@ -1378,15 +1491,9 @@ open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 			}
 		}
 	}
-	box: [dynamic]f64
-	defer delete(box)
-	if text, has := attr(s, 0, "viewBox"); has {
-		numbers(text, &box)
-	}
-	if len(box) == 4 && box[2] > 0 && box[3] > 0 {
-		s.box = {box[0], box[1], box[2], box[3]}
-	} else {
-		unknown(s, "no view box")
+	box, has_box := view_box_of(s, 0)
+	if has_box && box[2] > 0 && box[3] > 0 {
+		s.box = box
 	}
 	// Its size: what it says in points, or its view box ("100%" and
 	// other units say nothing here).
@@ -1405,6 +1512,12 @@ open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 			s.size = {width, height}
 		}
 	}
+	if _, says := attr(s, 0, "viewBox"); !says && s.size.x > 0 {
+		s.box = {0, 0, s.size.x, s.size.y}
+	}
+	if s.box[2] <= 0 {
+		unknown(s, "no view box")
+	}
 	if virtual.arena_init_growing(&s.arena, 64 * mem.Kilobyte) != nil {
 		unknown(s, "no memory")
 	}
@@ -1415,7 +1528,10 @@ open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 	if s.expansion < 0 {
 		unknown(s, "custom properties that are too large or too deep")
 	}
-	check(s, 0, false)
+	if !empty_images && !in_image && len(s.unknown) == 0 {
+		images_open(s)
+	}
+	check(s, 0, .None)
 	// The time of its animation. All that start again have one time (a
 	// loop), and one that plays one time is at its end before the loop
 	// starts: then a time of the loop says all. Each other mix of times
@@ -1460,6 +1576,154 @@ open :: proc(bytes: []u8, empty_images := false) -> (s: ^Svg, ok: bool) {
 	return s, true
 }
 
+@(private)
+images_open :: proc(s: ^Svg) {
+	IMAGES_MOST :: 64
+	for el, id in s.doc.elements[:s.doc.element_count] {
+		if el.ident != "image" || len(s.images) == IMAGES_MOST {
+			continue
+		}
+		id := xml.Element_ID(id)
+		href, has := attr(s, id, "href")
+		if !has {
+			href, _ = attr(s, id, "xlink:href")
+		}
+		PREFIX :: "data:image/svg+xml;base64,"
+		if !strings.has_prefix(href, PREFIX) {
+			continue
+		}
+		bytes, err := base64.decode(strings.trim_space(href[len(PREFIX):]), allocator = context.temp_allocator)
+		if err != nil {
+			continue
+		}
+		image := open(bytes, in_image = true) or_continue
+		if image.duration > 0 {
+			close(image)
+			continue
+		}
+		s.images[id] = image
+	}
+}
+
+needs_pixels :: proc(s: ^Svg) -> bool {
+	for el, id in s.doc.elements[:s.doc.element_count] {
+		if _, has := attr(s, xml.Element_ID(id), "mask"); has || el.ident == "feGaussianBlur" {
+			return true
+		}
+	}
+	for _, image in s.images {
+		if needs_pixels(image) {
+			return true
+		}
+	}
+	return false
+}
+
+image_of :: proc(s: ^Svg, id: xml.Element_ID) -> (image: ^Svg, place: [4]f64, inner: Matrix, ok: bool) {
+	image = s.images[id] or_return
+	x, _ := live_number(s, id, "x")
+	y, _ := live_number(s, id, "y")
+	width, has_width := live_number(s, id, "width")
+	height, has_height := live_number(s, id, "height")
+	switch {
+	case !has_width && !has_height:
+		width, height = image.size.x, image.size.y
+	case !has_width:
+		width = height * image.size.x / image.size.y
+	case !has_height:
+		height = width * image.size.y / image.size.x
+	}
+	if width <= 0 || height <= 0 {
+		return
+	}
+	image.width, image.height = s.width, s.height
+	place = {x, y, width, height}
+	return image, place, fitted(s, id, image.box, place), true
+}
+
+bounds_of :: proc(s: ^Svg, id: xml.Element_ID) -> (low, high: [2]f64) {
+	switch s.doc.elements[id].ident {
+	case "circle", "ellipse":
+		cx, _ := live_number(s, id, "cx")
+		cy, _ := live_number(s, id, "cy")
+		rx, is_circle := live_number(s, id, "r")
+		ry := rx
+		if !is_circle {
+			rx, _ = live_number(s, id, "rx")
+			ry, _ = live_number(s, id, "ry")
+		}
+		return {cx - rx, cy - ry}, {cx + rx, cy + ry}
+	}
+	segments := make([dynamic]Segment, context.temp_allocator)
+	shape_segments(s, id, &segments)
+	low, high = max(f64), min(f64)
+	last: [2]f64
+	for segment in segments {
+		p := segment.p
+		switch segment.kind {
+		case .Close:
+		case .Move, .Line:
+			last = {p[0], p[1]}
+			low, high = linalg.min(low, last), linalg.max(high, last)
+		case .Cubic:
+			end := [2]f64{p[4], p[5]}
+			low, high = linalg.min(low, end), linalg.max(high, end)
+			for axis in 0 ..< 2 {
+				p0, p1, p2, p3 := last[axis], p[axis], p[2 + axis], p[4 + axis]
+				a, b, c := p3 - 3 * p2 + 3 * p1 - p0, 2 * (p2 - 2 * p1 + p0), p1 - p0
+				turns: [2]f64
+				if abs(a) < 1e-9 {
+					turns = b != 0 ? -c / b : 0
+				} else {
+					root := math.sqrt(max(b * b - 4 * a * c, 0))
+					turns = {(-b + root) / (2 * a), (-b - root) / (2 * a)}
+				}
+				for t in turns {
+					if t > 0 && t < 1 {
+						u := 1 - t
+						at := u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+						low[axis], high[axis] = min(low[axis], at), max(high[axis], at)
+					}
+				}
+			}
+			last = end
+		}
+	}
+	return
+}
+
+// The space that a gradient has its numbers in, for a shape that it
+// paints. False for one that paints nothing.
+gradient_space :: proc(s: ^Svg, gradient, shape: xml.Element_ID) -> (m: Matrix, ok: bool) {
+	written, _ := attr(s, gradient, "gradientTransform")
+	m = transform_of(written)
+	if in_parts(s, gradient) {
+		low, high := bounds_of(s, shape)
+		size := high - low
+		if !(size.x > 0 && size.y > 0) {
+			return
+		}
+		m = within(m, {size.x, 0, 0, size.y, low.x, low.y})
+	}
+	size := determinant(m)
+	return m, size != 0 && !math.is_nan(size) && !math.is_inf(size)
+}
+
+in_parts :: proc(s: ^Svg, gradient: xml.Element_ID) -> bool {
+	units, has := attr(s, gradient, "gradientUnits")
+	return !has || units == "objectBoundingBox"
+}
+
+radial_of :: proc(s: ^Svg, gradient: xml.Element_ID) -> (focus, center: [2]f64, r: f64) {
+	middle, all := 0.0, 1.0
+	if in_parts(s, gradient) {
+		middle, all = 0.5, 0.5
+	}
+	center = {attr_number(s, gradient, "cx", middle), attr_number(s, gradient, "cy", middle)}
+	focus = {attr_number(s, gradient, "fx", center.x), attr_number(s, gradient, "fy", center.y)}
+	return focus, center, attr_number(s, gradient, "r", all)
+}
+
 close :: proc(s: ^Svg) {
 	if s == nil {
 		return
@@ -1467,6 +1731,10 @@ close :: proc(s: ^Svg) {
 	for name in s.unknown {
 		delete(name)
 	}
+	for _, image in s.images {
+		close(image)
+	}
+	delete(s.images)
 	delete(s.unknown)
 	delete(s.ids)
 	virtual.arena_destroy(&s.arena)
@@ -1524,34 +1792,44 @@ opacity_at :: proc(s: ^Svg, id: xml.Element_ID) -> f64 {
 	return 1
 }
 
-viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, ok: bool) {
+viewport_of :: proc(s: ^Svg, id: xml.Element_ID) -> (place: [4]f64, inner: Matrix, view: [2]f64, ok: bool) {
 	x, _ := live_number(s, id, "x")
 	y, _ := live_number(s, id, "y")
-	width, has_width := live_number(s, id, "width")
-	height, has_height := live_number(s, id, "height")
-	box: [dynamic]f64
-	box.allocator = context.temp_allocator
-	if text, has := attr(s, id, "viewBox"); has {
-		numbers(text, &box)
+	side :: proc(s: ^Svg, id: xml.Element_ID, key: string, all: f64) -> f64 {
+		text, has := live(s, id, key)
+		if !has {
+			return all
+		}
+		return number(text) * (strings.has_suffix(strings.trim_space(text), "%") ? all : 1)
 	}
-	if !has_width {
-		width = len(box) == 4 ? box[2] : 0
-	}
-	if !has_height {
-		height = len(box) == 4 ? box[3] : 0
-	}
+	width, height := side(s, id, "width", s.viewport.x), side(s, id, "height", s.viewport.y)
 	if width <= 0 || height <= 0 {
 		return
 	}
 	place = {x, y, width, height}
-	if len(box) != 4 {
-		return place, {1, 0, 0, 1, x, y}, true
+	box, has_box := view_box_of(s, id)
+	if !has_box {
+		return place, {1, 0, 0, 1, x, y}, {width, height}, true
 	}
+	return place, fitted(s, id, box, place), {box[2], box[3]}, true
+}
+
+view_box_of :: proc(s: ^Svg, id: xml.Element_ID) -> (box: [4]f64, ok: bool) {
+	text := attr(s, id, "viewBox") or_return
+	n := make([dynamic]f64, context.temp_allocator)
+	numbers(text, &n)
+	if len(n) != 4 {
+		return
+	}
+	return {n[0], n[1], n[2], n[3]}, true
+}
+
+fitted :: proc(s: ^Svg, id: xml.Element_ID, box, place: [4]f64) -> Matrix {
 	align, slice := [2]f64{0.5, 0.5}, false
 	if text, has := attr(s, id, "preserveAspectRatio"); has {
 		align, slice, _ = aspect_of(text)
 	}
-	return place, viewport_matrix({box[0], box[1], box[2], box[3]}, place, align, slice), true
+	return viewport_matrix(box, place, align, slice)
 }
 
 attr_number :: proc(s: ^Svg, id: xml.Element_ID, key: string, fallback: f64) -> f64 {
@@ -1569,6 +1847,101 @@ referred :: proc(s: ^Svg, id: xml.Element_ID, key: string) -> (element: xml.Elem
 	written := attr(s, id, key) or_return
 	name := url_of(written) or_return
 	return s.ids[name]
+}
+
+blur_part :: proc(s: ^Svg, id: xml.Element_ID) -> (part: xml.Element_ID, has: bool) {
+	filter := referred(s, id, "filter") or_return
+	for value in s.doc.elements[filter].value {
+		if part, is_element := value.(xml.Element_ID); is_element && s.doc.elements[part].ident == "feGaussianBlur" {
+			return part, true
+		}
+	}
+	return
+}
+
+blur_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (deviation: f64, has: bool) {
+	part := blur_part(s, id) or_return
+	deviation = deviation_of(s, m, part)
+	return deviation, blur_size(deviation) >= 2
+}
+
+deviation_of :: proc(s: ^Svg, m: Matrix, part: xml.Element_ID) -> f64 {
+	return attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(determinant(m)))
+}
+
+blur_size :: proc(deviation: f64) -> int {
+	return int(math.floor(min(deviation, 16384) * 3 * math.sqrt(math.TAU) / 4 + 0.5))
+}
+
+// Blurs a picture of 4 bytes for each pixel, only where it has something.
+blur_colors :: proc(pixels: [^]u8, w, h, row: int, deviation: f64) {
+	x0, y0, x1, y1 := w, h, 0, 0
+	for y in 0 ..< h {
+		line := ([^]u32)(pixels[y * row:])[:w]
+		for pixel, x in line {
+			if pixel != 0 {
+				x0, x1 = min(x0, x), max(x1, x + 1)
+				y0, y1 = min(y0, y), y + 1
+			}
+		}
+	}
+	if x1 <= x0 {
+		return
+	}
+	reach := int(math.ceil(min(deviation * 3, f64(max(w, h))))) + 2
+	x0, y0, x1, y1 = max(x0 - reach, 0), max(y0 - reach, 0), min(x1 + reach, w), min(y1 + reach, h)
+	for channel in 0 ..< 4 {
+		blur(pixels[y0 * row + x0 * 4 + channel:], x1 - x0, y1 - y0, 4, row, deviation)
+	}
+}
+
+// Writes the light of each pixel, one byte for each, `step` bytes apart.
+// `out` can be the pixels: no byte is written before it is read.
+light_of :: proc(pixels: [^]u8, w, h, row: int, out: [^]u8, step, out_row: int) {
+	for y in 0 ..< h {
+		for x in 0 ..< w {
+			p := pixels[y * row + x * 4:]
+			out[y * out_row + x * step] = u8((18 * u32(p[0]) + 183 * u32(p[1]) + 55 * u32(p[2]) + 128) >> 8)
+		}
+	}
+}
+
+blur :: proc(pixels: [^]u8, w, h, step, stride: int, deviation: f64) {
+	size := blur_size(min(deviation, f64(max(w, h))))
+	if size < 2 {
+		return
+	}
+	line := make([]u8, max(w, h), context.temp_allocator)
+	pass :: proc(pixels: [^]u8, count, step: int, line: []u8, before, after: int) {
+		sum := 0
+		for i in 0 ..< min(after, count) {
+			sum += int(pixels[i * step])
+		}
+		size := before + after + 1
+		for i in 0 ..< count {
+			if i + after < count {
+				sum += int(pixels[(i + after) * step])
+			}
+			line[i] = u8(sum / size)
+			if i - before >= 0 {
+				sum -= int(pixels[(i - before) * step])
+			}
+		}
+		for i in 0 ..< count {
+			pixels[i * step] = line[i]
+		}
+	}
+	half := size / 2
+	odd := size & 1 == 1
+	passes := [3][2]int{{half, odd ? half : half - 1}, {odd ? half : half - 1, half}, {half, half}}
+	for p in passes {
+		for y in 0 ..< h {
+			pass(pixels[y * stride:], w, step, line, p[0], p[1])
+		}
+		for x in 0 ..< w {
+			pass(pixels[x * step:], h, stride, line, p[0], p[1])
+		}
+	}
 }
 
 Shadow :: struct {
@@ -1589,7 +1962,7 @@ shadow_of :: proc(s: ^Svg, m: Matrix, id: xml.Element_ID) -> (shadow: Shadow, ha
 		shadow = {
 			dx    = dx * m.a + dy * m.c,
 			dy    = dx * m.b + dy * m.d,
-			blur  = attr_number(s, part, "stdDeviation", 0) * math.sqrt(abs(m.a * m.d - m.b * m.c)),
+			blur  = deviation_of(s, m, part),
 			color = {rgba.r, rgba.g, rgba.b, rgba.a * attr_number(s, part, "flood-opacity", 1)},
 		}
 		has = true

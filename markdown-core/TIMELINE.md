@@ -2739,3 +2739,9 @@ not rewrite the history.
   have the side of a line that wraps.
 - **2026-12-31** — `mdcore_select_range` and `mdcore_selection_range` work with
   no caret too: iOS selects text in Read mode through them.
+- **2026-12-31** — The SVG package draws the badges of a README (shields.io,
+  GitHub Actions, Codecov, badgen, badge.fury.io): blur, `textLength`, a
+  gradient in parts of its shape, a mask of light, the even-odd rule, an SVG in
+  the SVG, and a file with no view box. iOS showed gray boxes for them, as it has
+  no other way to draw an SVG. The Mac draws them with the core now too: its own
+  drawing had no blur and no `textLength`.

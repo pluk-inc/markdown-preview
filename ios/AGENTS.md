@@ -117,7 +117,9 @@ you make a signed Release build.
   and keeps a bookmark of it. It asks one time for each folder and launch, and
   not in Edit Mode.
 - An SVG that the core cannot draw has no picture here: iOS has no public
-  drawing of SVG, and the Mac draws such a file with the system.
+  drawing of SVG, and the Mac draws such a file with the system. So a missing
+  picture is repaired in `markdown-core/src/svg`; `open` there keeps the names of
+  what it refused in `Svg.unknown`.
 
 ## Share
 

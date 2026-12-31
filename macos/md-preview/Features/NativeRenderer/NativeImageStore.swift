@@ -295,8 +295,8 @@ actor NativeImageStore {
         }
 
         /// The form of an SVG drawing: the core's own, for a file that
-        /// the core draws (one with an animation, which the system draws
-        /// with no animation and wrong); the system's for each other.
+        /// the core draws (the system draws no animation, no blur, and no
+        /// length of a text); the system's for each other.
         private static func drawingForm(_ data: Data) -> Form? {
             if let vector = NativeVectorDrawings.open?(data) { return .vector(vector) }
             #if canImport(AppKit)

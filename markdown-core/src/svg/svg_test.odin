@@ -1,5 +1,6 @@
 package svg
 
+import "core:encoding/base64"
 import "core:encoding/json"
 import "core:encoding/xml"
 import "core:fmt"
@@ -90,14 +91,20 @@ test_the_time_of_an_animation :: proc(t: ^testing.T) {
 @(test)
 test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 	refused := [?]string {
-		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/></mask></defs><rect mask="url(#m)" width="5" height="5" fill="#000"/></svg>`,
 		`<svg viewBox="0 0 10 10"><use href="#a"/></svg>`,
-		`<svg width="10" height="10"><rect width="5" height="5" fill="#000"/></svg>`,
+		`<svg width="100%" height="10"><rect width="5" height="5" fill="#000"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="fill" dur="1s" values="#000;#fff"/></rect></svg>`,
 		// A mask in a mask, which can be the same mask with no end.
 		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" mask-type="alpha"><g mask="url(#m)"><rect width="5" height="5" fill="#000"/></g></mask></defs><rect mask="url(#m)" width="5" height="5" fill="#000"/></svg>`,
-		// A gradient in parts of its shape (it says no units).
-		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs><rect width="5" height="5" fill="url(#g)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><path clip-rule="evenodd" d="M0 0h5v5z"/><rect width="5" height="5"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>a:hover rect,rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1 2"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><g filter="url(#f)"><rect width="5" height="5" filter="url(#f)"/></g></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><mask id="m"><rect width="5" height="5" filter="url(#f)"/></mask><rect width="5" height="5" mask="url(#m)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="9">a<tspan>b</tspan></text></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="9" lengthAdjust="spacingAndGlyphs">ab</text></svg>`,
 		// A shape of a clip path with a transform.
 		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5" transform="translate(3,0)"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9" fill="#000"/></svg>`,
 		// Times with no loop that the code plays.
@@ -908,4 +915,118 @@ test_a_line_separator_does_not_end_the_text :: proc(t: ^testing.T) {
 		}
 		free_all(context.temp_allocator)
 	}
+}
+
+@(test)
+test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
+	source := `<svg width="50" height="50"><rect width="25" height="50" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
+	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+}
+
+@(test)
+test_a_gradient_in_parts_of_its_shape :: proc(t: ^testing.T) {
+	down := `<svg viewBox="0 0 100 100"><linearGradient id="g" x2="0" y2="100%"><stop offset=".5" stop-color="#f00"/><stop offset=".5" stop-color="#00f"/></linearGradient><path d="M20 40h60v40h-60z" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, down, 0, 50, 45), RED)
+	testing.expect_value(t, pixel(t, down, 0, 50, 75), BLUE)
+	testing.expect_value(t, pixel(t, down, 0, 50, 30), CLEAR)
+	round := `<svg viewBox="0 0 100 100"><radialGradient id="g"><stop offset=".5" stop-color="#f00"/><stop offset=".5" stop-color="#00f"/></radialGradient><rect x="20" y="40" width="60" height="20" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, round, 0, 50, 50), RED)
+	testing.expect_value(t, pixel(t, round, 0, 25, 50), BLUE)
+	moved := `<svg viewBox="0 0 100 100"><linearGradient id="g" gradientUnits="userSpaceOnUse" gradientTransform="matrix(100 0 0 1 0 0)"><stop offset=".5" stop-color="#f00"/><stop offset=".5"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, moved, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, moved, 0, 60, 50), [4]u8{0, 0, 0, 255})
+	flat := `<svg viewBox="0 0 100 100"><linearGradient id="g"><stop stop-color="#f00"/></linearGradient><path d="M0 50h100" stroke="url(#g)" stroke-width="20"/></svg>`
+	testing.expect_value(t, pixel(t, flat, 0, 50, 50), CLEAR)
+}
+
+@(test)
+test_the_bounds_of_a_curve :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><path d="M0 0C0 40 60 40 60 0"/><circle cx="50" cy="40" r="10"/></svg>`
+	s, ok := open(transmute([]u8)source)
+	testing.expect(t, ok)
+	defer close(s)
+	low, high := bounds_of(s, 1)
+	testing.expect_value(t, low, [2]f64{0, 0})
+	testing.expect_value(t, high, [2]f64{60, 30})
+	low, high = bounds_of(s, 2)
+	testing.expect_value(t, low, [2]f64{40, 30})
+	testing.expect_value(t, high, [2]f64{60, 50})
+}
+
+@(test)
+test_a_mask_of_light :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><mask id="m"><rect width="40" height="100" fill="#fff"/><rect x="40" width="30" height="100"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 20, 80), RED)
+	testing.expect_value(t, pixel(t, source, 0, 55, 80), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 90, 80), CLEAR)
+}
+
+@(test)
+test_the_even_odd_rule :: proc(t: ^testing.T) {
+	filled := `<svg viewBox="0 0 100 100"><path fill="#f00" fill-rule="evenodd" d="M0 0h100v100h-100zM30 30h40v40h-40z"/></svg>`
+	testing.expect_value(t, pixel(t, filled, 0, 10, 50), RED)
+	testing.expect_value(t, pixel(t, filled, 0, 50, 50), CLEAR)
+	clipped := `<svg viewBox="0 0 100 100"><clipPath id="c"><path clip-rule="evenodd" d="M0 0h100v100h-100zM30 30h40v40h-40z"/></clipPath><rect width="100" height="100" fill="#f00" clip-path="url(#c)"/></svg>`
+	testing.expect_value(t, pixel(t, clipped, 0, 10, 50), RED)
+	testing.expect_value(t, pixel(t, clipped, 0, 50, 50), CLEAR)
+}
+
+@(test)
+test_a_blur_is_soft_and_ends_with_its_element :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><filter id="f"><feGaussianBlur stdDeviation="40"/></filter><g transform="scale(.1)"><rect x="300" y="300" width="400" height="400" fill="#f00" filter="url(#f)"/><rect x="900" y="900" width="100" height="100" fill="#00f"/></g></svg>`
+	testing.expect(t, pixel(t, source, 0, 50, 50)[3] > 245)
+	edge := pixel(t, source, 0, 30, 50)[3]
+	testing.expect(t, edge > 100 && edge < 160)
+	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 95, 95), BLUE)
+}
+
+@(test)
+test_the_length_of_a_text :: proc(t: ^testing.T) {
+	last :: proc(t: ^testing.T, length: string) -> int {
+		source := fmt.tprintf(`<svg viewBox="0 0 100 100"><text x="5" y="60" font-size="20"%s>HHH</text></svg>`, length)
+		s, ok := open(transmute([]u8)source)
+		testing.expect(t, ok)
+		defer close(s)
+		pixels := make([]u8, 100 * 100 * 4)
+		defer delete(pixels)
+		draw(s, 0, 100, 100, raw_data(pixels), 400)
+		right := 0
+		for y in 0 ..< 100 {
+			for x in 0 ..< 100 {
+				if pixels[(y * 100 + x) * 4 + 3] > 100 {
+					right = max(right, x)
+				}
+			}
+		}
+		return right
+	}
+	natural, wide, narrow := last(t, ""), last(t, ` textLength="85"`), last(t, ` textLength="30"`)
+	testing.expect(t, wide > 84 && wide <= 90)
+	testing.expect(t, narrow > 28 && narrow <= 35 && narrow < natural)
+}
+
+@(test)
+test_an_inner_drawing_with_no_size_fills_the_one_around_it :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><svg viewBox="100 0 10 10"><rect x="100" width="5" height="10" fill="#f00"/></svg></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
+	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+}
+
+@(test)
+test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
+	inner := `<svg viewBox="0 0 10 10"><rect width="20" height="10" fill="#f00"/></svg>`
+	encoded := base64.encode(transmute([]u8)inner)
+	defer delete(encoded)
+	source := fmt.tprintf(`<svg viewBox="0 0 100 100"><image x="20" y="20" width="40" height="40" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, source, 0, 70, 50), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
+	outer := base64.encode(transmute([]u8)source)
+	defer delete(outer)
+	deep := fmt.tprintf(`<svg viewBox="0 0 100 100"><image width="40" height="40" href="data:image/svg+xml;base64,%s"/></svg>`, outer)
+	s, ok := open(transmute([]u8)deep)
+	testing.expect(t, !ok, "a drawing in a drawing in a drawing")
+	close(s)
 }
