@@ -76,6 +76,7 @@ final class PageView: UIScrollView {
         }
         self.core = core
         mdcore_set_undo_gap(core, Self.undoGap)
+        CoreWords.give(to: core)
         loop = RenderLoop(core: core)
         tasks = TaskBoxes(core: core)
         blockScrollers = BlockScrollers(core: core)

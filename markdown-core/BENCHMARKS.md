@@ -5789,3 +5789,32 @@ time and ten times, with a tag added at its end; the median of nine calls:
 | No tag | 0.57 | 4.83 |
 | A tag with another name | 0.48 | 4.95 |
 | The tag of the link (a parse of all of the source) | 7.67 | 72.0 |
+
+## The iOS app on the same core (2026-12-30, #1014 to #1025)
+
+The stack changes the core for the text input of UIKit and for the selection in
+Read mode, and takes parts of the Mac's picture store and paper session into files
+that both apps use. The Mac app has the same speed: `core.py` with all cases, four
+runs of each build in turns against `c1e87dc7`, has instructions between -1.3 % and
++1.4 % of the base, the same heap, and no marked difference.
+
+`app.py`, ten launches of each build in turns: no difference that counts.
+
+| Short / long document | Base | Change |
+| --- | --- | --- |
+| To the committed frame (ms) | 527 / 546 | 539 / 562 |
+| Instructions, 6 s after the frame (millions) | 3300 / 3718 | 3307 / 3720 |
+| Memory then (MB) | 71.6 / 91.7 | 71.8 / 91.8 |
+
+The iOS app, a Release build in the simulator, one run. The simulator does not count
+the memory of the GPU, so a number on a device is higher.
+
+| | 1 MB | 10 MB |
+| --- | --- | --- |
+| Memory with the document open (MB) | 36 | 94 |
+| Memory after typing in it (MB) | 48 | 131 |
+| A PDF: time (s) / highest memory (MB) | 3.1 / 178 | 22 / 1597 |
+
+A page with twelve photos of 12 megapixels has 33 MB open, and its PDF takes 1.1 s
+with 71 MB at the highest. The layout of all of a document for paper is what costs
+the memory of a PDF, so the app does not start one that has no room.
