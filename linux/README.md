@@ -321,11 +321,14 @@ snap and the Arch package belong to their package manager, so there it is off
 - It checks the size and the SHA-256 that GitHub gives for the file. There is no
   signature of our own: who can publish a release here can update the app.
 - It unpacks the archive and runs the new app with `--version`. A version that
-  does not start on this system is never installed, and is not loaded again by
-  itself. So `--version` must keep working, and print only the version.
+  does not start on this system is never installed, and the app does not load it
+  again by itself. So `--version` must keep working, and print only the version.
 - The new version waits in `.update/<version>` in the folder of the app, so
   `install.sh`, also with `--uninstall`, removes it with the app. The two folders
   then change places in one step (`renameat2`), after the event loop has ended.
+  There is no way around it with two renames: a stop between them would leave no
+  app. Where the file system cannot do it (NFS), the version is refused at the
+  unpacking, which puts it in its place in the same way.
 - That happens at "Restart to update", and at a quit when no other window runs
   from the folder: a window loads parts of Qt late, and must not get those of
   another version. A restart does not wait for other windows, so an older one can

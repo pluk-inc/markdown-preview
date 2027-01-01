@@ -77,17 +77,17 @@ ApplicationWindow {
             backend.refuseEdit()
         }
     }
-    property bool restarts: false
+    property var restartsAt: null
     function restart() {
-        restarts = true
+        restartsAt = backend.path
         close()
     }
     function save() { if (backend.unsaved || backend.changedOnDisk) backend.save(page.markdown()) }
     onClosing: close => {
         if (!tabs.mayClose())
             close.accepted = false
-        else if (restarts)
-            updater.restartWith(tabs.pathsToReopen())
+        else if (restartsAt !== null)
+            updater.restartWith(tabs.pathsToReopen(restartsAt))
     }
 
     readonly property bool sidebarOver: sidebar.visible && sidebarCovers
@@ -183,7 +183,7 @@ ApplicationWindow {
     Connections {
         target: tabs
         function onCloseRequested() { win.close() }
-        function onStayed() { win.restarts = false }
+        function onStayed() { win.restartsAt = null }
     }
     Connections {
         target: files

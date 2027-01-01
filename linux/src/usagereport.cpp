@@ -123,7 +123,7 @@ void UsageReport::report(const std::function<qint64()> &clock) {
     QNetworkRequest request = WebRequest::to(m_address);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setTransferTimeout(10s);
-    WebRequest::certificates().then(this, [this, request, body, clock, day] {
+    WebRequest::withCertificates(this, [this, request, body, clock, day] {
         if (clock() != day || !enabled())
             return;
         auto *network = new QNetworkAccessManager(this);

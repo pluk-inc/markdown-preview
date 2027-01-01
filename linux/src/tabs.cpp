@@ -141,11 +141,11 @@ Tab *Tabs::find(const QString &path) const {
     return nullptr;
 }
 
-QStringList Tabs::pathsToReopen() const {
+QStringList Tabs::pathsToReopen(const QString &front) const {
     QStringList paths;
     for (const Tab *tab : m_tabs)
         if (const QString path = tab->backend()->path(); !path.isEmpty())
-            tab == m_current ? paths.prepend(path) : paths.append(path);
+            path == front ? paths.prepend(path) : paths.append(path);
     return paths;
 }
 

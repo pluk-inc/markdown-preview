@@ -49,7 +49,7 @@ public:
     int currentIndex() const { return int(m_tabs.indexOf(m_current)); }
     Tab *at(int index) const { return m_tabs.value(index); }
 
-    Q_INVOKABLE QStringList pathsToReopen() const;
+    Q_INVOKABLE QStringList pathsToReopen(const QString &front) const;
     bool asks() const { return m_current->backend()->leaving(); }
     Q_INVOKABLE void open(const QString &path, const QString &fragment = {}, bool newTab = false);
     Q_INVOKABLE void openInFront(const QString &path);

@@ -971,6 +971,7 @@ private slots:
         };
         QVERIFY(place(program, "#!/bin/sh\nexit 1\n"));
         QVERIFY(write(folder + "/gone", "old"));
+        QVERIFY(QDir().mkpath(folder + ".new") && write(folder + ".new/mine", "kept"));
         QVERIFY(place(dir.filePath("markdown-preview/bin/markdown-preview"),
                       "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '" + answer.toUtf8() + "'; else printf '%s\\n' \"$@\" > '" + started.toUtf8() + ".part' && mv '" + started.toUtf8()
                           + ".part' '" + started.toUtf8() + "'; fi\n"));
@@ -1021,7 +1022,8 @@ private slots:
         updater.setAutomatic(true);
         updater.finish();
         QCOMPARE(!QFileInfo::exists(folder + "/gone"), state == "ready");
-        QCOMPARE(QDir(dir.path()).entryList({"app*"}, QDir::Dirs), QStringList("app"));
+        QCOMPARE(QDir(dir.path()).entryList({"app*"}, QDir::Dirs), QStringList({"app", "app.new"}));
+        QVERIFY(QFileInfo::exists(folder + ".new/mine"));
         QVERIFY(!QFileInfo::exists(started));
         if (state == "ready") {
             updater.restartWith({"/a b.md"});
@@ -1057,9 +1059,9 @@ private slots:
 
     void theWindowOffersTheUpdate() {
         QTemporaryDir dir;
-        const QString folder = dir.filePath("app"), next = folder + "/.update/99.1.0/bin/markdown-preview";
+        const QString started = dir.filePath("started"), folder = dir.filePath("app"), next = folder + "/.update/99.1.0/bin/markdown-preview";
         QVERIFY(write(dir.filePath("a.md"), "A\n") && write(dir.filePath("b.md"), "B\n"));
-        QVERIFY(QDir().mkpath(QFileInfo(next).path()) && write(next, "#!/bin/sh\n"));
+        QVERIFY(QDir().mkpath(QFileInfo(next).path()) && write(next, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + started.toUtf8() + ".part' && mv '" + started.toUtf8() + ".part' '" + started.toUtf8() + "'\n"));
         QVERIFY(QFile::setPermissions(next, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         {
             App app(dir.path());
@@ -1074,7 +1076,7 @@ private slots:
         QVERIFY(app.window && app.page);
         app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("a.md")), QUrl::fromLocalFile(dir.filePath("b.md"))});
         app.tabs.activate(1);
-        QCOMPARE(app.tabs.pathsToReopen(), QStringList({dir.filePath("b.md"), dir.filePath("a.md")}));
+        QCOMPARE(app.tabs.pathsToReopen(dir.filePath("b.md")), QStringList({dir.filePath("b.md"), dir.filePath("a.md")}));
         auto *button = item(app.window->contentItem(), "updateButton");
         QVERIFY(button && !button->isVisible());
         app.updater.look();
@@ -1094,10 +1096,23 @@ private slots:
         QVERIFY(app.window->isVisible());
         QVERIFY(QMetaObject::invokeMethod(leaving, "close"));
         QTRY_VERIFY(!app.tabs.asks());
-        QVERIFY(!app.window->property("restarts").toBool());
         app.updater.setAutomatic(false);
         app.updater.finish();
         QVERIFY(QFileInfo::exists(next));
+
+        app.tabs.activate(0);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QCOMPARE(app.tabs.currentIndex(), 1);
+        QVERIFY(QMetaObject::invokeMethod(app.window, "close"));
+        QVERIFY(app.window->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(leaving, "otherChosen"));
+        QTRY_VERIFY(!app.window->isVisible());
+        app.updater.finish();
+        QTRY_VERIFY(QFileInfo::exists(started));
+        QFile words(started);
+        QVERIFY(words.open(QIODevice::ReadOnly));
+        QCOMPARE(words.readAll(), "--new-window\n" + dir.filePath("a.md").toUtf8() + '\n' + dir.filePath("b.md").toUtf8() + '\n');
         QCOMPARE(app.warnings, QStringList());
     }
 

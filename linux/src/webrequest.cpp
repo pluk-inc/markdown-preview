@@ -1,5 +1,6 @@
 #include "webrequest.h"
 
+#include <QFutureWatcher>
 #include <QNetworkReply>
 #include <QSslConfiguration>
 #include <QThreadPool>
@@ -8,6 +9,13 @@ QFuture<void> WebRequest::certificates() {
     static const QFuture<void> read =
         QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); });
     return read;
+}
+
+void WebRequest::withCertificates(QObject *context, const std::function<void()> &use) {
+    auto *watcher = new QFutureWatcher<void>(context);
+    QObject::connect(watcher, &QFutureWatcher<void>::finished, context, use);
+    QObject::connect(watcher, &QFutureWatcher<void>::finished, watcher, &QObject::deleteLater);
+    watcher->setFuture(certificates());
 }
 
 QNetworkRequest WebRequest::to(const QUrl &url) {

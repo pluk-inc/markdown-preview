@@ -1,15 +1,18 @@
 #pragma once
 
+#include <QFuture>
 #include <QJsonArray>
 #include <QLockFile>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
+#include <memory>
 #include <optional>
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QTemporaryDir;
 
 class Updater : public QObject {
     Q_OBJECT
@@ -28,6 +31,7 @@ public:
     };
 
     explicit Updater(const QString &folder, const QString &file = {}, const QUrl &address = {}, QObject *parent = nullptr);
+    ~Updater() override;
 
     bool available() const { return !m_folder.isEmpty(); }
     bool automatic() const { return m_automatic; }
@@ -59,7 +63,7 @@ private:
     void install(const Release &release);
     bool replaced() const;
     bool alone() const;
-    QString swap(const QString &next) const;
+    std::unique_ptr<QTemporaryDir> swap(const QString &next) const;
     QString updates() const { return m_folder + "/.update"; }
     QString program() const { return m_folder + "/bin/markdown-preview"; }
     QVersionNumber ready() const;
@@ -70,6 +74,7 @@ private:
     QLockFile m_lock;
     QTimer m_hourly;
     QNetworkAccessManager *m_network = nullptr;
+    QFuture<QString> m_unpacked;
     std::optional<QStringList> m_restart;
     bool m_automatic = true;
     int m_percent = 0;

@@ -141,7 +141,7 @@
   "The diagram has a syntax error.": "Diagrammet har en syntaksfejl.",
   "The diagram is not valid.": "Diagrammet er ikke gyldigt.",
   "The diagram is too large to draw.": "Diagrammet er for stort til at tegne.",
-  "The new version does not run on this system.": "Den nye version kan ikke køre på dette system.",
+  "The new version does not work on this system.": "Den nye version virker ikke på dette system.",
   "The portal file picker failed: %1": "Portalens filvælger fejlede: %1",
   "The update did not work. Try again later.": "Opdateringen mislykkedes. Prøv igen senere.",
   "They will open here when you choose them in the file manager. You can also do this later from the menu.": "De åbnes her, når du vælger dem i filhåndteringen. Du kan også gøre det senere fra menuen.",

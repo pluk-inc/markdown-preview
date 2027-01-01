@@ -16,6 +16,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QTemporaryDir>
 #include <QThreadPool>
 #include <fcntl.h>
 #include <stdio.h>
@@ -37,6 +38,10 @@ std::optional<QByteArray> output(const QString &program, const QStringList &argu
     return worked ? std::optional(process.readAllStandardOutput()) : std::nullopt;
 }
 
+bool exchange(const QString &one, const QString &other) {
+    return renameat2(AT_FDCWD, QFile::encodeName(one), AT_FDCWD, QFile::encodeName(other), RENAME_EXCHANGE) == 0;
+}
+
 QString unpack(const QString &updates, const Updater::Release &release) {
     const QString folder = updates + '/' + part, app = folder + "/markdown-preview", version = release.version.toString();
     QFile archive(folder + "/app.tar.gz");
@@ -50,7 +55,13 @@ QString unpack(const QString &updates, const Updater::Release &release) {
     for (const QString &old : QDir(updates).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
         if (old != part)
             QDir(updates + '/' + old).removeRecursively();
-    return QDir().rename(app, updates + '/' + version) ? "ready" : "failed";
+    const QString ready = updates + '/' + version;
+    if (!QDir().mkpath(ready))
+        return "failed";
+    if (exchange(app, ready))
+        return "ready";
+    QDir().rmdir(ready);
+    return "refused";
 }
 
 }
@@ -65,6 +76,8 @@ Updater::Updater(const QString &folder, const QString &file, const QUrl &address
     m_hourly.setInterval(1h);
     connect(&m_hourly, &QTimer::timeout, this, [this] { check(false); });
 }
+
+Updater::~Updater() { m_unpacked.waitForFinished(); }
 
 QString Updater::ownFolder() {
     if (QStringLiteral(PACKAGE_KIND) != "archive")
@@ -85,6 +98,8 @@ void Updater::setAutomatic(bool automatic) {
     if (!available())
         return;
     QSettings(m_file, QSettings::IniFormat).setValue("automatic", automatic);
+    m_automatic = automatic;
+    emit automaticChanged();
     check(false);
 }
 
@@ -136,7 +151,7 @@ void Updater::check(bool asked) {
         return;
     }
     setState("checking");
-    WebRequest::certificates().then(this, [this, asked] { ask(asked); });
+    WebRequest::withCertificates(this, [this, asked] { ask(asked); });
 }
 
 QNetworkReply *Updater::get(const QUrl &url, const QByteArray &accept) {
@@ -226,17 +241,16 @@ void Updater::download(const Release &release) {
 
 void Updater::install(const Release &release) {
     setState("installing");
-    QtFuture::makeReadyVoidFuture()
-        .then(QThreadPool::globalInstance(), [updates = updates(), release] {
-            const QString state = unpack(updates, release);
-            QDir(updates + '/' + part).removeRecursively();
-            return state;
-        })
-        .then(this, [this, version = release.version.toString()](const QString &state) {
-            if (state == "refused")
-                QSettings(m_file, QSettings::IniFormat).setValue("refused", version);
-            end(state);
-        });
+    m_unpacked = QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [updates = updates(), release] {
+        const QString state = unpack(updates, release);
+        QDir(updates + '/' + part).removeRecursively();
+        return state;
+    });
+    m_unpacked.then(this, [this, version = release.version.toString()](const QString &state) {
+        if (state == "refused")
+            QSettings(m_file, QSettings::IniFormat).setValue("refused", version);
+        end(state);
+    });
 }
 
 QVersionNumber Updater::ready() const {
@@ -259,35 +273,29 @@ bool Updater::alone() const {
     return true;
 }
 
-QString Updater::swap(const QString &next) const {
-    const QString beside = m_folder + ".new", old = m_folder + ".old";
-    QDir(beside).removeRecursively();
-    if (!QDir().rename(next, beside))
-        return {};
-    if (renameat2(AT_FDCWD, QFile::encodeName(beside), AT_FDCWD, QFile::encodeName(m_folder), RENAME_EXCHANGE) == 0)
+std::unique_ptr<QTemporaryDir> Updater::swap(const QString &next) const {
+    auto beside = std::make_unique<QTemporaryDir>(m_folder + ".XXXXXX");
+    const QString moved = beside->filePath("markdown-preview");
+    if (!beside->isValid() || !QDir().rename(next, moved))
+        return nullptr;
+    if (exchange(moved, m_folder))
         return beside;
-    QDir(old).removeRecursively();
-    if (!QDir().rename(m_folder, old))
-        return {};
-    if (QDir().rename(beside, m_folder))
-        return old;
-    QDir().rename(old, m_folder);
-    return {};
+    if (!QDir().rename(moved, next))
+        qWarning("Could not keep the downloaded version in %s", qPrintable(next));
+    return nullptr;
 }
 
 void Updater::finish() {
     if (!available())
         return;
     look();
-    QString old;
+    std::unique_ptr<QTemporaryDir> old;
     if (const QVersionNumber next = ready(); !busy() && !replaced() && !next.isNull() && (m_restart || (m_automatic && alone())) && m_lock.tryLock(0)) {
         old = swap(updates() + '/' + next.toString());
-        if (old.isEmpty())
+        if (!old)
             qWarning("Could not put version %s in %s", qPrintable(next.toString()), qPrintable(m_folder));
         m_lock.unlock();
     }
     if (m_restart)
         QProcess::startDetached(program(), QStringList("--new-window") + *m_restart, QDir::homePath());
-    if (!old.isEmpty())
-        QDir(old).removeRecursively();
 }

@@ -66,7 +66,7 @@ ModalBox {
                 installing: qsTr("Preparing the new version…"),
                 ready: qsTr("A new version is ready."),
                 newest: qsTr("This is the newest version."),
-                refused: qsTr("The new version does not run on this system."),
+                refused: qsTr("The new version does not work on this system."),
                 failed: qsTr("The update did not work. Try again later.")
             })[updater.state] ?? ""
             font.pixelSize: 12
