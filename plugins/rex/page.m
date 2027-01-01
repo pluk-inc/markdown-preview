@@ -68,7 +68,7 @@ static void set_style(void *core, Look look) {
         .bold_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightBold],
         .heading_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
         .code_font = (__bridge const void *)[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular],
-        .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .dark = dark,
+        .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .paper_scrolls = true, .dark = dark,
         .text = shade(look, 1), .secondary = shade(look, 0.62), .link = accent(look),
         .code_background = shade(look, 0.06), .code_border = shade(look, 0.12), .code_block = shade(look, 0.045),
         .rule = shade(look, 0.14), .quote_bar = shade(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),
@@ -268,6 +268,18 @@ bool same_look(Look a, Look b) {
     return memcmp(&a.theme, &b.theme, offsetof(Theme, entries)) == 0 && a.theme.entries == b.theme.entries && a.zoom == b.zoom && a.scale == b.scale;
 }
 
+static void list_wide(Layout *page) {
+    free(page->wide);
+    page->wide = NULL;
+    page->wide_count = mdcore_scrolling_codes(page->core, 0, INFINITY, NULL, 0);
+    if (page->wide_count <= 0) return;
+    mdcore_scrolling_code *found = calloc((size_t)page->wide_count, sizeof *found);
+    page->wide = calloc((size_t)page->wide_count, sizeof *page->wide);
+    page->wide_count = MIN(page->wide_count, mdcore_scrolling_codes(page->core, 0, INFINITY, found, page->wide_count));
+    for (long i = 0; i < page->wide_count; i++) page->wide[i].place = found[i];
+    free(found);
+}
+
 static bool settle(Layout *page, bool (^stale)(void)) {
     for (int pass = 0; pass < 20 && !mdcore_paper_lay_out(page->core); pass++) {
         if (stale && stale()) return false;
@@ -284,6 +296,7 @@ static bool settle(Layout *page, bool (^stale)(void)) {
     double top = 0, height = 0;
     if (page->pages > 0) mdcore_paper_page(page->core, page->pages - 1, &top, &height);
     page->px = (long)ceil((top + height + 2 * top_margin(page->look)) * page->look.scale);
+    list_wide(page);
     return true;
 }
 
@@ -479,7 +492,7 @@ static bool inside(double x, double y, double left, double top, double width, do
 
 Hit hit_at(const Layout *page, int width, double x, double y) {
     page_point(page, width, &x, &y);
-    if (x < 0 || x > page->column || !load_links(page, y)) return (Hit){HIT_NONE, nil, 0};
+    if (!load_links(page, y)) return (Hit){HIT_NONE, nil, 0};
     y -= links_top;
     for (long i = 0; i < links_count; i++) {
         if (inside(x, y, links[i].x, links[i].y, links[i].w, links[i].h)) return (Hit){HIT_LINK, address_of(links[i].target, links[i].length), 0};
@@ -492,19 +505,30 @@ Hit hit_at(const Layout *page, int width, double x, double y) {
     return (Hit){HIT_NONE, nil, 0};
 }
 
-void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {
+static void draw_pixels(const Layout *page, void *pixels, int width, int height, double x, double y, void (^draw)(CGContextRef cg)) {
     Look look = page->look;
-    double left = left_edge(page, width), from = y / look.scale - top_margin(look);
     CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGContextSetRGBFillColor(cg, look.theme.color.r, look.theme.color.g, look.theme.color.b, 1);
     CGContextFillRect(cg, CGRectMake(0, 0, width, height));
     CGContextTranslateCTM(cg, 0, height);
     CGContextScaleCTM(cg, look.scale, -look.scale);
-    CGContextTranslateCTM(cg, left, -from);
+    CGContextTranslateCTM(cg, -x, -y);
     NSGraphicsContext *before = NSGraphicsContext.currentContext;
     NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:YES];
-    draw_range(page, cg, from, from + height / look.scale);
+    draw(cg);
     NSGraphicsContext.currentContext = before;
     CGContextRelease(cg);
+}
+
+void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {
+    double from = y / page->look.scale - top_margin(page->look), to = from + height / page->look.scale;
+    draw_pixels(page, pixels, width, height, -left_edge(page, width), from, ^(CGContextRef cg) { draw_range(page, cg, from, to); });
+}
+
+void draw_wide_part(const Layout *page, long id, void *pixels, int width, int height, double x, double y) {
+    double room = 80 * page->look.zoom;
+    draw_pixels(page, pixels, width, height, x, room, ^(CGContextRef cg) {
+        mdcore_paper_draw_wide(page->core, id, y - room, y + height / page->look.scale + 1, cg);
+    });
 }

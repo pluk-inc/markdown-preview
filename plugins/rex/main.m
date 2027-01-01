@@ -92,6 +92,15 @@ static void adopt(Layout made) {
         dragging = false;
         if (made.text == shown.text && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
     }
+    for (long i = 0; i < shown.wide_count && old != made.core && made.text == shown.text; i++) {
+        mdcore_scrolling_code was = shown.wide[i].place;
+        for (long j = 0; j < made.wide_count && was.scroll_x != 0; j++) {
+            if (made.wide[j].place.id != was.id) continue;
+            made.wide[j].place.scroll_x = fmin(was.scroll_x, made.wide[j].place.most_x);
+            mdcore_code_scroll_to(made.core, was.id, made.wide[j].place.scroll_x);
+        }
+    }
+    free(shown.wide);
     shown = made;
     forget_drawn();
     forget_links();
@@ -107,10 +116,15 @@ static void start_job(Layout made) {
         if (stale()) return;
         @autoreleasepool {
             Layout page = made;
+            page.wide = NULL;
+            page.wide_count = 0;
             page.core = mdcore_create(NULL);
             mdcore_set_markdown(page.core, bytes.bytes, (long)bytes.length);
             if (lay_out_page(&page, stale)) post(laid, [NSValue valueWithBytes:&page objCType:@encode(Layout)]);
-            else mdcore_destroy(page.core);
+            else {
+                free(page.wide);
+                mdcore_destroy(page.core);
+            }
         }
     });
 }
@@ -201,6 +215,7 @@ static void take_layouts(void) {
         Layout made;
         [value getValue:&made size:sizeof made];
         if (made.number != wanted) {
+            free(made.wide);
             dispatch_async(worker, ^{ mdcore_destroy(made.core); });
             continue;
         }
@@ -317,6 +332,7 @@ static void look_below(void) {
     look_again = false;
     bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
     Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil, 0};
+    if (inside) prepare_wide(mouse_x, mouse_y + at, lround(at));
     int looked = look_at_code(inside, mouse_x, mouse_y + at, at);
     if (looked > 0) dirty = true;
     if (looked < 0) look_again = true;
@@ -349,6 +365,7 @@ static void press(void) {
     pressed_at = now_ms();
     pressed_x = mouse_x;
     pressed_y = mouse_y;
+    tell_sides();
     look_below();
     pressed = below;
     dragging = true;
@@ -396,7 +413,14 @@ static void mouse(int button, int column, int row, bool down) {
     if (column < 1 && row < 1) return;
     mouse_x = mouse_in_pixels() ? column : (column - 0.5) * view.cell_w;
     mouse_y = mouse_in_pixels() ? row : (row - 0.5) * view.cell_h;
-    if (button == 64 || button == 65) {
+    static bool sideways;
+    static double wheeled;
+    if (button >= 64 && button <= 67) {
+        if (sideways != (button > 65) && now_ms() - wheeled < 150) return;
+        if (button > 65 && !move_sideways(mouse_x, mouse_y + at, button == 66 ? -view.cell_w : view.cell_w)) return;
+        sideways = button > 65;
+        wheeled = now_ms();
+        if (sideways) { dirty = true; return; }
         target += button == 64 ? -view.cell_h : view.cell_h;
         forget_place();
     } else if (button == 32 && dragging) touch_text(1);
@@ -537,13 +561,15 @@ static void run(void) {
                 at = target = at + step;
                 touch_text(1);
             }
-            bool moving = at != target;
+            static bool gliding;
+            bool moving = at != target || gliding;
             long left = 0;
             if ((moving || dirty) && now_ms() >= tick) {
                 tick = fmax(tick, now_ms() - tempo) + tempo;
                 at += (target - at) * 0.3;
                 if (fabs(target - at) < 1) at = target;
-                moving = at != target;
+                gliding = sideways_step();
+                moving = at != target || gliding;
                 frame(lround(at), title());
                 flush_out();
                 dirty = false;
@@ -553,7 +579,7 @@ static void run(void) {
                 left = send_done(1);
                 flush_out();
             }
-            if (look_again && at == target) look_below();
+            if (look_again && !moving) look_below();
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
             double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : look_again || edge_step() != 0 ? 8 : downloading() ? 100 : -1;
             if (note) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, note_ends - now_ms()) + 1);

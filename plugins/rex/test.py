@@ -108,8 +108,11 @@ class Page:
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
                 assert size == width * height * 4, "the picture has another size"
-                assert image != 16 or pixels[3] > 0, "the selection does not show"
-                assert pixels[3] < 255 if image < 64 else pixels[:3] == self.color[:3], "the picture is not a page"
+                if image >= 201 << 24:
+                    assert pixels[3] == 255, "the picture of a wide block lets the page through"
+                else:
+                    assert image != 16 or pixels[3] > 0, "the selection does not show"
+                    assert pixels[3] < 255 if image < 64 else pixels[:3] == self.color[:3], "the picture is not a page"
             os.close(memory)
             self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
             return self.take_pictures(b"")
@@ -124,6 +127,14 @@ class Page:
     def click(self, column, row):
         place = f"{column};{row}".encode()
         self.type(b"\x1b[<35;" + place + b"M\x1b[<0;" + place + b"M\x1b[<0;" + place + b"m")
+
+    def find_cell(self, wanted):
+        self.seen = b""
+        for column in range(2, 40):
+            self.type(f"\x1b[<35;{column};3M".encode())
+            time.sleep(0.03)
+        self.until(lambda seen: any(wanted(int(n)) for n in re.findall(rb"example\.com/(\d+)\x1b", seen)), "the cell")
+        self.seen = b""
 
     def status(self, pattern):
         self.until(lambda seen: re.search(pattern, seen), pattern)
@@ -213,6 +224,16 @@ def main():
             assert page.copied == "brew install x\necho two", repr(page.copied)
         page.type(b"\x1b[<35;30;18M")
         page.status(rb"a=d,d=i,q=2,i=17\x1b")
+
+        cells = "|" + "".join(f" [a cell {n}](https://example.com/{n}) |" for n in range(40)) + "\n"
+        rex.show(write(folder, "wide.md", cells + "|" + "---|" * 40 + "\n" + cells + "\n```\n" + words + "\n```\n"))
+        page.status(rb" wide\.md\x1b")
+        page.find_cell(lambda number: number == 0)
+        for side, button in (("right", 67), ("left", 66)):
+            page.type(f"\x1b[<{button};8;3M".encode() * 200)
+            page.status(rb"a=p,[^;]*z=0,i=33[7-9]\d+,p=1,x=(?!0,)\d+,")
+            time.sleep(0.5)
+            page.find_cell(lambda number: number > 14 if side == "right" else number == 0)
 
         part = "# A part, here\n\n" + "a paragraph\n\n" * 100
         write(folder, "other.mkdn", "a paragraph\n\n" * 100 + part)

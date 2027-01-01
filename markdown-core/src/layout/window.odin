@@ -30,6 +30,13 @@ keep :: proc(l: ^Layout, y0, y1: f64) {
 	}
 }
 
+@(private)
+keep_also :: proc(l: ^Layout, y0, y1: f64) {
+	if y0 < l.keep_y0 || y1 > l.keep_y1 {
+		keep(l, y0, y1)
+	}
+}
+
 // The line of a part with its shaped text. A line that was made with no
 // shaping gets the width of its shaped text here, and the place that the
 // alignment of its text gives a line of that width (`Para.align`).

@@ -15,10 +15,11 @@ import "core:math"
 // the lines of the page (their text and formulas) is drawn above the page
 // or below `height`:
 // a record that crosses a cut is cut there.
-paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
+paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32, left: f32 = 0) {
 	paper := Paper(ctx)
 	paper_save(paper)
 	defer paper_restore(paper)
+	paper_move(paper, -f64(left), 0)
 	// The lines of the page are not clipped, with their formulas: a line
 	// that crosses the cut of a row whose cells' lines overlap ends inside
 	// the paper of the page (`layout.paper_pages`), and is drawn whole.
@@ -62,6 +63,13 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32) {
 		case layout.Paper_Text:
 			x, y := scaled(paper, o.x, o.baseline, o.scale)
 			defer if o.scale > 0 {
+				paper_restore(paper)
+			}
+			if o.sides != {} {
+				paper_save(paper)
+				clip_to_sides(paper, o.sides[0], o.sides[1])
+			}
+			defer if o.sides != {} {
 				paper_restore(paper)
 			}
 			text.paper_draw_line(o.line, ctx, x, y, o.pieces)

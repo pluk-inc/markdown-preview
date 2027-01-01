@@ -36,7 +36,7 @@ Fixture :: struct {
 
 // `paper`: the height of a page, 0 for a view.
 @(private = "file")
-setup :: proc(f: ^Fixture, source: string, width: f32, paper: f64 = PAGE) {
+setup :: proc(f: ^Fixture, source: string, width: f32, paper: f64 = PAGE, scrolls := false) {
 	f.doc = document.parse(source)
 	f.style = base.Style {
 		body_font    = text.font_system(.Regular, 12),
@@ -46,6 +46,7 @@ setup :: proc(f: ^Fixture, source: string, width: f32, paper: f64 = PAGE) {
 		body_size    = 12,
 		line_height  = 1.6,
 		paper        = paper,
+		paper_scrolls = scrolls,
 	}
 	f.page.pictures = &f.pictures
 	begin(&f.page, &f.doc, f.style, width)
@@ -158,6 +159,62 @@ test_code_wraps_on_paper :: proc(t: ^testing.T) {
 		}
 		teardown(&f)
 	}
+}
+
+@(test)
+test_wide_blocks_move_on_paper_that_scrolls :: proc(t: ^testing.T) {
+	row := strings.repeat("| a cell with words ", 12)
+	defer delete(row)
+	rule := strings.repeat("|---", 12)
+	defer delete(rule)
+	words := strings.repeat("word ", 80)
+	defer delete(words)
+	source := strings.concatenate({row, "|\n", rule, "|\n", row, "|\n\n> ", row, "|\n> ", rule, "|\n> ", row, "|\n\n1. ```\n   ", words, "\n   ```\n"})
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 500, PAGE, true)
+	defer teardown(&f)
+	lay_out_all(&f.page)
+	testing.expect_value(t, check(&f.page), "")
+	found: [4]Code_Block
+	count := code_blocks_between(&f.page, 0, 1e6, found[:])
+	testing.expect_value(t, count, 2)
+	lefts :: proc(ops: []Paper_Op, in_card := false) -> (least, most: f32, clipped: int) {
+		least, most = 1e6, -1e6
+		for op in ops {
+			if o, is_text := op.(Paper_Text); is_text && (!in_card || o.sides != {}) {
+				least, most = min(least, o.x), max(most, o.x + o.line.width)
+				clipped += o.sides != {} ? 1 : 0
+			}
+		}
+		return
+	}
+	for wide, n in found[:count] {
+		testing.expect(t, wide.most_x > 100)
+		before: [2]f32
+		for moved in ([2]f32{0, 90}) {
+			testing.expect_value(t, code_scroll_to(&f.page, wide.key, moved), moved > 0)
+			ops := make([dynamic]Paper_Op, context.temp_allocator)
+			left, drawn := paper_wide_ops(&f.page, wide.key, 0, wide.height, &ops)
+			testing.expect(t, drawn)
+			least, most, clipped := lefts(ops[:])
+			least, most = least - left, most - left
+			testing.expect(t, least >= 0 && most <= wide.width + wide.most_x)
+			testing.expect_value(t, clipped, 0)
+			if moved > 0 {
+				testing.expect(t, abs(least - before[0]) < 0.01 && abs(most - before[1]) < 0.01)
+			}
+			before = {least, most}
+			clear(&ops)
+			paper_page_ops(&f.page, wide.top, wide.top + f64(wide.height), &ops)
+			page_least, _, page_clipped := lefts(ops[:], n == 1)
+			testing.expect(t, abs(page_least - (wide.left + least - moved)) < 0.01)
+			testing.expect_value(t, page_clipped, n == 1 ? 1 : 0)
+		}
+	}
+	ops := make([dynamic]Paper_Op, context.temp_allocator)
+	_, drawn := paper_wide_ops(&f.page, {0, 1}, 0, 100, &ops)
+	testing.expect(t, !drawn)
 }
 
 // A picture higher than a page takes the height of a page, with its

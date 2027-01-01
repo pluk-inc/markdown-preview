@@ -50,6 +50,13 @@ clip_to_page :: proc(cr: Paper, height: f32) {
 }
 
 @(private)
+clip_to_sides :: proc(cr: Paper, x0, x1: f32) {
+	cairo.new_path(cr)
+	cairo.rectangle(cr, f64(x0), -1e6, f64(x1 - x0), 2e6)
+	cairo.clip(cr)
+}
+
+@(private)
 rounded_rect :: proc(cr: Paper, x, y, w, h, radius: f64, corners: bit_set[layout.Corner;u8]) {
 	r := math.min(radius, w / 2, h / 2)
 	places := [4]struct {

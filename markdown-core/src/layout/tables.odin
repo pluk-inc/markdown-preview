@@ -778,7 +778,7 @@ place_table :: proc(l: ^Layout, b: ^document.Block, x, width, until: f32, last :
 	if l.next == 0 {
 		table_progress_delete(&part.table)
 		placed := &work.boxes[len(work.boxes) - 1]
-		if on_paper(l) {
+		if on_paper(l) && !table_scrolls(l, b) {
 			part.table.columns, part.table.narrow, placed.scale = paper_table(l, b, width, &shaped)
 		} else {
 			part.table.columns, part.table.narrow = table_widths(l, l.open, b, width, &shaped)

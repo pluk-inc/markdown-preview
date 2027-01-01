@@ -5880,3 +5880,16 @@ typed after Up from a list mark is not where the caret is").
 | To the committed frame (ms) | 565 / 594 | 584 / 605 |
 | Instructions, 6 s after the frame (millions) | 2971 / 3387 | 2972 / 3392 |
 | Memory then (MB) | 72.0 / 92.0 | 71.9 / 91.9 |
+
+## Paper that keeps wide tables and code at their size (2027-01-01, #1065)
+
+`core.py --base feature/rex-copy-button --documents short --case open --case layout`,
+four runs of each build: no difference that counts. Only the block of the Rex
+terminal sets `paper_scrolls`; a view and print take the paths of before.
+
+| Short document | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts new (ms) | 8.73 | 8.60 | -0.1 % |
+| The same in a later view of the process (ms) | 2.09 | 2.05 | -0.1 % |
+| All of the document laid out, by frames through it (CPU ms) | 10.4 | 10.1 | -0.2 % |
+| Heap with all of the document laid out (MB) | 6.86 | 6.88 | – |

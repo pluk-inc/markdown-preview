@@ -25,6 +25,10 @@ on_paper :: proc(l: ^Layout) -> bool {
 	return l.style.paper > 0
 }
 
+fits_paper :: proc(l: ^Layout) -> bool {
+	return on_paper(l) && !l.style.paper_scrolls
+}
+
 // A paragraph that the layout draws: each one is made here, so that on
 // paper each takes the fill color of the context (`text.paragraph_create`,
 // `text.paper_draw_line`). `pieces`: where its color changes on paper.
