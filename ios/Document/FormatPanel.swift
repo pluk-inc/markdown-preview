@@ -75,7 +75,7 @@ struct FormatPanel: View {
                                 .highlighted(isOn, off: .clear, in: .capsule)
                         }
                         .buttonStyle(.plain)
-                        .disabled((model.state.isTask || model.state.isCode) && style.id > 0)
+                        .disabled(model.state.isCode ? style.id != Self.codeBlock : model.state.isTask && style.id > 0)
                         .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
                 }
@@ -91,9 +91,8 @@ struct FormatPanel: View {
 
     private func choose(_ style: Int) {
         page.format {
-            if model.state.isCode { return mdcore_format_block($0, Int32(MDCORE_BLOCK_NONE.rawValue), nil, 0) }
-            if style == Self.codeBlock { return mdcore_format_block($0, Int32(MDCORE_BLOCK_PLAIN.rawValue), nil, 0) }
-            return mdcore_format_heading($0, Int32(style))
+            guard style == Self.codeBlock else { return mdcore_format_heading($0, Int32(style)) }
+            return mdcore_format_block($0, Int32((model.state.isCode ? MDCORE_BLOCK_NONE : MDCORE_BLOCK_PLAIN).rawValue), nil, 0)
         }
     }
 
