@@ -64,7 +64,8 @@ signals:
 private:
     void setState(const QString &state, int percent = 0);
     void end(const QString &state);
-    void ask(const std::function<void(const QJsonDocument &)> &use);
+    void ask(int page, const std::function<void(const QJsonDocument &)> &use);
+    void askNotes(const QVersionNumber &before, int page, const QJsonArray &newer);
     void answered(const QJsonArray &releases);
     void download(const Release &release);
     void install(const Release &release);

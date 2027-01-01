@@ -303,10 +303,20 @@ ApplicationWindow {
         target: updater
         function onNotesRead(notes) {
             if (notes.toString().startsWith("file:"))
-                tabs.openUrls([notes])
+                win.notes = notes
             else
                 Qt.openUrlExternally(notes)
         }
+    }
+    property url notes
+    readonly property bool opensNotes: notes.toString() !== "" && !backend.leaving
+    onOpensNotesChanged: if (opensNotes) Qt.callLater(openNotes)
+    function openNotes() {
+        if (!opensNotes)
+            return
+        const waiting = notes
+        notes = ""
+        tabs.openUrls([waiting])
     }
 
     DropArea {

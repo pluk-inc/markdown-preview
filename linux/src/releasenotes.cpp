@@ -124,7 +124,6 @@ QString ReleaseNotes::page(const QJsonArray &releases, const QVersionNumber &aft
 QString ReleaseNotes::write(const QJsonArray &releases, const QVersionNumber &after, const QVersionNumber &through) {
     const QByteArray text = page(releases, after, through).toUtf8();
     const QString path = folder() + '/' + tr("What’s New in Markdown Preview %1").arg(through.toString()) + ".md";
-    QDir(folder()).removeRecursively();
     QSaveFile file(path);
     if (text.isEmpty() || !QDir().mkpath(folder()) || !file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit())
         return {};

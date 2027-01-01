@@ -1099,8 +1099,9 @@ private slots:
 
     void theWindowShowsWhatIsNew() {
         QTemporaryDir dir;
+        const QByteArray cache = qgetenv("XDG_CACHE_HOME");
         qputenv("XDG_CACHE_HOME", dir.filePath("cache/").toUtf8());
-        const auto clean = qScopeGuard([] { qunsetenv("XDG_CACHE_HOME"); });
+        const auto clean = qScopeGuard([cache] { qputenv("XDG_CACHE_HOME", cache); });
         const QString version = APP_VERSION, file = dir.filePath("update.conf"), folder = dir.filePath("app");
         const auto release = [](const QString &tag, const QString &name, const QString &day, const QString &body) {
             return QJsonObject{{"tag_name", tag}, {"name", name}, {"published_at", day + "T10:00:00Z"}, {"body", body}};
@@ -1115,11 +1116,13 @@ private slots:
                     "\nBrings **one** download.\r\n\n### Highlights\n\n- **One Download.** For\n  every system (" + link(1) + ").\n\n### Fixed\n\n- **Many links.** Text ("
                         + QStringList({link(1), link(2), link(3), link(4), link(5), link(6)}).join(", ") + ").\n- No title.\n\n### Contributors\n\n- [@one](https://github.com/one) — a thing (" + link(1) + ").\n- [@two](https://github.com/two).\n")};
         WebServer server;
-        server.answers = {{"/releases", response(QJsonDocument(releases).toJson())}};
+        const QJsonArray firstPage{releases[0], releases[1], releases[4]}, secondPage{releases[3], releases[2]};
+        server.answers = {{"/releases?per_page=3", response(QJsonDocument(firstPage).toJson())}, {"/releases?per_page=3&page=2", response(QJsonDocument(secondPage).toJson())}};
         QVERIFY(QDir().mkpath(folder + "/bin") && write(folder + "/bin/markdown-preview", "") && write(dir.filePath("a.md"), "A\n"));
-        const QUrl address(QString::fromUtf8(server.at("/releases")));
+        const QUrl address(QString::fromUtf8(server.at("/releases?per_page=3")));
         {
             Updater first(folder, file, address);
+            QSettings(file, QSettings::IniFormat).setValue("version", "99.0.0");
             first.start();
             QTest::qWait(900);
             QCOMPARE(first.state(), "");
@@ -1131,7 +1134,7 @@ private slots:
             QJsonObject newer = releases[1].toObject();
             newer["assets"] = QJsonArray{QJsonObject{{"name", "a-linux-" + Updater::machine() + ".tar.gz"}, {"size", 9}, {"digest", "sha256:" + QString(64, '0')},
                                                      {"browser_download_url", QString::fromUtf8(server.at("/new.tar.gz"))}}};
-            const QByteArray before = std::exchange(server.answers["/releases"], response(QJsonDocument(QJsonArray{newer}).toJson()));
+            const QByteArray before = std::exchange(server.answers["/releases?per_page=3"], response(QJsonDocument(QJsonArray{newer}).toJson()));
             Updater updater(folder, file, address);
             updater.start();
             QTRY_COMPARE(updater.state(), "updated");
@@ -1141,7 +1144,7 @@ private slots:
             QCOMPARE(updater.state(), "");
             QTest::qWait(50);
             QVERIFY(QFileInfo::exists(folder + "/.update/part"));
-            server.answers["/releases"] = before;
+            server.answers["/releases?per_page=3"] = before;
             server.requests.clear();
         }
         QVERIFY(QDir(folder + "/.update").removeRecursively());
@@ -1157,8 +1160,16 @@ private slots:
         auto *button = item(app.window->contentItem(), "updateAction");
         QVERIFY(button && button->property("text").toString() == QStringLiteral("What’s New"));
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-        QTRY_COMPARE(app.tabs.count(), 2);
         QCOMPARE(app.updater.state(), "");
+        app.tabs.current()->page()->setEditing(true);
+        app.tabs.current()->backend()->typed();
+        app.tabs.close(0);
+        QVERIFY(app.tabs.asks());
+        QTRY_COMPARE(server.asked.value("/releases?per_page=3&page=2"), 1);
+        QTest::qWait(100);
+        QCOMPARE(app.tabs.count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("leaving"), "close"));
+        QTRY_COMPARE(app.tabs.count(), 2);
         Backend *notes = app.tabs.current()->backend();
         QCOMPARE(notes->name(), QStringLiteral("What’s New in Markdown Preview ") + version);
         QVERIFY(!notes->editable() && ReleaseNotes::holds(notes->path()));

@@ -28,6 +28,7 @@ using namespace std::chrono_literals;
 
 constexpr qint64 day = 24 * 60 * 60, largest = 512 << 20;
 const QString part = QStringLiteral("part");
+constexpr int mostPages = 10;
 
 QString runningProgram() { return QFile::symLinkTarget("/proc/self/exe"); }
 
@@ -123,7 +124,7 @@ void Updater::start() {
         return;
     QSettings settings(m_file, QSettings::IniFormat);
     const QVersionNumber now = QVersionNumber::fromString(APP_VERSION), before = QVersionNumber::fromString(settings.value("version").toString());
-    if (before < now)
+    if (before != now)
         settings.setValue("version", now.toString());
     if (!before.isNull() && before < now)
         QTimer::singleShot(800ms, this, [this, before] {
@@ -174,7 +175,7 @@ void Updater::check(bool asked) {
     m_offer.reset();
     m_asked = asked;
     setState("checking");
-    ask([this](const QJsonDocument &releases) {
+    ask(1, [this](const QJsonDocument &releases) {
         if (releases.isArray())
             answered(releases.array());
         else
@@ -199,8 +200,21 @@ void Updater::readNotes() {
     emit stateChanged();
     if (before.isNull())
         return;
-    ask([this, before](const QJsonDocument &releases) {
-        const QString path = ReleaseNotes::write(releases.array(), before, QVersionNumber::fromString(APP_VERSION));
+    askNotes(before, 1, {});
+}
+
+void Updater::askNotes(const QVersionNumber &before, int page, const QJsonArray &newer) {
+    ask(page, [this, before, page, newer](const QJsonDocument &answer) {
+        QJsonArray releases = newer;
+        bool all = answer.array().isEmpty() || page == mostPages;
+        for (const QJsonValue &release : answer.array()) {
+            releases << release;
+            const QVersionNumber version = ReleaseNotes::version(release["tag_name"].toString());
+            all = all || (!version.isNull() && version <= before);
+        }
+        if (answer.isArray() && !all)
+            return askNotes(before, page + 1, releases);
+        const QString path = answer.isArray() ? ReleaseNotes::write(releases, before, QVersionNumber::fromString(APP_VERSION)) : QString();
         emit notesRead(path.isEmpty() ? QUrl(ReleaseNotes::address()) : QUrl::fromLocalFile(path));
     });
 }
@@ -249,9 +263,12 @@ QNetworkReply *Updater::get(const QUrl &url, const QByteArray &accept) {
     return reply;
 }
 
-void Updater::ask(const std::function<void(const QJsonDocument &)> &use) {
-    WebRequest::withCertificates(this, [this, use] {
-        QNetworkReply *reply = get(m_address, "application/vnd.github+json");
+void Updater::ask(int page, const std::function<void(const QJsonDocument &)> &use) {
+    WebRequest::withCertificates(this, [this, page, use] {
+        QUrl address = m_address;
+        if (page > 1)
+            address.setQuery(m_address.query() + "&page=" + QString::number(page));
+        QNetworkReply *reply = get(address, "application/vnd.github+json");
         connect(reply, &QNetworkReply::finished, this, [reply, use] {
             use(WebRequest::found(reply) ? QJsonDocument::fromJson(reply->readAll()) : QJsonDocument());
         });
