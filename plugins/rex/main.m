@@ -879,7 +879,7 @@ static void bench(FILE *report) {
 static bool write_png(NSString *file, int width, int height, long y) {
     view.width = width;
     lay_out_all();
-    for (double limit = now_ms() + 20000; downloading() && now_ms() < limit;) usleep(20000);
+    for (double limit = now_ms() + 20000; downloading() && now_ms() < limit; usleep(20000)) give_arrived(&shown, take_arrived(20));
     give_arrived(&shown, take_arrived(0));
     height = (int)MAX(1, MIN(height, shown.px - y));
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height
