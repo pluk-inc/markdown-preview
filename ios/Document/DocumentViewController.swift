@@ -34,6 +34,8 @@ final class DocumentViewController: UIDocumentViewController {
     private lazy var undoItem = item(undoAction())
     private lazy var formatBar = FormatBar(page: pageView)
     private lazy var findItem = item(findAction())
+    private let formatModel = FormatPanelModel()
+    private weak var formatPanel: UIViewController?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -71,7 +73,9 @@ final class DocumentViewController: UIDocumentViewController {
         }
         pageView.pictures.didMissFiles = { [weak self] in self?.missedFiles += $0; self?.offerFolder() }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
-        formatBar.editLink = { [weak self] in self?.editLink() }
+        pageView.willFind = { [weak self] in self?.closeFormatPanel(then: $0) }
+        pageView.editLink = { [weak self] in self?.editLink() }
+        formatBar.showFormats = { [weak self] in self?.showFormatPanel(from: $0) }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
         Task {
@@ -84,6 +88,11 @@ final class DocumentViewController: UIDocumentViewController {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         updateBar(animated: false)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        if !isNarrow { closeFormatPanel(animated: false) }
     }
 
     @objc private func willEnterForeground() { (document as? MarkdownDocument)?.readOutsideChange() }
@@ -136,7 +145,7 @@ final class DocumentViewController: UIDocumentViewController {
         super.setEditing(editing, animated: animated)
         updateBar(animated: animated)
         if wasEditing, !editing, isOpen { Task { if await savesDocument() { updateBar(animated: false) } } }
-        if editing { pageView.beginEditing() } else { pageView.endEditing(); offerFolder() }
+        if editing { pageView.beginEditing() } else { pageView.endEditing(); closeFormatPanel(animated: animated) { [weak self] in self?.offerFolder() } }
     }
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
@@ -157,6 +166,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     func widthDidChange() {
         showsSidebarOverPage = false
+        closeFormatPanel()
         updateBar(animated: false)
     }
 
@@ -216,7 +226,9 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func updateEditingItems() {
         guard isEditing else { return }
-        formatBar.update()
+        let formatting = pageView.formatting
+        formatBar.update(formatting)
+        if formatPanel != nil, formatModel.state != formatting { formatModel.state = formatting }
         let isHidden = !pageView.coreUndoManager.canUndo
         if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
     }
@@ -315,7 +327,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func top(of controller: UIViewController) -> UIViewController {
         var top = controller
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        while let next = top.presentedViewController, !next.isBeingDismissed, next !== formatPanel { top = next }
         return top
     }
 
@@ -435,6 +447,48 @@ final class DocumentViewController: UIDocumentViewController {
         present(controller, animated: true)
     }
 
+    private func showFormatPanel(from button: UIView) {
+        guard presentedViewController == nil else { return }
+        formatModel.state = pageView.formatting
+        let panel = UIHostingController(rootView: FormatPanel(
+            model: formatModel, page: pageView, close: { [weak self] in self?.closeFormatPanel() }))
+        panel.modalPresentationStyle = .popover
+        panel.safeAreaRegions = .container
+        let width = isNarrow ? view.bounds.width : 400
+        let height = panel.sizeThatFits(in: CGSize(width: width, height: 0)).height
+        panel.preferredContentSize = CGSize(width: width, height: height)
+        let popover = panel.popoverPresentationController
+        popover?.sourceView = pageView
+        popover?.sourceRect = pageView.convert(button.convert(button.bounds, to: nil), from: nil)
+        popover?.passthroughViews = [split?.view ?? view, formatBar]
+        popover?.delegate = self
+        let sheet = popover?.adaptiveSheetPresentationController
+        let detent = UISheetPresentationController.Detent.custom { _ in height }
+        sheet?.detents = [detent]
+        sheet?.largestUndimmedDetentIdentifier = detent.identifier
+        sheet?.prefersEdgeAttachedInCompactHeight = true
+        formatPanel = panel
+        if isNarrow { pageView.panelHeight = height }
+        super.present(panel, animated: true)
+    }
+
+    private func closeFormatPanel(animated: Bool = true, then didClose: (() -> Void)? = nil) {
+        guard let panel = formatPanel else { didClose?(); return }
+        pageView.panelHeight = 0
+        if panel.isBeingDismissed, let transition = panel.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in didClose?() }
+        } else {
+            panel.dismiss(animated: animated) { [weak self] in
+                self?.formatPanel = nil
+                didClose?()
+            }
+        }
+    }
+
+    override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        closeFormatPanel { super.present(controller, animated: animated, completion: completion) }
+    }
+
     private func editLink() {
         guard let selection = pageView.linkSelection else { return }
         askForLink(text: selection.text, target: "", in: selection.range)
@@ -530,7 +584,15 @@ extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewContro
 }
 
 extension DocumentViewController: UIPopoverPresentationControllerDelegate {
-    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        controller.presentedViewController === formatPanel && isNarrow ? .pageSheet : .none
+    }
+
+    func presentationControllerDidDismiss(_ controller: UIPresentationController) {
+        guard controller.presentedViewController === formatPanel else { return }
+        formatPanel = nil
+        pageView.panelHeight = 0
+    }
 }
 
 extension DocumentViewController: UINavigationItemRenameDelegate {

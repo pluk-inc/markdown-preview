@@ -6,11 +6,10 @@ final class FormatBar: UIView {
     private let glass = UIVisualEffectView(effect: FormatBar.glassEffect)
     private let scroll = UIScrollView()
     private let row = UIStackView()
-    private var marks: [(button: UIButton, isOn: (mdcore_formatting) -> Bool)] = []
+    private var state: mdcore_formatting?
+    private var commands: [(button: UIButton, command: FormatCommand)] = []
 
-    private var indents: [UIButton] = []
-
-    var editLink: (() -> Void)?
+    var showFormats: ((UIView) -> Void)?
 
     private static let height: CGFloat = 48
     private static let margin: CGFloat = 8
@@ -65,57 +64,29 @@ final class FormatBar: UIView {
         scroll.contentOffset.x = isMirrored ? content - start - width : start
     }
 
-    func update() {
-        guard let state = page?.formatting else { return }
-        for mark in marks { mark.button.isSelected = mark.isOn(state) }
-        let canIndent = state.list != Int32(MDCORE_LIST_NONE.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
-            || state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue)
-        for button in indents { button.isEnabled = canIndent }
-    }
-
-    private func addButtons() {
-        let styles = button(String(localized: "Text Style"), "textformat.alt")
-        styles.showsMenuAsPrimaryAction = true
-        styles.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.styleActions ?? []) }])
-
-        addList(String(localized: "Checklist"), "checklist", MDCORE_LIST_TASK)
-        add(String(localized: "Table"), "tablecells") { $0.insertTable() }
-        add(String(localized: "Link"), "link", isOn: { $0.link }) { [weak self] _ in self?.editLink?() }
-
-        addStyle(String(localized: "Bold"), "bold", MDCORE_FORMAT_BOLD)
-        addStyle(String(localized: "Italic"), "italic", MDCORE_FORMAT_ITALIC)
-        addStyle(String(localized: "Strikethrough"), "strikethrough", MDCORE_FORMAT_STRIKE)
-        addStyle(String(localized: "Code"), "chevron.left.forwardslash.chevron.right", MDCORE_FORMAT_CODE)
-
-        addList(String(localized: "Bulleted List"), "list.bullet", MDCORE_LIST_BULLET)
-        addList(String(localized: "Numbered List"), "list.number", MDCORE_LIST_ORDERED)
-        indents = [add(String(localized: "Decrease Indent"), "decrease.indent") { $0.format { mdcore_indent($0, true) } },
-                   add(String(localized: "Increase Indent"), "increase.indent") { $0.format { mdcore_indent($0, false) } }]
-    }
-
-    private func addStyle(_ title: String, _ symbol: String, _ format: mdcore_format) {
-        add(title, symbol, isOn: { $0.formats & 1 << format.rawValue != 0 }) {
-            $0.format { mdcore_format_toggle($0, Int32(format.rawValue)) }
+    func update(_ state: mdcore_formatting) {
+        guard state != self.state else { return }
+        self.state = state
+        for (button, command) in commands {
+            button.isSelected = command.isOn(state)
+            button.isEnabled = command.isEnabled(state)
         }
     }
 
-    private func addList(_ title: String, _ symbol: String, _ list: mdcore_list) {
-        let list = Int32(list.rawValue)
-        add(title, symbol, isOn: { $0.list == list }) { $0.format { mdcore_format_list($0, list, true) } }
+    private func addButtons() {
+        let formats = button(String(localized: "Format"), "textformat.alt")
+        formats.addAction(UIAction { [weak self, unowned formats] _ in self?.showFormats?(formats) }, for: .primaryActionTriggered)
+        for command in [FormatCommand.checklist, .table, .link, .bold, .italic, .strikethrough, .code, .bullets, .numbers, .outdent, .indent] { add(command) }
     }
 
-    @discardableResult
-    private func add(_ title: String, _ symbol: String, isOn: ((mdcore_formatting) -> Bool)? = nil,
-                     run: @escaping (PageView) -> Void) -> UIButton {
-        let button = button(title, symbol)
+    private func add(_ command: FormatCommand) {
+        let button = button(command.title, command.symbol)
         button.addAction(UIAction { [weak self] _ in
-            if let page = self?.page { run(page) }
+            if let page = self?.page { command.run(page) }
         }, for: .primaryActionTriggered)
-        if let isOn { marks.append((button, isOn)) }
-        return button
+        commands.append((button, command))
     }
 
-    @discardableResult
     private func button(_ title: String, _ symbol: String) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: symbol)
@@ -130,26 +101,5 @@ final class FormatBar: UIView {
         button.largeContentTitle = title
         row.addArrangedSubview(button)
         return button
-    }
-
-    private var styleActions: [UIMenuElement] {
-        guard let state = page?.formatting else { return [] }
-        let headings = [String(localized: "Body"), String(localized: "Title"), String(localized: "Heading"), String(localized: "Subheading")]
-        let isTask = state.list == Int32(MDCORE_LIST_TASK.rawValue)
-        let isCode = state.block == Int32(MDCORE_BLOCK_PLAIN.rawValue) || state.block == Int32(MDCORE_BLOCK_FENCED.rawValue)
-        let isText = !isCode && state.block != Int32(MDCORE_BLOCK_TABLE.rawValue)
-        let levels = headings.enumerated().map { level, title in
-            UIAction(title: title, attributes: isTask && level > 0 ? .disabled : [],
-                     state: isText && state.heading == Int32(level) ? .on : .off) { [weak self] _ in
-                self?.page?.format { mdcore_format_heading($0, Int32(level)) }
-            }
-        }
-        let quote = UIAction(title: String(localized: "Quote"), image: UIImage(systemName: "text.quote"), state: state.quote ? .on : .off) { [weak self] _ in
-            self?.page?.format { mdcore_format_quote($0) }
-        }
-        let code = UIAction(title: String(localized: "Code Block"), image: UIImage(systemName: "curlybraces"), state: isCode ? .on : .off) { [weak self] _ in
-            self?.page?.format { mdcore_format_block($0, Int32((isCode ? MDCORE_BLOCK_NONE : MDCORE_BLOCK_PLAIN).rawValue), nil, 0) }
-        }
-        return [UIMenu(options: .displayInline, children: levels), UIMenu(options: .displayInline, children: [quote, code])]
     }
 }
