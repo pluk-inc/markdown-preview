@@ -91,7 +91,7 @@ static void find_movies(double top, double end) {
     known_top = top - high;
     known_end = end + high;
     NSMutableArray<Movie *> *now = [NSMutableArray array];
-    for (Moving *each in still() ? @[] : moving_between(&shown, known_top, known_end)) {
+    for (Moving *each in still() ? @[] : moving_between(&shown, top, end, &known_top, &known_end)) {
         Movie *movie = nil;
         for (Movie *old in movies) if ([old->of->address isEqual:each->address] && NSEqualRects(old->of->place, each->place)) movie = old;
         if (!movie) {

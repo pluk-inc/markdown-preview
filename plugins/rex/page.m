@@ -307,6 +307,8 @@ static void list_wide(Layout *page) {
     free(found);
 }
 
+static void forget_pages(void);
+
 static bool settle(Layout *page, bool (^stale)(void)) {
     for (int pass = 0; pass < 20 && !mdcore_paper_lay_out(page->core); pass++) {
         if (stale && stale()) return false;
@@ -320,6 +322,7 @@ static bool settle(Layout *page, bool (^stale)(void)) {
         give_sizes(page->core, wanted);
     }
     page->pages = mdcore_paper_pages(page->core);
+    forget_pages();
     double top = 0, height = 0;
     if (page->pages > 0) mdcore_paper_page(page->core, page->pages - 1, &top, &height);
     page->px = (long)ceil((top + height + 2 * top_margin(page->look)) * page->look.scale);
@@ -397,14 +400,73 @@ static mdcore_paper_image *list_pictures(const Layout *page, long number, long *
     return list;
 }
 
-static void draw_picture(const mdcore_paper_image *place, double scale) {
-    NSString *address = address_of(place->address, place->length);
-    PagePicture *picture = address ? picture_of(address) : nil;
+typedef struct { double top, height; } Edges;
+
+@interface Placed : NSObject {
+    @public NSString *address;
+    @public NSRect place;
+    @public double radius;
+}
+@end
+@implementation Placed
+@end
+
+static NSMutableDictionary<NSNumber *, NSArray<Placed *> *> *placed;
+static NSData *edges;
+static void *placed_core;
+
+static void forget_pages(void) {
+    @synchronized(PagePicture.class) { placed_core = NULL; }
+}
+
+static NSData *edges_of(const Layout *page) {
+    @synchronized(PagePicture.class) {
+        if (placed_core == page->core) return edges;
+        NSMutableData *all = [NSMutableData dataWithLength:(NSUInteger)page->pages * sizeof(Edges)];
+        Edges *list = all.mutableBytes;
+        for (long i = 0; i < page->pages; i++) mdcore_paper_page(page->core, i, &list[i].top, &list[i].height);
+        placed = [NSMutableDictionary dictionary];
+        placed_core = page->core;
+        return edges = all;
+    }
+}
+
+static long first_page(const Edges *list, long count, double y) {
+    long from = 0;
+    while (from < count) {
+        long middle = (from + count) / 2;
+        if (list[middle].top + list[middle].height < y) from = middle + 1;
+        else count = middle;
+    }
+    return from;
+}
+
+static NSArray<Placed *> *pictures_on(const Layout *page, long number, double top, bool ask) {
+    NSArray<Placed *> *known;
+    @synchronized(PagePicture.class) { known = placed[@(number)]; }
+    if (known || !ask) return known;
+    long count;
+    mdcore_paper_image *list = list_pictures(page, number, &count);
+    NSMutableArray<Placed *> *all = [NSMutableArray array];
+    for (long i = 0; i < count; i++) {
+        Placed *each = [Placed new];
+        each->address = address_of(list[i].address, list[i].length);
+        each->place = NSMakeRect(list[i].x, top + list[i].y, list[i].w, list[i].h);
+        each->radius = list[i].radius;
+        if (each->address) [all addObject:each];
+    }
+    free(list);
+    @synchronized(PagePicture.class) { if (placed_core == page->core) placed[@(number)] = all; }
+    return all;
+}
+
+static void draw_picture(Placed *placed, double scale) {
+    PagePicture *picture = picture_of(placed->address);
     if (!picture) return;
-    NSRect rect = NSMakeRect(place->x, place->y, place->w, place->h);
+    NSRect rect = placed->place;
     [NSGraphicsContext saveGraphicsState];
-    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:place->radius yRadius:place->radius] addClip];
-    [fitted(picture, address, rect, scale) drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:placed->radius yRadius:placed->radius] addClip];
+    [fitted(picture, placed->address, rect, scale) drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
                                              fraction:1 respectFlipped:YES hints:nil];
     [NSGraphicsContext restoreGraphicsState];
 }
@@ -426,20 +488,16 @@ static void draw_task(mdcore_task task, Look look) {
 }
 
 static void draw_range(const Layout *page, CGContextRef cg, double from, double to, bool pictures) {
-    for (long number = 0; number < page->pages; number++) {
-        double top, height;
-        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < from) continue;
-        if (top > to) break;
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    for (long number = first_page(list, page->pages, from); number < page->pages && list[number].top <= to; number++) {
         CGContextSaveGState(cg);
-        CGContextTranslateCTM(cg, 0, top);
+        CGContextTranslateCTM(cg, 0, list[number].top);
         mdcore_paper_draw(page->core, number, cg);
-        long count;
-        mdcore_paper_image *list = list_pictures(page, number, &count);
-        for (long i = 0; i < count && pictures; i++) {
-            if (top + list[i].y <= to && top + list[i].y + list[i].h >= from) draw_picture(&list[i], page->look.scale);
-        }
-        free(list);
         CGContextRestoreGState(cg);
+        for (Placed *each in pictures_on(page, number, list[number].top, true)) {
+            if (pictures && NSMinY(each->place) <= to && NSMaxY(each->place) >= from) draw_picture(each, page->look.scale);
+        }
     }
     mdcore_task tasks[256];
     long boxes = MIN(256, mdcore_tasks(page->core, from, to, tasks, 256));
@@ -454,23 +512,18 @@ void page_point(const Layout *page, int width, double *x, double *y) {
 }
 
 NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wanted) {
-    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSet];
+    NSMutableOrderedSet<NSString *> *near = [NSMutableOrderedSet orderedSet];
     double x = 0;
     page_point(page, 0, &x, &y);
-    for (long number = 0; number < page->pages; number++) {
-        double top, height;
-        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < y - 2 * SLICE) continue;
-        if (top > y + 2 * SLICE) break;
-        long count;
-        mdcore_paper_image *list = list_pictures(page, number, &count);
-        for (long i = 0; i < count; i++) {
-            NSString *address = address_of(list[i].address, list[i].length);
-            bool large = list[i].w >= 100 && list[i].h >= 100;
-            if (address && (large || [address isEqual:wanted]) && picture_of(address)) [all addObject:address];
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    for (long number = first_page(list, page->pages, y - 2 * SLICE); number < page->pages && list[number].top <= y + 2 * SLICE; number++) {
+        for (Placed *each in pictures_on(page, number, list[number].top, true)) {
+            bool large = each->place.size.width >= 100 && each->place.size.height >= 100;
+            if ((large || [each->address isEqual:wanted]) && picture_of(each->address)) [near addObject:each->address];
         }
-        free(list);
     }
-    return all.array;
+    return near.array;
 }
 
 static NSString *preview_folder;
@@ -597,32 +650,32 @@ static bool in_wide(const Layout *page, double y) {
     return false;
 }
 
-NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom) {
-    NSMutableArray<Moving *> *all = [NSMutableArray array];
-    for (long number = 0; number < page->pages; number++) {
-        double from, height;
-        if (!mdcore_paper_page(page->core, number, &from, &height) || from + height < top) continue;
-        if (from > bottom) break;
-        long count;
-        mdcore_paper_image *list = list_pictures(page, number, &count);
-        for (long i = 0; i < count; i++) {
-            NSString *address = address_of(list[i].address, list[i].length);
-            PagePicture *picture = address ? picture_of(address) : nil;
-            if (!picture || from + list[i].y > bottom || from + list[i].y + list[i].h < top) continue;
-            double scale = page->look.scale;
-            if (picture->duration <= 0 || in_wide(page, from + list[i].y) || list[i].w * scale * list[i].h * scale > 16 << 20) continue;
-            Moving *moving = [Moving new];
-            moving->address = address;
-            moving->place = NSMakeRect(list[i].x, from + list[i].y, list[i].w, list[i].h);
-            moving->radius = list[i].radius;
-            moving->duration = picture->duration;
-            moving->plays = picture->plays;
-            moving->picture = picture;
-            [all addObject:moving];
+NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom, double *known_top, double *known_bottom) {
+    NSMutableArray<Moving *> *moving = [NSMutableArray array];
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    double from = *known_top, to = *known_bottom, scale = page->look.scale;
+    for (long number = first_page(list, page->pages, from); number < page->pages && list[number].top <= to; number++) {
+        double end = list[number].top + list[number].height;
+        NSArray<Placed *> *placed = pictures_on(page, number, list[number].top, list[number].top <= bottom && end >= top);
+        if (!placed && end < top) *known_top = end;
+        if (!placed && end >= top) { *known_bottom = list[number].top; break; }
+        for (Placed *each in placed) {
+            PagePicture *picture = picture_of(each->address);
+            NSRect place = each->place;
+            if (!picture || picture->duration <= 0 || NSMinY(place) > to || NSMaxY(place) < from || in_wide(page, place.origin.y)) continue;
+            if (place.size.width * scale * place.size.height * scale > 16 << 20) continue;
+            Moving *made = [Moving new];
+            made->address = each->address;
+            made->place = place;
+            made->radius = each->radius;
+            made->duration = picture->duration;
+            made->plays = picture->plays;
+            made->picture = picture;
+            [moving addObject:made];
         }
-        free(list);
     }
-    return all;
+    return moving;
 }
 
 unsigned long long moment_of(const Moving *moving, double time) {
