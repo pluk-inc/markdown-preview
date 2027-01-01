@@ -5931,3 +5931,11 @@ paper asks the changed question, so a view takes the path of before.
 | The same in a later view of the process (ms) | 5.58 | 4.59 | +0.2 % |
 | All of the document laid out, by frames through it (CPU ms) | 26.5 | 20.6 | 0.0 % |
 | Heap with all of the document laid out (MB) | 6.86 | 6.85 | – |
+
+With `--documents all --base perf/rex-large-files` and all cases, on a busy
+computer: the layouts, the whole run of each of the twelve documents, and a
+change of the text are between -1.1 % and +0.7 % of the instructions. Four small
+measures differ by more in one document each, in code that this change does not
+touch: a copy of all text (-38 %, prose), the frames for accessibility (+21 %,
+short), a typed character with Find open (+13 %, front), and a step of Find in
+the source view (+36 %, front). `app.py` was not run: a view is no paper.
