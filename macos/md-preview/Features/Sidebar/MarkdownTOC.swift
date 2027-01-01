@@ -111,13 +111,13 @@ nonisolated enum MarkdownTOC {
             return lines
         }
 
-        private static func titleText(_ markup: Markup) -> String {
+        private static func titleText(_ markup: any Markup) -> String {
             // InlineCode.plainText includes backticks; the outline shows its content.
             if let code = markup as? InlineCode { return code.code }
             if markup.childCount > 0 {
                 return markup.children.map { titleText($0) }.joined()
             }
-            return (markup as? InlineMarkup)?.plainText ?? ""
+            return (markup as? any InlineMarkup)?.plainText ?? ""
         }
     }
 

@@ -71,7 +71,7 @@ enum TextSizeSetting: CaseIterable {
         return allCases.first { abs($0.zoom - zoom) <= 0.001 }
     }
 
-    static func store(_ setting: TextSizeSetting) {
+    @MainActor static func store(_ setting: TextSizeSetting) {
         MarkdownWebView.storeZoom(setting.zoom, forKey: defaultsKey)
     }
 }

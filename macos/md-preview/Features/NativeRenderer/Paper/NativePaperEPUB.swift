@@ -107,13 +107,13 @@ enum NativePaperEPUB {
 
     /// The archive and the write: they take time, so not on the main
     /// thread, and in the task of the export, so a cancel stops them.
-    @concurrent nonisolated private static func finish(_ book: EPUBPackage, to url: URL, failure: Error) async throws {
+    @concurrent nonisolated private static func finish(_ book: EPUBPackage, to url: URL, failure: any Error) async throws {
         guard let data = try? book.archiveData() else { throw failure }
         try Task.checkCancellation()
         try data.write(to: url, options: .atomic)
     }
 
-    private static var failure: Error {
+    private static var failure: any Error {
         DocumentExportSession.exportError("The document could not be prepared for export.")
     }
 }

@@ -330,7 +330,7 @@ extension DocumentWindowController {
     /// The sandbox refused to read or write a file: the folder of the
     /// document, given by the reader, helps. It does not help a full
     /// disk or a file that cannot be read, which are errors to show.
-    private static func sandboxRefused(_ error: Error) -> Bool {
+    private static func sandboxRefused(_ error: any Error) -> Bool {
         (error as? CocoaError).map {
             [.fileWriteNoPermission, .fileReadNoPermission].contains($0.code)
         } ?? false
@@ -353,7 +353,7 @@ extension DocumentWindowController {
         return nil
     }
 
-    private func presentImageError(_ error: Error) {
+    private func presentImageError(_ error: any Error) {
         NSAlert(error: error).beginSheetModal(for: documentWindow)
     }
 

@@ -1062,7 +1062,7 @@ final class NativeRendererView: NSView {
     /// The parts of the app around the page. Nil in a host with no menu
     /// bar and no windows of its own (a Quick Look preview): a diagram
     /// has no button for a window of its own there.
-    private var appParts: NativeRendererAppParts? { NSApp.delegate as? NativeRendererAppParts }
+    private var appParts: any NativeRendererAppParts? { NSApp.delegate as? any NativeRendererAppParts }
 
     /// A table opens in a window of its own: the page has the pill of a
     /// table (Copy and Expand Table), and the host has such windows.
@@ -3315,22 +3315,22 @@ private final class PageArea: NSView {
     // Only a move of the pointer moves the caret of a drag.
     override func wantsPeriodicDraggingUpdates() -> Bool { false }
 
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         owner?.imageDragEntered(sender)
         return draggingUpdated(sender)
     }
 
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         owner?.imageDrag(movedTo: convert(sender.draggingLocation, from: nil)) ?? []
     }
 
-    override func draggingExited(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
+    override func draggingExited(_ sender: any NSDraggingInfo?) { owner?.imageDragEnded() }
 
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         owner?.dropImage(sender, at: convert(sender.draggingLocation, from: nil)) ?? false
     }
 
-    override func concludeDragOperation(_ sender: NSDraggingInfo?) { owner?.imageDragEnded() }
+    override func concludeDragOperation(_ sender: any NSDraggingInfo?) { owner?.imageDragEnded() }
 
     // An accessibility client reads the page as a document of elements
     // (`PageAccessibility`); its own views (the check boxes of tasks, the
@@ -4047,7 +4047,7 @@ private struct PageImage {
     var isHTML: Bool
 }
 
-extension NativeRendererView: @preconcurrency QLPreviewPanelDataSource, @preconcurrency QLPreviewPanelDelegate {
+extension NativeRendererView: QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     /// The image at a point of the page, with its Markdown. `nil` for a
     /// point on no image.
     fileprivate func image(at point: NSPoint) -> PageImage? {
@@ -4786,7 +4786,7 @@ private final class FrontTagsView: NSTextView, NSLayoutManagerDelegate {
         !GoMenuKeys.has(menuItem.action) && super.validateMenuItem(menuItem)
     }
 
-    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         !GoMenuKeys.has(item.action) && super.validateUserInterfaceItem(item)
     }
 
@@ -5439,7 +5439,7 @@ extension mdcore_formatting: @retroactive Equatable {
     }
 }
 
-extension NativeRendererView: @preconcurrency NSTextInputClient {
+extension NativeRendererView: NSTextInputClient {
     /// After a change of the text by the reader.
     /// `awayFromCaret`: by a control of the host on the page
     /// (`didEditAwayFromCaret`), not at the caret.
@@ -5943,7 +5943,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// A drag comes over the page: the page takes it in Edit Mode when it
     /// has a picture. The pasteboard of a drag does not change, so it is
     /// read one time.
-    fileprivate func imageDragEntered(_ drag: NSDraggingInfo) {
+    fileprivate func imageDragEntered(_ drag: any NSDraggingInfo) {
         dragHasImage = isEditable && pastedImageSaver != nil && NSImage.canInit(with: drag.draggingPasteboard)
     }
 
@@ -5965,7 +5965,7 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
     /// caret of the last move can be at another text by now: that move
     /// can scroll the page to keep the caret in view, under a pointer
     /// that stays.
-    fileprivate func dropImage(_ drag: NSDraggingInfo, at point: NSPoint) -> Bool {
+    fileprivate func dropImage(_ drag: any NSDraggingInfo, at point: NSPoint) -> Bool {
         finishLoading()
         guard dragHasImage, isEditable, takeCaret(at: point) else { return false }
         // The keys go on at the picture.
@@ -6392,7 +6392,7 @@ private struct TranslationAnchor: View {
 /// source, as one step of Undo. Read mode gives the text that the page
 /// shows and takes nothing back.
 @available(macOS 15.2, *)
-extension NativeRendererView: @preconcurrency NSWritingToolsCoordinator.Delegate {
+extension NativeRendererView: NSWritingToolsCoordinator.Delegate {
     func writingToolsCoordinator(_ writingToolsCoordinator: NSWritingToolsCoordinator,
                                  requestsContextsFor scope: NSWritingToolsCoordinator.ContextScope,
                                  completion: @escaping @Sendable ([NSWritingToolsCoordinator.Context]) -> Void) {

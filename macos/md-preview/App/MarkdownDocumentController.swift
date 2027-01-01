@@ -35,7 +35,7 @@ final class MarkdownDocumentController: NSDocumentController {
     override func openDocument(
         withContentsOf url: URL,
         display displayDocument: Bool,
-        completionHandler: @escaping (NSDocument?, Bool, Error?) -> Void
+        completionHandler: @escaping (NSDocument?, Bool, any Error?) -> Void
     ) {
         let appDelegate = NSApp.delegate as? AppDelegate
         if url.isExistingDirectory, let appDelegate {

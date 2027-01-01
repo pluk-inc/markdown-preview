@@ -411,7 +411,7 @@ extension DocumentWindowController {
     }
 
     private func performPendingEditorCommit(body: String,
-                                            editor: (any DocumentEditor)?,
+                                            editor: any DocumentEditor?,
                                             revision: Int? = nil,
                                             exitAfter: Bool) {
         isEditorCommitInFlight = true
@@ -473,7 +473,7 @@ extension DocumentWindowController {
 
     private func handleEditedMarkdownSaveResult(_ result: EditedMarkdownSaveResult,
                                                 body: String,
-                                                editor: (any DocumentEditor)?,
+                                                editor: any DocumentEditor?,
                                                 revision: Int?,
                                                 exitAfter: Bool) {
         switch result {
@@ -508,7 +508,7 @@ extension DocumentWindowController {
     }
 
     func adoptExternalMarkdown(_ markdown: String,
-                              editor: (any DocumentEditor)?,
+                              editor: any DocumentEditor?,
                               exitAfter: Bool) {
         invalidateInspectorRefresh()
         currentMarkdown = markdown

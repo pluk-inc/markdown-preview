@@ -10,7 +10,7 @@ final class MarkdownDocument: UIDocument {
     }
 
     private let content = Content()
-    private(set) var lastError: Error?
+    private(set) var lastError: any Error?
 
     @MainActor
     func show(in page: PageView) {
@@ -60,7 +60,7 @@ final class MarkdownDocument: UIDocument {
         Self.onMain { content.page?.isLocked = isLocked }
     }
 
-    override func handleError(_ error: Error, userInteractionPermitted: Bool) {
+    override func handleError(_ error: any Error, userInteractionPermitted: Bool) {
         lastError = error
         super.handleError(error, userInteractionPermitted: userInteractionPermitted)
     }

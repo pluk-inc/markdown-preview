@@ -29,7 +29,8 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   `CAMetalDisplayLink` has the full rate, but most of its frames did not
   reach the screen for a window that is not in front, and its callbacks
   stopped with a transparent layer. `CVDisplayLink` is deprecated since
-  macOS 15, so the build has warnings for it.
+  macOS 15; a `@diagnose` on the class of the loop stops the
+  warnings of the build.
 - `isFlipped` of the page and of the views around it is `nonisolated`:
   the performance HUD of Metal (`MTL_HUD_ENABLED=1`) reads the safe area
   of the view on a queue of Metal, and AppKit asks each view up the

@@ -18,7 +18,7 @@ final class FileWatcher {
     /// the inode follows the file, so the descriptor resolves to the
     /// new path. Plain deletes don't fire this (path unchanged).
     var onRename: ((URL) -> Void)?
-    private var source: DispatchSourceFileSystemObject?
+    private var source: any DispatchSourceFileSystemObject?
     private var debounce: DispatchWorkItem?
     /// The pending move resolution or reopen retry. Only one is pending at
     /// a time, and `cancel()` stops it, so no descriptor opens after cancel.

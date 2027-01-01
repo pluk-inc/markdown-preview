@@ -325,7 +325,7 @@ final class DocumentViewController: UIDocumentViewController {
         return top
     }
 
-    private func showError(_ error: Error, in controller: UIViewController) {
+    private func showError(_ error: any Error, in controller: UIViewController) {
         showMessage(error.localizedDescription, in: controller)
     }
 
@@ -566,14 +566,14 @@ extension DocumentViewController: UIDocumentBrowserViewControllerDelegate {
         open(url, startsEditing: true)
     }
 
-    func documentBrowser(_ controller: UIDocumentBrowserViewController, failedToImportDocumentAt url: URL, error: Error?) {
+    func documentBrowser(_ controller: UIDocumentBrowserViewController, failedToImportDocumentAt url: URL, error: any Error?) {
         if let error { showError(error, in: controller) }
     }
 }
 
 extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewControllerDelegate {
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
-    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewed!.file as NSURL }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { previewed!.file as NSURL }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
         guard let previewed, previewed.isCopy else { return }

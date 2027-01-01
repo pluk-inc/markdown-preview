@@ -125,7 +125,7 @@ final class NativePaperSession {
     private var markdown: String?
     private var showsReleaseNotes = false
     /// The settings of the last call, and its work.
-    private var preparation: (paper: Paper, work: Task<Void, Error>)?
+    private var preparation: (paper: Paper, work: Task<Void, any Error>)?
     /// The system's check box, drawn on paper as on screen.
     private lazy var checkBox: (button: NSButton, box: NSRect) = {
         let button = NSButton(checkboxWithTitle: "", target: nil, action: nil)

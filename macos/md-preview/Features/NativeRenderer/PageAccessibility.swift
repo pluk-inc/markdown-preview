@@ -839,6 +839,7 @@ nonisolated class PageElement: NSAccessibilityElement, NSAccessibilityElementPro
 
     // The client asks to see an element that its cursor came to (the
     // name of this action is in AppKit from macOS 26 on only).
+    @diagnose(DeprecatedDeclaration, as: ignored, reason: "The protocol has no method for AXScrollToVisible")
     override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         if action.rawValue == "AXScrollToVisible" {
             guard refreshed() else { return }

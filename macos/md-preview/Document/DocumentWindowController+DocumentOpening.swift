@@ -53,7 +53,7 @@ extension DocumentWindowController {
 
     /// Opens a Markdown file as a document, and shows the heading of the
     /// address's fragment when it has one.
-    static func openDocument(_ fileURL: URL, completion: @escaping (Error?) -> Void) {
+    static func openDocument(_ fileURL: URL, completion: @escaping (any Error?) -> Void) {
         let fragment = fileURL.fragment?.removingPercentEncoding
         NSDocumentController.shared.openDocument(withContentsOf: fileURLWithoutFragment(fileURL),
                                                  display: true) { document, _, error in

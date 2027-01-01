@@ -37,8 +37,8 @@ final class PageView: UIScrollView {
     private var layoutRevision = 0
     private var jump: ((inout Double) -> Bool)?
 
-    weak var inputDelegate: UITextInputDelegate?
-    lazy var tokenizer: UITextInputTokenizer = PageTokenizer(page: self)
+    weak var inputDelegate: any UITextInputDelegate?
+    lazy var tokenizer: any UITextInputTokenizer = PageTokenizer(page: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
     var markedText: MarkedText?
     var sourceCopy: SourceCopy?

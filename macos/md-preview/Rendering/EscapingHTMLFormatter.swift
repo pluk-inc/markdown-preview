@@ -248,7 +248,7 @@ nonisolated enum MarkdownHighlightSource {
     }
 
     @discardableResult
-    private static func collectTextScopes(from markup: Markup,
+    private static func collectTextScopes(from markup: any Markup,
                                           offsetMap: SourceOffsetMap,
                                           scopes: inout [ParsedTextScope],
                                           nextScope: inout Int) -> Bool {
@@ -371,7 +371,7 @@ nonisolated enum MarkdownHighlightSource {
         )
     }
 
-    private static func protectInlineCode(in markup: Markup,
+    private static func protectInlineCode(in markup: any Markup,
                                           offsetMap: SourceOffsetMap,
                                           protected: inout [Bool]) {
         if let inlineCode = markup as? InlineCode,
@@ -1083,7 +1083,7 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
 
     // MARK: Block elements
 
-    private func sourceLineAttribute(_ markup: Markup) -> String {
+    private func sourceLineAttribute(_ markup: any Markup) -> String {
         guard let range = markup.range else { return "" }
         let start = range.lowerBound.line + sourceLineOffset
         // SourceRange is half-open. A range ending at column 1 belongs to the
@@ -1097,7 +1097,7 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
         return " data-source-line=\"\(start)\" data-source-start=\"\(start)\" data-source-end=\"\(end)\""
     }
 
-    private func precedingBlankLineCount(for markup: Markup) -> Int {
+    private func precedingBlankLineCount(for markup: any Markup) -> Int {
         guard let line = markup.range?.lowerBound.line else { return 0 }
         var precedingLineIndex = line - 2
         var blankLineCount = 0
@@ -1187,8 +1187,8 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
             firstTextRest.removeFirst()
         }
 
-        var titleInlinesAfter: [Markup] = []
-        var firstParaBody: [Markup] = []
+        var titleInlinesAfter: [any Markup] = []
+        var firstParaBody: [any Markup] = []
         var pastTitle = false
         for inline in inlines.dropFirst() {
             if !pastTitle {
@@ -1531,7 +1531,7 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
         result += "</p>\n"
     }
 
-    private func sourceIndentedListLine(startingWith markup: Markup) -> SourceIndentedListLine? {
+    private func sourceIndentedListLine(startingWith markup: any Markup) -> SourceIndentedListLine? {
         guard listDepth > 0,
               let sourceLine = firstSourceLine(in: markup),
               sourceLines.indices.contains(sourceLine - 1) else {
@@ -1609,7 +1609,7 @@ nonisolated struct EscapingHTMLFormatter: MarkupWalker {
         )
     }
 
-    private func firstSourceLine(in markup: Markup) -> Int? {
+    private func firstSourceLine(in markup: any Markup) -> Int? {
         if let line = markup.range?.lowerBound.line {
             return line
         }

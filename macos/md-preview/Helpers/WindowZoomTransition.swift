@@ -127,10 +127,10 @@ final class WindowZoomTransition {
 
     private struct Library {
         static let shared = Library()
-        static let setCompletionBlock = Selector(("setCompletionBlock:"))
-        static let prepare = Selector(("prepare"))
-        static let invoke = Selector(("invoke"))
-        static let abort = Selector(("abort"))
+        static let setCompletionBlock = NSSelectorFromString("setCompletionBlock:")
+        static let prepare = NSSelectorFromString("prepare")
+        static let invoke = NSSelectorFromString("invoke")
+        static let abort = NSSelectorFromString("abort")
 
         private typealias MakeEffect = @convention(c) (AnyClass, Selector, NSWindow, NSRect, NSImage?, NSRect, NSRect, Double, Bool) -> AnyObject?
         private typealias SetInverted = @convention(c) (AnyObject, Selector, Bool) -> Void
@@ -139,7 +139,7 @@ final class WindowZoomTransition {
         let setInverted: (NSObject, Bool) -> Void
 
         static func removeFades(from effect: NSObject, of window: NSWindow) -> NSWindow? {
-            let get = Selector(("subEffects")), set = Selector(("setSubEffects:")), windowOf = Selector(("window"))
+            let get = NSSelectorFromString("subEffects"), set = NSSelectorFromString("setSubEffects:"), windowOf = NSSelectorFromString("window")
             guard let fade: AnyClass = NSClassFromString("QLFadeWindowEffect"),
                   let scale: AnyClass = NSClassFromString("QLScaleWindowEffect"),
                   effect.responds(to: get), effect.responds(to: set),
@@ -154,8 +154,8 @@ final class WindowZoomTransition {
 
         private init?() {
             dlopen("/System/Library/Frameworks/Quartz.framework/Frameworks/QuickLookUI.framework/QuickLookUI", RTLD_LAZY)
-            let make = Selector(("scaleEffectWithWindow:itemFrame:image:itemContentFrame:windowContentFrame:duration:transitionOnTop:"))
-            let inverted = Selector(("setInverted:"))
+            let make = NSSelectorFromString("scaleEffectWithWindow:itemFrame:image:itemContentFrame:windowContentFrame:duration:transitionOnTop:")
+            let inverted = NSSelectorFromString("setInverted:")
             guard let library: AnyClass = NSClassFromString("QLWindowEffectsLibrary"),
                   let effectClass: AnyClass = NSClassFromString("QLAnimationWindowEffect"),
                   let makeMethod = class_getClassMethod(library, make),

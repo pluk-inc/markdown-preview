@@ -27,6 +27,7 @@ import AppKit
 import CoreVideo
 import MDCore
 
+@diagnose(DeprecatedDeclaration, as: ignored, reason: "The AppKit display links show a scroll one refresh later")
 nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// A frame of a scroll that this loop animates: which scroll (the
     /// number from `animateScroll`), where it is now, and if this frame
@@ -134,7 +135,8 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// the loop's queue: it waits for a frame in progress, which can wait
     /// up to a second for a drawable, and the main thread must not.
     func releaseDrawables() {
-        queue.async { [ctx] in autoreleasepool { mdcore_release_drawables(ctx) } }
+        nonisolated(unsafe) let ctx = ctx
+        queue.async { autoreleasepool { mdcore_release_drawables(ctx) } }
     }
 
     /// Asks for a frame at this scroll offset at the next refresh. A newer

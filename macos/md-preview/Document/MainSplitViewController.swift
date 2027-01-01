@@ -620,12 +620,12 @@ final class MainSplitViewController: NSSplitViewController {
 
     /// The view that the reader types in now: the web editor, or the
     /// native renderer's view in its Edit mode.
-    var documentEditor: (any DocumentEditor)? {
+    var documentEditor: any DocumentEditor? {
         isNativeEditing ? contentViewController?.nativeRenderer : editorViewController
     }
 
     /// The same view, for the formatting bar and the Format menu.
-    var formattingEditor: (any FormattingEditor)? {
+    var formattingEditor: any FormattingEditor? {
         isNativeEditing ? contentViewController?.nativeRenderer : editorViewController
     }
 

@@ -33,9 +33,9 @@ final class DocumentExportSession {
     private let configuration: WKWebViewConfiguration
     private var pages: [Format: ExportPage] = [:]
     private var paperLayout: PaperLayout?
-    private var paperPreparation: Task<WKWebView, Error>?
-    private var pdfPreparation: Task<WKWebView, Error>?
-    private var pngPreparation: Task<Data, Error>?
+    private var paperPreparation: Task<WKWebView, any Error>?
+    private var pdfPreparation: Task<WKWebView, any Error>?
+    private var pngPreparation: Task<Data, any Error>?
     private var printCompletion: ExportPrintCompletion?
     private(set) var isClosed = false
 
@@ -247,7 +247,7 @@ final class DocumentExportSession {
 
     func writePNG(to url: URL) async throws {
         guard !isClosed else { throw CancellationError() }
-        let preparation: Task<Data, Error>
+        let preparation: Task<Data, any Error>
         if let pngPreparation {
             preparation = pngPreparation
         } else {
@@ -370,7 +370,7 @@ final class DocumentExportSession {
 private final class ExportPage: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     private let window: NSWindow
-    private var navigation: CheckedContinuation<Void, Error>?
+    private var navigation: CheckedContinuation<Void, any Error>?
 
     init(size: NSSize, configuration: WKWebViewConfiguration) {
         let frame = NSRect(origin: .zero, size: size)
@@ -400,15 +400,15 @@ private final class ExportPage: NSObject, WKNavigationDelegate {
         finish(.success(()))
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
         finish(.failure(error))
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
         finish(.failure(error))
     }
 
-    private func finish(_ result: Result<Void, Error>) {
+    private func finish(_ result: Result<Void, any Error>) {
         let continuation = navigation
         navigation = nil
         continuation?.resume(with: result)

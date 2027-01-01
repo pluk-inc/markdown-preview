@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Synchronization
 import UniformTypeIdentifiers
 import WebKit
 
@@ -34,18 +35,11 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
     private nonisolated static let vendorDataCache = VendorDataCache()
 
     private let queue = DispatchQueue(label: "doc.md-preview.asset-scheme", qos: .userInitiated)
-    private let lock = NSLock()
     private let tasks = TaskRegistry()
-    private var _baseURL: URL?
+    private let baseURL = Mutex<URL?>(nil)
 
     func setBaseURL(_ url: URL?) {
-        lock.lock(); defer { lock.unlock() }
-        _baseURL = url
-    }
-
-    private func currentBaseURL() -> URL? {
-        lock.lock(); defer { lock.unlock() }
-        return _baseURL
+        baseURL.withLock { $0 = url }
     }
 
     /// Resolves a `/__vendor/<file>` URL to a file inside the app bundle's
@@ -84,7 +78,7 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
         let request = urlSchemeTask.request
-        let base = currentBaseURL()
+        let base = baseURL.withLock { $0 }
         let wrapper = TaskWrapper(task: urlSchemeTask)
         let taskRegistry = tasks
         taskRegistry.insert(wrapper)
@@ -190,7 +184,7 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
             gate.performIfActive { task.didFinish() }
         }
 
-        func fail(with error: Error) {
+        func fail(with error: any Error) {
             gate.performIfActive { task.didFailWithError(error) }
         }
 
@@ -199,27 +193,20 @@ nonisolated final class MarkdownAssetScheme: NSObject, WKURLSchemeHandler {
         }
     }
 
-    private final class TaskRegistry: @unchecked Sendable {
-        private let lock = NSLock()
-        private var tasks: [ObjectIdentifier: TaskWrapper] = [:]
+    private final class TaskRegistry: Sendable {
+        private let tasks = Mutex<[ObjectIdentifier: TaskWrapper]>([:])
 
         func insert(_ task: TaskWrapper) {
-            lock.lock()
-            tasks[task.identifier] = task
-            lock.unlock()
+            tasks.withLock { $0[task.identifier] = task }
         }
 
         func remove(_ task: TaskWrapper) {
-            lock.lock()
-            tasks.removeValue(forKey: task.identifier)
-            lock.unlock()
+            tasks.withLock { _ = $0.removeValue(forKey: task.identifier) }
         }
 
         func stop(_ task: any WKURLSchemeTask) {
-            lock.lock()
-            let wrapper = tasks[ObjectIdentifier(task as AnyObject)]
-            lock.unlock()
-            wrapper?.stop()
+            let identifier = ObjectIdentifier(task as AnyObject)
+            tasks.withLock { $0[identifier] }?.stop()
         }
     }
 
