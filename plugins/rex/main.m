@@ -63,7 +63,7 @@ static bool load_text(bool keep) {
     if (partial) {
         const char *bytes = data.bytes;
         for (length = FIRST_PART; length < 2 * FIRST_PART && !(bytes[length - 1] == '\n' && bytes[length] == '\n');) length++;
-        if (length == 2 * FIRST_PART) while ((bytes[length] & 0xc0) == 0x80) length--;
+        for (int i = 0; i < 3 && length + 3 > 2 * FIRST_PART && (bytes[length] & 0xc0) == 0x80; i++) length--;
     }
     set_text(data.bytes, length);
     return true;
