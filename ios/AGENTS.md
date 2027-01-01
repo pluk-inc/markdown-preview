@@ -125,9 +125,10 @@ data, needs an entry, or the upload is refused.
   nil, so test it on a device.
 - The open list has the title "<app name> Recents". Another process draws it from
   `CFBundleDisplayName`: `CFBundleName` and `title` of the browser change nothing.
-  The name below the icon is "Markdown" (maintainer, 2026-12-31), which fits on an iPad;
-  an iPhone still cuts the title off. A "+" of our own makes room for it there, but it
-  needs a correction by hand to be in the center, so the maintainer chose the system's.
+  The name stays "Markdown Preview", as on the Mac (maintainer, 2027-01-01): "Markdown"
+  makes the title fit on an iPad, but an iPhone still cuts it off. A "+" of our own
+  makes room for it there, but it needs a correction by hand to be in the center, so
+  the maintainer chose the system's.
 - `UIDocument` asks for the contents on the main queue or on another one when it
   saves, so `MarkdownDocument` reads the page through `onMain`. A document takes
   its text from the page before the next one shows (`leavePage`), so a late save
