@@ -199,8 +199,28 @@ static PDFDocument *paper_pdf(void *ctx, NSData **bytes) {
     return doc;
 }
 
+static long ink_top(PDFPage *page) {
+    enum { WIDTH = 612, HEIGHT = 792 };
+    NSMutableData *pixels = [NSMutableData dataWithLength:WIDTH * HEIGHT];
+    CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+    CGContextRef bitmap = CGBitmapContextCreate(pixels.mutableBytes, WIDTH, HEIGHT, 8, WIDTH, gray, (CGBitmapInfo)kCGImageAlphaNone);
+    CGColorSpaceRelease(gray);
+    CGContextSetGrayFillColor(bitmap, 1, 1);
+    CGContextFillRect(bitmap, CGRectMake(0, 0, WIDTH, HEIGHT));
+    [page drawWithBox:kPDFDisplayBoxMediaBox toContext:bitmap];
+    CGContextRelease(bitmap);
+    const uint8_t *bytes = pixels.bytes;
+    for (long at = 0; at < WIDTH * HEIGHT; at++) {
+        if (bytes[at] < 200) {
+            return at / WIDTH;
+        }
+    }
+    return HEIGHT;
+}
+
 // The full sample as a PDF: the pages have the size of the paper, and
-// PDFKit finds the text of the document in them, inside the margins.
+// PDFKit finds the text of the document in them, inside the margins (at
+// the top, the ink: its box of a formula is taller than the formula).
 static void test_full_sample_pdf(NSString *samples) {
     NSString *path = [samples stringByAppendingPathComponent:@"full.md"];
     NSString *markdown = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -216,11 +236,12 @@ static void test_full_sample_pdf(NSString *samples) {
         NSString *string = page.string ?: @"";
         [all appendString:string];
         [all appendString:@" "];
-        // The text is inside the margins.
+        // The text, and at the top the ink, is inside the margins.
         if (string.length > 0) {
             NSRect used = [[page selectionForRange:NSMakeRange(0, string.length)] boundsForPage:page];
             EXPECT(NSMinX(used) >= 54 - 1 && NSMaxX(used) <= 612 - 54 + 1, "page %lu: text from x %f to %f", (unsigned long)i, NSMinX(used), NSMaxX(used));
-            EXPECT(NSMinY(used) >= 43.2 - 1 && NSMaxY(used) <= 792 - 36 + 1, "page %lu: text from y %f to %f", (unsigned long)i, NSMinY(used), NSMaxY(used));
+            EXPECT(NSMinY(used) >= 43.2 - 1, "page %lu: text down to y %f", (unsigned long)i, NSMinY(used));
+            EXPECT(ink_top(page) >= 36 - 1, "page %lu: ink from %ld points below the top", (unsigned long)i, ink_top(page));
         }
     }
     // Each word of the text of the document is in the PDF. PDFKit gives

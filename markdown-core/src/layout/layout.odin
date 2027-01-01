@@ -1838,11 +1838,14 @@ place_marker :: proc(l: ^Layout, b: ^document.Block, x, width, y, line_height: f
 // `figure`: the block shows as a figure, which has the space of a table
 // above it, as in the web page. None after empty lines (`follows_empty`,
 // from `after_empty`): each empty line of the source is a line of the
-// page (`empty_height`), and those lines are the space above the block.
+// page (`empty_height`), and those lines are the space above the block;
+// a heading has half of its size more, so it is nearer to its own text,
+// but not in a list item, which has the spacing of the list.
 @(private)
 space_above :: proc(l: ^Layout, follows_empty: bool, b: ^document.Block, heading_size: f32, figure := false) -> f32 {
+	lead := b.kind == .Heading && b.spacing == .Block ? 0.5 * heading_size : 0
 	if follows_empty {
-		return 0
+		return lead
 	}
 	switch b.spacing {
 	case .List_Start:
@@ -1855,7 +1858,7 @@ space_above :: proc(l: ^Layout, follows_empty: bool, b: ^document.Block, heading
 	}
 	#partial switch b.kind {
 	case .Heading:
-		return 0.6 * l.m.body + 0.5 * heading_size
+		return 0.6 * l.m.body + lead
 	case .Table:
 		return l.m.large_block
 	case .Code:
