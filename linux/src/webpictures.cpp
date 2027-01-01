@@ -1,22 +1,19 @@
 #include "webpictures.h"
 
 #include "picturereader.h"
+#include "webrequest.h"
 
 #include <QCoreApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
-#include <QFuture>
-#include <QSslConfiguration>
 #include <QStandardPaths>
-#include <QThreadPool>
 #include <QTimer>
 
 namespace {
 
 constexpr qsizetype keptBytes = 64 << 20, startBytes = 64 << 10;
 constexpr qint64 diskBytes = 256 << 20;
-constexpr int mostRedirects = 5;
 constexpr std::chrono::seconds silence{30};
 constexpr std::chrono::minutes longest{5};
 
@@ -30,12 +27,6 @@ QNetworkAccessManager &network() {
         return manager;
     }();
     return *shared;
-}
-
-QFuture<void> certificates() {
-    static const QFuture<void> read =
-        QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); });
-    return read;
 }
 
 }
@@ -90,7 +81,7 @@ void WebPictures::drop(QNetworkReply *reply) {
 }
 
 void WebPictures::sendNext() {
-    if (const QFuture<void> read = certificates(); !read.isFinished()) {
+    if (const QFuture<void> read = WebRequest::certificates(); !read.isFinished()) {
         m_ready.setFuture(read);
         return;
     }
@@ -99,14 +90,7 @@ void WebPictures::sendNext() {
 }
 
 void WebPictures::send(const QByteArray &address) {
-    QNetworkRequest request(url(address));
-    request.setHeader(QNetworkRequest::UserAgentHeader, "MarkdownPreview");
-    request.setRawHeader("Accept-Language", "*");
-    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setMaximumRedirectsAllowed(mostRedirects);
+    QNetworkRequest request = WebRequest::to(url(address));
     request.setTransferTimeout(silence);
     QNetworkReply *reply = network().get(request);
     Load &load = m_loads[address];
@@ -114,8 +98,7 @@ void WebPictures::send(const QByteArray &address) {
     reply->setReadBufferSize(load.whole ? 0 : 2 * startBytes);
     connect(reply, &QNetworkReply::readyRead, this, [this, address] { arrived(address); });
     connect(reply, &QNetworkReply::finished, this, [this, reply, address] {
-        const bool found = reply->error() == QNetworkReply::NoError && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
-        end(address, found && reply->bytesAvailable() <= largest ? reply->readAll() : QByteArray(), true);
+        end(address, WebRequest::found(reply) && reply->bytesAvailable() <= largest ? reply->readAll() : QByteArray(), true);
     });
     QTimer::singleShot(longest, reply, &QNetworkReply::abort);
 }

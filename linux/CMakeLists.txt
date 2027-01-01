@@ -45,9 +45,10 @@ endif()
 if(POSTHOG_PROJECT_TOKEN AND NOT POSTHOG_PROJECT_TOKEN MATCHES "^phc_[A-Za-z0-9_]+$")
   message(FATAL_ERROR "POSTHOG_PROJECT_TOKEN is not a PostHog project token (phc_...)")
 endif()
-set(PACKAGE_KIND system CACHE STRING "The package of this build, in the usage data")
+set(PACKAGE_KIND system CACHE STRING "The package of this build: archive, snap, or system")
+target_compile_definitions(markdown-preview_core PRIVATE PACKAGE_KIND="${PACKAGE_KIND}")
 set_source_files_properties(src/usagereport.cpp PROPERTIES COMPILE_DEFINITIONS
-  "POSTHOG_PROJECT_TOKEN=\"${POSTHOG_PROJECT_TOKEN}\";PACKAGE_KIND=\"${PACKAGE_KIND}\"")
+  "POSTHOG_PROJECT_TOKEN=\"${POSTHOG_PROJECT_TOKEN}\"")
 
 add_executable(markdown-preview src/main.cpp src/resources.qrc)
 target_link_libraries(markdown-preview PRIVATE markdown-preview_core)

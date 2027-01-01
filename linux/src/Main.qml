@@ -77,8 +77,18 @@ ApplicationWindow {
             backend.refuseEdit()
         }
     }
+    property var restartsAt: null
+    function restart() {
+        restartsAt = backend.path
+        close()
+    }
     function save() { if (backend.unsaved || backend.changedOnDisk) backend.save(page.markdown()) }
-    onClosing: close => { if (!tabs.mayClose()) close.accepted = false }
+    onClosing: close => {
+        if (!tabs.mayClose())
+            close.accepted = false
+        else if (restartsAt !== null)
+            updater.restartWith(tabs.pathsToReopen(restartsAt))
+    }
 
     readonly property bool sidebarOver: sidebar.visible && sidebarCovers
     function stepBack() {
@@ -173,6 +183,7 @@ ApplicationWindow {
     Connections {
         target: tabs
         function onCloseRequested() { win.close() }
+        function onStayed() { win.restartsAt = null }
     }
     Connections {
         target: files
@@ -351,6 +362,7 @@ ApplicationWindow {
             sidebarShown: win.sidebarRoom > 0
             onSidebarRequested: sidebar.open = true
             onEditRequested: win.edit()
+            onRestartRequested: win.restart()
             onLinkRequested: linkBox.show(toolbar.linkButton())
             menuShown: menu.shown
             onMenuRequested: button => menu.drop(button)
@@ -431,6 +443,7 @@ ApplicationWindow {
         onAboutToShow: {
             defaultApp.look()
             usage.look()
+            updater.look()
         }
         MenuRow { text: qsTr("Open another file"); key: "Ctrl O"; onTriggered: tabs.pick() }
         MenuRow { text: qsTr("New tab"); key: "Ctrl T"; onTriggered: tabs.add() }
@@ -453,6 +466,14 @@ ApplicationWindow {
             marked: usage.enabled
             visible: usage.available
             onTriggered: usage.enabled = !marked
+        }
+        MenuRow {
+            objectName: "updateRow"
+            text: qsTr("Update automatically")
+            hint: qsTr("Looks for a new version once a day and installs it when you quit.")
+            marked: updater.automatic
+            visible: updater.available
+            onTriggered: updater.automatic = !marked
         }
         MenuRow { text: qsTr("Shortcuts"); key: "F1"; onTriggered: help.open() }
         MenuRow { objectName: "aboutRow"; text: qsTr("About Markdown Preview"); onTriggered: { about.active = true; about.item.open() } }
@@ -490,7 +511,7 @@ ApplicationWindow {
     Loader {
         id: about
         active: false
-        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem }
+        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem; onRestartRequested: win.restart() }
     }
     ModalBox {
         id: help

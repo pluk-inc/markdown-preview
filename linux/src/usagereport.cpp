@@ -1,11 +1,12 @@
 #include "usagereport.h"
 
+#include "webrequest.h"
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QFuture>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,10 +16,8 @@
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSettings>
-#include <QSslConfiguration>
 #include <QStandardPaths>
 #include <QSysInfo>
-#include <QThreadPool>
 #include <QUuid>
 
 namespace {
@@ -121,19 +120,15 @@ void UsageReport::report(const std::function<qint64()> &clock) {
     if (body.isEmpty())
         return;
 
-    QNetworkRequest request(m_address);
+    QNetworkRequest request = WebRequest::to(m_address);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setHeader(QNetworkRequest::UserAgentHeader, "MarkdownPreview");
-    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
     request.setTransferTimeout(10s);
-    QtFuture::makeReadyVoidFuture()
-        .then(QThreadPool::globalInstance(), [] { QSslConfiguration::defaultConfiguration(); })
-        .then(this, [this, request, body, clock, day] {
-            if (clock() != day || !enabled())
-                return;
-            auto *network = new QNetworkAccessManager(this);
-            connect(network->post(request, body), &QNetworkReply::finished, network, &QObject::deleteLater);
-        });
+    WebRequest::withCertificates(this, [this, request, body, clock, day] {
+        if (clock() != day || !enabled())
+            return;
+        auto *network = new QNetworkAccessManager(this);
+        connect(network->post(request, body), &QNetworkReply::finished, network, &QObject::deleteLater);
+    });
 }
 
 QByteArray UsageReport::event(const QString &token, const QString &installation, const QString &appVersion, const System &system) {

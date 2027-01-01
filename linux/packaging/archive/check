@@ -29,6 +29,7 @@ if [ -n "$missing" ]; then
     echo "$missing" >&2
     exit 1
 fi
+test "$("$app/bin/markdown-preview" --version)" = "$("$(dirname "$0")/../version")"
 QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen OMARCHY_LOOK_SCREENSHOT="$page" OMARCHY_LOOK_SIZE=1000x800 \
     timeout 60 "$app/bin/markdown-preview" "$samples/full.md"
 test -s "$page"

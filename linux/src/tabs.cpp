@@ -83,6 +83,7 @@ Tab *Tabs::make(int index) {
     connect(tab->backend(), &Backend::stayed, this, [this] {
         m_closesAll = false;
         m_givenUp.clear();
+        emit stayed();
     });
     connect(tab->page(), &MarkdownPage::documentRequested, this, &Tabs::open);
     beginInsertRows({}, index, index);
@@ -138,6 +139,14 @@ Tab *Tabs::find(const QString &path) const {
         if (!tab->backend()->path().isEmpty() && place(tab->backend()->path()) == wanted)
             return tab;
     return nullptr;
+}
+
+QStringList Tabs::pathsToReopen(const QString &front) const {
+    QStringList paths;
+    for (const Tab *tab : m_tabs)
+        if (const QString path = tab->backend()->path(); !path.isEmpty())
+            path == front ? paths.prepend(path) : paths.append(path);
+    return paths;
 }
 
 Tab *Tabs::recent(const Tab *besides) const {
