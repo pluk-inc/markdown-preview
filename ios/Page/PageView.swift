@@ -237,8 +237,18 @@ final class PageView: UIScrollView {
     var pageX: CGFloat { canvas.frame.minX }
 
     override var canBecomeFirstResponder: Bool { hasDocument }
-    override var inputView: UIView? { isEditing ? nil : noKeyboard }
-    override var inputAccessoryView: UIView? { isEditing ? editingBar : nil }
+    private var showsKeyboard: Bool { isEditing && panelHeight == 0 }
+    override var inputView: UIView? { showsKeyboard ? nil : noKeyboard }
+    override var inputAccessoryView: UIView? { showsKeyboard ? editingBar : nil }
+
+    var panelHeight: CGFloat = 0 {
+        didSet {
+            guard panelHeight != oldValue else { return }
+            reloadInputViews()
+            updatePageArea()
+            if isEditing { keepCaretInView() }
+        }
+    }
 
     func beginEditing() {
         guard hasDocument, !isEditing else { return }
@@ -339,7 +349,7 @@ final class PageView: UIScrollView {
         setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
 
-    private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight) }
+    private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight, panelHeight) }
 
     @objc private func keyboardWillChange(_ notification: Notification) {
         guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }

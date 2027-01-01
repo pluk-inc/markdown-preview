@@ -79,6 +79,12 @@ data, needs an entry, or the upload is refused.
 - In Edit Mode the title hides, Share and "…" are beside Done, and
   `FormatBar` is one glass capsule above the keyboard that scrolls to the side
   (maintainer, 2026-12-31).
+- "Aa" in the bar opens `FormatPanel`, like the one of Notes (maintainer, 2027-01-01): a
+  sheet in place of the keyboard on an iPhone, a popover at the button on an iPad. The
+  page keeps the focus, so the caret and the selection stay; `panelHeight` takes the
+  keyboard away and is the room that the sheet covers. `present` closes the panel
+  first, because a controller shows only one other. Markdown has no underline and no
+  color, so Code, Link and Table are in their place.
 - "…" has the actions of the document, never a list of files (maintainer,
   2026-12-31).
 - Undo is a button beside Share in Edit Mode, only when there is a change to
