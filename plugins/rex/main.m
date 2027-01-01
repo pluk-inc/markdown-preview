@@ -199,6 +199,8 @@ static NSData *stops(void) {
 
 static void keep_place(void (^change)(void)) {
     NSData *was = stops();
+    Look old_look = shown.look;
+    double old_column = shown.column;
     change();
     [returns removeAllObjects];
     double match, middle = at + view.height / 2.0, moved = 0;
@@ -212,7 +214,8 @@ static void keep_place(void (^change)(void)) {
     NSUInteger last = was.length / sizeof(double) - 1, i = 0;
     if (at > 0 && was.length == now.length) {
         while (i + 1 < last && old[i + 1] <= middle) i++;
-        double room = old[i + 1] - old[i];
+        bool stretched = old_column != shown.column || !same_look(old_look, shown.look);
+        double room = stretched ? old[i + 1] - old[i] : 0;
         moved = new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
     }
     at = clamp_scroll(at + moved);
@@ -320,7 +323,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     mdcore_forget_images(shown.core);
     restart_movies();
     folds_moved = false;
-    returns = [NSMutableDictionary dictionary];
+    [returns removeAllObjects];
     at = target = 0;
     change_page(^{ lay_out(); });
 }
@@ -838,6 +841,7 @@ int main(int argc, char **argv) {
         laid = [NSMutableArray array];
         late = [NSMutableArray array];
         history = [NSMutableArray array];
+        returns = [NSMutableDictionary dictionary];
         signal(SIGCHLD, SIG_IGN);
         start_strips();
         use_folder(path.stringByDeletingLastPathComponent);

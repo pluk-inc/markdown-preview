@@ -343,6 +343,7 @@ bool lay_out_page(Layout *page, bool (^stale)(void)) {
 }
 
 void settle_again(Layout *page) {
+    forget_finds();
     forget_links();
     forget_marks();
     settle(page, nil);

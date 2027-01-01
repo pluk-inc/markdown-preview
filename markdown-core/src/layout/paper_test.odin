@@ -789,7 +789,7 @@ test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
 	testing.expect_value(t, short[1], tops[1])
 
 	folded: Fixture
-	setup(&folded, "# One\n\n> [!faq]- Why?\n> ## Two\n\n## Three\n", 504)
+	setup(&folded, "# One\n\n> [!faq]- Why?\n> ## Two\n\n## Three\n", 504, PAGE, true)
 	defer teardown(&folded)
 	lay_out_all(&folded.page)
 	height := folded.page.content_height
@@ -797,6 +797,8 @@ test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
 	testing.expect_value(t, count, 3)
 	testing.expect(t, tops[0] < tops[1] && tops[1] < tops[2], "in their order")
 	testing.expect_value(t, folded.page.content_height, height)
+	heading_top(&folded.page, 1)
+	testing.expect(t, folded.page.content_height > height, "the alert was not closed")
 }
 
 // Paper has the room of the page between the panel of front matter and
