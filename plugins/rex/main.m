@@ -168,8 +168,8 @@ static void lay_out_all(void) {
     adopt(made);
 }
 
-static void follow_folds(void) {
-    if (same_layout(&shown)) return;
+static bool follow_folds(void) {
+    if (same_layout(&shown)) return false;
     folds_moved = true;
     [returns removeAllObjects];
     stop_painter();
@@ -178,11 +178,13 @@ static void follow_folds(void) {
     target = clamp_scroll(target);
     frame_again(lround(at), title());
     dirty = true;
+    return true;
 }
 
 static void show_find(bool found, double top) {
     if (!found) return;
-    follow_folds();
+    mdcore_rect match;
+    if (follow_folds() && mdcore_find_rects(shown.core, true, 0, INFINITY, &match, 1) > 0) top = match.y;
     double y = (top + top_margin(shown.look)) * shown.look.scale;
     if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
@@ -234,7 +236,7 @@ static double scroll_to(double y) { return clamp_scroll((y + top_margin(shown.lo
 static bool find_place(double *place) {
     double y;
     if (sought && place_named(shown.core, sought, &y)) {
-        follow_folds();
+        if (follow_folds()) place_named(shown.core, sought, &y);
         *place = scroll_to(y);
     }
     else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_at);
@@ -358,24 +360,31 @@ static void glide(double place) {
     dirty = true;
 }
 
+static double way_back(double from, double to, long height) { return to < from ? from + (double)(shown.px - height) : from; }
+
 static void follow_note(long number, bool back) {
-    double y;
+    double y = 0;
+    long height = shown.px;
     NSNumber *from = back ? returns[@(number)] : nil;
     if (!from && !mdcore_note_top(shown.core, number, back ? 1 : 0, &y)) return;
-    follow_folds();
+    if (follow_folds() && !from) mdcore_note_top(shown.core, number, back ? 1 : 0, &y);
+    double place = from ? clamp_scroll(from.doubleValue) : scroll_to(y), here = way_back(at, place, height);
     if (back) [returns removeObjectForKey:@(number)];
     else {
-        returns[@(number)] = @(at);
-        [history addObject:@[path, @(at)]];
+        returns[@(number)] = @(here);
+        [history addObject:@[path, @(here)]];
     }
-    glide(from ? clamp_scroll(from.doubleValue) : scroll_to(y));
+    glide(place);
 }
 
 static void go_to(NSString *fragment) {
     sought = fragment;
     sought_at = -1;
     double place;
+    long height = shown.px;
     if (find_place(&place)) {
+        NSArray *last = history.lastObject;
+        if (last) history[history.count - 1] = @[last[0], @(way_back([last[1] doubleValue], place, height))];
         glide(place);
         sought = nil;
     } else if (!working()) {

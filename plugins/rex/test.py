@@ -136,13 +136,23 @@ class Page:
         self.until(lambda seen: any(wanted(int(n)) for n in re.findall(rb"example\.com/(\d+)\x1b", seen)), "the cell")
         self.seen = b""
 
+    def rest(self):
+        while select.select([self.link], [], [], 0.05)[0]:
+            known = len(self.seen)
+            self.until(lambda seen: len(seen) > known, "the output")
+
     def find_note(self, text):
         for row in range(1, 8):
             for column in range(2, 32):
                 self.type(f"\x1b[<35;{column};{row}M".encode())
-                while select.select([self.link], [], [], 0.05)[0]:
-                    known = len(self.seen)
-                    self.until(lambda seen: len(seen) > known, "the output")
+                self.rest()
+                if text not in self.seen:
+                    continue
+                self.type(b"\x1b[<35;59;19M")
+                self.rest()
+                self.seen = b""
+                self.type(f"\x1b[<35;{column};{row}M".encode())
+                self.rest()
                 if text in self.seen:
                     return row, column
         raise AssertionError("no footnote")
