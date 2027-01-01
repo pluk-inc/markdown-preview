@@ -251,6 +251,7 @@ final class PageView: UIScrollView {
         addInteraction(textInteraction)
         reloadInputViews()
         becomeFirstResponder()
+        for display in selectionDisplays { display.isActivated = true }
         changeSelection { caretDidMove() }
     }
 
@@ -297,7 +298,11 @@ final class PageView: UIScrollView {
     }
 
     private func updateSelectionDisplay() {
-        for case let display as UITextSelectionDisplayInteraction in interactions { display.setNeedsSelectionUpdate() }
+        for display in selectionDisplays { display.setNeedsSelectionUpdate() }
+    }
+
+    private var selectionDisplays: [UITextSelectionDisplayInteraction] {
+        interactions.compactMap { $0 as? UITextSelectionDisplayInteraction }
     }
 
     private func keepCaretInView() {
