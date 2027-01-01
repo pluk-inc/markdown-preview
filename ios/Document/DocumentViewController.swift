@@ -84,7 +84,7 @@ final class DocumentViewController: UIDocumentViewController {
         updateBar(animated: false)
     }
 
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         if !isNarrow { closeFormatPanel(animated: false) }
     }
