@@ -285,6 +285,7 @@ bool give_arrived(Layout *page, NSArray<NSString *> *addresses) {
     if (addresses.count == 0) return false;
     give_sizes(page->core, addresses);
     forget_links();
+    forget_marks();
     return settle(page, nil);
 }
 
@@ -369,7 +370,12 @@ static void draw_range(const Layout *page, CGContextRef cg, double from, double 
     for (long i = 0; i < boxes; i++) draw_task(tasks[i], page->look);
 }
 
-static double left_edge(const Layout *page, int width) { return floor((width / page->look.scale - page->column) / 2); }
+double left_edge(const Layout *page, int width) { return floor((width / page->look.scale - page->column) / 2); }
+
+void page_point(const Layout *page, int width, double *x, double *y) {
+    *x = *x / page->look.scale - left_edge(page, width);
+    *y = *y / page->look.scale - top_margin(page->look);
+}
 
 static long links_page = -1, links_count;
 static double links_top, links_end;
@@ -400,8 +406,7 @@ static bool load_links(const Layout *page, double y) {
 }
 
 NSString *link_at(const Layout *page, int width, double x, double y) {
-    x = x / page->look.scale - left_edge(page, width);
-    y = y / page->look.scale - top_margin(page->look);
+    page_point(page, width, &x, &y);
     if (x < 0 || x > page->column || !load_links(page, y)) return nil;
     for (long i = 0; i < links_count; i++) {
         mdcore_paper_link link = links[i];

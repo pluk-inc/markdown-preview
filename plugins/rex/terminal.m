@@ -11,7 +11,7 @@ int wake[2] = {-1, -1};
 volatile sig_atomic_t resized = 1, stopping;
 
 static int in_fd = STDIN_FILENO, out_fd = STDOUT_FILENO;
-static bool block, started;
+static bool block, started, pixels;
 static struct winsize block_size;
 static struct termios saved_mode;
 static NSMutableData *out, *frames;
@@ -34,6 +34,7 @@ NSArray *take(NSMutableArray *queue, NSUInteger most) {
     }
 }
 
+bool mouse_in_pixels(void) { return pixels; }
 bool in_block(void) { return block; }
 int input_fd(void) { return in_fd; }
 
@@ -136,7 +137,7 @@ void stop_screen(void) {
     started = false;
     if (block && stopping) { stop_painter(); return; }
     drop_strips();
-    emit(@"\x1b]22;\x1b\\\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l");
+    emit(@"\x1b]22;\x1b\\\x1b[?1016l\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l");
     flush_out();
     if (!block) tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_mode);
 }
@@ -154,7 +155,7 @@ void start_screen(Look *look) {
     atexit(stop_screen);
     struct sigaction action = {.sa_handler = on_signal};
     for (int i = 0; i < 4; i++) sigaction((int[]){SIGWINCH, SIGTERM, SIGHUP, SIGINT}[i], &action, NULL);
-    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b]11;?\x1b\\\x1b[c");
+    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b]11;?\x1b\\\x1b[?1016$p\x1b[c");
     flush_out();
     char reply[512] = {0};
     size_t used = 0;
@@ -163,9 +164,11 @@ void start_screen(Look *look) {
         ssize_t n = read_input(reply + used, sizeof reply - 1 - used);
         if (n < 0) break;
         used += (size_t)n;
-        char *device = strstr(reply, "\x1b[?");
-        if (device && strchr(device, 'c')) break;
+        char *last = strrchr(reply, '\x1b');
+        if (last && strncmp(last, "\x1b[?", 3) == 0 && reply[used - 1] == 'c') break;
     }
+    pixels = strstr(reply, "1016;1$y") || strstr(reply, "1016;2$y");
+    if (pixels) emit(@"\x1b[?1016h");
     unsigned r, g, b;
     char *color = strstr(reply, "rgb:");
     look->color = color && sscanf(color, "rgb:%4x/%4x/%4x", &r, &g, &b) == 3

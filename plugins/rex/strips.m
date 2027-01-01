@@ -29,22 +29,33 @@ long clamp_scroll(double value) { return (long)lround(fmax(0, fmin((double)MAX(0
 
 static int height_of(long strip) { return (int)MIN((long)STRIP, shown.px - strip * STRIP); }
 static uint32_t image_id(long strip, uint32_t of_age) { return ((of_age % 200 + 1) << 24) + (uint32_t)strip + 1; }
-static void memory_name(char name[32], long strip) { snprintf(name, 32, "/mdrex-%d-%x", getpid(), image_id(strip, age)); }
+static void memory_name(char name[32], uint32_t image) { snprintf(name, 32, "/mdrex-%d-%x", getpid(), image); }
 
-static bool draw_to_memory(long strip) {
-    int height = height_of(strip);
-    size_t size = (size_t)view.width * (size_t)height * 4;
+bool share_image(uint32_t image, int width, int height, void (^draw)(void *pixels)) {
+    size_t size = (size_t)width * (size_t)height * 4;
     char name[32];
-    memory_name(name, strip);
+    memory_name(name, image);
     shm_unlink(name);
     int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (fd < 0) return false;
     void *pixels = ftruncate(fd, (off_t)size) == 0 ? mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
     close(fd);
     if (pixels == MAP_FAILED) { shm_unlink(name); return false; }
-    draw_strip(&shown, pixels, view.width, height, strip * STRIP);
+    draw(pixels);
     munmap(pixels, size);
     return true;
+}
+
+void send_image(uint32_t image, int width, int height) {
+    char name[32];
+    memory_name(name, image);
+    NSString *encoded = [[NSData dataWithBytes:name length:strlen(name)] base64EncodedStringWithOptions:0];
+    emit(@"\x1b_Ga=t,q=2,f=32,t=s,s=%d,v=%d,S=%zu,i=%u;%@\x1b\\", width, height, (size_t)width * (size_t)height * 4, image, encoded);
+}
+
+static bool draw_to_memory(long strip) {
+    int height = height_of(strip);
+    return share_image(image_id(strip, age), view.width, height, ^(void *pixels) { draw_strip(&shown, pixels, view.width, height, strip * STRIP); });
 }
 
 static void request(long strip) {
@@ -67,12 +78,8 @@ long send_done(NSUInteger most) {
         if (!item[1].boolValue) continue;
         strips_ms += item[2].doubleValue;
         strips_drawn++;
-        char name[32];
-        memory_name(name, strip);
-        NSString *encoded = [[NSData dataWithBytes:name length:strlen(name)] base64EncodedStringWithOptions:0];
-        int height = height_of(strip);
         uint32_t image = image_id(strip, age);
-        emit(@"\x1b_Ga=t,q=2,f=32,t=s,s=%d,v=%d,S=%zu,i=%u;%@\x1b\\", view.width, height, (size_t)view.width * (size_t)height * 4, image, encoded);
+        send_image(image, view.width, height_of(strip));
         emit(@"\x1b[1;1H\x1b_Ga=p,q=2,C=1,z=-2,i=%u,p=2,x=0,y=0,w=1,h=1\x1b\\", image);
         [sent addIndex:(NSUInteger)strip];
     }
@@ -86,7 +93,7 @@ void stop_painter(void) {
     wait_painter();
     for (NSArray<NSNumber *> *item in take(done, NSUIntegerMax)) {
         char name[32];
-        memory_name(name, item[0].longValue);
+        memory_name(name, image_id(item[0].longValue, age));
         shm_unlink(name);
     }
     [queued removeAllIndexes];
@@ -144,6 +151,7 @@ void frame(long scroll, NSString *name) {
     }];
     delete_strips(far, age, @"d=I");
     [sent removeIndexes:far];
+    draw_marks(scroll);
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
     NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);

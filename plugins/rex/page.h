@@ -30,9 +30,12 @@ size_t flush_out(void);
 void start_screen(Look *look);
 void stop_screen(void);
 bool measure(View *view);
+bool mouse_in_pixels(void);
 
 double column_width(Look look, int width);
 double top_margin(Look look);
+double left_edge(const Layout *page, int width);
+void page_point(const Layout *page, int width, double *x, double *y);
 bool same_look(Look a, Look b);
 bool lay_out_page(Layout *page, bool (^stale)(void));
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y);
@@ -51,6 +54,8 @@ extern View view;
 extern double strips_ms;
 extern long strips_drawn;
 void start_strips(void);
+bool share_image(uint32_t image, int width, int height, void (^draw)(void *pixels));
+void send_image(uint32_t image, int width, int height);
 void stop_painter(void);
 void wait_painter(void);
 void drop_strips(void);
@@ -63,5 +68,10 @@ long clamp_scroll(double value);
 bool place_named(void *core, NSString *fragment, double *y);
 LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString **fragment);
 bool open_web(NSString *address);
+
+void forget_marks(void);
+void draw_marks(long scroll);
+void forget_layer(void);
+NSString *copy_selection(void);
 
 int run_plugin(void);
