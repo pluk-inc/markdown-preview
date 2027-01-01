@@ -9,7 +9,6 @@ final class FormatPanelModel {
 struct FormatPanel: View {
     let model: FormatPanelModel
     let page: PageView
-    let editLink: () -> Void
     let close: () -> Void
 
     @ScaledMetric(relativeTo: .body) private var rowHeight = 44
@@ -43,7 +42,7 @@ struct FormatPanel: View {
             styles
             CommandRow {
                 group([.bold, .italic, .strikethrough, .code], symbols: .monochrome)
-                group([.link(editLink), .table])
+                group([.link, .table])
             }
             CommandRow {
                 group([.bullets, .checklist, .numbers])
@@ -71,11 +70,9 @@ struct FormatPanel: View {
                         Button { choose(style.id) } label: {
                             Text(style.title)
                                 .font(style.font)
-                                .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                                 .padding(.horizontal, 16)
                                 .frame(height: rowHeight - 8)
-                                .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: .capsule)
-                                .contentShape(.capsule)
+                                .highlighted(isOn, off: .clear, in: .capsule)
                         }
                         .buttonStyle(.plain)
                         .disabled(model.state.isTask && style.id > 0)
@@ -93,12 +90,14 @@ struct FormatPanel: View {
     }
 
     private func choose(_ style: Int) {
-        if style == Self.codeBlock {
-            let block = model.state.isCode ? MDCORE_BLOCK_NONE : MDCORE_BLOCK_PLAIN
-            page.format { mdcore_format_block($0, Int32(block.rawValue), nil, 0) }
-        } else {
-            if model.state.isCode { page.format { mdcore_format_block($0, Int32(MDCORE_BLOCK_NONE.rawValue), nil, 0) } }
-            page.format { mdcore_format_heading($0, Int32(style)) }
+        let isCode = model.state.isCode
+        page.format { core in
+            var changed = false
+            if isCode || style == Self.codeBlock {
+                changed = mdcore_format_block(core, Int32((isCode ? MDCORE_BLOCK_NONE : MDCORE_BLOCK_PLAIN).rawValue), nil, 0)
+            }
+            if style != Self.codeBlock, mdcore_format_heading(core, Int32(style)) { changed = true }
+            return changed
         }
     }
 
@@ -110,11 +109,9 @@ struct FormatPanel: View {
                     Image(systemName: command.symbol)
                         .symbolRenderingMode(symbols)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity)
                         .frame(height: rowHeight)
-                        .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.tertiarySystemFill)))
-                        .contentShape(.rect)
+                        .highlighted(isOn, off: Color(.tertiarySystemFill), in: .rect)
                 }
                 .buttonStyle(.plain)
                 .disabled(!command.isEnabled(model.state))
@@ -124,6 +121,14 @@ struct FormatPanel: View {
         }
         .clipShape(.capsule)
         .layoutValue(key: CommandCount.self, value: commands.count)
+    }
+}
+
+private extension View {
+    func highlighted(_ isOn: Bool, off: Color, in shape: some Shape) -> some View {
+        foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(off), in: shape)
+            .contentShape(shape)
     }
 }
 

@@ -51,6 +51,8 @@ final class PageView: UIScrollView {
     var sourceDidChange: (() -> Void)?
     var linkTapped: ((String) -> Void)?
     var pictureTapped: ((_ file: URL, _ isCopy: Bool) -> Void)?
+    var editLink: (() -> Void)?
+    var willFind: ((@escaping () -> Void) -> Void)?
     var noteTapped: ((String, CGRect) -> Void)?
     var noteReturns: [Int: CGFloat] = [:]
     private(set) lazy var coreUndoManager = {
@@ -244,7 +246,7 @@ final class PageView: UIScrollView {
     var panelHeight: CGFloat = 0 {
         didSet {
             guard panelHeight != oldValue else { return }
-            reloadInputViews()
+            if isEditing { reloadInputViews() }
             updatePageArea()
             if isEditing { keepCaretInView() }
         }
@@ -349,7 +351,7 @@ final class PageView: UIScrollView {
         setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
 
-    private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight, panelHeight) }
+    private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight, panelHeight > 0 ? panelHeight + safeAreaInsets.bottom : 0) }
 
     @objc private func keyboardWillChange(_ notification: Notification) {
         guard let window, let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }

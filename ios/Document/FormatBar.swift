@@ -6,9 +6,9 @@ final class FormatBar: UIView {
     private let glass = UIVisualEffectView(effect: FormatBar.glassEffect)
     private let scroll = UIScrollView()
     private let row = UIStackView()
+    private var state: mdcore_formatting?
     private var commands: [(button: UIButton, command: FormatCommand)] = []
 
-    var editLink: (() -> Void)?
     var showFormats: ((UIView) -> Void)?
 
     private static let height: CGFloat = 48
@@ -64,8 +64,9 @@ final class FormatBar: UIView {
         scroll.contentOffset.x = isMirrored ? content - start - width : start
     }
 
-    func update() {
-        guard let state = page?.formatting else { return }
+    func update(_ state: mdcore_formatting) {
+        guard state != self.state else { return }
+        self.state = state
         for (button, command) in commands {
             button.isSelected = command.isOn(state)
             button.isEnabled = command.isEnabled(state)
@@ -75,8 +76,7 @@ final class FormatBar: UIView {
     private func addButtons() {
         let formats = button(String(localized: "Format"), "textformat.alt")
         formats.addAction(UIAction { [weak self, unowned formats] _ in self?.showFormats?(formats) }, for: .primaryActionTriggered)
-        let link = FormatCommand.link { [weak self] in self?.editLink?() }
-        for command in [.checklist, .table, link, .bold, .italic, .strikethrough, .code, .bullets, .numbers, .outdent, .indent] { add(command) }
+        for command in [FormatCommand.checklist, .table, .link, .bold, .italic, .strikethrough, .code, .bullets, .numbers, .outdent, .indent] { add(command) }
     }
 
     private func add(_ command: FormatCommand) {

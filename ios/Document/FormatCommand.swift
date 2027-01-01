@@ -25,9 +25,7 @@ struct FormatCommand {
         $0.format { mdcore_format_quote($0) }
     }
 
-    static func link(_ edit: @escaping () -> Void) -> FormatCommand {
-        FormatCommand(title: String(localized: "Link"), symbol: "link", isOn: \.link) { _ in edit() }
-    }
+    static let link = FormatCommand(title: String(localized: "Link"), symbol: "link", isOn: \.link) { $0.editLink?() }
 
     private static func style(_ title: String, _ symbol: String, _ format: mdcore_format) -> FormatCommand {
         FormatCommand(title: title, symbol: symbol, isOn: { $0.formats & 1 << format.rawValue != 0 }) {
@@ -41,7 +39,11 @@ struct FormatCommand {
     }
 }
 
-extension mdcore_formatting {
+extension mdcore_formatting: @retroactive Equatable {
+    public static func == (a: Self, b: Self) -> Bool {
+        (a.formats, a.heading, a.list, a.quote, a.link, a.block) == (b.formats, b.heading, b.list, b.quote, b.link, b.block)
+    }
+
     var isCode: Bool { block == Int32(MDCORE_BLOCK_PLAIN.rawValue) || block == Int32(MDCORE_BLOCK_FENCED.rawValue) }
     var isText: Bool { !isCode && block != Int32(MDCORE_BLOCK_TABLE.rawValue) }
     var isTask: Bool { list == Int32(MDCORE_LIST_TASK.rawValue) }

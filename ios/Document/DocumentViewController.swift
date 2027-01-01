@@ -73,7 +73,8 @@ final class DocumentViewController: UIDocumentViewController {
         }
         pageView.pictures.didMissFiles = { [weak self] in self?.missedFiles += $0; self?.offerFolder() }
         pageView.noteTapped = { [weak self] in self?.showNote($0, at: $1) }
-        formatBar.editLink = { [weak self] in self?.editLink() }
+        pageView.willFind = { [weak self] in self?.closeFormatPanel(then: $0) }
+        pageView.editLink = { [weak self] in self?.editLink() }
         formatBar.showFormats = { [weak self] in self?.showFormatPanel(from: $0) }
         NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -91,7 +92,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        if pageView.panelHeight == 0 { closeFormatPanel(animated: false) }
+        if !isNarrow { closeFormatPanel(animated: false) }
     }
 
     @objc private func willEnterForeground() { (document as? MarkdownDocument)?.readOutsideChange() }
@@ -142,10 +143,9 @@ final class DocumentViewController: UIDocumentViewController {
     override func setEditing(_ editing: Bool, animated: Bool) {
         let wasEditing = isEditing
         super.setEditing(editing, animated: animated)
-        if !editing { closeFormatPanel(animated: animated) }
         updateBar(animated: animated)
         if wasEditing, !editing, isOpen { Task { if await savesDocument() { updateBar(animated: false) } } }
-        if editing { pageView.beginEditing() } else { pageView.endEditing(); offerFolder() }
+        if editing { pageView.beginEditing() } else { pageView.endEditing(); closeFormatPanel(animated: animated) { [weak self] in self?.offerFolder() } }
     }
 
     private var isOpen: Bool { document.map { !$0.documentState.contains(.closed) } ?? false }
@@ -226,8 +226,9 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func updateEditingItems() {
         guard isEditing else { return }
-        formatBar.update()
-        if formatPanel != nil { formatModel.state = pageView.formatting }
+        let formatting = pageView.formatting
+        formatBar.update(formatting)
+        if formatPanel != nil, formatModel.state != formatting { formatModel.state = formatting }
         let isHidden = !pageView.coreUndoManager.canUndo
         if undoItem.isHidden != isHidden { undoItem.isHidden = isHidden }
     }
@@ -276,7 +277,7 @@ final class DocumentViewController: UIDocumentViewController {
         action(String(localized: "Undo"), "arrow.uturn.backward", isEnabled: isEnabled) { page, _ in page.pageView.undo() }
     }
 
-    private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.closeFormatPanel { page.pageView.find(nil) } } }
+    private func findAction() -> UIAction { action(String(localized: "Search"), "magnifyingglass") { page, _ in page.pageView.find(nil) } }
 
     private func withSavedFile(_ act: @escaping (URL) async -> Void) {
         guard let document else { return }
@@ -326,7 +327,7 @@ final class DocumentViewController: UIDocumentViewController {
 
     private func top(of controller: UIViewController) -> UIViewController {
         var top = controller
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        while let next = top.presentedViewController, !next.isBeingDismissed, next !== formatPanel { top = next }
         return top
     }
 
@@ -450,10 +451,10 @@ final class DocumentViewController: UIDocumentViewController {
         guard presentedViewController == nil else { return }
         formatModel.state = pageView.formatting
         let panel = UIHostingController(rootView: FormatPanel(
-            model: formatModel, page: pageView, editLink: { [weak self] in self?.editLink() }, close: { [weak self] in self?.closeFormatPanel() }))
+            model: formatModel, page: pageView, close: { [weak self] in self?.closeFormatPanel() }))
         panel.modalPresentationStyle = .popover
         panel.safeAreaRegions = .container
-        let width = traitCollection.horizontalSizeClass == .compact ? view.bounds.width : 400
+        let width = isNarrow ? view.bounds.width : 400
         let height = panel.sizeThatFits(in: CGSize(width: width, height: 0)).height
         panel.preferredContentSize = CGSize(width: width, height: height)
         let popover = panel.popoverPresentationController
@@ -467,15 +468,21 @@ final class DocumentViewController: UIDocumentViewController {
         sheet?.largestUndimmedDetentIdentifier = detent.identifier
         sheet?.prefersEdgeAttachedInCompactHeight = true
         formatPanel = panel
-        if traitCollection.horizontalSizeClass == .compact { pageView.panelHeight = height + view.safeAreaInsets.bottom }
+        if isNarrow { pageView.panelHeight = height }
         super.present(panel, animated: true)
     }
 
     private func closeFormatPanel(animated: Bool = true, then didClose: (() -> Void)? = nil) {
         guard let panel = formatPanel else { didClose?(); return }
-        formatPanel = nil
         pageView.panelHeight = 0
-        panel.dismiss(animated: animated, completion: didClose)
+        if panel.isBeingDismissed, let transition = panel.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in didClose?() }
+        } else {
+            panel.dismiss(animated: animated) { [weak self] in
+                self?.formatPanel = nil
+                didClose?()
+            }
+        }
     }
 
     override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
@@ -578,7 +585,7 @@ extension DocumentViewController: QLPreviewControllerDataSource, QLPreviewContro
 
 extension DocumentViewController: UIPopoverPresentationControllerDelegate {
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
-        controller.presentedViewController === formatPanel && traitCollection.horizontalSizeClass == .compact ? .pageSheet : .none
+        controller.presentedViewController === formatPanel && isNarrow ? .pageSheet : .none
     }
 
     func presentationControllerDidDismiss(_ controller: UIPresentationController) {

@@ -83,7 +83,7 @@ data, needs an entry, or the upload is refused.
   sheet in place of the keyboard on an iPhone, a popover at the button on an iPad. The
   page keeps the focus, so the caret and the selection stay; `panelHeight` takes the
   keyboard away and is the room that the sheet covers. `present` closes the panel
-  first, because a controller shows only one other. Markdown has no underline and no
+  first, because a controller shows only one other, and so does Find (`willFind`). Markdown has no underline and no
   color, so Code, Link and Table are in their place. The content is fixed to the top,
   because the safe area of a sheet changes after it opens and moved it. The grays are
   system fills as `Color(...)`: `.fill` is darker on the glass than in Notes.

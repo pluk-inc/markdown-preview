@@ -63,7 +63,11 @@ extension PageView: UIFindInteractionDelegate {
         if hasDocument { becomeFirstResponder() }
     }
 
-    override func find(_ sender: Any?) { finder.presentFindNavigator(showingReplace: false) }
+    override func find(_ sender: Any?) {
+        let show = { [finder] in finder.presentFindNavigator(showingReplace: false) }
+        if let willFind { willFind(show) } else { show() }
+    }
+
     override func findNext(_ sender: Any?) { finder.findNext() }
     override func findPrevious(_ sender: Any?) { finder.findPrevious() }
 
