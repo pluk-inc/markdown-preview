@@ -34,6 +34,8 @@ static bool tried;
 
 static bool large(void) { return source.length > LARGE; }
 static bool partial(void) { return part < source.length; }
+static double clamp_zoom(double zoom) { return fmax(0.5, fmin(3, zoom)); }
+
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
@@ -739,7 +741,7 @@ static bool take_keys(void) {
             if (*c == 0x7f) go_back();
             if (*c == 'y' || *c == 'c') copy_text();
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
-            if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }
+            if (zoom > 0) { look.zoom = clamp_zoom(zoom); resized = 1; }
             used = 1;
         }
         target = clamp_scroll(target);
@@ -764,7 +766,7 @@ static void find_saved_place(void) {
     if (place.count != 4 || ![place[0] isEqual:path]) return;
     sought_at = [place[1] doubleValue];
     sought_px = [place[2] doubleValue];
-    look.zoom = fmax(0.5, fmin(3, [place[3] doubleValue]));
+    look.zoom = clamp_zoom([place[3] doubleValue]);
 }
 
 static void run(void) {
@@ -917,7 +919,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--width") && more) width = MAX(64, atoi(argv[++i]));
             else if (!strcmp(argv[i], "--height") && more) height = atoi(argv[++i]);
             else if (!strcmp(argv[i], "--y") && more) y = atol(argv[++i]);
-            else if (!strcmp(argv[i], "--zoom") && more) look.zoom = fmax(0.5, fmin(3, atof(argv[++i])));
+            else if (!strcmp(argv[i], "--zoom") && more) look.zoom = clamp_zoom(atof(argv[++i]));
             else if (!strcmp(argv[i], "--scale") && more) look.scale = fmax(1, fmin(4, atof(argv[++i])));
             else if (!strcmp(argv[i], "--dark")) look.theme.color = (Rgb){0.12, 0.12, 0.12};
             else path = [[NSURL fileURLWithFileSystemRepresentation:argv[i] isDirectory:NO relativeToURL:nil] path];
