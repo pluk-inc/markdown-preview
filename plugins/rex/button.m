@@ -68,23 +68,29 @@ void forget_button(void) {
     placed = false;
 }
 
-static void draw_face(void *pixels, int size, NSString *symbol, bool lit, Look look) {
-    CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)size, (size_t)size, 8, (size_t)size * 4, NSColorSpace.sRGBColorSpace.CGColorSpace,
+void paint_clear(void *pixels, int width, int height, double scale, void (^draw)(void)) {
+    CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, NSColorSpace.sRGBColorSpace.CGColorSpace,
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
-    CGContextScaleCTM(cg, size / SIZE, size / SIZE);
+    CGContextTranslateCTM(cg, 0, height);
+    CGContextScaleCTM(cg, scale, -scale);
     NSGraphicsContext *before = NSGraphicsContext.currentContext;
-    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:NO];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:YES];
+    draw();
+    NSGraphicsContext.currentContext = before;
+    CGContextRelease(cg);
+    vImage_Buffer all = {pixels, (vImagePixelCount)height, (vImagePixelCount)width, (size_t)width * 4};
+    vImageUnpremultiplyData_RGBA8888(&all, &all, kvImageNoFlags);
+}
+
+static void draw_face(NSString *symbol, bool lit, Look look) {
     [system_color(shade(look, lit ? 0.16 : 0.09)) set];
     [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(0, 0, SIZE, SIZE) xRadius:7 yRadius:7] fill];
     NSImageSymbolConfiguration *style = [[NSImageSymbolConfiguration configurationWithPointSize:13 weight:NSFontWeightMedium]
         configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[system_color(shade(look, lit ? 0.95 : 0.7))]]];
     NSImage *image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] imageWithSymbolConfiguration:style];
     NSSize part = image.size;
-    [image drawInRect:NSMakeRect((SIZE - part.width) / 2, (SIZE - part.height) / 2, part.width, part.height)];
-    NSGraphicsContext.currentContext = before;
-    CGContextRelease(cg);
-    vImage_Buffer all = {pixels, (vImagePixelCount)size, (vImagePixelCount)size, (size_t)size * 4};
-    vImageUnpremultiplyData_RGBA8888(&all, &all, kvImageNoFlags);
+    [image drawInRect:NSMakeRect((SIZE - part.width) / 2, (SIZE - part.height) / 2, part.width, part.height) fromRect:NSZeroRect
+            operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
 }
 
 void prepare_button(void) {
@@ -92,7 +98,7 @@ void prepare_button(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         int size = (int)SIZE;
         NSMutableData *pixels = [NSMutableData dataWithLength:(NSUInteger)(size * size * 4)];
-        draw_face(pixels.mutableBytes, size, @"square.on.square", false, look);
+        paint_clear(pixels.mutableBytes, size, size, 1, ^{ draw_face(@"square.on.square", false, look); });
     });
 }
 
@@ -102,7 +108,7 @@ static bool send_button(int size) {
     mdcore_color text = shade(shown.look, 1), page = shade(shown.look, 0);
     NSString *wanted = [NSString stringWithFormat:@"%@ %d %d %d.%d.%d %d.%d.%d", symbol, lit, size, text.r, text.g, text.b, page.r, page.g, page.b];
     if ([sent isEqual:wanted]) return true;
-    if (!share_image(IMAGE, size, size, ^(void *pixels) { draw_face(pixels, size, symbol, lit, shown.look); })) return false;
+    if (!share_image(IMAGE, size, size, ^(void *pixels) { paint_clear(pixels, size, size, size / SIZE, ^{ draw_face(symbol, lit, shown.look); }); })) return false;
     send_image(IMAGE, size, size);
     sent = wanted;
     return true;

@@ -5,7 +5,7 @@ typedef struct { double r, g, b; } Rgb;
 typedef struct { Rgb color, text, palette[7]; unsigned entries; bool dark; } Theme;
 typedef struct { Theme theme; double zoom, scale; } Look;
 typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
-typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_FIGURE, HIT_COPY, HIT_NOTE, HIT_NOTE_TEXT, HIT_FOLD, HIT_TASK } HitKind;
+typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_FIGURE, HIT_COPY, HIT_NOTE, HIT_NOTE_TEXT, HIT_FOLD, HIT_TASK, HIT_HEADING } HitKind;
 typedef struct { HitKind kind; NSString *text; long block; } Hit;
 typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct { mdcore_scrolling_code place; bool tiled; } Wide;
@@ -125,7 +125,18 @@ void forget_wide(void);
 void take_sides(void);
 
 enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 8 };
+void paint_clear(void *pixels, int width, int height, double scale, void (^draw)(void));
 void draw_boxes(uint32_t image, mdcore_color color, const mdcore_rect *boxes, long count, long scroll);
+
+bool outline_open(void);
+bool open_outline(double top);
+void close_outline(void);
+long outline_count(void);
+long outline_move(long step);
+void outline_scroll(long step);
+bool over_outline(double x, double y, long *row);
+void draw_outline(void);
+void forget_outline(void);
 
 bool find_open(void);
 void open_find(void);

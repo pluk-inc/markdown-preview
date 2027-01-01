@@ -373,6 +373,17 @@ def main():
         page.type(b"\x7f")
         page.status(rb"\x1b[^H]*H0%")
 
+        rex.show(write(folder, "outline.md", "".join(f"# Part {n}\n\n" + "a paragraph\n\n" * 30 for n in range(4))))
+        page.status(rb" outline\.md\x1b[^H]*H0%")
+        page.type(b"o\x1b[B\x1b[B")
+        page.status(rb" outline\.md\x1b[^H]*H5[0-9]%")
+        page.type(b"\x1b")
+        page.status(rb" outline\.md\x1b[^H]*H0%")
+        page.type(b"oj\r")
+        page.status(rb" outline\.md\x1b[^H]*H2[0-9]%")
+        page.type(b"\x7f")
+        page.status(rb" outline\.md\x1b[^H]*H0%")
+
         tasks = "".join(f"- [ ] task {n}\n" for n in range(12))
         rex.show(write(folder, "tasks.md", tasks))
         page.status(rb" tasks\.md\x1b")
