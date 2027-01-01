@@ -308,7 +308,10 @@ static void take_layouts(void) {
 
 static void take_pictures(void) {
     NSArray<NSString *> *addresses = take_arrived(large() ? INFINITY : 150);
-    if (addresses.count == 0) return;
+    if (addresses.count == 0) {
+        if (!working() && !downloading()) forget_place();
+        return;
+    }
     if (working()) [late addObjectsFromArray:addresses];
     change_page(^{ give_arrived(&shown, addresses); });
 }
