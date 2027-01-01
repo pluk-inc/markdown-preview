@@ -259,7 +259,7 @@ void forget_files(void) {
 void forget_drawn(void) { [drawn removeAllObjects]; }
 
 bool downloading(void) {
-    @synchronized(pictures) { return pending > 0; }
+    @synchronized(pictures) { return pending > 0 || arrived.count > 0; }
 }
 
 NSArray<NSString *> *take_arrived(double patience) {

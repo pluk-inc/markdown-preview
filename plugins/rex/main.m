@@ -273,7 +273,7 @@ static void take_place(void) {
     if (!sought && sought_at < 0) return;
     if (find_place(&target)) at = target;
     else if (!working()) miss(sought);
-    if (!working()) forget_place();
+    if (!working() && !downloading()) forget_place();
 }
 
 static void change_page(void (^change)(void)) {
@@ -521,6 +521,7 @@ static void press(void) {
     pressed_y = mouse_y;
     tell_sides();
     look_surely();
+    forget_place();
     pressed = below;
     dragging = true;
     touch_text(0);
