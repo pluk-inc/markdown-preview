@@ -2753,4 +2753,5 @@ not rewrite the history.
   gap below it that grew with its body (`layout.shows_empties`).
 - **2027-01-01** — A heading after an empty line has half of its text size more
   above it (`layout.space_above`), so it is nearer to the text that it heads.
+  A heading in a list item keeps the spacing of the list.
   Xcode's Markdown editor has the same rule.

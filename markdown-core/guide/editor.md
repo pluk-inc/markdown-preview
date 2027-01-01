@@ -286,7 +286,8 @@ The order of the next steps, from the review of the second step:
     (`layout.space_above`), but for a heading, which has half of its
     text size more (2027-01-01, the rule of Xcode's Markdown editor):
     with a line above and a line below, it was in the middle between two
-    texts and not nearer to its own; only blocks with no empty line between keep
+    texts and not nearer to its own. Not for a heading in a list item,
+    which keeps the spacing of the list; only blocks with no empty line between keep
     the space between two blocks. So the space above a block is of the
     block before it, and a change that gives that block empty lines or
     takes all of them away lays out the next block again

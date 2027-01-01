@@ -176,7 +176,8 @@ static long ink_top(PDFPage *page) {
 }
 
 // The full sample as a PDF: the pages have the size of the paper, and
-// PDFKit finds the text of the document in them, inside the margins.
+// PDFKit finds the text of the document in them, inside the margins (at
+// the top, the ink: its box of a formula is taller than the formula).
 static void test_full_sample_pdf(NSString *samples) {
     NSString *path = [samples stringByAppendingPathComponent:@"full.md"];
     NSString *markdown = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
@@ -192,7 +193,7 @@ static void test_full_sample_pdf(NSString *samples) {
         NSString *string = page.string ?: @"";
         [all appendString:string];
         [all appendString:@" "];
-        // The text is inside the margins.
+        // The text, and at the top the ink, is inside the margins.
         if (string.length > 0) {
             NSRect used = [[page selectionForRange:NSMakeRange(0, string.length)] boundsForPage:page];
             EXPECT(NSMinX(used) >= 54 - 1 && NSMaxX(used) <= 612 - 54 + 1, "page %lu: text from x %f to %f", (unsigned long)i, NSMinX(used), NSMaxX(used));
