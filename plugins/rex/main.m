@@ -4,12 +4,13 @@
 #include <stdatomic.h>
 #include <sys/stat.h>
 
-static const NSUInteger LARGE = 1 << 20, FIRST_PART = 256 << 10;
+static const NSUInteger LARGE = 256 << 10, FIRST_PART = 64 << 10;
 
 static NSString *path;
 static NSData *source;
 static Look look = {.theme = {.color = {1, 1, 1}, .text = {-1, 0, 0}}, .zoom = 1};
-static bool partial, dirty = true;
+static bool dirty = true;
+static size_t part;
 static double at, target;
 static long text;
 static atomic_long wanted;
@@ -30,6 +31,7 @@ static NSMutableArray<NSArray *> *history;
 static bool tried;
 
 static bool large(void) { return source.length > LARGE; }
+static bool partial(void) { return part < source.length; }
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
@@ -61,28 +63,34 @@ static void watch(void) {
 
 static void set_text(const void *bytes, NSUInteger length) { mdcore_set_markdown(shown.core, bytes ?: "", (long)length); }
 
+static size_t part_of(NSData *text, size_t size) {
+    if (text.length <= LARGE || size >= text.length / 2) return text.length;
+    const char *bytes = text.bytes;
+    size_t length = size;
+    while (length < 2 * size && !(bytes[length - 1] == '\n' && bytes[length] == '\n')) length++;
+    for (int i = 0; i < 3 && length + 3 > 2 * size && (bytes[length] & 0xc0) == 0x80; i++) length--;
+    return length;
+}
+
 static bool load_text(bool keep) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) return false;
-    bool stays = keep && !partial && large() && data.length > LARGE;
+    bool stays = keep && part > LARGE && data.length > LARGE, all = !partial();
     source = data;
     text++;
-    if (stays) return true;
-    NSUInteger length = data.length;
-    partial = large();
-    if (partial) {
-        const char *bytes = data.bytes;
-        for (length = FIRST_PART; length < 2 * FIRST_PART && !(bytes[length - 1] == '\n' && bytes[length] == '\n');) length++;
-        for (int i = 0; i < 3 && length + 3 > 2 * FIRST_PART && (bytes[length] & 0xc0) == 0x80; i++) length--;
+    if (stays) {
+        part = all ? data.length : part_of(data, part);
+        return true;
     }
-    set_text(data.bytes, length);
+    part = part_of(data, FIRST_PART);
+    set_text(data.bytes, part);
     return true;
 }
 
 static void show_message(const char *message) {
     source = [NSData data];
     text++;
-    partial = false;
+    part = 0;
     set_text(message, strlen(message));
 }
 
@@ -109,10 +117,12 @@ static void adopt(Layout made) {
     if (old != made.core) dispatch_async(worker, ^{ mdcore_destroy(old); });
 }
 
-static void start_job(Layout made) {
+static void start_job(Layout made, size_t shows) {
+    bool next = shows > made.shows;
+    made.shows = shows;
     made.number = ++wanted;
     NSData *bytes = source;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, partial ? 0 : 200 * NSEC_PER_MSEC), worker, ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, next ? 0 : 200 * NSEC_PER_MSEC), worker, ^{
         bool (^stale)(void) = ^bool { return made.number != wanted; };
         if (stale()) return;
         @autoreleasepool {
@@ -120,7 +130,7 @@ static void start_job(Layout made) {
             page.wide = NULL;
             page.wide_count = 0;
             page.core = mdcore_create(NULL);
-            mdcore_set_markdown(page.core, bytes.bytes, (long)bytes.length);
+            mdcore_set_markdown(page.core, bytes.bytes, (long)shows);
             if (lay_out_page(&page, stale)) post(laid, [NSValue valueWithBytes:&page objCType:@encode(Layout)]);
             else {
                 free(page.wide);
@@ -130,22 +140,26 @@ static void start_job(Layout made) {
     });
 }
 
+static void lay_out_more(void) {
+    if (partial()) start_job(shown, part_of(source, part * 8));
+}
+
 static void lay_out(void) {
-    Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text};
-    if (!partial && shown.text == text && shown.column == made.column && same_look(shown.look, look)) {
+    Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text, .shows = part};
+    if (!partial() && shown.text == text && shown.column == made.column && same_look(shown.look, look)) {
         shown.number = ++wanted;
         return;
     }
-    if (large() && !partial) { start_job(made); return; }
+    if (part > LARGE) { start_job(made, part); return; }
     made.number = ++wanted;
     lay_out_page(&made, nil);
     adopt(made);
-    if (partial) start_job(made);
+    lay_out_more();
 }
 
 static void lay_out_all(void) {
-    partial = false;
-    set_text(source.bytes, source.length);
+    part = source.length;
+    set_text(source.bytes, part);
     Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text, .number = ++wanted};
     lay_out_page(&made, nil);
     adopt(made);
@@ -223,9 +237,10 @@ static void take_layouts(void) {
         }
         change_page(^{
             adopt(made);
-            partial = false;
+            part = made.shows;
             give_arrived(&shown, late);
-            [late removeAllObjects];
+            if (!partial()) [late removeAllObjects];
+            lay_out_more();
         });
     }
 }
@@ -261,7 +276,6 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     use_folder(path.stringByDeletingLastPathComponent);
     watch();
     version = changed_at();
-    partial = false;
     if (!load_text(false)) show_message("This file cannot be read.");
     mdcore_forget_images(shown.core);
     restart_movies();
@@ -582,6 +596,7 @@ static bool take_keys(void) {
             if (strncmp(c, moves[i].keys, strlen(moves[i].keys)) != 0) continue;
             used = strlen(moves[i].keys);
             target += moves[i].lines * view.cell_h + moves[i].pages * view.height * 0.9;
+            if (moves[i].pages > 1 && working()) sought_at = INFINITY;
         }
         if (!used) {
             if (sequence) {

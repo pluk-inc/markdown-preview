@@ -16,6 +16,7 @@ typedef struct {
     Look look;
     double column, ms;
     long pages, px, text, number;
+    size_t shows;
 } Layout;
 
 double now_ms(void);
