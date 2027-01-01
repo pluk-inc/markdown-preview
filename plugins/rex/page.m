@@ -432,7 +432,7 @@ NSString *picture_file(NSString *address) {
     }
     NSString *type = picture->file ? [UTType typeWithIdentifier:(__bridge NSString *)CGImageSourceGetType(picture->file)].preferredFilenameExtension : @"svg";
     NSString *name = [NSURL URLWithString:address].path.lastPathComponent.stringByDeletingPathExtension;
-    NSString *place = [web_folder stringByAppendingPathComponent:[NSString stringWithFormat:@"%lx", (unsigned long)address.hash]];
+    NSString *place = [web_folder stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     [NSFileManager.defaultManager createDirectoryAtPath:place withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
     NSString *file = [place stringByAppendingPathComponent:[name.length > 1 ? name : @"picture" stringByAppendingPathExtension:type ?: @"png"]];
     if ([picture->data writeToFile:file atomically:YES]) picture->copy = file;
