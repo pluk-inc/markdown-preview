@@ -470,13 +470,13 @@ static void show_heading(long step) {
 
 static void choose_heading(long heading) {
     double y;
-    long height = shown.px;
+    Spot from = spot_at(outline_from);
     bool there = mdcore_heading_top(shown.core, heading, &y);
     end_outline();
     if (follow_folds()) there = mdcore_heading_top(shown.core, heading, &y);
     if (!there) return;
     double place = scroll_to(y);
-    [history addObject:@[path, @(way_back(outline_from, place, height))]];
+    [history addObject:@[path, @(place_of(from))]];
     glide(place);
 }
 
