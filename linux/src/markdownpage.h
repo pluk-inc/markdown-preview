@@ -70,6 +70,7 @@ public:
     bool sharesFrames() const { return m_shares; }
 
     Q_INVOKABLE void open(const QByteArray &markdown, const QString &folder, const QString &fragment = {});
+    void setReleaseNotes(bool on) { m_releaseNotes = on; }
     Q_INVOKABLE void reload(const QByteArray &markdown);
     Q_INVOKABLE void advance(qreal seconds);
     Q_INVOKABLE void jumpTo(qreal y);
@@ -317,7 +318,7 @@ private:
     QPointer<Fonts> m_fonts;
     QByteArray m_markdown;
     QString m_folder, m_fragment;
-    bool m_hasDocument = false, m_starting = false, m_shares = false, m_rests = false;
+    bool m_releaseNotes = false, m_hasDocument = false, m_starting = false, m_shares = false, m_rests = false;
     bool m_staleStyle = true;
     Place m_fitted;
     quint64 m_shown = 0;

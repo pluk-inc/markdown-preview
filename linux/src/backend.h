@@ -11,6 +11,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString name READ name NOTIFY pathChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool editable READ editable NOTIFY pathChanged)
+    Q_PROPERTY(bool holdsNotes READ holdsNotes NOTIFY pathChanged)
     Q_PROPERTY(bool unsaved READ unsaved NOTIFY stateChanged)
     Q_PROPERTY(bool changedOnDisk READ changedOnDisk NOTIFY stateChanged)
     Q_PROPERTY(bool leaving READ leaving NOTIFY stateChanged)
@@ -22,7 +23,8 @@ public:
     QString name() const;
     QString error() const { return m_error; }
 
-    bool editable() const { return m_editable; }
+    bool editable() const { return m_editable && !m_holdsNotes; }
+    bool holdsNotes() const { return m_holdsNotes; }
     bool unsaved() const { return m_unsaved; }
     bool changedOnDisk() const { return m_changedOnDisk; }
     bool leaving() const { return m_leaving; }
@@ -62,7 +64,7 @@ private:
 
     QString m_path, m_error;
     QByteArray m_text;
-    bool m_editable = false;
+    bool m_editable = false, m_holdsNotes = false;
     bool m_unsaved = false, m_changedOnDisk = false, m_leaving = false;
     QString m_nextPath, m_nextFragment;
     QFileSystemWatcher m_watcher;

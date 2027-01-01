@@ -346,6 +346,14 @@ snap and the Arch package belong to their package manager, so there it is off
 - The icon of its close button shows only when it is inside the capsule (`drawn`).
   The software renderer of Qt does not clip a `Shape`, so the icon left marks
   beside the capsule while the width grew.
+- The first start of a newer version says "Updated to X" with "What's New"
+  (`version` in `update.conf` is the version that ran before). Nothing is loaded
+  before that click. `ReleaseNotes` then writes the notes of every version since
+  the one before in the cache folder, and a tab shows them, read-only, with the
+  changelog layout of the core (`mdcore_set_release_notes`). It writes the same
+  Markdown as the Mac app (`ReleaseNotesFormatter.swift`), without the pictures of
+  the authors: those need one more request for each pull request. With no network,
+  the page of the releases opens in the browser.
 - The `.desktop` file and the icon that `install.sh` wrote are not updated.
 - The choice and the day of the last check are in `markdown-preview/update.conf`
   in the config folder. The lock of the updater is `update.conf.busy`, because

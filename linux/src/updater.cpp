@@ -1,5 +1,6 @@
 #include "updater.h"
 
+#include "releasenotes.h"
 #include "webrequest.h"
 
 #include <QCoreApplication>
@@ -26,7 +27,7 @@ namespace {
 using namespace std::chrono_literals;
 
 constexpr qint64 day = 24 * 60 * 60, largest = 512 << 20;
-const QString part = QStringLiteral("part"), tagStart = QStringLiteral("linux-v");
+const QString part = QStringLiteral("part");
 
 QString runningProgram() { return QFile::symLinkTarget("/proc/self/exe"); }
 
@@ -120,6 +121,15 @@ void Updater::end(const QString &state) {
 void Updater::start() {
     if (!available())
         return;
+    QSettings settings(m_file, QSettings::IniFormat);
+    const QVersionNumber now = QVersionNumber::fromString(APP_VERSION), before = QVersionNumber::fromString(settings.value("version").toString());
+    if (before < now)
+        settings.setValue("version", now.toString());
+    if (!before.isNull() && before < now)
+        QTimer::singleShot(800ms, this, [this, before] {
+            m_before = before;
+            emit stateChanged();
+        });
     m_hourly.start();
     QTimer::singleShot(5s, this, [this] { check(false); });
 }
@@ -164,7 +174,12 @@ void Updater::check(bool asked) {
     m_offer.reset();
     m_asked = asked;
     setState("checking");
-    WebRequest::withCertificates(this, [this] { ask(); });
+    ask([this](const QJsonDocument &releases) {
+        if (releases.isArray())
+            answered(releases.array());
+        else
+            end("failed");
+    });
 }
 
 void Updater::download() {
@@ -179,7 +194,29 @@ void Updater::download() {
         download(offer);
 }
 
+void Updater::readNotes() {
+    const QVersionNumber before = std::exchange(m_before, {});
+    emit stateChanged();
+    if (before.isNull())
+        return;
+    ask([this, before](const QJsonDocument &releases) {
+        const QString path = ReleaseNotes::write(releases.array(), before, QVersionNumber::fromString(APP_VERSION));
+        emit notesRead(path.isEmpty() ? QUrl(ReleaseNotes::address()) : QUrl::fromLocalFile(path));
+    });
+}
+
+QString Updater::state() const {
+    if (m_asked || (m_state == "ready" && !m_closed))
+        return m_state;
+    return m_before.isNull() ? QString() : QStringLiteral("updated");
+}
+
 void Updater::close() {
+    if (state() == "updated") {
+        m_before = {};
+        emit stateChanged();
+        return;
+    }
     m_asked = false;
     m_closed = true;
     m_closedAt = ready();
@@ -212,23 +249,20 @@ QNetworkReply *Updater::get(const QUrl &url, const QByteArray &accept) {
     return reply;
 }
 
-void Updater::ask() {
-    QNetworkReply *reply = get(m_address, "application/vnd.github+json");
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        const QJsonDocument releases = WebRequest::found(reply) ? QJsonDocument::fromJson(reply->readAll()) : QJsonDocument();
-        if (releases.isArray())
-            answered(releases.array());
-        else
-            end("failed");
+void Updater::ask(const std::function<void(const QJsonDocument &)> &use) {
+    WebRequest::withCertificates(this, [this, use] {
+        QNetworkReply *reply = get(m_address, "application/vnd.github+json");
+        connect(reply, &QNetworkReply::finished, this, [reply, use] {
+            use(WebRequest::found(reply) ? QJsonDocument::fromJson(reply->readAll()) : QJsonDocument());
+        });
     });
 }
 
 std::optional<Updater::Release> Updater::newest(const QJsonArray &releases, const QString &machine) {
     std::optional<Release> best;
     for (const QJsonValue &value : releases) {
-        const QString tag = value["tag_name"].toString();
-        const QVersionNumber version = QVersionNumber::fromString(tag.mid(tagStart.size()));
-        if (version.isNull() || tag != tagStart + version.toString() || (best && version <= best->version))
+        const QVersionNumber version = ReleaseNotes::version(value["tag_name"].toString());
+        if (version.isNull() || (best && version <= best->version))
             continue;
         for (const QJsonValue &asset : value["assets"].toArray()) {
             const QString digest = asset["digest"].toString();

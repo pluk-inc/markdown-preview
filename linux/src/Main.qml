@@ -298,7 +298,16 @@ ApplicationWindow {
     readonly property int tabRoom: strip.visible ? strip.height : 0
     readonly property var theFiles: files
     readonly property FindField find: toolbar.find
-    Binding { target: files; property: "current"; value: backend.path }
+    Binding { target: files; property: "current"; value: backend.holdsNotes ? "" : backend.path }
+    Connections {
+        target: updater
+        function onNotesRead(notes) {
+            if (notes.toString().startsWith("file:"))
+                tabs.openUrls([notes])
+            else
+                Qt.openUrlExternally(notes)
+        }
+    }
 
     DropArea {
         anchors.fill: parent

@@ -8,9 +8,11 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
+#include <functional>
 #include <memory>
 #include <optional>
 
+class QJsonDocument;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QTemporaryDir;
@@ -37,7 +39,7 @@ public:
     bool available() const { return !m_folder.isEmpty(); }
     bool automatic() const { return m_automatic; }
     void setAutomatic(bool automatic);
-    QString state() const { return m_asked || (m_state == "ready" && !m_closed) ? m_state : QString(); }
+    QString state() const;
     QString detail() const;
     int percent() const { return m_percent; }
 
@@ -46,6 +48,7 @@ public:
     Q_INVOKABLE void check(bool asked = true);
     Q_INVOKABLE void download();
     Q_INVOKABLE void close();
+    Q_INVOKABLE void readNotes();
     Q_INVOKABLE void restartWith(const QStringList &paths) { m_restart = paths; }
     void finish();
 
@@ -56,11 +59,12 @@ public:
 signals:
     void automaticChanged();
     void stateChanged();
+    void notesRead(const QUrl &notes);
 
 private:
     void setState(const QString &state, int percent = 0);
     void end(const QString &state);
-    void ask();
+    void ask(const std::function<void(const QJsonDocument &)> &use);
     void answered(const QJsonArray &releases);
     void download(const Release &release);
     void install(const Release &release);
@@ -79,6 +83,7 @@ private:
     QTimer m_hourly;
     QNetworkAccessManager *m_network = nullptr;
     std::optional<Release> m_offer;
+    QVersionNumber m_before;
     QPointer<QNetworkReply> m_reply;
     QFuture<QString> m_unpacked;
     std::optional<QStringList> m_restart;

@@ -239,6 +239,7 @@ void MarkdownPage::giveDocument() {
     mdcore_select_none(core());
     mdcore_forget_history(core());
     forgetCode();
+    mdcore_set_release_notes(core(), m_releaseNotes);
     mdcore_set_markdown(core(), m_markdown.constData(), m_markdown.size());
     mdcore_forget_code_views(core());
     m_web.stop();
