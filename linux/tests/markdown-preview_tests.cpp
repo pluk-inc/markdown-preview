@@ -1170,14 +1170,16 @@ private slots:
         QCOMPARE(server.requests.size(), 0);
         auto *button = item(app.window->contentItem(), "updateAction");
         QVERIFY(button && button->property("text").toString() == QStringLiteral("What’s New"));
+        QSignalSpy read(&app.updater, &Updater::notesRead);
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QCOMPARE(app.updater.state(), "");
         app.tabs.current()->page()->setEditing(true);
         app.tabs.current()->backend()->typed();
         app.tabs.close(0);
         QVERIFY(app.tabs.asks());
-        QTRY_COMPARE(server.asked.value("/releases?per_page=3&page=2"), 1);
-        QTest::qWait(100);
+        QTRY_COMPARE(read.size(), 1);
+        QCOMPARE(server.asked.value("/releases?per_page=3&page=2"), 1);
+        QTest::qWait(50);
         QCOMPARE(app.tabs.count(), 1);
         QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("leaving"), "close"));
         QTRY_COMPARE(app.tabs.count(), 2);
