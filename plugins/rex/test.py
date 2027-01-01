@@ -4,6 +4,7 @@ import base64
 import json
 import mmap
 import os
+import plistlib
 import re
 import select
 import socket
@@ -310,10 +311,16 @@ def main():
             page.status(answer)
             if target == "missing.md":
                 page.status(rb" missing\.md\x1b")
-        rex.send(type="data.cancel", block_id=BLOCK, stream_id=1, cause="other")
-        assert rex.read()["type"] == "data.closed"
-        page = rex.open_page()
-        page.status(rb" other\.mkdn\x1b[^H]*H[45][0-9]%")
+        page.type(b"+")
+        for _ in range(2):
+            page.rest()
+            rex.send(type="data.cancel", block_id=BLOCK, stream_id=1, cause="other")
+            assert rex.read()["type"] == "data.closed"
+            place, = (name for name in os.listdir(os.path.join(folder, "state")) if name.endswith(".place"))
+            with open(os.path.join(folder, "state", place), "rb") as file:
+                assert abs(plistlib.load(file)[3] - 1.1) < 0.001
+            page = rex.open_page()
+            page.status(rb" other\.mkdn\x1b[^H]*H[45][0-9]%")
         rex.show(os.path.join(folder, "links.md"))
         page.status(rb" links\.md\x1b")
         page.click(30, 3)
