@@ -25,7 +25,7 @@ static NSString *note;
 static double mouse_x = -1, mouse_y, pressed_x, pressed_y, pressed_at;
 static int clicks;
 static bool folds_moved;
-static NSMutableDictionary<NSNumber *, NSNumber *> *returns;
+static NSMutableDictionary<NSNumber *, NSValue *> *returns;
 static bool dragging, look_again;
 static NSString *sought;
 static double sought_at = -1, note_ends;
@@ -171,7 +171,6 @@ static void lay_out_all(void) {
 static bool follow_folds(void) {
     if (same_layout(&shown)) return false;
     folds_moved = true;
-    [returns removeAllObjects];
     stop_painter();
     settle_again(&shown);
     at = clamp_scroll(at);
@@ -204,8 +203,9 @@ static void keep_place(void (^change)(void)) {
     NSData *was = stops();
     Look old_look = shown.look;
     double old_column = shown.column;
+    long old_text = shown.text;
     change();
-    [returns removeAllObjects];
+    if (shown.text != old_text) [returns removeAllObjects];
     double match, middle = at + view.height / 2.0, moved = 0;
     bool came = find_again(at, &match);
     if (!same_layout(&shown)) {
@@ -361,32 +361,34 @@ static void glide(double place) {
     dirty = true;
 }
 
-typedef struct { double place, top; long block; } Spot;
+typedef struct { double place, below; long block; } Spot;
 
 static double top_of_block(long block) {
     mdcore_frame frame;
-    return mdcore_block_frame(shown.core, block, -1, &frame) ? frame.y : 0;
+    return mdcore_block_frame(shown.core, block, -1, &frame) ? (frame.y + top_margin(shown.look)) * shown.look.scale : 0;
 }
 
 static Spot spot_at(double place) {
     long block, cell, byte;
     if (!mdcore_place_at(shown.core, 1, (place + view.cell_h) / shown.look.scale - top_margin(shown.look), &block, &cell, &byte)) return (Spot){place, 0, -1};
-    return (Spot){place, top_of_block(block), block};
+    return (Spot){place, place - top_of_block(block), block};
 }
 
-static double place_of(Spot spot) { return spot.block < 0 ? spot.place : spot.place + (top_of_block(spot.block) - spot.top) * shown.look.scale; }
+static double place_of(Spot spot) { return spot.block < 0 ? spot.place : top_of_block(spot.block) + spot.below; }
 
 static void follow_note(long number, bool back) {
     double y = 0;
     Spot from_here = spot_at(at);
-    NSNumber *from = back ? returns[@(number)] : nil;
+    NSValue *from = back ? returns[@(number)] : nil;
     if (!from && !mdcore_note_top(shown.core, number, back ? 1 : 0, &y)) return;
     if (follow_folds() && !from) mdcore_note_top(shown.core, number, back ? 1 : 0, &y);
-    double place = from ? clamp_scroll(from.doubleValue) : scroll_to(y), here = place_of(from_here);
+    Spot saved = from_here;
+    [from getValue:&saved size:sizeof saved];
+    double place = from ? clamp_scroll(place_of(saved)) : scroll_to(y);
     if (back) [returns removeObjectForKey:@(number)];
     else {
-        returns[@(number)] = @(here);
-        [history addObject:@[path, @(here)]];
+        returns[@(number)] = [NSValue valueWithBytes:&from_here objCType:@encode(Spot)];
+        [history addObject:@[path, @(place_of(from_here))]];
     }
     glide(place);
 }
