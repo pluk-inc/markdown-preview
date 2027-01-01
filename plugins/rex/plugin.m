@@ -82,7 +82,10 @@ static void end_page(NSString *block, bool canceled) {
     pid_t pid = [page[@"pid"] intValue];
     kill(pid, SIGTERM);
     close([page[@"control"] intValue]);
-    waitpid(pid, NULL, 0);
+    for (int i = 0; waitpid(pid, NULL, WNOHANG) == 0; i++) {
+        if (i == 30) kill(pid, SIGKILL);
+        usleep(10000);
+    }
     [page removeObjectForKey:@"pid"];
     send_message(@{@"type": @"data.closed", @"block_id": block, @"stream_id": page[@"stream"], @"count": @0,
                    @"code": canceled ? @1 : @0, @"message": canceled ? @"canceled" : @"EOF", @"terminal_result": @"failed"});

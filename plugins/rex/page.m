@@ -2,7 +2,7 @@
 #import <ImageIO/ImageIO.h>
 
 static const double SLICE = 4000, COLUMN = 820, MARGIN = 24;
-static const NSUInteger KEPT = 128 << 20;
+static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
 
 @interface PagePicture : NSObject {
   @public
@@ -19,6 +19,9 @@ static const NSUInteger KEPT = 128 << 20;
     if (svg) mdcore_svg_close(svg);
     if (file) CFRelease(file);
 }
+@end
+
+@interface Downloads : NSObject <NSURLSessionDataDelegate>
 @end
 
 static NSMutableDictionary<NSString *, id> *pictures;
@@ -96,6 +99,42 @@ static bool remote(NSString *address) {
     return [low hasPrefix:@"https://"] || [low hasPrefix:@"http://"];
 }
 
+@implementation Downloads {
+    NSMutableDictionary<NSNumber *, NSMutableData *> *parts;
+}
+
+- (void)URLSession:(NSURLSession *)from dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
+    completionHandler:(void (^)(NSURLSessionResponseDisposition))answer {
+    bool good = [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200 &&
+                response.expectedContentLength <= (long long)LONGEST;
+    if (!parts) parts = [NSMutableDictionary dictionary];
+    if (good) parts[@(task.taskIdentifier)] = [NSMutableData data];
+    answer(good ? NSURLSessionResponseAllow : NSURLSessionResponseCancel);
+}
+
+- (void)URLSession:(NSURLSession *)from dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+    NSMutableData *part = parts[@(task.taskIdentifier)];
+    if (part.length + data.length > LONGEST) [task cancel];
+    else [part appendData:data];
+}
+
+- (void)URLSession:(NSURLSession *)from task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    NSData *data = parts[@(task.taskIdentifier)];
+    [parts removeObjectForKey:@(task.taskIdentifier)];
+    NSString *address = task.taskDescription;
+    PagePicture *picture = !error && data ? open_picture(data, nil, [task.response.MIMEType containsString:@"svg"]) : nil;
+    @synchronized(pictures) {
+        pending--;
+        if (picture) {
+            pictures[address] = picture;
+            if (arrived.count == 0) first_arrived = now_ms();
+            [arrived addObject:address];
+        }
+    }
+    wake_up();
+}
+@end
+
 static void download(NSString *address) {
     NSURL *url = [NSURL URLWithString:address];
     if (!url) return;
@@ -103,23 +142,12 @@ static void download(NSString *address) {
         NSURLSessionConfiguration *settings = NSURLSessionConfiguration.ephemeralSessionConfiguration;
         settings.timeoutIntervalForRequest = 15;
         settings.timeoutIntervalForResource = 60;
-        session = [NSURLSession sessionWithConfiguration:settings];
+        session = [NSURLSession sessionWithConfiguration:settings delegate:[Downloads new] delegateQueue:nil];
     }
     pending++;
-    [[session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        bool good = !error && data.length <= 32 << 20 && [response isKindOfClass:NSHTTPURLResponse.class] &&
-                    ((NSHTTPURLResponse *)response).statusCode == 200;
-        PagePicture *picture = good ? open_picture(data, nil, [response.MIMEType containsString:@"svg"]) : nil;
-        @synchronized(pictures) {
-            pending--;
-            if (picture) {
-                pictures[address] = picture;
-                if (arrived.count == 0) first_arrived = now_ms();
-                [arrived addObject:address];
-            }
-        }
-        wake_up();
-    }] resume];
+    NSURLSessionDataTask *task = [session dataTaskWithURL:url];
+    task.taskDescription = address;
+    [task resume];
 }
 
 static PagePicture *picture_of(NSString *address) {

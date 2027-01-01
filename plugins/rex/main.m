@@ -24,7 +24,8 @@ static bool large(void) { return source.length > LARGE; }
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
-    return working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
+    NSString *name = working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
+    return [[name componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
 }
 
 static struct timespec changed_at(void) {
@@ -101,7 +102,7 @@ static void start_job(Layout made) {
 static void lay_out(void) {
     Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text};
     if (!partial && shown.text == text && shown.column == made.column && same_look(shown.look, look)) {
-        wanted = shown.number;
+        shown.number = ++wanted;
         return;
     }
     if (large() && !partial) { start_job(made); return; }
@@ -205,15 +206,20 @@ static bool take_keys(void) {
     static const struct { const char *keys; double lines, pages; } moves[] = {
         {"\x1b[A", -3, 0}, {"\x1b[B", 3, 0}, {"k", -3, 0}, {"j", 3, 0}, {"\x1b[5~", 0, -1}, {"\x1b[6~", 0, 1},
         {"b", 0, -1}, {"u", 0, -1}, {" ", 0, 1}, {"d", 0, 1}, {"\x1b[H", 0, -1e9}, {"g", 0, -1e9}, {"\x1b[F", 0, 1e9}, {"G", 0, 1e9}};
+    static char unfinished[64];
     char input[4096];
-    ssize_t n = read_input(input, sizeof input - 1);
+    size_t kept = strlcpy(input, unfinished, sizeof input);
+    unfinished[0] = 0;
+    ssize_t n = read_input(input + kept, sizeof input - 1 - kept);
     if (n < 0) return false;
-    input[n] = 0;
+    input[kept + (size_t)n] = 0;
     for (char *c = input; *c;) {
+        size_t sequence = *c == '\x1b' ? strcspn(c + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~") + 1 : 0;
+        if (sequence && !c[sequence]) { strlcpy(unfinished, c, sizeof unfinished); break; }
         int button, x, y, length = 0;
         char kind;
         if (sscanf(c, "\x1b[<%d;%d;%d%c%n", &button, &x, &y, &kind, &length) == 4) {
-            if (button == 64 || button == 65) target += button == 64 ? -view.cell_h : view.cell_h;
+            if (button == 64 || button == 65) target = clamp_scroll(target + (button == 64 ? -view.cell_h : view.cell_h));
             c += length;
             continue;
         }
@@ -224,7 +230,7 @@ static bool take_keys(void) {
             target += moves[i].lines * view.cell_h + moves[i].pages * view.height * 0.9;
         }
         if (!used) {
-            if (*c == '\x1b' && c[1]) break;
+            if (sequence) { c += sequence + 1; continue; }
             if (!in_block() && (*c == 'q' || *c == 3)) return false;
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
             if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }

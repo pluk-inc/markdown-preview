@@ -100,7 +100,7 @@ bool write_all(int fd, const void *bytes, size_t length) {
     const char *next = bytes;
     while (length > 0) {
         ssize_t n = write(fd, next, length);
-        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && errno == EINTR && !stopping) continue;
         if (n < 0 && errno == EAGAIN) { poll(&(struct pollfd){fd, POLLOUT, 0}, 1, 100); continue; }
         if (n <= 0) return false;
         next += n;
@@ -134,6 +134,7 @@ static void on_signal(int number) {
 void stop_screen(void) {
     if (!started) return;
     started = false;
+    if (block && stopping) { stop_painter(); return; }
     drop_strips();
     emit(@"\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l");
     flush_out();

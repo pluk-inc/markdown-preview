@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+import _posixshmem
 import base64
 import json
+import mmap
 import os
 import re
 import select
@@ -69,7 +71,7 @@ class Rex:
 class Page:
     def __init__(self, link, token):
         self.link = link
-        self.seen = b""
+        self.seen = self.commands = b""
         self.until(lambda seen: len(seen) >= 17, "the header")
         assert self.seen[:17] == b"\x01" + token, "the header has another token"
         self.seen = self.seen[17:]
@@ -85,6 +87,22 @@ class Page:
             part = self.link.recv(65536)
             assert part, f"the page ended before {what}"
             self.seen += part
+            self.take_pictures(part)
+
+    def take_pictures(self, part):
+        self.commands += part
+        sent = re.compile(rb"\x1b_Ga=t,[^;]*s=(\d+),v=(\d+),S=(\d+),[^;]*;([^\x1b]*)\x1b\\")
+        for found in sent.finditer(self.commands):
+            width, height, size = (int(number) for number in found.groups()[:3])
+            name = base64.b64decode(found[4]).decode()
+            memory = _posixshmem.shm_open(name, os.O_RDONLY, 0)
+            _posixshmem.shm_unlink(name)
+            with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
+                assert size == width * height * 4 and pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
+            os.close(memory)
+            self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
+            return self.take_pictures(b"")
+        self.commands = self.commands[-4096:]
 
     def frame(self, kind, payload):
         self.link.sendall(struct.pack(">BI", kind, len(payload)) + payload)
@@ -109,8 +127,15 @@ def main():
         page = rex.open_page()
         page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=1280,", seen), "a picture as wide as the pane")
         page.status(rb" full\.md\x1b[^H]*H0%")
-        page.type(b"\x1b[<65;5;5M" * 20)
+        page.type(b"\x1b")
+        page.type(b"[<65;5;5M" + b"\x1b[<65;5;5M" * 20 + b"\x1b[")
+        page.type(b"B")
         page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]*%")
+        for _ in range(40):
+            page.type(b"\x1b[<65;5;5M" * 100)
+        page.status(rb" full\.md\x1b[^H]*H100%")
+        page.type(b"\x1b[<64;5;5M" * 40)
+        page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]%")
         page.frame(2, struct.pack(">4I", 60, 20, 16, 32))
         page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=960,", seen), "pictures for the new width")
 
