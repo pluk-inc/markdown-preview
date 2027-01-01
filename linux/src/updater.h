@@ -82,6 +82,7 @@ private:
     QPointer<QNetworkReply> m_reply;
     QFuture<QString> m_unpacked;
     std::optional<QStringList> m_restart;
+    QVersionNumber m_closedAt;
     bool m_automatic = true, m_asked = false, m_closed = false;
     int m_percent = 0;
 };

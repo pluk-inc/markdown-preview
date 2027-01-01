@@ -13,6 +13,7 @@ AbstractButton {
     implicitHeight: 24
     padding: 0
     focusPolicy: Qt.TabFocus
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
     hoverEnabled: true

@@ -1135,6 +1135,16 @@ private slots:
         QVERIFY(app.tabs.current()->page()->hasActiveFocus());
         app.updater.look();
         QVERIFY(!capsule->isVisible());
+        const QString later = folder + "/.update/99.2.0/bin/markdown-preview";
+        QVERIFY(QDir().mkpath(QFileInfo(later).path()) && QFile::copy(next, later));
+        app.updater.look();
+        QTRY_VERIFY(button->isVisible());
+        auto *shut = item(capsule, "updateClose");
+        for (int i = 0; i < 12 && !shut->hasActiveFocus(); ++i)
+            QTest::keyClick(app.window, Qt::Key_Tab);
+        QTest::keyClick(app.window, Qt::Key_Space);
+        QTRY_VERIFY(!capsule->isVisible());
+        QVERIFY(QDir(folder + "/.update/99.2.0").removeRecursively());
         app.updater.check();
         QTRY_VERIFY(button->isVisible());
         QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("aboutRow"), "triggered"));

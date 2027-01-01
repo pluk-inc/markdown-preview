@@ -130,7 +130,12 @@ void Updater::look() {
     const bool automatic = QSettings(m_file, QSettings::IniFormat).value("automatic", true).toBool();
     if (std::exchange(m_automatic, automatic) != automatic)
         emit automaticChanged();
-    if (!busy() && !m_offer && (replaced() || !ready().isNull()))
+    const QVersionNumber next = ready();
+    if (m_closed && next > m_closedAt) {
+        m_closed = false;
+        emit stateChanged();
+    }
+    if (!busy() && !m_offer && (replaced() || !next.isNull()))
         setState("ready");
 }
 
@@ -177,6 +182,7 @@ void Updater::download() {
 void Updater::close() {
     m_asked = false;
     m_closed = true;
+    m_closedAt = ready();
     m_offer.reset();
     if (m_state == "downloading" && m_reply)
         m_reply->abort();
