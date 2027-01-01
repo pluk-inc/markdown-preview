@@ -14,7 +14,7 @@ enum { RING = 4, NUMBERS = 1 << 20 };
     @public unsigned long long state;
     @public NSData *ground;
     @public double start;
-    @public bool busy, ready, ended, dropped;
+    @public bool busy, ready, ended, dropped, visible;
 }
 @end
 @implementation Movie
@@ -60,8 +60,8 @@ static void request(Movie *movie) {
         @autoreleasepool {
             unsigned long long state = moment_of(movie->of, time);
             bool same = number > 1 && state == movie->state;
-            movie->state = state;
             if (!same) made = make(movie, number, time);
+            if (made) movie->state = state;
             @synchronized(movie) {
                 movie->busy = false;
                 movie->ready = made;
@@ -124,7 +124,7 @@ void touch_movies(void) { touched_at = now_ms(); }
 
 double movies_due(void) {
     bool play = false;
-    for (Movie *movie in movies) play |= movie->placed > 0 && !movie->ended;
+    for (Movie *movie in movies) play |= movie->visible && !movie->ended;
     return play && now_ms() - touched_at < UNTOUCHED ? ticked_at + TICK : INFINITY;
 }
 
@@ -141,7 +141,7 @@ bool movies_ready(void) {
 
 void movies_step(void) {
     ticked_at = now_ms();
-    for (Movie *movie in movies) if (movie->placed > 0 && !movie->ended) request(movie);
+    for (Movie *movie in movies) if (movie->visible && !movie->ended) request(movie);
 }
 
 void draw_movies(long scroll) {
@@ -172,6 +172,7 @@ void draw_movies(long scroll) {
             else if (movie->placed > 0) remove_image(image_of(movie, i));
         }
         movie->placed = visible ? movie->made : 0;
+        movie->visible = visible;
     }
 }
 
