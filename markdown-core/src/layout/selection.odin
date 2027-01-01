@@ -768,7 +768,7 @@ caret_hit :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, upstream
 		// The empty paragraphs of a block are at the bottom of its box.
 		if b.empties > 0 && near < blocks_done(part) {
 			each := empty_height(l)
-			if into := from_top - (part.boxes[near].bottom - f32(b.empties) * each); into >= 0 {
+			if into := from_top - (part.boxes[near].bottom - f32(b.empties) * each); into >= 0 && shows_empties(l, l.doc.starts[p] + near, b) {
 				n := clamp(int(into / each) + 1, 1, int(b.empties))
 				if at, has := document.empty_address(l.doc, l.doc.starts[p] + near, n); has {
 					return at, false, true
@@ -880,6 +880,9 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		return x, top, height, bar_top, bar_height, p, true
 	}
 	if n := document.empty_of(l.doc, at); n > 0 {
+		if !shows_empties(l, at.block, b) {
+			return
+		}
 		// An empty paragraph: its line at the bottom of the box, where
 		// a paragraph of the page starts.
 		// It is a line of body text, whatever its block is (a heading).

@@ -2776,3 +2776,6 @@ not rewrite the history.
 - **2027-01-01** — The two Xcode Cloud workflows are off: Blacksmith ran the
   same tests in 1 min 35 s, not 2 min 41 s. The release of the macOS app
   builds on Blacksmith too, with Xcode 27.2.
+- **2027-01-01** — A closed `<details>` keeps only the empty lines after its
+  last block. Before, each hidden block kept its own, so a closed part had a
+  gap below it that grew with its body (`layout.shows_empties`).
