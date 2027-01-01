@@ -1,0 +1,336 @@
+#import "page.h"
+#import <ImageIO/ImageIO.h>
+
+static const double SLICE = 4000, COLUMN = 820, MARGIN = 24;
+static const NSUInteger KEPT = 128 << 20;
+
+@interface PagePicture : NSObject {
+  @public
+    void *svg;
+    CGImageSourceRef file;
+    NSSize size;
+    double duration;
+    long wide;
+}
+@end
+
+@implementation PagePicture
+- (void)dealloc {
+    if (svg) mdcore_svg_close(svg);
+    if (file) CFRelease(file);
+}
+@end
+
+static NSMutableDictionary<NSString *, id> *pictures;
+static NSMutableArray<NSString *> *arrived;
+static NSCache<NSString *, NSImage *> *drawn;
+static NSString *folder;
+static NSURLSession *session;
+static int pending;
+static double first_arrived;
+
+static CGColorSpaceRef srgb(void) { return NSColorSpace.sRGBColorSpace.CGColorSpace; }
+
+static mdcore_color hex(int v) { return (mdcore_color){(v >> 16) & 255, (v >> 8) & 255, v & 255, 255}; }
+
+static mdcore_color mix(Look look, double amount) {
+    double to = look.dark ? 1 : 0, part[3] = {look.color.r, look.color.g, look.color.b};
+    uint8_t c[3];
+    for (int i = 0; i < 3; i++) c[i] = (uint8_t)lround((part[i] + (to - part[i]) * amount) * 255);
+    return (mdcore_color){c[0], c[1], c[2], 255};
+}
+
+static void set_style(void *core, Look look) {
+    double size = 15 * look.zoom;
+    bool dark = look.dark;
+    static const int code[13][2] = {
+        {0x9b2393, 0xfc5fa3}, {0xc41a16, 0xfc6a5d}, {0x5d6c79, 0x6c7986}, {0x4a5560, 0x92a1b1},
+        {0x1c00cf, 0xd0bf69}, {0x3900a0, 0xd0a8ff}, {0x6c36a9, 0xa167e6}, {0x0b4f79, 0x5dd8ff},
+        {0x0f68a0, 0x41a1c0}, {0x326d74, 0x67b7a4}, {0x643820, 0xfd8f3f}, {0x815f03, 0xbf8555},
+        {0x0e0eff, 0x5482ff}};
+    static const int dark_alert[7] = {0x4493f8, 0x3fb950, 0xab7df8, 0xd29922, 0xf85149, 0x39c5cf, 0xdb6d28};
+    static const int chart[7] = {0, 9, 11, 1, 5, 10, 2};
+    mdcore_style s = {
+        .body_font = (__bridge const void *)[NSFont systemFontOfSize:size],
+        .bold_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightBold],
+        .heading_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
+        .code_font = (__bridge const void *)[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular],
+        .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .dark = dark,
+        .text = mix(look, 0.88), .secondary = mix(look, 0.55), .link = hex(dark ? 0x419cff : 0x0068da),
+        .code_background = mix(look, 0.06), .code_border = mix(look, 0.12), .code_block = mix(look, 0.045),
+        .rule = mix(look, 0.14), .quote_bar = mix(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),
+    };
+    for (int i = 0; i < 13; i++) s.code[i] = hex(code[i][dark]);
+    s.chart[0] = s.link;
+    for (int i = 0; i < 7; i++) s.chart[i + 1] = s.code[chart[i]];
+    s.critical = s.code[1];
+    if (dark) {
+        for (int i = 0; i < 7; i++) s.alert[i] = hex(dark_alert[i]);
+        s.highlight = (mdcore_color){0xff, 0xd8, 0x4d, 77};
+    }
+    mdcore_set_style(core, &s);
+}
+
+static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
+    PagePicture *picture = [PagePicture new];
+    if (vector) {
+        if (!data) data = [NSData dataWithContentsOfURL:url];
+        picture->svg = data.length > 0 ? mdcore_svg_open(data.bytes, (long)data.length) : NULL;
+        if (!picture->svg) return nil;
+        bool repeats;
+        mdcore_svg_info(picture->svg, &picture->size.width, &picture->size.height, &picture->duration, &repeats);
+        return picture;
+    }
+    picture->file = data ? CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL) : CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!picture->file) return nil;
+    NSDictionary *facts = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(picture->file, 0, NULL));
+    double w = [facts[(id)kCGImagePropertyPixelWidth] doubleValue], h = [facts[(id)kCGImagePropertyPixelHeight] doubleValue];
+    bool turned = [facts[(id)kCGImagePropertyOrientation] intValue] >= 5;
+    picture->size = turned ? NSMakeSize(h, w) : NSMakeSize(w, h);
+    picture->wide = (long)picture->size.width;
+    return w > 0 && h > 0 ? picture : nil;
+}
+
+static bool remote(NSString *address) {
+    NSString *low = address.lowercaseString;
+    return [low hasPrefix:@"https://"] || [low hasPrefix:@"http://"];
+}
+
+static void download(NSString *address) {
+    NSURL *url = [NSURL URLWithString:address];
+    if (!url) return;
+    if (!session) {
+        NSURLSessionConfiguration *settings = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+        settings.timeoutIntervalForRequest = 15;
+        settings.timeoutIntervalForResource = 60;
+        session = [NSURLSession sessionWithConfiguration:settings];
+    }
+    pending++;
+    [[session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        bool good = !error && data.length <= 32 << 20 && [response isKindOfClass:NSHTTPURLResponse.class] &&
+                    ((NSHTTPURLResponse *)response).statusCode == 200;
+        PagePicture *picture = good ? open_picture(data, nil, [response.MIMEType containsString:@"svg"]) : nil;
+        @synchronized(pictures) {
+            pending--;
+            if (picture) {
+                pictures[address] = picture;
+                if (arrived.count == 0) first_arrived = now_ms();
+                [arrived addObject:address];
+            }
+        }
+        wake_up();
+    }] resume];
+}
+
+static PagePicture *picture_of(NSString *address) {
+    @synchronized(pictures) {
+        id found = pictures[address];
+        if (!found) {
+            if (remote(address)) {
+                download(address);
+            } else if (![address containsString:@"://"]) {
+                NSString *name = [address componentsSeparatedByString:@"#"].firstObject;
+                NSString *file = name.stringByRemovingPercentEncoding ?: name;
+                if (!file.isAbsolutePath) file = [folder stringByAppendingPathComponent:file];
+                found = open_picture(nil, [NSURL fileURLWithPath:file], [file.pathExtension.lowercaseString isEqualToString:@"svg"]);
+            }
+            pictures[address] = found ?: NSNull.null;
+        }
+        return [found isKindOfClass:PagePicture.class] ? found : nil;
+    }
+}
+
+void use_folder(NSString *name) {
+    if (!pictures) {
+        pictures = [NSMutableDictionary dictionary];
+        arrived = [NSMutableArray array];
+        drawn = [NSCache new];
+        drawn.totalCostLimit = KEPT;
+    }
+    @synchronized(pictures) {
+        folder = name;
+        [pictures removeAllObjects];
+        [arrived removeAllObjects];
+    }
+    forget_drawn();
+}
+
+void forget_files(void) {
+    @synchronized(pictures) {
+        for (NSString *address in pictures.allKeys) {
+            if (!remote(address)) [pictures removeObjectForKey:address];
+        }
+    }
+    forget_drawn();
+}
+
+void forget_drawn(void) { [drawn removeAllObjects]; }
+
+bool downloading(void) {
+    @synchronized(pictures) { return pending > 0; }
+}
+
+NSArray<NSString *> *take_arrived(bool all) {
+    @synchronized(pictures) {
+        if (arrived.count == 0 || (pending > 0 && (all || now_ms() - first_arrived < 150))) return @[];
+        NSArray *list = [arrived copy];
+        [arrived removeAllObjects];
+        return list;
+    }
+}
+
+static void give_sizes(void *core, NSArray<NSString *> *addresses) {
+    NSMutableArray<NSData *> *keys = [NSMutableArray array];
+    mdcore_image_size *sizes = calloc(addresses.count + 1, sizeof *sizes);
+    for (NSString *address in addresses) {
+        PagePicture *picture = picture_of(address);
+        [keys addObject:[address dataUsingEncoding:NSUTF8StringEncoding]];
+        sizes[keys.count - 1] = (mdcore_image_size){keys.lastObject.bytes, (long)keys.lastObject.length,
+            picture ? picture->size.width : 0, picture ? picture->size.height : 0, picture ? picture->wide : 0};
+    }
+    if (keys.count > 0) mdcore_set_image_sizes(core, sizes, (long)keys.count);
+    free(sizes);
+}
+
+double column_width(Look look, int width) {
+    double room = width / look.scale;
+    return fmin(COLUMN * look.zoom, room - 2 * fmin(40 * look.zoom, room * 0.05));
+}
+
+double top_margin(Look look) { return MARGIN * look.zoom; }
+
+bool same_look(Look a, Look b) {
+    return a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b && a.zoom == b.zoom && a.scale == b.scale;
+}
+
+static bool settle(Layout *page, bool (^stale)(void)) {
+    for (int pass = 0; pass < 20 && !mdcore_paper_lay_out(page->core); pass++) {
+        if (stale && stale()) return false;
+        NSMutableArray<NSString *> *wanted = [NSMutableArray array];
+        long length, w, h;
+        const char *bytes;
+        while ((bytes = mdcore_image_wanted(page->core, &length, &w, &h))) {
+            NSString *address = [[NSString alloc] initWithBytes:bytes length:(NSUInteger)length encoding:NSUTF8StringEncoding];
+            if (address) [wanted addObject:address];
+        }
+        give_sizes(page->core, wanted);
+    }
+    page->pages = mdcore_paper_pages(page->core);
+    double top = 0, height = 0;
+    if (page->pages > 0) mdcore_paper_page(page->core, page->pages - 1, &top, &height);
+    page->px = (long)ceil((top + height + 2 * top_margin(page->look)) * page->look.scale);
+    return true;
+}
+
+bool lay_out_page(Layout *page, bool (^stale)(void)) {
+    double start = now_ms();
+    set_style(page->core, page->look);
+    mdcore_resize(page->core, page->column, SLICE, page->look.scale);
+    bool done = settle(page, stale);
+    page->ms = now_ms() - start;
+    return done;
+}
+
+bool give_arrived(Layout *page, NSArray<NSString *> *addresses) {
+    if (addresses.count == 0) return false;
+    give_sizes(page->core, addresses);
+    return settle(page, nil);
+}
+
+static NSImage *fitted(PagePicture *picture, NSString *address, NSRect rect, double scale) {
+    long width = lround(rect.size.width * scale), height = lround(rect.size.height * scale);
+    if (width < 1 || height < 1 || width * height > 64 << 20) return nil;
+    NSString *key = [NSString stringWithFormat:@"%ld %ld %@", width, height, address];
+    NSImage *found = [drawn objectForKey:key];
+    if (found) return found;
+    CGImageRef made = NULL;
+    if (picture->svg) {
+        CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)width, (size_t)height, 8, 0, srgb(),
+                                                kCGImageAlphaPremultipliedFirst | (uint32_t)kCGBitmapByteOrder32Little);
+        if (cg && mdcore_svg_draw(picture->svg, picture->duration, width, height, CGBitmapContextGetData(cg), (long)CGBitmapContextGetBytesPerRow(cg))) {
+            made = CGBitmapContextCreateImage(cg);
+        }
+        CGContextRelease(cg);
+    } else {
+        made = CGImageSourceCreateThumbnailAtIndex(picture->file, 0, (__bridge CFDictionaryRef)@{
+            (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (id)kCGImageSourceShouldCacheImmediately: @YES,
+            (id)kCGImageSourceThumbnailMaxPixelSize: @(MAX(width, height)),
+        });
+    }
+    if (!made) return nil;
+    found = [[NSImage alloc] initWithCGImage:made size:rect.size];
+    CGImageRelease(made);
+    [drawn setObject:found forKey:key cost:(NSUInteger)(width * height * 4)];
+    return found;
+}
+
+static void draw_picture(const mdcore_paper_image *place, double scale) {
+    NSString *address = [[NSString alloc] initWithBytes:place->address length:(NSUInteger)place->length encoding:NSUTF8StringEncoding];
+    PagePicture *picture = address ? picture_of(address) : nil;
+    if (!picture) return;
+    NSRect rect = NSMakeRect(place->x, place->y, place->w, place->h);
+    [NSGraphicsContext saveGraphicsState];
+    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:place->radius yRadius:place->radius] addClip];
+    [fitted(picture, address, rect, scale) drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+                                             fraction:1 respectFlipped:YES hints:nil];
+    [NSGraphicsContext restoreGraphicsState];
+}
+
+static void draw_task(mdcore_task task, Look look) {
+    NSRect box = NSInsetRect(NSMakeRect(task.x, task.y, task.size, task.size), 1, 1);
+    NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3 yRadius:3];
+    mdcore_color c = task.checked ? hex(0x0a84ff) : mix(look, 0.35);
+    [[NSColor colorWithSRGBRed:c.r / 255.0 green:c.g / 255.0 blue:c.b / 255.0 alpha:1] set];
+    if (!task.checked) { [shape stroke]; return; }
+    [shape fill];
+    NSBezierPath *check = [NSBezierPath bezierPath];
+    [check moveToPoint:NSMakePoint(NSMinX(box) + box.size.width * 0.24, NSMinY(box) + box.size.height * 0.52)];
+    [check lineToPoint:NSMakePoint(NSMinX(box) + box.size.width * 0.43, NSMinY(box) + box.size.height * 0.72)];
+    [check lineToPoint:NSMakePoint(NSMinX(box) + box.size.width * 0.77, NSMinY(box) + box.size.height * 0.28)];
+    check.lineWidth = 1.5;
+    [NSColor.whiteColor set];
+    [check stroke];
+}
+
+static void draw_range(const Layout *page, CGContextRef cg, double from, double to) {
+    for (long number = 0; number < page->pages; number++) {
+        double top, height;
+        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < from) continue;
+        if (top > to) break;
+        CGContextSaveGState(cg);
+        CGContextTranslateCTM(cg, 0, top);
+        mdcore_paper_draw(page->core, number, cg);
+        long count = mdcore_paper_images(page->core, number, NULL, 0);
+        if (count > 0) {
+            mdcore_paper_image *list = calloc((size_t)count, sizeof *list);
+            count = MIN(count, mdcore_paper_images(page->core, number, list, count));
+            for (long i = 0; i < count; i++) {
+                if (top + list[i].y <= to && top + list[i].y + list[i].h >= from) draw_picture(&list[i], page->look.scale);
+            }
+            free(list);
+        }
+        CGContextRestoreGState(cg);
+    }
+    mdcore_task tasks[256];
+    long boxes = MIN(256, mdcore_tasks(page->core, from, to, tasks, 256));
+    for (long i = 0; i < boxes; i++) draw_task(tasks[i], page->look);
+}
+
+void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {
+    Look look = page->look;
+    double left = floor((width / look.scale - page->column) / 2), from = y / look.scale - top_margin(look);
+    CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
+                                            kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
+    CGContextSetRGBFillColor(cg, look.color.r, look.color.g, look.color.b, 1);
+    CGContextFillRect(cg, CGRectMake(0, 0, width, height));
+    CGContextTranslateCTM(cg, 0, height);
+    CGContextScaleCTM(cg, look.scale, -look.scale);
+    CGContextTranslateCTM(cg, left, -from);
+    NSGraphicsContext *before = NSGraphicsContext.currentContext;
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:YES];
+    draw_range(page, cg, from, from + height / look.scale);
+    NSGraphicsContext.currentContext = before;
+    CGContextRelease(cg);
+}

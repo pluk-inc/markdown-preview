@@ -1,0 +1,182 @@
+#import "page.h"
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <termios.h>
+
+int wake[2] = {-1, -1};
+volatile sig_atomic_t resized = 1, stopping;
+
+static int in_fd = STDIN_FILENO, out_fd = STDOUT_FILENO;
+static bool block, started;
+static struct winsize block_size;
+static struct termios saved_mode;
+static NSMutableData *out, *frames;
+
+double now_ms(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6; }
+
+void wake_up(void) { write(wake[1], "", 1); }
+
+void post(NSMutableArray *queue, id item) {
+    @synchronized(queue) { [queue addObject:item]; }
+    wake_up();
+}
+
+NSArray *take(NSMutableArray *queue, NSUInteger most) {
+    @synchronized(queue) {
+        NSRange range = NSMakeRange(0, MIN(most, queue.count));
+        NSArray *list = [queue subarrayWithRange:range];
+        [queue removeObjectsInRange:range];
+        return list;
+    }
+}
+
+bool in_block(void) { return block; }
+int input_fd(void) { return in_fd; }
+
+static uint32_t word(const uint8_t *b) { return (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3]; }
+
+static struct winsize size_of(uint32_t columns, uint32_t lines, uint32_t width, uint32_t height) {
+    return (struct winsize){.ws_col = (unsigned short)columns, .ws_row = (unsigned short)lines,
+                            .ws_xpixel = (unsigned short)(columns * width), .ws_ypixel = (unsigned short)(lines * height)};
+}
+
+bool open_tty(void) { return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO); }
+
+bool open_block(char **words) {
+    struct sockaddr_un address = {.sun_family = AF_UNIX};
+    if (strlcpy(address.sun_path, words[0], sizeof address.sun_path) >= sizeof address.sun_path) return false;
+    NSString *text = [[@(words[1]) stringByReplacingOccurrencesOfString:@"-" withString:@"+"] stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
+    while (text.length % 4) text = [text stringByAppendingString:@"="];
+    NSData *token = [[NSData alloc] initWithBase64EncodedString:text options:0];
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (token.length != 16 || fd < 0 || connect(fd, (struct sockaddr *)&address, sizeof address) != 0) return false;
+    signal(SIGPIPE, SIG_IGN);
+    uint8_t first[17] = {1};
+    memcpy(first + 1, token.bytes, 16);
+    if (!write_all(fd, first, sizeof first)) return false;
+    block_size = size_of((uint32_t)atoi(words[2]), (uint32_t)atoi(words[3]), (uint32_t)atoi(words[4]), (uint32_t)atoi(words[5]));
+    frames = [NSMutableData data];
+    block = true;
+    in_fd = out_fd = fd;
+    return true;
+}
+
+static ssize_t read_frames(void *bytes, size_t room) {
+    uint8_t part[16384];
+    ssize_t n = read(in_fd, part, sizeof part);
+    if (n <= 0) return -1;
+    [frames appendBytes:part length:(NSUInteger)n];
+    size_t used = 0, at = 0;
+    const uint8_t *all = frames.bytes;
+    while (frames.length - at >= 5) {
+        size_t length = word(all + at + 1);
+        if (frames.length - at - 5 < length) break;
+        const uint8_t *payload = all + at + 5;
+        if (all[at] == 1) {
+            size_t kept = MIN(length, room - used);
+            memcpy((char *)bytes + used, payload, kept);
+            used += kept;
+        } else if (all[at] == 2 && length == 16) {
+            block_size = size_of(word(payload), word(payload + 4), word(payload + 8), word(payload + 12));
+            resized = 1;
+        }
+        at += 5 + length;
+    }
+    [frames replaceBytesInRange:NSMakeRange(0, at) withBytes:NULL length:0];
+    return (ssize_t)used;
+}
+
+ssize_t read_input(void *bytes, size_t room) {
+    if (block) return read_frames(bytes, room);
+    ssize_t n = read(in_fd, bytes, room);
+    return n > 0 ? n : -1;
+}
+
+bool write_all(int fd, const void *bytes, size_t length) {
+    const char *next = bytes;
+    while (length > 0) {
+        ssize_t n = write(fd, next, length);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 && errno == EAGAIN) { poll(&(struct pollfd){fd, POLLOUT, 0}, 1, 100); continue; }
+        if (n <= 0) return false;
+        next += n;
+        length -= (size_t)n;
+    }
+    return true;
+}
+
+void emit(NSString *format, ...) {
+    va_list list;
+    va_start(list, format);
+    NSString *text = [[NSString alloc] initWithFormat:format arguments:list];
+    va_end(list);
+    if (!out) out = [NSMutableData data];
+    [out appendData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+}
+
+size_t flush_out(void) {
+    size_t length = out.length;
+    write_all(out_fd, out.bytes, length);
+    out.length = 0;
+    return length;
+}
+
+static void on_signal(int number) {
+    if (number == SIGWINCH) resized = 1;
+    else stopping = 1;
+    wake_up();
+}
+
+void stop_screen(void) {
+    if (!started) return;
+    started = false;
+    drop_strips();
+    emit(@"\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l");
+    flush_out();
+    if (!block) tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_mode);
+}
+
+void start_screen(Look *look) {
+    if (!block) {
+        tcgetattr(STDIN_FILENO, &saved_mode);
+        struct termios mode = saved_mode;
+        cfmakeraw(&mode);
+        mode.c_cc[VMIN] = 0;
+        mode.c_cc[VTIME] = 0;
+        tcsetattr(STDIN_FILENO, TCSAFLUSH, &mode);
+    }
+    started = true;
+    atexit(stop_screen);
+    struct sigaction action = {.sa_handler = on_signal};
+    for (int i = 0; i < 4; i++) sigaction((int[]){SIGWINCH, SIGTERM, SIGHUP, SIGINT}[i], &action, NULL);
+    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b]11;?\x1b\\\x1b[c");
+    flush_out();
+    char reply[512] = {0};
+    size_t used = 0;
+    for (double limit = now_ms() + 500; now_ms() < limit && used < sizeof reply - 1;) {
+        if (poll(&(struct pollfd){in_fd, POLLIN, 0}, 1, 50) <= 0) continue;
+        ssize_t n = read_input(reply + used, sizeof reply - 1 - used);
+        if (n < 0) break;
+        used += (size_t)n;
+        char *device = strstr(reply, "\x1b[?");
+        if (device && strchr(device, 'c')) break;
+    }
+    unsigned r, g, b;
+    char *color = strstr(reply, "rgb:");
+    look->color = color && sscanf(color, "rgb:%4x/%4x/%4x", &r, &g, &b) == 3
+        ? (Rgb){r / 65535.0, g / 65535.0, b / 65535.0} : (Rgb){0.12, 0.12, 0.12};
+    look->dark = 0.2126 * look->color.r + 0.7152 * look->color.g + 0.0722 * look->color.b < 0.5;
+}
+
+bool measure(View *view) {
+    struct winsize size = block_size;
+    if (!block && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) != 0) return false;
+    if (size.ws_col == 0 || size.ws_row < 2 || size.ws_xpixel == 0 || size.ws_ypixel == 0) return false;
+    int cell = size.ws_ypixel / size.ws_row;
+    *view = (View){size.ws_col, size.ws_row, cell, size.ws_xpixel / size.ws_col * size.ws_col, cell * (size.ws_row - 1)};
+    return true;
+}

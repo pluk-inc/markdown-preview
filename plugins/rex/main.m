@@ -1,0 +1,392 @@
+#import "page.h"
+#include <fcntl.h>
+#include <poll.h>
+#include <stdatomic.h>
+#include <sys/stat.h>
+
+static const NSUInteger LARGE = 1 << 20, FIRST_PART = 256 << 10;
+
+static NSString *path;
+static NSData *source;
+static Look look = {{1, 1, 1}, false, 1, 0};
+static bool partial, dirty = true;
+static double at, target;
+static long text;
+static atomic_long wanted;
+static atomic_bool touched;
+static struct timespec version;
+static dispatch_queue_t worker;
+static NSMutableArray<NSValue *> *laid;
+static NSMutableArray<NSString *> *late;
+static dispatch_source_t watches[2];
+
+static bool large(void) { return source.length > LARGE; }
+static bool working(void) { return shown.number != wanted; }
+
+static NSString *title(void) {
+    return working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
+}
+
+static struct timespec changed_at(void) {
+    struct stat info;
+    return stat(path.fileSystemRepresentation, &info) == 0 ? info.st_mtimespec : (struct timespec){0};
+}
+
+static void watch(void) {
+    NSString *names[2] = {path, path.stringByDeletingLastPathComponent};
+    for (int i = 0; i < 2; i++) {
+        if (watches[i]) dispatch_source_cancel(watches[i]);
+        watches[i] = nil;
+        int fd = open(names[i].fileSystemRepresentation, O_EVTONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        watches[i] = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)fd,
+            DISPATCH_VNODE_WRITE | DISPATCH_VNODE_EXTEND | DISPATCH_VNODE_DELETE | DISPATCH_VNODE_RENAME | DISPATCH_VNODE_ATTRIB,
+            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+        dispatch_source_set_event_handler(watches[i], ^{ touched = true; wake_up(); });
+        dispatch_source_set_cancel_handler(watches[i], ^{ close(fd); });
+        dispatch_resume(watches[i]);
+    }
+}
+
+static void set_text(const void *bytes, NSUInteger length) { mdcore_set_markdown(shown.core, bytes ?: "", (long)length); }
+
+static bool load_text(bool keep) {
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) return false;
+    bool stays = keep && !partial && large() && data.length > LARGE;
+    source = data;
+    text++;
+    if (stays) return true;
+    NSUInteger length = data.length;
+    partial = large();
+    if (partial) {
+        const char *bytes = data.bytes;
+        length = FIRST_PART;
+        while (length < data.length && !(bytes[length - 1] == '\n' && bytes[length] == '\n')) length++;
+    }
+    set_text(data.bytes, length);
+    return true;
+}
+
+static void show_note(const char *note) {
+    source = [NSData data];
+    text++;
+    partial = false;
+    set_text(note, strlen(note));
+}
+
+static void adopt(Layout made) {
+    void *old = shown.core;
+    shown = made;
+    forget_drawn();
+    if (old != made.core) dispatch_async(worker, ^{ mdcore_destroy(old); });
+}
+
+static void start_job(Layout made) {
+    made.number = ++wanted;
+    NSData *bytes = source;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, partial ? 0 : 200 * NSEC_PER_MSEC), worker, ^{
+        bool (^stale)(void) = ^bool { return made.number != wanted; };
+        if (stale()) return;
+        @autoreleasepool {
+            Layout page = made;
+            page.core = mdcore_create(NULL);
+            mdcore_set_markdown(page.core, bytes.bytes, (long)bytes.length);
+            if (lay_out_page(&page, stale)) post(laid, [NSValue valueWithBytes:&page objCType:@encode(Layout)]);
+            else mdcore_destroy(page.core);
+        }
+    });
+}
+
+static void lay_out(void) {
+    Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text};
+    if (!partial && shown.text == text && shown.column == made.column && same_look(shown.look, look)) {
+        wanted = shown.number;
+        return;
+    }
+    if (large() && !partial) { start_job(made); return; }
+    made.number = ++wanted;
+    lay_out_page(&made, nil);
+    adopt(made);
+    if (partial) start_job(made);
+}
+
+static void lay_out_all(void) {
+    partial = false;
+    set_text(source.bytes, source.length);
+    Layout made = {.core = shown.core, .look = look, .column = column_width(look, view.width), .text = text, .number = ++wanted};
+    lay_out_page(&made, nil);
+    adopt(made);
+}
+
+static void keep_place(void (^change)(void)) {
+    double middle = at + view.height / 2.0, before = 0, after = 0, height = shown.px, scale = shown.look.scale;
+    double margin = top_margin(shown.look), column = shown.column;
+    long headings = mdcore_heading_tops(shown.core, NULL, 0);
+    long heading = mdcore_heading_at(shown.core, middle / scale - margin);
+    bool found = at > 0 && heading >= 0 && mdcore_heading_top(shown.core, heading, &before);
+    change();
+    if (found && mdcore_heading_tops(shown.core, NULL, 0) == headings && mdcore_heading_top(shown.core, heading, &after)) {
+        double moved = (after + top_margin(shown.look)) * shown.look.scale - (before + margin) * scale;
+        at += moved;
+        target += moved;
+    } else if (shown.column != column && height > 0) {
+        at *= shown.px / height;
+        target *= shown.px / height;
+    }
+    at = clamp_scroll(at);
+    target = clamp_scroll(target);
+}
+
+static void change_page(void (^change)(void)) {
+    stop_painter();
+    keep_place(change);
+    frame_again(lround(at), title());
+    flush_out();
+    dirty = true;
+}
+
+static void take_layouts(void) {
+    for (NSValue *value in take(laid, NSUIntegerMax)) {
+        Layout made;
+        [value getValue:&made size:sizeof made];
+        if (made.number != wanted) {
+            dispatch_async(worker, ^{ mdcore_destroy(made.core); });
+            continue;
+        }
+        change_page(^{
+            adopt(made);
+            partial = false;
+            give_arrived(&shown, late);
+            [late removeAllObjects];
+        });
+    }
+}
+
+static void take_pictures(void) {
+    NSArray<NSString *> *addresses = take_arrived(large());
+    if (addresses.count == 0) return;
+    if (working()) [late addObjectsFromArray:addresses];
+    change_page(^{ give_arrived(&shown, addresses); });
+}
+
+static bool take_orders(void) {
+    char name[PATH_MAX + 1] = {0};
+    ssize_t length = read(STDIN_FILENO, name, PATH_MAX);
+    if (length <= 0) return false;
+    while (length > 0 && name[length - 1] == 0) length--;
+    const char *last = name + length;
+    while (last > name && last[-1] != 0) last--;
+    path = @(last);
+    stop_painter();
+    use_folder(path.stringByDeletingLastPathComponent);
+    watch();
+    version = changed_at();
+    partial = false;
+    if (!load_text(false)) show_note("This file cannot be read.");
+    at = target = 0;
+    change_page(^{ lay_out(); });
+    return true;
+}
+
+static void follow_file(void) {
+    if (!atomic_exchange(&touched, false)) return;
+    watch();
+    struct timespec latest = changed_at();
+    if (latest.tv_sec == 0 || (latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec)) return;
+    version = latest;
+    stop_painter();
+    if (!load_text(true)) return;
+    forget_files();
+    change_page(^{ lay_out(); });
+}
+
+static bool take_keys(void) {
+    static const struct { const char *keys; double lines, pages; } moves[] = {
+        {"\x1b[A", -3, 0}, {"\x1b[B", 3, 0}, {"k", -3, 0}, {"j", 3, 0}, {"\x1b[5~", 0, -1}, {"\x1b[6~", 0, 1},
+        {"b", 0, -1}, {"u", 0, -1}, {" ", 0, 1}, {"d", 0, 1}, {"\x1b[H", 0, -1e9}, {"g", 0, -1e9}, {"\x1b[F", 0, 1e9}, {"G", 0, 1e9}};
+    char input[4096];
+    ssize_t n = read_input(input, sizeof input - 1);
+    if (n < 0) return false;
+    input[n] = 0;
+    for (char *c = input; *c;) {
+        int button, x, y, length = 0;
+        char kind;
+        if (sscanf(c, "\x1b[<%d;%d;%d%c%n", &button, &x, &y, &kind, &length) == 4) {
+            if (button == 64 || button == 65) target += button == 64 ? -view.cell_h : view.cell_h;
+            c += length;
+            continue;
+        }
+        size_t used = 0;
+        for (size_t i = 0; i < sizeof moves / sizeof *moves && !used; i++) {
+            if (strncmp(c, moves[i].keys, strlen(moves[i].keys)) != 0) continue;
+            used = strlen(moves[i].keys);
+            target += moves[i].lines * view.cell_h + moves[i].pages * view.height * 0.9;
+        }
+        if (!used) {
+            if (*c == '\x1b' && c[1]) break;
+            if (!in_block() && (*c == 'q' || *c == 3)) return false;
+            double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
+            if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }
+            used = 1;
+        }
+        target = clamp_scroll(target);
+        c += used;
+    }
+    return true;
+}
+
+static void run(void) {
+    double tempo = 1000.0 / fmax(60, NSScreen.mainScreen.maximumFramesPerSecond), tick = 0;
+    while (!stopping) {
+        @autoreleasepool {
+            if (resized) {
+                resized = 0;
+                drop_strips();
+                if (!measure(&view)) return;
+                emit(@"\x1b[2J");
+                keep_place(^{ lay_out(); });
+                dirty = true;
+            }
+            follow_file();
+            take_layouts();
+            take_pictures();
+            bool moving = at != target;
+            long left = 0;
+            if ((moving || dirty) && now_ms() >= tick) {
+                tick = fmax(tick, now_ms() - tempo) + tempo;
+                at += (target - at) * 0.3;
+                if (fabs(target - at) < 1) at = target;
+                moving = at != target;
+                frame(lround(at), title());
+                flush_out();
+                dirty = false;
+                prepare_next(lround(at), !moving);
+            } else if (!moving && !dirty) {
+                left = send_done(1);
+                flush_out();
+            }
+            struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
+            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : downloading() ? 100 : -1;
+            if (resized || stopping) continue;
+            if (poll(ready, 3, (int)rest) <= 0) {
+                if (moving || dirty) usleep((useconds_t)(fmax(0, tick - now_ms()) * 1000));
+                continue;
+            }
+            char skipped[64];
+            if (ready[1].revents) while (read(wake[0], skipped, sizeof skipped) == sizeof skipped) {}
+            if (ready[2].revents && !take_orders()) return;
+            if (ready[0].revents && !take_keys()) return;
+        }
+    }
+}
+
+static int compare_times(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static void bench(FILE *report) {
+    enum { COUNT = 600 };
+    static double times[COUNT];
+    size_t bytes = 0;
+    frame(0, title());
+    prepare_next(0, true);
+    wait_painter();
+    send_done(NSUIntegerMax);
+    flush_out();
+    usleep(1000000);
+    double start = now_ms();
+    for (int i = 0; i < COUNT; i++) {
+        double begin = now_ms();
+        @autoreleasepool {
+            frame(clamp_scroll(i * 24.0), title());
+            prepare_next(clamp_scroll(i * 24.0), false);
+            bytes += flush_out();
+        }
+        times[i] = now_ms() - begin;
+        usleep((useconds_t)(fmax(0, start + (i + 1) * 1000.0 / 120 - now_ms()) * 1000));
+    }
+    double total = now_ms() - start;
+    qsort(times, COUNT, sizeof *times, compare_times);
+    fprintf(report, "view %dx%d px, page %ld px, layout %.1f ms\n", view.width, view.height, shown.px, shown.ms);
+    fprintf(report, "%d frames in %.0f ms (%.0f fps), frame p50 %.2f p95 %.2f max %.2f ms\n", COUNT, total, COUNT * 1000 / total,
+            times[COUNT / 2], times[COUNT * 95 / 100], times[COUNT - 1]);
+    fprintf(report, "%ld strips, %.1f ms each, %zu bytes to the terminal\n", strips_drawn, strips_ms / MAX(1, strips_drawn), bytes);
+}
+
+static bool write_png(NSString *file, int width, int height, long y) {
+    view.width = width;
+    lay_out_all();
+    for (double limit = now_ms() + 20000; downloading() && now_ms() < limit;) usleep(20000);
+    give_arrived(&shown, take_arrived(true));
+    height = (int)MAX(1, MIN(height, shown.px - y));
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:width * 4 bitsPerPixel:32];
+    double start = now_ms();
+    draw_strip(&shown, rep.bitmapData, width, height, y);
+    fprintf(stderr, "layout %.1f ms, draw %.1f ms, page %ld px\n", shown.ms, now_ms() - start, shown.px);
+    return [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:file atomically:YES];
+}
+
+static int fail(const char *message) {
+    fprintf(stderr, "%s\n", message);
+    return 1;
+}
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        if (pipe(wake) != 0) return 1;
+        for (int i = 0; i < 2; i++) {
+            fcntl(wake[i], F_SETFL, O_NONBLOCK);
+            fcntl(wake[i], F_SETFD, FD_CLOEXEC);
+        }
+        NSString *png = nil, *report = nil;
+        int width = 1600, height = 2000;
+        long y = 0;
+        for (int i = 1; i < argc; i++) {
+            bool more = i + 1 < argc;
+            if (!strcmp(argv[i], "--rex-plugin")) return run_plugin();
+            if (!strcmp(argv[i], "--rex-page") && i + 7 < argc) {
+                if (!open_block(argv + i + 1)) return 1;
+                path = @(argv[i + 7]);
+                break;
+            }
+            if (!strcmp(argv[i], "--png") && more) png = @(argv[++i]);
+            else if (!strcmp(argv[i], "--bench") && more) report = @(argv[++i]);
+            else if (!strcmp(argv[i], "--width") && more) width = MAX(64, atoi(argv[++i]));
+            else if (!strcmp(argv[i], "--height") && more) height = atoi(argv[++i]);
+            else if (!strcmp(argv[i], "--y") && more) y = atol(argv[++i]);
+            else if (!strcmp(argv[i], "--zoom") && more) look.zoom = fmax(0.5, fmin(3, atof(argv[++i])));
+            else if (!strcmp(argv[i], "--scale") && more) look.scale = fmax(1, fmin(4, atof(argv[++i])));
+            else if (!strcmp(argv[i], "--dark")) { look.dark = true; look.color = (Rgb){0.12, 0.12, 0.12}; }
+            else path = [[NSURL fileURLWithFileSystemRepresentation:argv[i] isDirectory:NO relativeToURL:nil] path];
+        }
+        if (look.scale == 0) look.scale = NSScreen.mainScreen.backingScaleFactor ?: 2;
+        worker = dispatch_queue_create("layout", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+        laid = [NSMutableArray array];
+        late = [NSMutableArray array];
+        start_strips();
+        use_folder(path.stringByDeletingLastPathComponent);
+        shown.core = mdcore_create(NULL);
+        watch();
+        version = changed_at();
+        if (!path || !load_text(false)) {
+            if (!in_block()) return fail("usage: markdown-rex [--zoom N] [--scale N] file.md");
+            show_note(path.length ? "This file cannot be read." : "Open a Markdown file here.");
+        }
+        if (png) return write_png(png, width, height, y) ? 0 : 1;
+        if (!in_block() && !open_tty()) return fail("markdown-rex: needs a terminal");
+        if (!measure(&view)) return fail("markdown-rex: this terminal does not report its size in pixels");
+        start_screen(&look);
+        if (report) {
+            FILE *file = fopen(report.fileSystemRepresentation, "w");
+            lay_out_all();
+            if (file) { bench(file); fclose(file); }
+        } else {
+            run();
+        }
+        stop_screen();
+    }
+    return 0;
+}

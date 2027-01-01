@@ -1,0 +1,43 @@
+name: Rex plugin
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - plugins/rex/**
+      - markdown-core/**
+      - .github/workflows/rex-plugin.yml
+  push:
+    branches: [main]
+    paths:
+      - plugins/rex/**
+      - markdown-core/**
+      - .github/workflows/rex-plugin.yml
+
+concurrency:
+  group: rex-plugin-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: rex plugin
+    runs-on: blacksmith-6vcpu-macos-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Odin
+        run: macos/ci_scripts/ci_post_clone.sh
+
+      - name: Build the plugin
+        env:
+          MDCORE_OPTIMIZATION: none
+        run: plugins/rex/build.sh
+
+      - name: Test the plugin
+        run: python3 plugins/rex/test.py plugins/rex/build/markdown-rex
