@@ -354,8 +354,8 @@ snap and the Arch package belong to their package manager, so there it is off
 ## The About box
 
 The menu opens it. It shows the version, which is the one in `CMakeLists.txt`,
-the same links as the About pane of the Mac app, and in the archive the state of
-the update with a button to check now.
+the same links as the About pane of the Mac app, and in the archive a button to
+check for updates. That button closes the box: the capsule shows the answer.
 
 ## Things that are easy to break
 

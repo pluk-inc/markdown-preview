@@ -1028,6 +1028,15 @@ private slots:
             updater.look();
             QCOMPARE(updater.state(), "available");
             QVERIFY(QDir(folder + "/.update/98.0.0").removeRecursively());
+            const QString later = folder + "/.update/99.2.0/bin/markdown-preview";
+            QVERIFY(QDir().mkpath(QFileInfo(later).path()) && QFile::copy("/bin/true", later));
+            updater.download();
+            QCOMPARE(updater.state(), "ready");
+            QCOMPARE(updater.detail(), "Version 99.2.0");
+            QCOMPARE(server.asked.value("/new.tar.gz"), 1);
+            QVERIFY(QDir(folder + "/.update/99.2.0").removeRecursively());
+            updater.check();
+            QTRY_COMPARE(updater.state(), "available");
             updater.download();
             QTRY_COMPARE(updater.state(), state);
             QCOMPARE(server.asked.value("/new.tar.gz"), 2);
@@ -1102,7 +1111,9 @@ private slots:
             QTRY_VERIFY(app.window->findChild<QQuickItem *>("aboutRow")->isVisible());
             QVERIFY(!app.window->findChild<QQuickItem *>("updateRow")->isVisible());
         }
-        App app(dir.path(), "none", {}, {}, {}, folder);
+        WebServer server;
+        server.answers = {{"/releases", response("[]")}};
+        App app(dir.path(), "none", {}, {}, {}, folder, QUrl(QString::fromUtf8(server.at("/releases"))));
         QVERIFY(app.window && app.page);
         app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("a.md")), QUrl::fromLocalFile(dir.filePath("b.md"))});
         app.tabs.activate(1);
@@ -1114,8 +1125,14 @@ private slots:
         auto *button = item(capsule, "updateAction");
         QTRY_VERIFY(button->isVisible());
         QCOMPARE(button->property("text").toString(), "Relaunch Now");
-        QVERIFY(QMetaObject::invokeMethod(item(capsule, "updateClose"), "clicked"));
+        for (int i = 0; i < 12 && !button->hasActiveFocus(); ++i)
+            QTest::keyClick(app.window, Qt::Key_Tab);
+        QVERIFY(button->hasActiveFocus());
+        QTest::keyClick(app.window, Qt::Key_Tab);
+        QVERIFY(item(capsule, "updateClose")->hasActiveFocus());
+        QTest::keyClick(app.window, Qt::Key_Return);
         QTRY_VERIFY(!capsule->isVisible());
+        QVERIFY(app.tabs.current()->page()->hasActiveFocus());
         app.updater.look();
         QVERIFY(!capsule->isVisible());
         app.updater.check();

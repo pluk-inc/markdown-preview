@@ -12,12 +12,15 @@ AbstractButton {
     implicitWidth: glyph !== "" ? 24 : words.implicitWidth + 20
     implicitHeight: 24
     padding: 0
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.TabFocus
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
     hoverEnabled: true
     Accessible.name: text
     background: Rectangle {
         radius: 12
         color: Qt.alpha(button.tint, button.strength + (button.pressed ? 0.12 : button.hovered ? 0.06 : 0))
+        border { width: button.visualFocus ? 2 : 0; color: button.tint }
     }
     contentItem: Item {
         LineIcon {

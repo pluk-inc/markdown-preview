@@ -420,7 +420,11 @@ ApplicationWindow {
         Loader {
             active: updater.state !== "" || item
             anchors { right: parent.right; bottom: parent.bottom; rightMargin: 16; bottomMargin: 16 + (errorBox.visible ? errorBox.height + 12 : 0) }
-            sourceComponent: UpdateCapsule { objectName: "updateCapsule"; onRelaunchRequested: win.restart() }
+            sourceComponent: UpdateCapsule {
+                objectName: "updateCapsule"
+                onRelaunchRequested: win.restart()
+                onShownChanged: if (!shown && activeFocus) page.forceActiveFocus()
+            }
         }
 
         Rectangle {

@@ -165,10 +165,13 @@ void Updater::check(bool asked) {
 void Updater::download() {
     if (!m_offer || busy())
         return;
-    if (m_lock.tryLock(0))
-        download(*std::exchange(m_offer, std::nullopt));
-    else
+    const Release offer = *std::exchange(m_offer, std::nullopt);
+    if (!m_lock.tryLock(0))
         setState("failed");
+    else if (offer.version <= ready())
+        end("ready");
+    else
+        download(offer);
 }
 
 void Updater::close() {

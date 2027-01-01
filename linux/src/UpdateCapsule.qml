@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
 
-Item {
+FocusScope {
     id: capsule
 
     readonly property string wanted: updater.state
