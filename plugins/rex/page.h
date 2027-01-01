@@ -86,11 +86,12 @@ void draw_marks(long scroll);
 void forget_layer(void);
 NSString *copy_selection(void);
 
-bool look_at_code(bool inside, double x, double y, double scroll);
+int look_at_code(bool inside, double x, double y, double scroll);
 bool on_copy_button(long *id);
 NSString *copy_code(void);
 void draw_button(long scroll);
 void forget_button(void);
+double copy_ends(void);
 void forget_copy(void);
 void prepare_button(void);
 

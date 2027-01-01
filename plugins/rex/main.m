@@ -317,7 +317,9 @@ static void look_below(void) {
     look_again = false;
     bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
     Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil, 0};
-    if (look_at_code(inside, mouse_x, mouse_y + at, at)) dirty = true;
+    int looked = look_at_code(inside, mouse_x, mouse_y + at, at);
+    if (looked > 0) dirty = true;
+    if (looked < 0) look_again = true;
     long id;
     if (on_copy_button(&id)) hit = (Hit){HIT_COPY, nil, id};
     if (same_hit(hit, below)) return;
@@ -524,6 +526,9 @@ static void run(void) {
             take_pictures();
             if (note && now_ms() >= note_ends) {
                 note = nil;
+                dirty = true;
+            }
+            if (copy_ends() > 0 && now_ms() >= copy_ends()) {
                 forget_copy();
                 dirty = true;
             }
@@ -550,8 +555,9 @@ static void run(void) {
             }
             if (look_again && at == target) look_below();
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
-            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : edge_step() != 0 ? 8 : downloading() ? 100 : -1;
+            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : look_again || edge_step() != 0 ? 8 : downloading() ? 100 : -1;
             if (note) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, note_ends - now_ms()) + 1);
+            if (copy_ends() > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, copy_ends() - now_ms()) + 1);
             if (escape_ends > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, escape_ends - now_ms()));
             if (resized || stopping) continue;
             if (poll(ready, 3, (int)rest) <= 0) {
