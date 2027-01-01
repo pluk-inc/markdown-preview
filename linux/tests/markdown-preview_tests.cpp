@@ -42,6 +42,7 @@
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "updater.h"
 #include "usagereport.h"
 #include "webpictures.h"
 
@@ -95,9 +96,9 @@ struct Picker : FilePicker {
 };
 
 struct App {
-    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {}, const QString &token = {}, const QUrl &usageAddress = {})
+    explicit App(const QString &dir, const QString &tool = "none", const QString &entry = {}, const QString &token = {}, const QUrl &usageAddress = {}, const QString &appFolder = {}, const QUrl &updateAddress = {})
         : translator(dir + "/language"), theme(dir), defaultApp(tool, entry), places(dir + "/folders.conf"),
-          usage(token, dir + "/usage.conf", usageAddress) {
+          usage(token, dir + "/usage.conf", usageAddress), updater(appFolder, dir + "/update.conf", updateAddress) {
         QCoreApplication::installTranslator(&translator);
         qmlRegisterUncreatableType<Fonts>("MarkdownPreview", 1, 0, "Fonts", "The window has one");
         qmlRegisterType<MarkdownPage>("MarkdownPreview", 1, 0, "MarkdownPage");
@@ -114,6 +115,7 @@ struct App {
         engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
         engine.rootContext()->setContextProperty("files", &files);
         engine.rootContext()->setContextProperty("usage", &usage);
+        engine.rootContext()->setContextProperty("updater", &updater);
         engine.rootContext()->setContextProperty("tabs", &tabs);
         QObject::connect(&tabs, &Tabs::folderRequested, &files, &FolderTree::showFolder);
         engine.load(QUrl("qrc:/Main.qml"));
@@ -145,6 +147,7 @@ struct App {
     DefaultApp defaultApp;
     FolderPlaces places;
     UsageReport usage;
+    Updater updater;
     FolderTree files{places, &picker};
     QStringList warnings;
     QQmlApplicationEngine engine;
@@ -924,6 +927,177 @@ private slots:
         soon->setInterval(0);
         app.tabs.open(dir.filePath("a.md"));
         QTRY_COMPARE(server.events.size(), 1);
+        QCOMPARE(app.warnings, QStringList());
+    }
+
+    void readsTheNewestRelease() {
+        const QByteArray sum = "sha256:" + QByteArray(64, 'a');
+        const auto release = [&](const QByteArray &tag, const QByteArray &name, const QByteArray &digest) {
+            return "{\"tag_name\":\"" + tag + "\",\"prerelease\":true,\"assets\":[{\"name\":\"" + name + "\",\"size\":5,\"digest\":\"" + digest
+                + "\",\"browser_download_url\":\"https://example.com/" + tag + "\"}]}";
+        };
+        const QByteArray file = "markdown-preview-linux-x86_64.tar.gz";
+        const QByteArray all = '[' + QByteArrayList{release("v9.0.0", file, sum), release("linux-v0.9.0", file, sum), release("linux-v0.10.0", file, sum),
+                                                    release("linux-v0.11.0", "markdown-preview-linux-aarch64.tar.gz", sum), release("linux-v0.12.0", file, "null"),
+                                                    release("linux-v0.14.0/../x", file, sum)}.join(',') + ']';
+        const QJsonArray releases = QJsonDocument::fromJson(all).array();
+        const auto newest = Updater::newest(releases, "x86_64");
+        QVERIFY(newest);
+        QCOMPARE(newest->version, QVersionNumber(0, 10, 0));
+        QCOMPARE(newest->url, QUrl("https://example.com/linux-v0.10.0"));
+        QCOMPARE(newest->size, 5);
+        QCOMPARE(Updater::newest(releases, "aarch64")->version, QVersionNumber(0, 11, 0));
+        QVERIFY(!Updater::newest(releases, "riscv64") && !Updater::newest({}, "x86_64"));
+    }
+
+    void updatesTheArchive_data() {
+        QTest::addColumn<QString>("answer");
+        QTest::addColumn<bool>("wholeDownload");
+        QTest::addColumn<QString>("state");
+        QTest::newRow("a new version") << "99.1.0" << true << "ready";
+        QTest::newRow("a changed download") << "99.1.0" << false << "failed";
+        QTest::newRow("a version that does not run") << "" << true << "refused";
+    }
+
+    void updatesTheArchive() {
+        QFETCH(QString, answer);
+        QFETCH(bool, wholeDownload);
+        QFETCH(QString, state);
+        QTemporaryDir dir;
+        WebServer server;
+        const QString folder = dir.filePath("app"), program = folder + "/bin/markdown-preview", started = dir.filePath("started");
+        const auto place = [](const QString &file, const QByteArray &script) {
+            return QDir().mkpath(QFileInfo(file).path()) && write(file, script) && QFile::setPermissions(file, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        QVERIFY(place(program, "#!/bin/sh\nexit 1\n"));
+        QVERIFY(write(folder + "/gone", "old"));
+        QVERIFY(place(dir.filePath("markdown-preview/bin/markdown-preview"),
+                      "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '" + answer.toUtf8() + "'; else printf '%s\\n' \"$@\" > '" + started.toUtf8() + ".part' && mv '" + started.toUtf8()
+                          + ".part' '" + started.toUtf8() + "'; fi\n"));
+        QCOMPARE(QProcess::execute("tar", {"-C", dir.path(), "-czf", dir.filePath("new.tar.gz"), "markdown-preview"}), 0);
+        QFile archive(dir.filePath("new.tar.gz"));
+        QVERIFY(archive.open(QIODevice::ReadOnly));
+        const QByteArray bytes = archive.readAll();
+        const QJsonObject asset{{"name", "markdown-preview-99.1.0-linux-" + Updater::machine() + ".tar.gz"},
+                                {"size", bytes.size()},
+                                {"digest", "sha256:" + QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+                                {"browser_download_url", QString::fromUtf8(server.at("/new.tar.gz"))}};
+        const QJsonArray releases{QJsonObject{{"tag_name", "linux-v99.1.0"}, {"assets", QJsonArray{asset}}}};
+        QByteArray sent = bytes;
+        if (!wholeDownload)
+            sent[sent.size() / 2] = char(sent[sent.size() / 2] ^ 1);
+        server.answers = {{"/releases", response(QJsonDocument(releases).toJson())}, {"/new.tar.gz", response(sent)}};
+        const QString file = dir.filePath("update.conf");
+        const QUrl address(QString::fromUtf8(server.at("/releases")));
+
+        {
+            Updater updater(folder, file, address);
+            updater.setAutomatic(false);
+            updater.check(false);
+            QCOMPARE(updater.state(), "");
+            QTest::qWait(100);
+            QCOMPARE(server.requests.size(), 0);
+            updater.setAutomatic(true);
+            QTRY_COMPARE(updater.state(), state);
+            QCOMPARE(server.asked.value("/new.tar.gz"), 1);
+            updater.check(false);
+            QTest::qWait(100);
+            QCOMPARE(server.requests.size(), 2);
+            QVERIFY(QFileInfo::exists(folder + "/gone"));
+            QVERIFY(!QFileInfo::exists(folder + "/.update/part"));
+            updater.setAutomatic(false);
+            updater.finish();
+            QVERIFY(QFileInfo::exists(folder + "/gone"));
+        }
+        Updater updater(folder, file, address);
+        updater.look();
+        QCOMPARE(updater.state(), state == "ready" ? "ready" : "");
+        if (state == "ready") {
+            updater.check();
+            QTRY_COMPARE(server.asked.value("/releases"), 2);
+            QTRY_COMPARE(updater.state(), "ready");
+            QCOMPARE(server.asked.value("/new.tar.gz"), 1);
+        }
+        updater.setAutomatic(true);
+        updater.finish();
+        QCOMPARE(!QFileInfo::exists(folder + "/gone"), state == "ready");
+        QCOMPARE(QDir(dir.path()).entryList({"app*"}, QDir::Dirs), QStringList("app"));
+        QVERIFY(!QFileInfo::exists(started));
+        if (state == "ready") {
+            updater.restartWith({"/a b.md"});
+            updater.finish();
+            QTRY_VERIFY(QFileInfo::exists(started));
+            QFile words(started);
+            QVERIFY(words.open(QIODevice::ReadOnly));
+            QCOMPARE(words.readAll(), "--new-window\n/a b.md\n");
+        }
+    }
+
+    void anotherWindowKeepsTheUpdateWaiting() {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath("app"), program = folder + "/bin/markdown-preview", next = folder + "/.update/99.1.0/bin/markdown-preview";
+        QVERIFY(QDir().mkpath(QFileInfo(program).path()) && QDir().mkpath(QFileInfo(next).path()));
+        QFile shell(QStandardPaths::findExecutable("bash"));
+        QVERIFY(shell.copy(program) && shell.copy(next));
+        QProcess other;
+        other.setProgram(program);
+        other.setArguments({"-c", "read line"});
+        other.start();
+        QVERIFY(other.waitForStarted());
+        Updater updater(folder, dir.filePath("update.conf"));
+        updater.look();
+        QCOMPARE(updater.state(), "ready");
+        updater.finish();
+        QVERIFY(QFileInfo::exists(next));
+        other.kill();
+        QVERIFY(other.waitForFinished());
+        updater.finish();
+        QVERIFY(QFileInfo::exists(program) && !QFileInfo::exists(next));
+    }
+
+    void theWindowOffersTheUpdate() {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath("app"), next = folder + "/.update/99.1.0/bin/markdown-preview";
+        QVERIFY(write(dir.filePath("a.md"), "A\n") && write(dir.filePath("b.md"), "B\n"));
+        QVERIFY(QDir().mkpath(QFileInfo(next).path()) && write(next, "#!/bin/sh\n"));
+        QVERIFY(QFile::setPermissions(next, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        {
+            App app(dir.path());
+            QVERIFY(app.window && app.page);
+            app.tabs.open(dir.filePath("a.md"));
+            QVERIFY(!item(app.window->contentItem(), "updateButton")->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("menu"), "open"));
+            QTRY_VERIFY(app.window->findChild<QQuickItem *>("aboutRow")->isVisible());
+            QVERIFY(!app.window->findChild<QQuickItem *>("updateRow")->isVisible());
+        }
+        App app(dir.path(), "none", {}, {}, {}, folder);
+        QVERIFY(app.window && app.page);
+        app.tabs.openUrls({QUrl::fromLocalFile(dir.filePath("a.md")), QUrl::fromLocalFile(dir.filePath("b.md"))});
+        app.tabs.activate(1);
+        QCOMPARE(app.tabs.pathsToReopen(), QStringList({dir.filePath("b.md"), dir.filePath("a.md")}));
+        auto *button = item(app.window->contentItem(), "updateButton");
+        QVERIFY(button && !button->isVisible());
+        app.updater.look();
+        QTRY_VERIFY(button->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("aboutRow"), "triggered"));
+        auto *about = app.window->findChild<QObject *>("about");
+        QTRY_VERIFY(about && about->property("opened").toBool());
+        auto *now = about->property("contentItem").value<QQuickItem *>()->findChild<QQuickItem *>("updateNow");
+        QVERIFY(now && now->isVisible() && now->property("ready").toBool());
+        QVERIFY(QMetaObject::invokeMethod(about, "close"));
+        QTRY_VERIFY(!about->property("visible").toBool());
+        app.tabs.current()->page()->setEditing(true);
+        app.tabs.current()->backend()->typed();
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        auto *leaving = app.window->findChild<QObject *>("leaving");
+        QTRY_VERIFY(leaving->property("opened").toBool());
+        QVERIFY(app.window->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(leaving, "close"));
+        QTRY_VERIFY(!app.tabs.asks());
+        QVERIFY(!app.window->property("restarts").toBool());
+        app.updater.setAutomatic(false);
+        app.updater.finish();
+        QVERIFY(QFileInfo::exists(next));
         QCOMPARE(app.warnings, QStringList());
     }
 

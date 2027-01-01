@@ -3,6 +3,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 ModalBox {
+    id: box
+    signal restartRequested()
+    onAboutToShow: updater.look()
     width: 320
     contentItem: ColumnLayout {
         spacing: 0
@@ -51,6 +54,43 @@ ModalBox {
             color: Qt.alpha(theme.foreground, 0.65)
             selectionColor: theme.accent
             selectedTextColor: theme.accentForeground
+        }
+        Label {
+            objectName: "updateState"
+            Layout.fillWidth: true
+            Layout.topMargin: 10
+            visible: text !== ""
+            text: ({
+                checking: qsTr("Looking for a new version…"),
+                downloading: qsTr("Downloading the new version: %1 %").arg(updater.percent),
+                installing: qsTr("Preparing the new version…"),
+                ready: qsTr("A new version is ready."),
+                newest: qsTr("This is the newest version."),
+                refused: qsTr("The new version does not run on this system."),
+                failed: qsTr("The update did not work. Try again later.")
+            })[updater.state] ?? ""
+            font.pixelSize: 12
+            opacity: 0.75
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+        }
+        TextButton {
+            objectName: "updateNow"
+            readonly property bool ready: updater.state === "ready"
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: 10
+            visible: updater.available
+            enabled: !updater.busy
+            strong: ready
+            text: ready ? qsTr("Restart to update") : qsTr("Check for updates")
+            onClicked: {
+                if (!ready) {
+                    updater.check()
+                    return
+                }
+                box.close()
+                box.restartRequested()
+            }
         }
         ColumnLayout {
             Layout.fillWidth: true

@@ -11,6 +11,7 @@ Item {
     property bool menuShown: false
     signal sidebarRequested()
     signal editRequested()
+    signal restartRequested()
     signal linkRequested()
     function linkButton() { return format.item.linkButton() }
     signal menuRequested(Item button)
@@ -52,7 +53,7 @@ Item {
                 left: more.right; leftMargin: 8
                 verticalCenter: parent.verticalCenter
             }
-            readonly property real room: strip.width - (start.visible ? start.width + 2 : 0) - more.width - editWord.width - 32
+            readonly property real room: strip.width - (start.visible ? start.width + 2 : 0) - more.width - end.width - 32
             readonly property real textRoom: room - (state.text !== "" ? state.implicitWidth + 8 : 0)
             id: title
             width: Math.max(0, Math.min(Math.ceil(implicitWidth), textRoom))
@@ -77,15 +78,27 @@ Item {
             opacity: 0.55
         }
 
-        WordButton {
-            id: editWord
-            objectName: "editButton"
+        Row {
+            id: end
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-            checked: toolbar.page.editing
-            text: toolbar.page.editing ? qsTr("Done") : qsTr("Edit")
-            name: toolbar.page.editing ? qsTr("Stop editing") : qsTr("Edit")
-            key: "Ctrl E"
-            onClicked: toolbar.editRequested()
+            spacing: 4
+
+            WordButton {
+                objectName: "updateButton"
+                visible: updater.state === "ready"
+                checked: true
+                text: qsTr("Update")
+                name: qsTr("Restart to update")
+                onClicked: toolbar.restartRequested()
+            }
+            WordButton {
+                objectName: "editButton"
+                checked: toolbar.page.editing
+                text: toolbar.page.editing ? qsTr("Done") : qsTr("Edit")
+                name: toolbar.page.editing ? qsTr("Stop editing") : qsTr("Edit")
+                key: "Ctrl E"
+                onClicked: toolbar.editRequested()
+            }
         }
     }
 

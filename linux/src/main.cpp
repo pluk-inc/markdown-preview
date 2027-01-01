@@ -9,6 +9,8 @@
 #include <QQuickWindow>
 #include <QTimer>
 #include <QUrl>
+#include <cstdio>
+#include <cstring>
 #include <future>
 
 #include "defaultapp.h"
@@ -23,9 +25,14 @@
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "updater.h"
 #include "usagereport.h"
 
 int main(int argc, char *argv[]) {
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::puts(APP_VERSION);
+        return 0;
+    }
     QGuiApplication app(argc, argv);
     QStringList arguments = app.arguments().mid(1);
     const bool ownWindow = arguments.removeAll("--new-window") > 0, onScreen = app.platformName() != "offscreen" && qEnvironmentVariableIsEmpty("OMARCHY_LOOK_SCREENSHOT");
@@ -51,6 +58,7 @@ int main(int argc, char *argv[]) {
     DefaultApp defaultApp;
     FolderPlaces places;
     UsageReport usage(onScreen ? UsageReport::builtInToken() : QString());
+    Updater updater(onScreen ? Updater::ownFolder() : QString());
     PortalFilePicker picker;
     FolderTree files(places, &picker);
     Tabs tabs(&picker);
@@ -68,6 +76,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("defaultApp", &defaultApp);
     engine.rootContext()->setContextProperty("files", &files);
     engine.rootContext()->setContextProperty("usage", &usage);
+    engine.rootContext()->setContextProperty("updater", &updater);
     engine.rootContext()->setContextProperty("tabs", &tabs);
     engine.load(QUrl("qrc:/Main.qml"));
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -81,6 +90,7 @@ int main(int argc, char *argv[]) {
     if (!favorite.isEmpty() && tabs.current()->backend()->path().isEmpty())
         files.showFolder(favorite);
 
+    updater.start();
     if (onScreen) {
         auto *oneWindow = new OneWindow([&tabs, window](const QList<QUrl> &urls, const QString &token) {
             if (tabs.asks())
@@ -127,5 +137,7 @@ int main(int argc, char *argv[]) {
         });
     }
 
-    return app.exec();
+    const int code = app.exec();
+    updater.finish();
+    return code;
 }

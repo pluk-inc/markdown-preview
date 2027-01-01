@@ -308,10 +308,41 @@ no host name. It turns off GeoIP and the person profile of PostHog.
   has none.
 - The tests and a screenshot run (`OMARCHY_LOOK_SCREENSHOT`) send nothing.
 
+## Updates
+
+`Updater` (`src/updater.cpp`) updates the archive, as Zed does on Linux. The
+snap and the Arch package belong to their package manager, so there it is off
+(`PACKAGE_KIND`), and so it is for a folder that the user cannot write.
+
+- Five seconds after the start and then each hour it looks if a day has passed
+  since the last check. It reads the releases of this repository from GitHub and
+  takes the highest `linux-vX.Y.Z` with an archive for the processor, pre-releases
+  too. The website's `install.sh` reads the same list.
+- It checks the size and the SHA-256 that GitHub gives for the file. There is no
+  signature of our own: who can publish a release here can update the app.
+- It unpacks the archive and runs the new app with `--version`. A version that
+  does not start on this system is never installed, and is not loaded again by
+  itself. So `--version` must keep working, and print only the version.
+- The new version waits in `.update/<version>` in the folder of the app, so
+  `install.sh`, also with `--uninstall`, removes it with the app. The two folders
+  then change places in one step (`renameat2`), after the event loop has ended.
+- That happens at "Restart to update", and at a quit when no other window runs
+  from the folder: a window loads parts of Qt late, and must not get those of
+  another version. A restart does not wait for other windows, so an older one can
+  still get them; it also offers the restart.
+- A restart opens the files of the tabs again, the one in front first. The places
+  in them and the empty tabs are lost. Cancel in the question about changes also
+  cancels the restart.
+- The `.desktop` file and the icon that `install.sh` wrote are not updated.
+- The choice and the day of the last check are in `markdown-preview/update.conf`
+  in the config folder. The lock of the updater is `update.conf.busy`, because
+  `QSettings` locks `update.conf.lock` itself and would wait for it forever.
+
 ## The About box
 
 The menu opens it. It shows the version, which is the one in `CMakeLists.txt`,
-and the same links as the About pane of the Mac app.
+the same links as the About pane of the Mac app, and in the archive the state of
+the update with a button to check now.
 
 ## Things that are easy to break
 
