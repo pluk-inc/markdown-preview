@@ -42,6 +42,15 @@ What this app needs on top of them:
 - The driver reports these page actions as `unverifiable`: confirm each one
   with a new screenshot.
 
+## App icon
+
+`macos/md-preview/AppIcon.icon` (also the icon of the iOS app) has flat white
+SVG shapes with no painted tile, shadow, or gradient: a painted tile stays
+solid in the clear and tinted icon styles. The colors of each style are in
+`icon.json`. The specular and the shadow of the `Glass` group are off on
+purpose: they draw a hard gray line around the glass in the light style.
+After a change, run `server/share-worker/viewer/icons/make-icons.py`.
+
 ## Translations go through Lokalise
 
 The languages (`macos/md-preview/*.lproj`) are managed in the Lokalise project
