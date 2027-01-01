@@ -5893,3 +5893,8 @@ terminal sets `paper_scrolls`; a view and print take the paths of before.
 | The same in a later view of the process (ms) | 2.09 | 2.05 | -0.1 % |
 | All of the document laid out, by frames through it (CPU ms) | 10.4 | 10.1 | -0.2 % |
 | Heap with all of the document laid out (MB) | 6.86 | 6.88 | – |
+
+With `--documents all` and the same two cases, on a busy computer, no difference
+that counts in any of the twelve documents: the layout of all of each one is
+between -0.4 % and +0.4 % of the instructions. `app.py` was not run, because no
+host of the app sets `paper_scrolls`.
