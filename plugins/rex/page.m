@@ -656,7 +656,7 @@ Hit hit_at(const Layout *page, int width, double x, double y) {
         return (Hit){definition ? HIT_NOTE_TEXT : HIT_NOTE, words, number};
     }
     mdcore_task tasks[8];
-    long count = MIN(8, mdcore_tasks(page->core, y - 1, y + 1, tasks, 8));
+    long count = MIN(8, mdcore_tasks(page->core, y - ROOM, y + ROOM, tasks, 8));
     for (long i = 0; i < count; i++) {
         if (inside(x, y, tasks[i].x - ROOM, tasks[i].y - ROOM, tasks[i].size + 2 * ROOM, tasks[i].size + 2 * ROOM)) return (Hit){HIT_TASK, nil, tasks[i].line};
     }
