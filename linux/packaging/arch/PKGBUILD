@@ -1,6 +1,6 @@
 # Maintainer: Pluk <https://github.com/pluk-inc>
 pkgname=markdown-preview
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Fast, native reader and editor for Markdown files (beta)'
 arch=(x86_64 aarch64)
