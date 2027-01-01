@@ -329,13 +329,23 @@ snap and the Arch package belong to their package manager, so there it is off
   There is no way around it with two renames: a stop between them would leave no
   app. Where the file system cannot do it (NFS), the version is refused at the
   unpacking, which puts it in its place in the same way.
-- That happens at "Restart to update", and at a quit when no other window runs
+- That happens at "Relaunch Now", and at a quit when no other window runs
   from the folder: a window loads parts of Qt late, and must not get those of
   another version. A restart does not wait for other windows, so an older one can
   still get them; it also offers the restart.
 - A restart opens the files of the tabs again, the one in front first. The places
   in them and the empty tabs are lost. Cancel in the question about changes also
   cancels the restart.
+- `UpdateCapsule.qml` shows the steps at the bottom of the window. It has the look,
+  the words, and the steps of the capsule of the Mac app
+  (`macos/md-preview/Features/Updates/UpdatePill.swift`): change one, change the
+  other. A check that the user asks for in the About box shows each step and waits
+  for "Download". A check of the app itself downloads with no word, and only
+  "Update installed." shows (`m_asked`). That step comes back at the next start if
+  the user closes it.
+- The icon of its close button shows only when it is inside the capsule (`drawn`).
+  The software renderer of Qt does not clip a `Shape`, so the icon left marks
+  beside the capsule while the width grew.
 - The `.desktop` file and the icon that `install.sh` wrote are not updated.
 - The choice and the day of the last check are in `markdown-preview/update.conf`
   in the config folder. The lock of the updater is `update.conf.busy`, because

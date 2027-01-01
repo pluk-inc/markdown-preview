@@ -362,7 +362,6 @@ ApplicationWindow {
             sidebarShown: win.sidebarRoom > 0
             onSidebarRequested: sidebar.open = true
             onEditRequested: win.edit()
-            onRestartRequested: win.restart()
             onLinkRequested: linkBox.show(toolbar.linkButton())
             menuShown: menu.shown
             onMenuRequested: button => menu.drop(button)
@@ -418,7 +417,14 @@ ApplicationWindow {
             }
         }
 
+        Loader {
+            active: updater.state !== "" || item
+            anchors { right: parent.right; bottom: parent.bottom; rightMargin: 16; bottomMargin: 16 + (errorBox.visible ? errorBox.height + 12 : 0) }
+            sourceComponent: UpdateCapsule { objectName: "updateCapsule"; onRelaunchRequested: win.restart() }
+        }
+
         Rectangle {
+            id: errorBox
             objectName: "error"
             visible: backend.error !== ""
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
@@ -511,7 +517,7 @@ ApplicationWindow {
     Loader {
         id: about
         active: false
-        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem; onRestartRequested: win.restart() }
+        sourceComponent: AboutBox { objectName: "about"; parent: win.contentItem }
     }
     ModalBox {
         id: help

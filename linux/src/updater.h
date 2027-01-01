@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QLockFile>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
@@ -19,7 +20,7 @@ class Updater : public QObject {
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool automatic READ automatic WRITE setAutomatic NOTIFY automaticChanged)
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
-    Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(QString detail READ detail NOTIFY stateChanged)
     Q_PROPERTY(int percent READ percent NOTIFY stateChanged)
 
 public:
@@ -36,13 +37,15 @@ public:
     bool available() const { return !m_folder.isEmpty(); }
     bool automatic() const { return m_automatic; }
     void setAutomatic(bool automatic);
-    QString state() const { return m_state; }
-    bool busy() const { return m_lock.isLocked(); }
+    QString state() const { return m_asked || (m_state == "ready" && !m_closed) ? m_state : QString(); }
+    QString detail() const;
     int percent() const { return m_percent; }
 
     void start();
     Q_INVOKABLE void look();
     Q_INVOKABLE void check(bool asked = true);
+    Q_INVOKABLE void download();
+    Q_INVOKABLE void close();
     Q_INVOKABLE void restartWith(const QStringList &paths) { m_restart = paths; }
     void finish();
 
@@ -57,10 +60,11 @@ signals:
 private:
     void setState(const QString &state, int percent = 0);
     void end(const QString &state);
-    void ask(bool asked);
-    void answered(const QJsonArray &releases, bool asked);
+    void ask();
+    void answered(const QJsonArray &releases);
     void download(const Release &release);
     void install(const Release &release);
+    bool busy() const { return m_lock.isLocked(); }
     bool replaced() const;
     bool alone() const;
     std::unique_ptr<QTemporaryDir> swap(const QString &next) const;
@@ -74,8 +78,10 @@ private:
     QLockFile m_lock;
     QTimer m_hourly;
     QNetworkAccessManager *m_network = nullptr;
+    std::optional<Release> m_offer;
+    QPointer<QNetworkReply> m_reply;
     QFuture<QString> m_unpacked;
     std::optional<QStringList> m_restart;
-    bool m_automatic = true;
+    bool m_automatic = true, m_asked = false, m_closed = false;
     int m_percent = 0;
 };
