@@ -74,12 +74,23 @@ static size_t part_of(NSData *text, size_t size) {
     return length;
 }
 
+static size_t turned;
+static long alike;
+
+static bool only_turned(NSData *data) {
+    const char *was = source.bytes, *now = data.bytes;
+    return turned > 0 && data.length == source.length && memcmp(was, now, turned) == 0 && memcmp(was + turned + 1, now + turned + 1, data.length - turned - 1) == 0;
+}
+
 static bool load_text(bool keep) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) return false;
     bool all = !partial(), stays = keep && (all || part > LARGE) && data.length > LARGE;
+    bool same = keep && only_turned(data);
+    turned = 0;
     source = data;
     text++;
+    if (!same) alike = text;
     if (stays) {
         part = all ? data.length : part_of(data, part);
         return true;
@@ -99,12 +110,13 @@ static void show_message(const char *message) {
 static void adopt(Layout made) {
     void *old = shown.core;
     long from, to;
+    bool same = made.text == text && shown.text >= alike;
     if (old != made.core) {
         dragging = false;
-        if (folds_moved && made.text == shown.text && take_folds(old, made.core)) settle_again(&made);
-        if (made.text == shown.text && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
+        if (folds_moved && same && take_folds(old, made.core)) settle_again(&made);
+        if (same && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
     }
-    for (long i = 0; i < shown.wide_count && old != made.core && made.text == shown.text; i++) {
+    for (long i = 0; i < shown.wide_count && old != made.core && same; i++) {
         mdcore_scrolling_code was = shown.wide[i].place;
         for (long j = 0; j < made.wide_count && was.scroll_x != 0; j++) {
             if (made.wide[j].place.id != was.id) continue;
@@ -406,7 +418,10 @@ static void turn_task(long line) {
         && pread(file, mark, 3, (off_t)place) == 3 && memcmp(mark, (const char *)source.bytes + place, 3) == 0;
     bool written = same && pwrite(file, mark[1] == ' ' ? "x" : " ", 1, (off_t)place + 1) == 1;
     if (file >= 0) close(file);
-    if (written) atomic_store(&touched, true);
+    if (written) {
+        turned = place + 1;
+        atomic_store(&touched, true);
+    }
     else if (file >= 0 && !same) say(@"The file changed. Click again.", @"");
     else say(@"Cannot write ", path.lastPathComponent);
 }
