@@ -146,8 +146,9 @@ final class NativePaperSession {
     init?(markdown: String, images: NativeImageStore, frontClosed: Bool) {
         guard let ctx = mdcore_create(nil) else { return nil }
         self.ctx = ctx
-        self.images = images
-        content = PaperPages(ctx: ctx, images: images)
+        let store = NativeImageStore(forPaper: images)
+        self.images = store
+        content = PaperPages(ctx: ctx, images: store)
         self.markdown = markdown
         CoreWords.give(to: ctx)
         // Front matter as the window shows it (the plan's D2).
@@ -407,7 +408,8 @@ final class NativePaperSession {
         preparation = nil
         content.clear()
         // After the work that uses the context has ended.
-        Task.detached {
+        Task.detached { [images] in
+            await images.close()
             _ = try? await work?.value
             mdcore_destroy(core.ctx)
         }

@@ -694,7 +694,7 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	lay_out(&f.page, -1e30, 1e30, 0)
 	// A sweep keeps the picture of a zoom that a figure has.
 	f.pictures.figures_new = true
-	figures_sweep(&f.pictures, &f.doc, &f.zooms)
+	pictures_sweep(&f.pictures, &f.doc, &f.zooms)
 	testing.expect_value(t, len(f.pictures.gone), 0)
 	testing.expect(t, picture_numbered(&f.pictures, first_picture) == record)
 	// A move, and the limit of 800 %.
@@ -736,7 +736,7 @@ test_the_zoom_of_a_figure :: proc(t: ^testing.T) {
 	testing.expect_value(t, figure_markup(&f.page, 1), "<svg viewBox=\"0 0 10 10\" font-size=\"15\"/>")
 	// With no zoom, a sweep frees the picture of the zoom that went.
 	f.pictures.figures_new = true
-	figures_sweep(&f.pictures, &f.doc, &f.zooms)
+	pictures_sweep(&f.pictures, &f.doc, &f.zooms)
 	testing.expect(t, len(f.pictures.gone) == 1 && f.pictures.gone[0] == second_picture)
 	testing.expect(t, picture_numbered(&f.pictures, second_picture) == nil)
 	testing.expect_value(t, figure_markup(&f.page, 0), "")
@@ -953,14 +953,14 @@ test_figures_that_no_block_has_go :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(f.pictures.addresses), 3)
 	testing.expect_value(t, f.pictures.made, 3)
 	edit(&f, 0, 0, "x\n\n")
-	figures_sweep(&f.pictures, &f.doc)
+	pictures_sweep(&f.pictures, &f.doc)
 	testing.expect_value(t, len(f.pictures.gone), 1)
 	testing.expect_value(t, f.pictures.gone[0], 2)
 	testing.expect(t, picture_numbered(&f.pictures, 2) == nil)
 	testing.expect_value(t, len(f.pictures.by_address), 2)
 	// No figure was made since: nothing to look at.
 	clear(&f.pictures.gone)
-	figures_sweep(&f.pictures, &f.doc)
+	pictures_sweep(&f.pictures, &f.doc)
 	testing.expect_value(t, len(f.pictures.gone), 0)
 	// A new figure takes the free number.
 	at = strings.index(string(f.doc.source[:]), "310")

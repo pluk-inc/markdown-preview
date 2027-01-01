@@ -177,20 +177,23 @@ final class PaperPages {
     /// no picture.
     private static func sizes(of addresses: [String], in store: NativeImageStore)
         async -> [(address: String, size: NativeImageStore.Size?)] {
-        let answers = SizeAnswers()
-        await withCheckedContinuation { finished in
-            answers.finished = finished
-            let load = Task {
-                await store.sizes(of: addresses) { answers.add($0) }
-                answers.finish()
+        var sizes: [String: NativeImageStore.Size?] = [:]
+        let timeout = Task { try await Task.sleep(for: webPictureWait) }
+        let load = Task {
+            await store.sizes(of: addresses) { batch in
+                for entry in batch { sizes[entry.address] = entry.size }
             }
-            Task {
-                try? await Task.sleep(for: webPictureWait)
-                load.cancel()
-                answers.finish()
-            }
+            timeout.cancel()
         }
-        return addresses.map { ($0, answers.sizes[$0] ?? nil) }
+        await withTaskCancellationHandler {
+            _ = await timeout.result
+        } onCancel: { timeout.cancel() }
+        load.cancel()
+        if sizes.count < addresses.count {
+            let missing = addresses.filter { sizes[$0] == nil }
+            Task { await store.forget(missing) }
+        }
+        return addresses.map { ($0, sizes[$0] ?? nil) }
     }
 
     /// Reads the pixels of the pictures of the pages, each at the largest
@@ -244,19 +247,6 @@ final class PaperPages {
     /// serializes the calls of one context (`hold`).
     nonisolated struct Core: @unchecked Sendable {
         let ctx: UnsafeMutableRawPointer
-    }
-
-    /// The answers of the store, as they come, and the end of the wait.
-    private final class SizeAnswers {
-        var sizes: [String: NativeImageStore.Size?] = [:]
-        var finished: CheckedContinuation<Void, Never>?
-        func add(_ batch: [(address: String, size: NativeImageStore.Size?)]) {
-            for entry in batch { sizes[entry.address] = entry.size }
-        }
-        func finish() {
-            finished?.resume()
-            finished = nil
-        }
     }
 
     /// Runs work of the core off the main thread: a layout of all of a

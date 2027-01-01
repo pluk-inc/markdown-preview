@@ -152,7 +152,7 @@ final class MarkdownAssetResolutionTests: XCTestCase {
 
         XCTAssertNil(MarkdownAssetResolution.servableFile(for: URL(string: "pic.png", relativeTo: base)!.absoluteURL))
         let alias = MarkdownAssetResolution.servableFile(for: URL(string: "alias.png", relativeTo: base)!.absoluteURL)
-        XCTAssertEqual(alias?.url.lastPathComponent, "real.png")
+        XCTAssertEqual(alias?.file.url.lastPathComponent, "real.png")
     }
 
     // MARK: - Image storage helpers

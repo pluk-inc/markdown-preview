@@ -208,7 +208,7 @@ void MarkdownPage::reload(const QByteArray &markdown) {
     forgetCode();
     mdcore_set_markdown(core(), markdown.constData(), markdown.size());
     for (auto it = m_pictures.cbegin(); it != m_pictures.cend(); ++it)
-        if (picture(it.key()) != it.value()) {
+        if (it->changed.isValid() && picture(imagePath(it.key())) != it.value()) {
             forgetImages();
             break;
         }

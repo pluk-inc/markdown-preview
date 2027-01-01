@@ -244,6 +244,7 @@ Short / long document. M3 Pro, 36 GB, macOS 27.0.
 | 2026-12-12 | Localized callout titles and generated table headings (#828, M1 Pro, 16 GB) | 488 / 503 drawn, 498 / 528 committed (base 494 / 501 and 505 / 527) | 70.2 / 90.5 (base 70.4 / 90.7), peak 76.7 / 97.0 (base 77.0 / 97.2) | 498 / 533 at 6 s (base 497 / 527) | 13.1 / 13.3 (base 13.0 / 13.2) | 6.36 / 1150 for full layout in CPU ms (base 5.34 / 1163) | 0.407 / 0.386 (base 0.414 / 0.387) | 7.28 / 20.1 (same as base) |
 | 2026-12-16 | paper: a layout with no surface, pages, and a drawing into CoreGraphics (#851–#853, see the section) | 513 / 499 to the drawn frame, 523 / 520 to the committed one (the base 542 / 501 and 551 / 522; not marked) | 59.9 / 81.2 (the base 60.0 / 79.8); highest 154 / 174 (the base too) | 498 / 515, 6 s after (the base 523 / 500) | 11.0 / 10.9 | 4.7 / 2390 | 0.47 / 0.39 | 7.5 / 20.7 |
 | 2026-12-16 | Print… of a native page draws the core's pages of paper (no change to the view; see the paper section) | 556 / 503 to the drawn frame, 566 / 524 to the committed one (the base 542 / 502 and 551 / 522; not marked) | 60.7 / 79.7 (the base 60.0 / 79.6); highest 155 / 174 (the base 154 / 174) | 502 / 506, 6 s after (the base 523 / 511) | – | – | – | – |
+| 2026-12-22 | Local image refresh, M1 Pro, macOS 27.3.1 (see below) | – | – | – | 11.6 / 13.8 | 7.44 / 985 | 0.252 / 0.279 | 6.84 / 20.3 |
 
 The web renderer in the same build on the same day as the first row, for
 the first frame only: 945 ms for the short document, 13,283 ms for the
@@ -5540,6 +5541,21 @@ the displayed text changed.
 | --- | --- | --- | --- |
 | CPU ms | 31.1 ±8% | 30.9 ±10% | 31.8 ±5% |
 | Instructions (millions) | 222 ±2% | 221 ±2% | 229 ±2% |
+
+## Local image refresh (2026-12-22)
+
+Four alternating runs of all core cases on all 12 documents compared
+`e293e1f` with `aa2d70b` on an M1 Pro running macOS 27.3.1. The Mac
+was busy. The cases ran individually because the separate caret walk
+failed after moving up from a list marker on both builds.
+
+On the pictures document the core heap after layout was 7.99 MB on
+the base and 7.97 MB with the change. Typing at a caret placed by a
+click took 2.2% more instructions. A ten-run check of the typing case
+on prose and pictures measured 1.7% more for that step on pictures.
+The initial increase for a caret step in prose did not repeat.
+These measurements cover the core only. The app and its file watchers
+were outside the benchmark.
 
 ## Right-to-left layout in the native renderer (2026-12-24)
 

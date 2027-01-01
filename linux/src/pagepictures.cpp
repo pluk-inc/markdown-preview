@@ -24,7 +24,7 @@ void MarkdownPage::startPictures() {
     m_clock.start();
     m_sizesWait.setSingleShot(true);
     m_sizesWait.setInterval(sizesWait);
-    connect(&m_sizesWait, &QTimer::timeout, this, &MarkdownPage::giveSizes);
+    connect(&m_sizesWait, &QTimer::timeout, this, &MarkdownPage::answerImages);
     m_nextPicture.setObjectName("nextPicture");
     m_nextPicture.setSingleShot(true);
     m_nextPicture.setTimerType(Qt::PreciseTimer);
@@ -64,7 +64,7 @@ MarkdownPage::Picture MarkdownPage::picture(const QString &path) {
 }
 
 void MarkdownPage::forgetImages() {
-    ++m_document;
+    m_sizesWait.stop();
     m_pictures.clear();
     m_sizes.clear();
     m_animations.clear();
@@ -74,6 +74,15 @@ void MarkdownPage::forgetImages() {
 
 void MarkdownPage::answerImages() {
     long length = 0, wide = 0, high = 0;
+    while (const char *removed = mdcore_image_removed(core(), &length)) {
+        const auto address = QByteArray::fromRawData(removed, length);
+        m_pictures.remove(address);
+        m_animations.remove(address);
+    }
+    if (!m_sizes.isEmpty()) {
+        m_sizesWait.stop();
+        m_sizes.removeIf([this](const ImageSize &item) { return !m_pictures.contains(item.address); });
+    }
     while (const char *wanted = mdcore_image_wanted(core(), &length, &wide, &high)) {
         const QByteArray address(wanted, length);
         if (wide > 0)
@@ -86,8 +95,8 @@ void MarkdownPage::answerImages() {
 
 void MarkdownPage::withPicture(const QByteArray &address, bool whole, std::function<void(const Reader &)> use) {
     if (WebPictures::url(address).isValid())
-        m_web.get(address, whole, [this, use = std::move(use), document = m_document](const QByteArray &bytes) {
-            if (document == m_document)
+        m_web.get(address, whole, [this, address, use = std::move(use), generation = m_pictures.value(address).generation](const QByteArray &bytes) {
+            if (generation == m_pictures.value(address).generation)
                 use(std::make_shared<PictureReader>(QString(), bytes));
         });
     else if (address.left(5).toLower() == "data:")
@@ -98,10 +107,10 @@ void MarkdownPage::withPicture(const QByteArray &address, bool whole, std::funct
 
 void MarkdownPage::sizePicture(const QByteArray &address, bool whole, std::function<void(const ImageSize &, const Reader &)> use) {
     withPicture(address, whole, [this, address, use = std::move(use)](const Reader &reader) {
-        m_pool.start([this, address, reader, use, document = m_document] {
+        m_pool.start([this, address, reader, use, generation = m_pictures.value(address).generation] {
             const QSize size = reader->size();
-            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, document] {
-                if (document == m_document)
+            QMetaObject::invokeMethod(this, [this, found = ImageSize{address, size, reader->vector()}, reader, use, generation] {
+                if (generation == m_pictures.value(found.address).generation)
                     use(found, reader);
             }, Qt::QueuedConnection);
         });
@@ -109,8 +118,11 @@ void MarkdownPage::sizePicture(const QByteArray &address, bool whole, std::funct
 }
 
 void MarkdownPage::measurePicture(const QByteArray &address) {
-    if (const QString path = imagePath(address); !path.isEmpty()) {
-        m_pictures.insert(path, picture(path));
+    const QString path = imagePath(address);
+    Picture entry = path.isEmpty() ? Picture{} : picture(path);
+    entry.generation = ++m_nextGeneration;
+    m_pictures.insert(address, entry);
+    if (!path.isEmpty()) {
         PictureReader reader(path, {});
         const QSize size = reader.size();
         m_sizes.append({address, size, reader.vector()});
@@ -142,9 +154,9 @@ void MarkdownPage::readPicture(const QByteArray &address, QSize size, int frame,
         withPicture(address, true, [=](const Reader &made) { readPicture(address, size, frame, made, use); });
         return;
     }
-    m_pool.start([this, size, frame, reader, use = std::move(use), document = m_document] {
-        QMetaObject::invokeMethod(this, [this, read = reader->read(size, frame), reader, use, document] {
-            if (document == m_document)
+    m_pool.start([this, address, size, frame, reader, use = std::move(use), generation = m_pictures.value(address).generation] {
+        QMetaObject::invokeMethod(this, [this, read = reader->read(size, frame), reader, use, address, generation] {
+            if (generation == m_pictures.value(address).generation)
                 use(read, reader);
         }, Qt::QueuedConnection);
     });

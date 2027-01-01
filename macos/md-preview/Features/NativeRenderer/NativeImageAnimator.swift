@@ -13,7 +13,7 @@ import MDCore
 /// The core knows nothing of an animation: the host gives it the next
 /// picture of each one at its time (`mdcore_set_image_frame`). An
 /// animation starts with the first pixels of its picture and stays until
-/// another document shows.
+/// the file changes, its last reference goes away or another document shows.
 ///
 /// One timer, for the next picture that is due. An animation moves only
 /// while its picture is in the view (`mdcore_image_shown`) and while the
@@ -41,6 +41,7 @@ final class NativeImageAnimator {
     }
 
     private struct Animation {
+        let id = UUID()
         /// The picture that shows.
         var frame = 0
         /// How many times the animation came to its end.
@@ -67,6 +68,11 @@ final class NativeImageAnimator {
         animations = [:]
         timer?.invalidate()
         timer = nil
+    }
+
+    func stop(_ address: String) {
+        guard animations.removeValue(forKey: address) != nil, animations.isEmpty, let store else { return }
+        reset(store: store)
     }
 
     /// The picture that the animation of an address is at; 0 for a
@@ -124,7 +130,7 @@ final class NativeImageAnimator {
             animations[address]?.state = .loading
             Task { [weak self] in
                 let pixels = await store.pixels(of: address, width: width, height: height, frame: animation.frame + 1)
-                guard let self, store === self.store else { return }
+                guard let self, self.animations[address]?.id == animation.id else { return }
                 self.show(pixels, of: address, after: animation)
             }
         }

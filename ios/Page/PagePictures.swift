@@ -74,6 +74,7 @@ final class PagePictures {
     }
 
     func load() {
+        dropRemoved()
         var length = 0, width = 0, height = 0
         var unsized: [String] = []
         while let bytes = mdcore_image_wanted(core, &length, &width, &height) {
@@ -81,6 +82,17 @@ final class PagePictures {
             if width > 0, height > 0 { loadPixels(of: address, width: width, height: height) } else { unsized.append(address) }
         }
         if !unsized.isEmpty { loadSizes(of: unsized) }
+    }
+
+    private func dropRemoved() {
+        var length = 0
+        var removed: Set<String> = []
+        while let bytes = mdcore_image_removed(core, &length) {
+            let address = String(decoding: UnsafeRawBufferPointer(start: bytes, count: length), as: UTF8.self)
+            animator.stop(address)
+            removed.insert(address)
+        }
+        if !removed.isEmpty { sizes.removeAll { removed.contains($0.address) } }
     }
 
     private func loadPixels(of address: String, width: Int, height: Int) {
