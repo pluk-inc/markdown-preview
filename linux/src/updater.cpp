@@ -241,16 +241,14 @@ void Updater::download(const Release &release) {
 
 void Updater::install(const Release &release) {
     setState("installing");
-    m_unpacked = QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [updates = updates(), release] {
+    m_unpacked = QtFuture::makeReadyVoidFuture().then(QThreadPool::globalInstance(), [updates = updates(), file = m_file, release] {
         const QString state = unpack(updates, release);
+        if (state == "refused")
+            QSettings(file, QSettings::IniFormat).setValue("refused", release.version.toString());
         QDir(updates + '/' + part).removeRecursively();
         return state;
     });
-    m_unpacked.then(this, [this, version = release.version.toString()](const QString &state) {
-        if (state == "refused")
-            QSettings(m_file, QSettings::IniFormat).setValue("refused", version);
-        end(state);
-    });
+    m_unpacked.then(this, [this](const QString &state) { end(state); });
 }
 
 QVersionNumber Updater::ready() const {
