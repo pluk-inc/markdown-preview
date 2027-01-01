@@ -57,8 +57,12 @@ static void load(void) {
 bool open_outline(double top) {
     load();
     if (headings.count == 0 || !fits()) return false;
-    wait_painter();
-    selected = MAX(0, mdcore_heading_at(shown.core, top));
+    long here = -2;
+    for (int i = 0; i < 100 && here == -2; i++) {
+        if (i > 0) usleep(1000);
+        here = mdcore_heading_at(shown.core, top);
+    }
+    selected = MAX(0, here);
     first = selected - rows() / 2;
     show_selected();
     return open_now = true;
