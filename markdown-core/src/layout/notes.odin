@@ -247,7 +247,7 @@ heading_tops :: proc(l: ^Layout, out: []f64) -> (count: int, changed: bool) {
 				continue
 			}
 			if count < len(out) {
-				top, moved, _ := block_top(l, l.doc.starts[p] + slot)
+				top, moved, _ := block_top(l, l.doc.starts[p] + slot, false)
 				out[count] = top
 				changed ||= moved
 			}
@@ -288,12 +288,12 @@ heading_at :: proc(l: ^Layout, y: f64) -> int {
 // The height of the page where a block starts, with the part of the
 // block laid out down to it. `changed`: the layout made records, and
 // the page can be another height.
-block_top :: proc(l: ^Layout, block: int) -> (y: f64, changed: bool, ok: bool) {
+block_top :: proc(l: ^Layout, block: int, reveal := true) -> (y: f64, changed: bool, ok: bool) {
 	if l.doc == nil || block < 0 || block >= l.doc.count {
 		return
 	}
 	// A block in the body of a closed alert: the alert opens for it.
-	changed = fold_reveal(l, block)
+	changed = reveal && fold_reveal(l, block)
 	changed |= lay_out_block(l, block)
 	p, slot := document.locate(l.doc, block)
 	part := &l.parts[p]

@@ -1501,7 +1501,8 @@ bool mdcore_anchor_top(void *ctx, const unsigned char *name, long length, double
 // The heights where all of the headings start, in the same order, in one
 // walk of the document (mdcore_heading_top walks to its heading each
 // time): up to `capacity` of them in `out`. It lays out what is not laid
-// out, as mdcore_heading_top does. Returns the number of headings.
+// out, as mdcore_heading_top does, but opens no alert: a heading in a
+// closed one has the height below its title. Returns the number of headings.
 long mdcore_heading_tops(void *ctx, double *out, long capacity);
 // The last heading that starts at a height of the page or above it, with
 // the same count: for a host that shows in an outline where the reader

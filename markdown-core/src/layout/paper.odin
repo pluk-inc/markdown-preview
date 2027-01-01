@@ -8,7 +8,8 @@
 //   (`place_code`).
 // - Nothing is higher than a page: a picture (`image_size`) and a figure
 //   (`figure_most`) take at most its height.
-// - Each alert shows open (`begin`), as in an editor.
+// - Each alert shows open (`all_open`), as in an editor, but not on paper
+//   that scrolls (`Style.paper_scrolls`).
 //
 // It is laid out from the top to the end (`lay_out_all`): the one place
 // where the full document is laid out, because each page needs its

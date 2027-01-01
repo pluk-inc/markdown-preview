@@ -316,6 +316,12 @@ test_a_closed_alert_shows_open_on_paper :: proc(t: ^testing.T) {
 		lay_out_all(&f.page)
 		body := f.page.parts[0].boxes[1]
 		testing.expect_value(t, body.bottom > body.top, paper > 0)
+		style := f.page.style
+		style.paper_scrolls = true
+		begin(&f.page, &f.doc, style, 500)
+		lay_out_all(&f.page)
+		body = f.page.parts[0].boxes[1]
+		testing.expect(t, body.bottom <= body.top, "closed where the reader can open it")
 		teardown(&f)
 	}
 	// The same layout back on a view: closed again.
@@ -781,6 +787,16 @@ test_the_tops_of_all_headings_are_the_top_of_each :: proc(t: ^testing.T) {
 	all, _ := heading_tops(&f.page, short[:])
 	testing.expect_value(t, all, 4)
 	testing.expect_value(t, short[1], tops[1])
+
+	folded: Fixture
+	setup(&folded, "# One\n\n> [!faq]- Why?\n> ## Two\n\n## Three\n", 504)
+	defer teardown(&folded)
+	lay_out_all(&folded.page)
+	height := folded.page.content_height
+	count, _ = heading_tops(&folded.page, tops[:])
+	testing.expect_value(t, count, 3)
+	testing.expect(t, tops[0] < tops[1] && tops[1] < tops[2], "in their order")
+	testing.expect_value(t, folded.page.content_height, height)
 }
 
 // Paper has the room of the page between the panel of front matter and

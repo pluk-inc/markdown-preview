@@ -136,6 +136,17 @@ class Page:
         self.until(lambda seen: any(wanted(int(n)) for n in re.findall(rb"example\.com/(\d+)\x1b", seen)), "the cell")
         self.seen = b""
 
+    def find_note(self, text):
+        for row in range(1, 8):
+            for column in range(2, 32):
+                self.type(f"\x1b[<35;{column};{row}M".encode())
+                while select.select([self.link], [], [], 0.05)[0]:
+                    known = len(self.seen)
+                    self.until(lambda seen: len(seen) > known, "the output")
+                if text in self.seen:
+                    return row, column
+        raise AssertionError("no footnote")
+
     def status(self, pattern):
         self.until(lambda seen: re.search(pattern, seen), pattern)
         for text in re.findall(rb"\x1b\]52;c;([^\x1b]+)\x1b", self.seen):
@@ -320,6 +331,21 @@ def main():
         page.type(b"\x1b[<0;30;3M\x1b[<0;30;3m\x1b[<35;50;3M\x1b[<0;50;3M\x1b[<0;50;3m\x1b[<0;50;3M\x1b[<0;50;3m")
         page.status(rb"i=16,p=1,.* Copied")
         assert page.copied == "word", page.copied
+
+        page.type(b"\x1b[<35;59;19M")
+        rex.show(write(folder, "folds.md", "[^a] " * 200 + "\n\n> [!faq]- Closed\n> ## Inside\n>\n> needle\n\n" + "a paragraph\n\n" * 40 + "[^a]: The note.\n"))
+        page.status(rb" folds\.md\x1b[^H]*H0%")
+        page.type(b"/needle")
+        page.status(rb"Find: needle.*   1 of 1")
+        page.type(b"\x1b")
+        page.status(rb" folds\.md\x1b")
+        page.type(b"g")
+        page.status(rb" folds\.md\x1b[^H]*H0%")
+        row, column = page.find_note(b" The note.")
+        page.type(b"\x1b[<0;%d;%dM\x1b[<0;%d;%dm" % (column, row, column, row))
+        page.status(rb" folds\.md\x1b[^H]*H[1-9][0-9]*%")
+        page.type(b"\x7f")
+        page.status(rb"\x1b[^H]*H0%")
 
         long = write(folder, "long.md", "a paragraph of a large file \n\n".replace(" ", " word " * 20) * 2000 + "the end\n")
         rex.show(long)

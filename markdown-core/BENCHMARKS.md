@@ -5918,3 +5918,16 @@ difference that counts in any of the twelve documents: the layout of all of each
 one is between -0.7 % and +0.6 % of the instructions. `app.py` was not run: a
 view has no table that is made smaller, and a frame with no selection does not
 ask for the scale.
+
+## Alerts that fold on paper of a screen (2027-01-01, #1070)
+
+`core.py --base perf/rex-large-files --documents short --case open --case layout`,
+four runs of each build, on a busy computer: no difference that counts. Only
+paper asks the changed question, so a view takes the path of before.
+
+| Short document | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts new (ms) | 20.5 | 17.2 | +0.1 % |
+| The same in a later view of the process (ms) | 5.58 | 4.59 | +0.2 % |
+| All of the document laid out, by frames through it (CPU ms) | 26.5 | 20.6 | 0.0 % |
+| Heap with all of the document laid out (MB) | 6.86 | 6.85 | – |

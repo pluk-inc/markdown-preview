@@ -24,6 +24,8 @@ static Hit below, pressed;
 static NSString *note;
 static double mouse_x = -1, mouse_y, pressed_x, pressed_y, pressed_at;
 static int clicks;
+static bool folds_moved;
+static NSMutableDictionary<NSNumber *, NSNumber *> *returns;
 static bool dragging, look_again;
 static NSString *sought;
 static double sought_at = -1, note_ends;
@@ -99,6 +101,7 @@ static void adopt(Layout made) {
     long from, to;
     if (old != made.core) {
         dragging = false;
+        if (folds_moved && made.text == shown.text && take_folds(old, made.core)) settle_again(&made);
         if (made.text == shown.text && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
     }
     for (long i = 0; i < shown.wide_count && old != made.core && made.text == shown.text; i++) {
@@ -165,31 +168,55 @@ static void lay_out_all(void) {
     adopt(made);
 }
 
+static void follow_folds(void) {
+    if (same_layout(&shown)) return;
+    folds_moved = true;
+    [returns removeAllObjects];
+    stop_painter();
+    settle_again(&shown);
+    at = clamp_scroll(at);
+    target = clamp_scroll(target);
+    frame_again(lround(at), title());
+    dirty = true;
+}
+
 static void show_find(bool found, double top) {
     if (!found) return;
+    follow_folds();
     double y = (top + top_margin(shown.look)) * shown.look.scale;
     if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
 
+static NSData *stops(void) {
+    long count = mdcore_heading_tops(shown.core, NULL, 0);
+    NSMutableData *tops = [NSMutableData dataWithLength:(NSUInteger)(count + 2) * sizeof(double)];
+    double *stop = tops.mutableBytes, margin = top_margin(shown.look), scale = shown.look.scale;
+    mdcore_heading_tops(shown.core, stop + 1, count);
+    for (long i = 1; i <= count; i++) stop[i] = fmax(stop[i - 1], (stop[i] + margin) * scale);
+    stop[count + 1] = shown.px;
+    return tops;
+}
+
 static void keep_place(void (^change)(void)) {
-    double middle = at + view.height / 2.0, before = 0, after = 0, height = shown.px, scale = shown.look.scale;
-    double margin = top_margin(shown.look), column = shown.column;
-    long headings = mdcore_heading_tops(shown.core, NULL, 0);
-    long heading = mdcore_heading_at(shown.core, middle / scale - margin);
-    bool found = at > 0 && heading >= 0 && mdcore_heading_top(shown.core, heading, &before);
+    NSData *was = stops();
     change();
-    double match;
+    [returns removeAllObjects];
+    double match, middle = at + view.height / 2.0, moved = 0;
     bool came = find_again(at, &match);
-    if (found && mdcore_heading_tops(shown.core, NULL, 0) == headings && mdcore_heading_top(shown.core, heading, &after)) {
-        double moved = (after + top_margin(shown.look)) * shown.look.scale - (before + margin) * scale;
-        at += moved;
-        target += moved;
-    } else if (shown.column != column && height > 0) {
-        at *= shown.px / height;
-        target *= shown.px / height;
+    if (!same_layout(&shown)) {
+        folds_moved = true;
+        settle_again(&shown);
     }
-    at = clamp_scroll(at);
-    target = clamp_scroll(target);
+    NSData *now = stops();
+    const double *old = was.bytes, *new = now.bytes;
+    NSUInteger last = was.length / sizeof(double) - 1, i = 0;
+    if (at > 0 && was.length == now.length) {
+        while (i + 1 < last && old[i + 1] <= middle) i++;
+        double room = old[i + 1] - old[i];
+        moved = new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
+    }
+    at = clamp_scroll(at + moved);
+    target = clamp_scroll(target + moved);
     show_find(came, match);
 }
 
@@ -199,9 +226,14 @@ static void say(NSString *what, NSString *about) {
     dirty = true;
 }
 
+static double scroll_to(double y) { return clamp_scroll((y + top_margin(shown.look) - 12) * shown.look.scale); }
+
 static bool find_place(double *place) {
     double y;
-    if (sought && place_named(shown.core, sought, &y)) *place = clamp_scroll((y + top_margin(shown.look) - 12) * shown.look.scale);
+    if (sought && place_named(shown.core, sought, &y)) {
+        follow_folds();
+        *place = scroll_to(y);
+    }
     else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_at);
     else return false;
     return true;
@@ -287,6 +319,8 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     if (!load_text(false)) show_message("This file cannot be read.");
     mdcore_forget_images(shown.core);
     restart_movies();
+    folds_moved = false;
+    returns = [NSMutableDictionary dictionary];
     at = target = 0;
     change_page(^{ lay_out(); });
 }
@@ -314,12 +348,32 @@ static bool take_orders(void) {
     return true;
 }
 
+static void glide(double place) {
+    double near = 2.0 * view.height;
+    target = place;
+    at = fmax(target - near, fmin(target + near, at));
+    dirty = true;
+}
+
+static void follow_note(long number, bool back) {
+    double y;
+    NSNumber *from = back ? returns[@(number)] : nil;
+    if (!from && !mdcore_note_top(shown.core, number, back ? 1 : 0, &y)) return;
+    follow_folds();
+    if (back) [returns removeObjectForKey:@(number)];
+    else {
+        returns[@(number)] = @(at);
+        [history addObject:@[path, @(at)]];
+    }
+    glide(from ? clamp_scroll(from.doubleValue) : scroll_to(y));
+}
+
 static void go_to(NSString *fragment) {
     sought = fragment;
     sought_at = -1;
-    if (find_place(&target)) {
-        double near = 2.0 * view.height;
-        at = fmax(target - near, fmin(target + near, at));
+    double place;
+    if (find_place(&place)) {
+        glide(place);
         sought = nil;
     } else if (!working()) {
         sought = nil;
@@ -446,6 +500,12 @@ static void release(void) {
         if (pressed.kind == HIT_LINK) follow(pressed.text);
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
         if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
+        if (pressed.kind == HIT_NOTE || pressed.kind == HIT_NOTE_TEXT) follow_note(pressed.block, pressed.kind == HIT_NOTE_TEXT);
+        if (pressed.kind == HIT_FOLD) {
+            double x = mouse_x, y = mouse_y + at;
+            page_point(&shown, view.width, &x, &y);
+            if (mdcore_fold_toggle(shown.core, x, y, false)) follow_folds();
+        }
     }
 }
 
