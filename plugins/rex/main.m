@@ -487,7 +487,7 @@ static bool outline_keys(const char *keys, size_t sequence, size_t *used) {
     if (!outline_open()) {
         if (*keys != 'o' || find_open()) return false;
         outline_from = at;
-        if (!open_outline((at + 1) / shown.look.scale - top_margin(shown.look) + 12)) say(@"No headings in this file", @"");
+        if (!open_outline((at + 1) / shown.look.scale - top_margin(shown.look) + 12)) say(outline_count() > 0 ? @"The pane is too small for the outline" : @"No headings in this file", @"");
         *used = 1;
         look_again = true;
         return true;

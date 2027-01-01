@@ -25,6 +25,11 @@ static NSRect card(void) {
     return NSMakeRect(all - GAP - width, GAP, width, (double)rows() * ROW + 2 * EDGE);
 }
 
+static bool fits(void) {
+    NSRect box = card();
+    return box.size.width >= 120 && NSMaxY(box) + GAP <= view.height / shown.look.scale;
+}
+
 static void show_selected(void) { first = MAX(0, MIN(MAX(MIN(first, selected), selected - rows() + 1), (long)headings.count - rows())); }
 
 static void load(void) {
@@ -51,7 +56,7 @@ static void load(void) {
 
 bool open_outline(double top) {
     load();
-    if (headings.count == 0) return false;
+    if (headings.count == 0 || !fits()) return false;
     wait_painter();
     selected = MAX(0, mdcore_heading_at(shown.core, top));
     first = selected - rows() / 2;
@@ -81,6 +86,7 @@ bool over_outline(double x, double y, long *row) {
 void forget_outline(void) {
     sent = nil;
     placed = false;
+    open_now = open_now && fits();
     if (open_now) show_selected();
 }
 
