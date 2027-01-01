@@ -42,6 +42,7 @@
 #include "tabs.h"
 #include "theme.h"
 #include "translator.h"
+#include "releasenotes.h"
 #include "updater.h"
 #include "usagereport.h"
 #include "webpictures.h"
@@ -348,6 +349,7 @@ private slots:
     void initTestCase() {
         QVERIFY(m_cache.isValid());
         qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8());
+        qunsetenv("OMARCHY_PATH");
         QQuickStyle::setStyle("Material");
     }
 
@@ -1094,6 +1096,145 @@ private slots:
         QVERIFY(other.waitForFinished());
         updater.finish();
         QVERIFY(QFileInfo::exists(program) && !QFileInfo::exists(next));
+    }
+
+    void theWindowShowsWhatIsNew() {
+        QTemporaryDir dir;
+        const QByteArray cache = qgetenv("XDG_CACHE_HOME");
+        qputenv("XDG_CACHE_HOME", dir.filePath("cache/").toUtf8());
+        const auto clean = qScopeGuard([cache] { qputenv("XDG_CACHE_HOME", cache); });
+        const QString version = APP_VERSION, file = dir.filePath("update.conf"), folder = dir.filePath("app");
+        const auto release = [](const QString &tag, const QString &name, const QString &day, const QString &body) {
+            return QJsonObject{{"tag_name", tag}, {"name", name}, {"published_at", day + "T10:00:00Z"}, {"body", body}};
+        };
+        const auto link = [](int number) { return QStringLiteral("[#%1](https://github.com/o/r/pull/%1)").arg(number); };
+        const QJsonArray releases{
+            release("v99.0.0", "For the Mac", "2026-12-30", "- **Mac.** No."),
+            release("linux-v99.0.0", "Too new", "2026-12-31", "- **Newer.** No."),
+            release("linux-v0.0.1", "Linux 0.0.1", "2026-10-02", "- **Old.** No."),
+            release("linux-v0.0.2", "Linux 0.0.2", "2026-11-03", "- **Small fix.** It works."),
+            release("linux-v" + version, "Linux " + version + QStringLiteral(" – One download"), "2026-12-30",
+                    "\nBrings **one** download.\r\n\n###  Highlights\n\n- **One Download.** For\n  every system (" + link(1) + ").\n\n### Fixed\n\n- **Many links.** Text ("
+                        + QStringList({link(1), link(2), link(3), link(4), link(5), link(6)}).join(", ") + ").\n- No title.\n\n### Contributors\n\n- [@one](https://github.com/one) — a thing (" + link(1) + ").\n- [@two](https://github.com/two).\n")};
+        WebServer server;
+        const QJsonArray firstPage{releases[0], releases[1], releases[4]}, secondPage{releases[3], releases[2]};
+        server.answers = {{"/releases?per_page=3", response(QJsonDocument(firstPage).toJson())}, {"/releases?per_page=3&page=2", response(QJsonDocument(secondPage).toJson())}};
+        QVERIFY(QDir().mkpath(folder + "/bin") && write(folder + "/bin/markdown-preview", "") && write(dir.filePath("a.md"), "A\n"));
+        const QUrl address(QString::fromUtf8(server.at("/releases?per_page=3")));
+        {
+            Updater first(folder, file, address);
+            QSettings(file, QSettings::IniFormat).setValue("version", "99.0.0");
+            first.start();
+            QTest::qWait(900);
+            QCOMPARE(first.state(), "");
+        }
+        QCOMPARE(QSettings(file, QSettings::IniFormat).value("version").toString(), version);
+        {
+            QSettings(file, QSettings::IniFormat).setValue("version", "0.0.1");
+            server.silent.insert("/new.tar.gz");
+            QJsonObject newer = releases[1].toObject();
+            newer["assets"] = QJsonArray{QJsonObject{{"name", "a-linux-" + Updater::machine() + ".tar.gz"}, {"size", 9}, {"digest", "sha256:" + QString(64, '0')},
+                                                     {"browser_download_url", QString::fromUtf8(server.at("/new.tar.gz"))}}};
+            const QByteArray before = std::exchange(server.answers["/releases?per_page=3"], response(QJsonDocument(QJsonArray{newer}).toJson()));
+            Updater updater(folder, file, address);
+            updater.start();
+            QTRY_COMPARE(updater.state(), "updated");
+            updater.check(false);
+            QTRY_COMPARE(server.asked.value("/new.tar.gz"), 1);
+            updater.close();
+            QCOMPARE(updater.state(), "");
+            QTest::qWait(50);
+            QVERIFY(QFileInfo::exists(folder + "/.update/part"));
+            server.answers["/releases?per_page=3"] = before;
+            Updater failing(folder, dir.filePath("other.conf"), QUrl(QString::fromUtf8(server.at("/none"))));
+            QSettings(dir.filePath("other.conf"), QSettings::IniFormat).setValue("version", "0.0.1");
+            failing.start();
+            QTRY_COMPARE(failing.state(), "updated");
+            QSignalSpy steps(&failing, &Updater::stateChanged);
+            failing.check(false);
+            QTRY_COMPARE(steps.size(), 2);
+            QCOMPARE(server.asked.value("/none"), 1);
+            QCOMPARE(failing.state(), "updated");
+            QCOMPARE(failing.detail(), "");
+            server.requests.clear();
+        }
+        QVERIFY(QDir(folder + "/.update").removeRecursively());
+        QSettings(file, QSettings::IniFormat).setValue("version", "0.0.1");
+
+        App app(dir.path(), "none", {}, {}, {}, folder, address);
+        QVERIFY(app.window && app.page);
+        app.tabs.open(dir.filePath("a.md"));
+        app.updater.start();
+        QTRY_COMPARE(app.updater.state(), "updated");
+        QCOMPARE(QSettings(file, QSettings::IniFormat).value("version").toString(), version);
+        QCOMPARE(server.requests.size(), 0);
+        auto *button = item(app.window->contentItem(), "updateAction");
+        QVERIFY(button && button->property("text").toString() == QStringLiteral("What’s New"));
+        QSignalSpy read(&app.updater, &Updater::notesRead);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QCOMPARE(app.updater.state(), "");
+        app.tabs.current()->page()->setEditing(true);
+        app.tabs.current()->backend()->typed();
+        app.tabs.close(0);
+        QVERIFY(app.tabs.asks());
+        QTRY_COMPARE(read.size(), 1);
+        QCOMPARE(server.asked.value("/releases?per_page=3&page=2"), 1);
+        QTest::qWait(50);
+        QCOMPARE(app.tabs.count(), 1);
+        QVERIFY(QMetaObject::invokeMethod(app.window->findChild<QObject *>("leaving"), "close"));
+        QTRY_COMPARE(app.tabs.count(), 2);
+        Backend *notes = app.tabs.current()->backend();
+        QCOMPARE(notes->name(), QStringLiteral("What’s New in Markdown Preview ") + version);
+        QVERIFY(!notes->editable() && ReleaseNotes::holds(notes->path()));
+        QVERIFY(QMetaObject::invokeMethod(app.window, "edit"));
+        QVERIFY(!app.tabs.current()->page()->editing());
+        QCOMPARE(notes->error(), "Release notes cannot be edited");
+        QCOMPARE(app.files.current(), "");
+        QCOMPARE(app.files.root(), dir.path());
+
+        QFile page(notes->path());
+        QVERIFY(page.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(page.readAll());
+        QCOMPARE(text, QStringLiteral(R"(<div class="mdp-release-notes"></div>
+
+# 2026
+## December
+December 30, 2026
+### One download
+`v%1`
+
+Brings **one** download.
+
+- **One Download**
+
+  For every system.
+
+  <span class="mdp-rn-links">%2</span>
+
+  <span class="mdp-rn-highlight"></span>
+
+- **Many links**
+
+  Text.
+
+  <span class="mdp-rn-links">%3 [+2](https://github.com/pluk-inc/markdown-preview/releases/tag/linux-v%1)</span>
+
+- No title.
+
+Thanks to [@one](https://github.com/one) and [@two](https://github.com/two).
+
+## November
+November 3, 2026
+### Markdown Preview 0.0.2
+`v0.0.2`
+
+- **Small fix**
+
+  It works.
+
+[Previous releases](https://github.com/pluk-inc/markdown-preview/releases)
+)").arg(version, link(1), QStringList({link(1), link(2), link(3), link(4)}).join(' ')));
+        QCOMPARE(app.warnings, QStringList());
     }
 
     void theWindowOffersTheUpdate() {

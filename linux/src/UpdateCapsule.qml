@@ -14,6 +14,7 @@ FocusScope {
         downloading: { title: qsTr("Downloading update"), progress: true },
         installing: { title: qsTr("Preparing update"), turns: true },
         ready: { title: qsTr("Update installed."), glyph: "check", tint: theme.colors.green, action: qsTr("Relaunch Now") },
+        updated: { title: qsTr("Updated to %1").arg(Qt.application.version), glyph: "check", tint: theme.colors.green, action: qsTr("What’s New") },
         newest: { title: qsTr("Markdown Preview is up to date"), glyph: "check" },
         refused: { title: qsTr("Update failed"), alert: true, tint: theme.colors.orange },
         failed: { title: qsTr("Update failed"), alert: true, tint: theme.colors.orange }
@@ -170,7 +171,7 @@ FocusScope {
                     visible: text !== ""
                     text: capsule.look.action ?? ""
                     tint: capsule.tint
-                    onClicked: capsule.step === "ready" ? capsule.relaunchRequested() : updater.download()
+                    onClicked: capsule.step === "ready" ? capsule.relaunchRequested() : capsule.step === "updated" ? updater.readNotes() : updater.download()
                 }
                 CapsuleButton {
                     objectName: "updateClose"

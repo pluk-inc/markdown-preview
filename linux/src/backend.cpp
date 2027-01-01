@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
+#include "releasenotes.h"
+
 namespace {
 
 constexpr qint64 mostBytes = 64 * 1024 * 1024;
@@ -25,7 +27,7 @@ Backend::Backend(QObject *parent) : QObject(parent) {
     connect(&m_settle, &QTimer::timeout, this, &Backend::check);
 }
 
-QString Backend::name() const { return QFileInfo(m_path).fileName(); }
+QString Backend::name() const { return m_holdsNotes ? QFileInfo(m_path).completeBaseName() : QFileInfo(m_path).fileName(); }
 
 void Backend::open(const QString &path, const QString &fragment) {
     if (!m_unsaved) {
@@ -55,6 +57,7 @@ bool Backend::show(const QString &path, const QString &fragment) {
     }
     m_text = readText(file, m_editable);
     m_path = info.absoluteFilePath();
+    m_holdsNotes = ReleaseNotes::holds(m_path);
     setError({});
     setState(false, false, false);
     watch();
@@ -90,7 +93,7 @@ void Backend::compare(const QByteArray &text) {
 }
 
 bool Backend::save(const QByteArray &text, bool replace) {
-    if (m_path.isEmpty() || !m_editable)
+    if (m_path.isEmpty() || !editable())
         return false;
     const QByteArray bytes = asSaved(text);
     QSaveFile file(m_path);
@@ -159,7 +162,7 @@ void Backend::discardAndLeave() {
     }
 }
 
-void Backend::refuseEdit() { setError(tr("%1 is not UTF-8 text, so it cannot be edited here").arg(name())); }
+void Backend::refuseEdit() { setError(m_holdsNotes ? tr("Release notes cannot be edited") : tr("%1 is not UTF-8 text, so it cannot be edited here").arg(name())); }
 
 void Backend::setError(const QString &error) {
     if (error == m_error)

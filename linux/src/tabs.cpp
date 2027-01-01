@@ -17,6 +17,7 @@ Tab::Tab(QObject *parent) : QObject(parent), m_backend(new Backend(this)), m_pag
     connect(m_backend, &Backend::changed, m_page, &MarkdownPage::reload);
     connect(m_backend, &Backend::placeRequested, m_page, &MarkdownPage::goToHeading);
     connect(m_backend, &Backend::pathChanged, m_page, [this] {
+        m_page->setReleaseNotes(m_backend->holdsNotes());
         if (!m_backend->editable())
             m_page->setEditing(false);
     });
