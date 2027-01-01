@@ -226,3 +226,12 @@ bool measure(View *view) {
     *view = (View){size.ws_col, size.ws_row, across, cell, across * size.ws_col, cell * (size.ws_row - 1)};
     return true;
 }
+
+NSString *const COPIED = @"Copied";
+
+NSString *copy_bytes(const char *text, long length) {
+    if (!text || length <= 0) return nil;
+    if ((NSUInteger)length > 4 << 20) return @"The text is too long to copy";
+    emit(@"\x1b]52;c;%@\x1b\\", [[NSData dataWithBytes:text length:(NSUInteger)length] base64EncodedStringWithOptions:0]);
+    return COPIED;
+}

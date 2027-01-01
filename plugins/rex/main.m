@@ -235,7 +235,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     sought = fragment.length > 0 ? fragment : nil;
     sought_at = place;
     if (below.kind) emit(@"\x1b]22;\x1b\\");
-    below = (Hit){HIT_NONE, nil};
+    below = (Hit){HIT_NONE, nil, 0};
     look_again = true;
     pressed_at = 0;
     end_selection();
@@ -311,12 +311,15 @@ static void follow(NSString *link) {
     else go_to(fragment);
 }
 
-static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && (a.text == b.text || [a.text isEqual:b.text]); }
+static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && a.block == b.block && (a.text == b.text || [a.text isEqual:b.text]); }
 
 static void look_below(void) {
     look_again = false;
-    bool inside = mouse_x >= 0 && mouse_y < view.height && !dragging;
-    Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil};
+    bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
+    Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil, 0};
+    if (look_at_code(inside, mouse_x, mouse_y + at, at)) dirty = true;
+    long id;
+    if (on_copy_button(&id)) hit = (Hit){HIT_COPY, nil, id};
     if (same_hit(hit, below)) return;
     below = hit;
     note = nil;
@@ -327,6 +330,7 @@ static void look_below(void) {
 static double touched_x, touched_y, pointer_y;
 
 static void touch_text(int phase) {
+    if (pressed.kind == HIT_COPY) return;
     double x = mouse_x, y = mouse_y + at;
     touched_x = mouse_x;
     touched_y = mouse_y + at;
@@ -373,7 +377,10 @@ static void release(void) {
     if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
     dragging = false;
     look_below();
-    if (copy_text()) {
+    if (pressed.kind == HIT_COPY) {
+        NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
+        if (answer) say(answer, @"");
+    } else if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
     } else if (same_hit(pressed, below)) {
         if (pressed.kind == HIT_LINK) follow(pressed.text);
@@ -397,7 +404,7 @@ static void mouse(int button, int column, int row, bool down) {
 }
 
 static double edge_step(void) {
-    if (!dragging || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
+    if (!dragging || pressed.kind == HIT_COPY || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
     double step = mouse_y < view.cell_h ? -view.cell_h / 2.0 : mouse_y >= view.height - view.cell_h ? view.cell_h / 2.0 : 0;
     return clamp_scroll(at + step) - at;
 }
@@ -499,12 +506,14 @@ static bool take_keys(void) {
 
 static void run(void) {
     double tempo = 1000.0 / fmax(60, NSScreen.mainScreen.maximumFramesPerSecond), tick = 0;
+    prepare_button();
     while (!stopping) {
         @autoreleasepool {
             if (resized) {
                 resized = 0;
                 drop_strips();
                 forget_layer();
+                forget_button();
                 if (!measure(&view)) return;
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
@@ -515,6 +524,7 @@ static void run(void) {
             take_pictures();
             if (note && now_ms() >= note_ends) {
                 note = nil;
+                forget_copy();
                 dirty = true;
             }
             double step = now_ms() >= tick ? edge_step() : 0;

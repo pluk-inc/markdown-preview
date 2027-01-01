@@ -42,6 +42,9 @@ quits in a terminal.
 A click on a picture with no link opens it in Quick Look; the arrows go to the
 other pictures near it.
 
+A button at the top right of a code block copies its code while the pointer is
+on the block.
+
 A drag selects text, a double click a word, and a triple click a paragraph.
 The text goes to the clipboard of the computer that shows the pane when the
 button goes up (`OSC 52`), as the app copies it in Read mode.

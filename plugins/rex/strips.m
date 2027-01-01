@@ -53,6 +53,13 @@ void send_image(uint32_t image, int width, int height) {
     emit(@"\x1b_Ga=t,q=2,f=32,t=s,s=%d,v=%d,S=%zu,i=%u;%@\x1b\\", width, height, (size_t)width * (size_t)height * 4, image, encoded);
 }
 
+void place_image(uint32_t image, long placement, int z, long x, long y, long width, long height) {
+    emit(@"\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=0,y=0,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
+         z, image, placement, width, height, x % view.cell_w, y % view.cell_h);
+}
+
+void remove_image(uint32_t image) { emit(@"\x1b_Ga=d,d=i,q=2,i=%u\x1b\\", image); }
+
 static bool draw_to_memory(long strip) {
     int height = height_of(strip);
     return share_image(image_id(strip, age), view.width, height, ^(void *pixels) { draw_strip(&shown, pixels, view.width, height, strip * STRIP); });
@@ -152,6 +159,7 @@ void frame(long scroll, NSString *name) {
     delete_strips(far, age, @"d=I");
     [sent removeIndexes:far];
     draw_marks(scroll);
+    draw_button(scroll);
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
     NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);
