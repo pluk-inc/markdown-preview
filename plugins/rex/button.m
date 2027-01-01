@@ -68,7 +68,7 @@ void forget_button(void) {
     placed = false;
 }
 
-void paint_clear(void *pixels, int width, int height, double scale, void (^draw)(void)) {
+static void paint_clear(void *pixels, int width, int height, double scale, void (^draw)(void)) {
     CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, NSColorSpace.sRGBColorSpace.CGColorSpace,
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGContextTranslateCTM(cg, 0, height);
@@ -80,6 +80,16 @@ void paint_clear(void *pixels, int width, int height, double scale, void (^draw)
     CGContextRelease(cg);
     vImage_Buffer all = {pixels, (vImagePixelCount)height, (vImagePixelCount)width, (size_t)width * 4};
     vImageUnpremultiplyData_RGBA8888(&all, &all, kvImageNoFlags);
+}
+
+bool send_drawn(uint32_t image, NSString *__strong *sent, NSString *what, int width, int height, double scale, void (^draw)(void)) {
+    mdcore_color text = shade(shown.look, 1), page = shade(shown.look, 0);
+    NSString *wanted = [NSString stringWithFormat:@"%@ %d %d %d.%d.%d %d.%d.%d", what, width, height, text.r, text.g, text.b, page.r, page.g, page.b];
+    if ([*sent isEqual:wanted]) return true;
+    if (!share_image(image, width, height, ^(void *pixels) { paint_clear(pixels, width, height, scale, draw); })) return false;
+    send_image(image, width, height);
+    *sent = wanted;
+    return true;
 }
 
 static void draw_face(NSString *symbol, bool lit, Look look) {
@@ -105,13 +115,7 @@ void prepare_button(void) {
 static bool send_button(int size) {
     NSString *symbol = block.kind == HIT_FIGURE ? @"arrow.up.left.and.arrow.down.right" : copied_until > 0 ? @"checkmark" : @"square.on.square";
     bool lit = hot;
-    mdcore_color text = shade(shown.look, 1), page = shade(shown.look, 0);
-    NSString *wanted = [NSString stringWithFormat:@"%@ %d %d %d.%d.%d %d.%d.%d", symbol, lit, size, text.r, text.g, text.b, page.r, page.g, page.b];
-    if ([sent isEqual:wanted]) return true;
-    if (!share_image(IMAGE, size, size, ^(void *pixels) { paint_clear(pixels, size, size, size / SIZE, ^{ draw_face(symbol, lit, shown.look); }); })) return false;
-    send_image(IMAGE, size, size);
-    sent = wanted;
-    return true;
+    return send_drawn(IMAGE, &sent, [NSString stringWithFormat:@"%@ %d", symbol, lit], size, size, size / SIZE, ^{ draw_face(symbol, lit, shown.look); });
 }
 
 void draw_button(long scroll) {

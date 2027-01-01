@@ -1,6 +1,5 @@
 #import "page.h"
 
-static const uint32_t IMAGE = IMAGE_BUTTON + 1;
 static const double ROW = 26, EDGE = 6, GAP = 12, INDENT = 14, WIDTH = 300;
 
 @interface Heading : NSObject { @public NSString *title; @public long level; }
@@ -53,10 +52,8 @@ static void load(void) {
 bool open_outline(double top) {
     load();
     if (headings.count == 0) return false;
-    NSMutableData *tops = [NSMutableData dataWithLength:headings.count * sizeof(double)];
-    long count = mdcore_heading_tops(shown.core, tops.mutableBytes, (long)headings.count);
-    selected = 0;
-    while (selected + 1 < count && ((double *)tops.mutableBytes)[selected + 1] <= top) selected++;
+    wait_painter();
+    selected = MAX(0, mdcore_heading_at(shown.core, top));
     first = selected - rows() / 2;
     show_selected();
     return open_now = true;
@@ -117,20 +114,14 @@ void draw_outline(void) {
         show_selected();
     }
     if (!open_now) {
-        if (placed) remove_image(IMAGE);
+        if (placed) remove_image(IMAGE_OUTLINE);
         placed = false;
         return;
     }
     Look look = shown.look;
     NSRect box = card();
     int width = (int)lround(box.size.width * look.scale), height = (int)lround(box.size.height * look.scale);
-    mdcore_color text = shade(look, 1), page = shade(look, 0);
-    NSString *wanted = [NSString stringWithFormat:@"%ld %ld %d %d %d.%d.%d %d.%d.%d", first, selected, width, height, text.r, text.g, text.b, page.r, page.g, page.b];
-    if (![sent isEqual:wanted]) {
-        if (!share_image(IMAGE, width, height, ^(void *pixels) { paint_clear(pixels, width, height, look.scale, ^{ draw_card(box, look); }); })) return;
-        send_image(IMAGE, width, height);
-        sent = wanted;
-    }
-    place_image(IMAGE, 1, 4, lround(box.origin.x * look.scale), lround(box.origin.y * look.scale), width, height);
+    if (!send_drawn(IMAGE_OUTLINE, &sent, [NSString stringWithFormat:@"%ld %ld", first, selected], width, height, look.scale, ^{ draw_card(box, look); })) return;
+    place_image(IMAGE_OUTLINE, 1, 4, lround(box.origin.x * look.scale), lround(box.origin.y * look.scale), width, height);
     placed = true;
 }

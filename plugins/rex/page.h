@@ -124,8 +124,8 @@ void prepare_wide(double x, double y, long scroll);
 void forget_wide(void);
 void take_sides(void);
 
-enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 8 };
-void paint_clear(void *pixels, int width, int height, double scale, void (^draw)(void));
+enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 8, IMAGE_OUTLINE };
+bool send_drawn(uint32_t image, NSString *__strong *sent, NSString *what, int width, int height, double scale, void (^draw)(void));
 void draw_boxes(uint32_t image, mdcore_color color, const mdcore_rect *boxes, long count, long scroll);
 
 bool outline_open(void);

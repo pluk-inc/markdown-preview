@@ -203,6 +203,8 @@ static void show_find(bool found, double top) {
     if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
 
+static double outline_from;
+
 static NSData *stops(void) {
     long count = mdcore_heading_tops(shown.core, NULL, 0);
     NSMutableData *tops = [NSMutableData dataWithLength:(NSUInteger)(count + 2) * sizeof(double)];
@@ -235,6 +237,7 @@ static void keep_place(void (^change)(void)) {
         double room = stretched ? old[i + 1] - old[i] : 0;
         moved = new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
     }
+    outline_from += moved;
     at = clamp_scroll(at + moved);
     target = clamp_scroll(target + moved);
     show_find(came, match);
@@ -450,8 +453,6 @@ static void go_to(NSString *fragment) {
     dirty = true;
 }
 
-static double outline_from;
-
 static void end_outline(void) {
     if (!outline_open()) return;
     close_outline();
@@ -464,9 +465,9 @@ static void show_heading(long step) {
     if (mdcore_heading_tops(shown.core, tops.mutableBytes, count) > heading) glide(scroll_to(((double *)tops.mutableBytes)[heading]));
 }
 
-static void choose_heading(void) {
+static void choose_heading(long heading) {
     double y;
-    bool there = mdcore_heading_top(shown.core, outline_move(0), &y);
+    bool there = mdcore_heading_top(shown.core, heading, &y);
     end_outline();
     follow_folds();
     if (!there) return;
@@ -491,7 +492,7 @@ static bool outline_keys(const char *keys, size_t sequence, size_t *used) {
     for (size_t i = 0; i < sizeof moves / sizeof *moves; i++) {
         if (strncmp(keys, moves[i].keys, strlen(moves[i].keys)) == 0) show_heading(moves[i].step);
     }
-    if (*keys == '\r') choose_heading();
+    if (*keys == '\r') choose_heading(outline_move(0));
     if (*keys == 'o') end_outline();
     return true;
 }
@@ -614,10 +615,7 @@ static void release(void) {
     dragging = false;
     look_surely();
     if (pressed.kind == HIT_HEADING) {
-        if (same_hit(pressed, below)) {
-            outline_move(pressed.block - outline_move(0));
-            choose_heading();
-        }
+        if (same_hit(pressed, below)) choose_heading(pressed.block);
     } else if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
@@ -848,8 +846,8 @@ static void run(void) {
                 drop_strips();
                 forget_layer();
                 forget_button();
-                forget_outline();
                 if (!measure(&view)) return;
+                forget_outline();
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
                 take_place();
