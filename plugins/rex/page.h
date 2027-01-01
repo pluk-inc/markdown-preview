@@ -98,18 +98,18 @@ void prepare_wide(double x, double y, long scroll);
 void forget_wide(void);
 void take_sides(void);
 
-enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 2 };
+enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 8 };
 void draw_boxes(uint32_t image, mdcore_color color, const mdcore_rect *boxes, long count, long scroll);
 
 bool find_open(void);
 void open_find(void);
 void close_find(void);
-NSString *find_title(void);
+NSString *find_title(NSUInteger room);
 bool find_erase(bool everything);
 bool find_type(NSString *words);
 bool find_step(bool backwards, double *top);
-bool find_now(double from, double *top);
-void find_again(double from);
+bool find_now(double scroll, double *top);
+void find_again(double scroll);
 void draw_finds(long scroll);
 void forget_finds(void);
 

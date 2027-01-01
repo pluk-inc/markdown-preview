@@ -39,7 +39,7 @@ void draw_boxes(uint32_t image, mdcore_color color, const mdcore_rect *boxes, lo
         long y = lround((boxes[i].y + top) * scale) - scroll, end = y + lround(boxes[i].height * scale);
         if (end <= 0 || y >= view.height) continue;
         long x = MAX(0, lround((boxes[i].x + left) * scale)), right = MIN(view.width, lround((boxes[i].x + left + boxes[i].width) * scale));
-        for (y = MAX(0, y), end = MIN(end, view.height); y < end && x < right; y += TALL) place_image(image, ++*placed, 1, x, y, right - x, MIN(TALL, end - y));
+        for (y = MAX(0, y), end = MIN(end, view.height); y < end && x < right; y += TALL) place_image(image, ++*placed, image == IMAGE_MARKS ? 2 : 1, x, y, right - x, MIN(TALL, end - y));
     }
 }
 

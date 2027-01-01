@@ -440,6 +440,25 @@ static void test_find_rects(void) {
     mdcore_find(ctx, "", 0, false, false, false, &index, &total, &top, &height);
     EXPECT(mdcore_find_rects(ctx, false, 0, 1e6, rects, 4) == 0, "matches after the search");
     mdcore_destroy(ctx);
+
+    NSMutableString *table = [NSMutableString stringWithString:@"> "];
+    for (int i = 0; i < 12; i++) [table appendString:@"| a column of words "];
+    [table appendString:@"| zebra |\n> "];
+    for (int i = 0; i < 13; i++) [table appendString:@"|---"];
+    [table appendString:@"|\n"];
+    ctx = paper_renderer(table.UTF8String, 12);
+    lay_out(ctx, 0, 0);
+    EXPECT(mdcore_find(ctx, "bra", 3, false, false, false, &index, &total, &top, &height) && mdcore_find_rects(ctx, false, 0, 1e6, rects, 4) == 1,
+           "no match in a table that is made smaller");
+    EXPECT(rects[0].x > 0 && rects[0].x + rects[0].width < PAPER_WIDTH, "the match is out of the paper: %g to %g", rects[0].x, rects[0].x + rects[0].width);
+    bool upstream;
+    long first = (long)[table rangeOfString:@"bra"].location;
+    long found = mdcore_source_at(ctx, rects[0].x + 0.5, rects[0].y + rects[0].height / 2, &upstream);
+    EXPECT(found == first, "a point on the match is at %ld, not at %ld", found, first);
+    mdcore_rect selected;
+    EXPECT(mdcore_source_rects(ctx, first, first + 3, &selected, 1) == 1 && fabs(selected.x - rects[0].x) < 0.6 && fabs(selected.width - rects[0].width) < 0.6,
+           "a selection of the match is at %g, not at %g", selected.x, rects[0].x);
+    mdcore_destroy(ctx);
 }
 
 int main(int argc, char **argv) {

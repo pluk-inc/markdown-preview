@@ -210,8 +210,8 @@ def main():
         rex.show(write(folder, "code.md", "```sh\nbrew install x\necho two\n```\n"))
         page.status(rb" code\.md\x1b")
         page.type(b"\x1b[<35;30;3M")
-        page.until(lambda seen: re.search(rb"a=p,[^;]*i=20,", seen), "the copy button")
-        row, column = (int(n) for n in re.findall(rb"\x1b\[(\d+);(\d+)H\x1b_Ga=p,[^;]*i=20,", page.seen)[-1])
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=26,", seen), "the copy button")
+        row, column = (int(n) for n in re.findall(rb"\x1b\[(\d+);(\d+)H\x1b_Ga=p,[^;]*i=26,", page.seen)[-1])
         for select in (b"", b"\x1b[<0;8;3M\x1b[<32;14;3M\x1b[<0;14;3m"):
             if select:
                 page.type(select)
@@ -223,13 +223,13 @@ def main():
             page.status(rb" Copied\x1b")
             assert page.copied == "brew install x\necho two", repr(page.copied)
         page.type(b"\x1b[<35;30;18M")
-        page.status(rb"a=d,d=i,q=2,i=20\x1b")
+        page.status(rb"a=d,d=i,q=2,i=26\x1b")
 
         rex.show(write(folder, "diagram.md", "```mermaid\nflowchart LR\n  A --> B\n```\n"))
         page.status(rb" diagram\.md\x1b")
         page.seen = b""
         page.type(b"\x1b[<35;10;3M")
-        page.until(lambda seen: re.search(rb"a=p,[^;]*i=20,", seen), "the button of the diagram")
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=26,", seen), "the button of the diagram")
 
         rex.show(write(folder, "find.md", "one word\n\n" + "text\n\n" * 200 + "a Word and a word\n"))
         page.status(rb" find\.md\x1b")
@@ -243,6 +243,10 @@ def main():
         page.status(rb"Find: word[^\x1b]* 1 of 3.*H0%")
         page.type(b"s")
         page.status(rb"Find: words[^\x1b]*not found")
+        page.type(b"\x15\xe2\x82")
+        time.sleep(0.05)
+        page.type(b"\xac")
+        page.status("Find: €".encode())
         page.type(b"\x1b")
         page.status(rb" find\.md\x1b")
 

@@ -1,6 +1,6 @@
 #import "page.h"
 
-enum { MOST = 2 };
+enum { MOST = IMAGE_BUTTON - IMAGE_ACTIVE };
 static const double ROOM = 3;
 
 typedef struct { mdcore_rect *boxes; long count, room; } Boxes;
@@ -15,9 +15,12 @@ static void *searched;
 
 bool find_open(void) { return open_now; }
 
-NSString *find_title(void) {
+NSString *find_title(NSUInteger room) {
     NSString *count = words.length == 0 ? @"" : total == 0 ? @"   not found" : [NSString stringWithFormat:@"   %ld of %ld", number, total];
-    return [NSString stringWithFormat:@"Find: %@▏%@", words, count];
+    NSString *end = words;
+    NSUInteger taken = count.length + 7;
+    if (taken + 2 < room && words.length > room - taken) end = [@"…" stringByAppendingString:[words substringFromIndex:[words rangeOfComposedCharacterSequenceAtIndex:words.length + taken + 1 - room].location]];
+    return [NSString stringWithFormat:@"Find: %@▏%@", end, count];
 }
 
 void forget_finds(void) {
@@ -34,16 +37,16 @@ static bool look_for(NSString *what, bool backwards, double *top) {
     return found;
 }
 
-bool find_now(double from, double *top) {
+bool find_now(double scroll, double *top) {
     searched = shown.core;
-    mdcore_note_scroll(shown.core, from);
+    mdcore_note_scroll(shown.core, fmax(0, scroll / shown.look.scale - top_margin(shown.look)));
     return look_for(words, false, top);
 }
 
-void find_again(double from) {
+void find_again(double scroll) {
     double none;
     if (!open_now || words.length == 0) return;
-    if (searched != shown.core) find_now(from, &none);
+    if (searched != shown.core) find_now(scroll, &none);
     mdcore_find_count(shown.core, &number, &total);
     forget_finds();
 }
@@ -99,7 +102,7 @@ static void draw_active(long scroll) {
             sent[i].width = width;
             sent[i].height = height;
         }
-        place_part(image, 1, 2, x + left, y + top, right - left, bottom - top, left, top);
+        place_part(image, 1, 1, x + left, y + top, right - left, bottom - top, left, top);
         placed = i + 1;
     }
 }

@@ -112,7 +112,7 @@ void draw_button(long scroll) {
     long x, y;
     int size;
     bool fits = spot(scroll, &x, &y, &size) && send_button(size);
-    if (fits) place_image(IMAGE, 1, 2, x, y, size, size);
+    if (fits) place_image(IMAGE, 1, 3, x, y, size, size);
     else if (placed) remove_image(IMAGE);
     placed = fits;
 }

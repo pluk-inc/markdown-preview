@@ -33,7 +33,7 @@ static bool large(void) { return source.length > LARGE; }
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
-    if (find_open() && !note) return find_title();
+    if (find_open() && !note) return find_title((NSUInteger)MAX(0, view.cols - 8));
     NSString *name = working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
     return [[(note ?: below.text ?: name) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
 }
@@ -158,7 +158,7 @@ static void keep_place(void (^change)(void)) {
     long heading = mdcore_heading_at(shown.core, middle / scale - margin);
     bool found = at > 0 && heading >= 0 && mdcore_heading_top(shown.core, heading, &before);
     change();
-    find_again(at / shown.look.scale);
+    find_again(at);
     if (found && mdcore_heading_tops(shown.core, NULL, 0) == headings && mdcore_heading_top(shown.core, heading, &after)) {
         double moved = (after + top_margin(shown.look)) * shown.look.scale - (before + margin) * scale;
         at += moved;
@@ -486,11 +486,11 @@ static bool find_keys(const char *keys, size_t sequence, size_t *used) {
     if (sequence && !up && strncmp(keys, "\x1b[B", 3) != 0) return false;
     if (sequence || *keys == '\r' || *keys == 7) show_find(find_step(up, &top), top);
     else if (*keys == 0x7f || *keys == 0x15) {
-        if (find_erase(*keys == 0x15)) show_find(find_now(target / shown.look.scale, &top), top);
+        if (find_erase(*keys == 0x15)) show_find(find_now(target, &top), top);
     } else if ((unsigned char)*keys >= ' ') {
         while ((unsigned char)keys[*used] >= ' ' && keys[*used] != 0x7f) ++*used;
         NSString *words = [[NSString alloc] initWithBytes:keys length:*used encoding:NSUTF8StringEncoding];
-        if (words && find_type(words)) show_find(find_now(target / shown.look.scale, &top), top);
+        if (words && find_type(words)) show_find(find_now(target, &top), top);
     }
     return true;
 }
@@ -502,6 +502,15 @@ static void take_reply(const char *sequence) {
     if (!take_answer(sequence, &next.theme) || same_look(next, look)) return;
     look = next;
     change_page(^{ lay_out(); });
+}
+
+static size_t whole_length(const char *text, size_t length) {
+    size_t start = length;
+    while (start > 0 && length - start < 3 && (text[start - 1] & 0xc0) == 0x80) start--;
+    if (start == 0) return length;
+    unsigned char lead = (unsigned char)text[start - 1];
+    size_t needed = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+    return length - start + 1 < needed ? start - 1 : length;
 }
 
 static bool take_keys(void) {
@@ -523,7 +532,9 @@ static bool take_keys(void) {
     unfinished[0] = 0;
     ssize_t n = read_input(input + kept, sizeof input - 1 - kept);
     if (n < 0) return false;
-    input[kept + (size_t)n] = 0;
+    size_t length = kept + (size_t)n, whole = whole_length(input, length);
+    snprintf(unfinished, sizeof unfinished, "%.*s", (int)(length - whole), input + whole);
+    input[whole] = 0;
     for (char *c = input; *c;) {
         if (c[0] == '\x1b' && c[1] == ']') {
             char *end = strpbrk(c + 2, "\x07\x1b");
