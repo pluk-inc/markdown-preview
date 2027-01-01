@@ -3,6 +3,23 @@
 The Linux app has its own version numbers and releases (tags `linux-vX.Y.Z`).
 The macOS app has its own in [`macos/CHANGELOG.md`](../macos/CHANGELOG.md).
 
+## [0.1.2] – 2027-01-01 – Updates inside the app
+
+Markdown Preview 0.1.2 for Linux brings updates inside the app, a What’s New page, and clearer spacing around headings.
+
+### Added
+
+- **Updates Inside the App.** The app now looks for a new version once a day, downloads it, and installs it when you quit or choose Relaunch Now. This works for the version from the install command, so run that command one more time to get it ([#1052](https://github.com/pluk-inc/markdown-preview/pull/1052), [#1053](https://github.com/pluk-inc/markdown-preview/pull/1053)).
+- **What’s New After an Update.** After an update, a click on What’s New opens the notes of every version since your last one, so you see what changed without leaving the app ([#1054](https://github.com/pluk-inc/markdown-preview/pull/1054)).
+
+### Changed
+
+- **Headings Closer to Their Text.** Headings now have more space above them than below, so you can see at a glance which text each one belongs to ([#1046](https://github.com/pluk-inc/markdown-preview/pull/1046)).
+
+### Fixed
+
+- **No Gap Below Closed Sections.** A closed `<details>` section now takes up only its title line, so the text after it follows without a large empty space ([#1045](https://github.com/pluk-inc/markdown-preview/pull/1045)).
+
 ## [0.1.1] – 2026-12-30 – One download for every distribution
 
 Markdown Preview 0.1.1 for Linux brings one download for every recent distribution, and fixes for bold Chinese text and links inside a document.
