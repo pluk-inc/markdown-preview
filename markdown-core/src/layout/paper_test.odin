@@ -993,6 +993,24 @@ test_a_dense_table_is_smaller_on_paper :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, scaled, 90)
 	testing.expect_value(t, plain, 2)
+
+	for line in table.line_end - 30 ..< table.line_end {
+		para := &part.paras[part.lines[line].para]
+		b := &f.page.doc.parts[0].blocks[1]
+		at := document.Address{block = f.page.doc.starts[0] + 1, cell = document.cell_of(b, para.src), byte = para.base + 4}
+		rects := make([dynamic]Page_Rect, context.temp_allocator)
+		range_rects(&f.page, at.block, at.cell, at.byte, at.byte + 2, &rects)
+		testing.expect_value(t, len(rects), 1)
+		if len(rects) != 1 {
+			continue
+		}
+		shaped := shaped_line(&f.page, 0, line)
+		testing.expect(t, rects[0].x + rects[0].width <= f64(shaped.x + shaped.line.width * table.scale) + 0.5, "the range is in its text")
+		x, _, _, _, found := caret_place(&f.page, at)
+		testing.expect(t, found && abs(f64(x) - rects[0].x) < 0.01, "the caret is at the start of the range")
+		hit, ok := hit_test(&f.page, f32(rects[0].x) + 0.1, rects[0].y + rects[0].height / 2)
+		testing.expect(t, ok && hit == at, "a point there is at the start of the range")
+	}
 }
 
 // A table with a word wider than all of the column (an address): the
