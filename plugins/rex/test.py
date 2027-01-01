@@ -313,7 +313,7 @@ def main():
         rex.send(type="data.cancel", block_id=BLOCK, stream_id=1, cause="other")
         assert rex.read()["type"] == "data.closed"
         page = rex.open_page()
-        page.status(rb" other\.mkdn\x1b[^H]*H0%")
+        page.status(rb" other\.mkdn\x1b[^H]*H[45][0-9]%")
         rex.show(os.path.join(folder, "links.md"))
         page.status(rb" links\.md\x1b")
         page.click(30, 3)

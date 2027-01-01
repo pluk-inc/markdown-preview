@@ -28,7 +28,7 @@ static bool folds_moved;
 static NSMutableDictionary<NSNumber *, NSValue *> *returns;
 static bool dragging, look_again;
 static NSString *sought;
-static double sought_at = -1, note_ends;
+static double sought_at = -1, sought_px, note_ends;
 static NSMutableArray<NSArray *> *history;
 static bool tried;
 
@@ -252,7 +252,7 @@ static bool find_place(double *place) {
         if (follow_folds()) place_named(shown.core, sought, &y);
         *place = scroll_to(y);
     }
-    else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_at);
+    else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_px > 0 && !partial() ? sought_at * shown.px / sought_px : sought_at);
     else return false;
     return true;
 }
@@ -266,6 +266,7 @@ static void miss(NSString *fragment) {
 static void forget_place(void) {
     sought = nil;
     sought_at = -1;
+    sought_px = 0;
 }
 
 static void take_place(void) {
@@ -324,6 +325,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     if (state && *state) [path writeToFile:@(state) atomically:YES encoding:NSUTF8StringEncoding error:nil];
     sought = fragment.length > 0 ? fragment : nil;
     sought_at = place;
+    sought_px = 0;
     if (below.kind) emit(@"\x1b]22;\x1b\\");
     below = (Hit){HIT_NONE, nil, 0};
     look_again = true;
@@ -745,6 +747,25 @@ static bool take_keys(void) {
     return true;
 }
 
+static NSString *place_file(void) {
+    const char *state = getenv("MARKDOWN_REX_STATE");
+    return state && *state ? [@(state) stringByAppendingString:@".place"] : nil;
+}
+
+static void save_place(void) {
+    bool waits = !sought && sought_at >= 0;
+    NSArray *place = @[path, @(waits ? sought_at : at), @(waits ? sought_px : partial() ? 0 : shown.px), @(look.zoom)];
+    if (place_file()) [place writeToURL:[NSURL fileURLWithPath:place_file()] error:nil];
+}
+
+static void find_saved_place(void) {
+    NSArray *place = place_file() ? [NSArray arrayWithContentsOfURL:[NSURL fileURLWithPath:place_file()] error:nil] : nil;
+    if (place.count != 4 || ![place[0] isEqual:path]) return;
+    sought_at = [place[1] doubleValue];
+    sought_px = [place[2] doubleValue];
+    look.zoom = fmax(0.5, fmin(3, [place[3] doubleValue]));
+}
+
 static void run(void) {
     double tempo = 1000.0 / fmax(60, NSScreen.mainScreen.maximumFramesPerSecond), tick = 0;
     prepare_button();
@@ -758,6 +779,7 @@ static void run(void) {
                 if (!measure(&view)) return;
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
+                take_place();
                 dirty = true;
             }
             follow_file();
@@ -925,7 +947,9 @@ int main(int argc, char **argv) {
             lay_out_all();
             if (file) { bench(file); fclose(file); }
         } else {
+            find_saved_place();
             run();
+            save_place();
         }
         stop_screen();
     }
