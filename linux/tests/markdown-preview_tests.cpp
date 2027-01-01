@@ -349,6 +349,7 @@ private slots:
     void initTestCase() {
         QVERIFY(m_cache.isValid());
         qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8());
+        qunsetenv("OMARCHY_PATH");
         QQuickStyle::setStyle("Material");
     }
 
