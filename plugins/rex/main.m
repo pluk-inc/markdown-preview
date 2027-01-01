@@ -479,8 +479,10 @@ static void look_surely(void) {
 
 static double touched_x, touched_y, pointer_y;
 
+static bool on_control(void) { return pressed.kind == HIT_COPY || pressed.kind == HIT_TASK; }
+
 static void touch_text(int phase) {
-    if (pressed.kind == HIT_COPY) return;
+    if (on_control()) return;
     double x = mouse_x, y = mouse_y + at;
     touched_x = mouse_x;
     touched_y = mouse_y + at;
@@ -504,7 +506,6 @@ static void press(void) {
     look_surely();
     pressed = below;
     dragging = true;
-    if (pressed.kind == HIT_TASK) clicks = 1;
     touch_text(0);
     if (clicks > 1) touch_text(clicks);
 }
@@ -540,6 +541,8 @@ static void release(void) {
     if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
+    } else if (pressed.kind == HIT_TASK) {
+        if (same_hit(pressed, below) && near_press()) turn_task(pressed.block);
     } else if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
     } else if (same_hit(pressed, below) && near_press()) {
@@ -547,7 +550,6 @@ static void release(void) {
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
         if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
         if (pressed.kind == HIT_NOTE || pressed.kind == HIT_NOTE_TEXT) follow_note(pressed.block, pressed.kind == HIT_NOTE_TEXT);
-        if (pressed.kind == HIT_TASK) turn_task(pressed.block);
         if (pressed.kind == HIT_FOLD) {
             double x = mouse_x, y = mouse_y + at;
             page_point(&shown, view.width, &x, &y);
@@ -582,7 +584,7 @@ static void mouse(int button, int column, int row, bool down) {
 }
 
 static double edge_step(void) {
-    if (!dragging || pressed.kind == HIT_COPY || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
+    if (!dragging || on_control() || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
     double step = mouse_y < view.cell_h ? -view.cell_h / 2.0 : mouse_y >= view.height - view.cell_h ? view.cell_h / 2.0 : 0;
     return clamp_scroll(at + step) - at;
 }

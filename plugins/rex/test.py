@@ -366,12 +366,17 @@ def main():
         page.type(b"\x7f")
         page.status(rb"\x1b[^H]*H0%")
 
-        tasks = "- [ ] a task\n" * 12
+        tasks = "".join(f"- [ ] task {n}\n" for n in range(12))
         rex.show(write(folder, "tasks.md", tasks))
         page.status(rb" tasks\.md\x1b")
-        page.click_until(lambda: open(os.path.join(folder, "tasks.md")).read() != tasks)
-        text = open(os.path.join(folder, "tasks.md")).read()
-        assert text.count("- [x] a task\n") == 1 and len(text) == len(tasks), text
+        def checked():
+            text = open(os.path.join(folder, "tasks.md")).read()
+            assert text.replace("[x]", "[ ]") == tasks, text
+            return [n for n, line in enumerate(text.splitlines()) if "[x]" in line]
+        page.click_until(lambda: len(checked()) == 1)
+        first = checked()
+        page.click_until(lambda: checked() not in ([], first))
+        assert first[0] <= 3 and first[0] < checked()[-1] <= first[0] + 2, (first, checked())
 
         long = write(folder, "long.md", "a paragraph of a large file \n\n".replace(" ", " word " * 20) * 2000 + "the end\n")
         rex.show(long)
