@@ -99,7 +99,7 @@ QString ReleaseNotes::page(const QJsonArray &releases, const QVersionNumber &aft
             const QString line = whole.trimmed();
             if (line.startsWith('#')) {
                 finish();
-                section = line.section(' ', 1).toLower();
+                section = line.section(' ', 1).trimmed().toLower();
             } else if (line.startsWith("- ") || line.startsWith("* ")) {
                 finish();
                 bullet = line.mid(2);

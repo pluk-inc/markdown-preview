@@ -1113,7 +1113,7 @@ private slots:
             release("linux-v0.0.1", "Linux 0.0.1", "2026-10-02", "- **Old.** No."),
             release("linux-v0.0.2", "Linux 0.0.2", "2026-11-03", "- **Small fix.** It works."),
             release("linux-v" + version, "Linux " + version + QStringLiteral(" – One download"), "2026-12-30",
-                    "\nBrings **one** download.\r\n\n### Highlights\n\n- **One Download.** For\n  every system (" + link(1) + ").\n\n### Fixed\n\n- **Many links.** Text ("
+                    "\nBrings **one** download.\r\n\n###  Highlights\n\n- **One Download.** For\n  every system (" + link(1) + ").\n\n### Fixed\n\n- **Many links.** Text ("
                         + QStringList({link(1), link(2), link(3), link(4), link(5), link(6)}).join(", ") + ").\n- No title.\n\n### Contributors\n\n- [@one](https://github.com/one) — a thing (" + link(1) + ").\n- [@two](https://github.com/two).\n")};
         WebServer server;
         const QJsonArray firstPage{releases[0], releases[1], releases[4]}, secondPage{releases[3], releases[2]};
