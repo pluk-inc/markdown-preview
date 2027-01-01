@@ -8,7 +8,7 @@ static const NSUInteger LARGE = 1 << 20, FIRST_PART = 256 << 10;
 
 static NSString *path;
 static NSData *source;
-static Look look = {{1, 1, 1}, false, 1, 0};
+static Look look = {.theme = {.color = {1, 1, 1}, .text = {-1, 0, 0}}, .zoom = 1};
 static bool partial, dirty = true;
 static double at, target;
 static long text;
@@ -400,6 +400,13 @@ static void follow_file(void) {
 
 static double escape_ends;
 
+static void take_reply(const char *sequence) {
+    Look next = look;
+    if (!take_answer(sequence, &next.theme) || same_look(next, look)) return;
+    look = next;
+    change_page(^{ lay_out(); });
+}
+
 static bool take_keys(void) {
     static const struct { const char *keys; double lines, pages; } moves[] = {
         {"\x1b[A", -3, 0}, {"\x1b[B", 3, 0}, {"k", -3, 0}, {"j", 3, 0}, {"\x1b[5~", 0, -1}, {"\x1b[6~", 0, 1},
@@ -422,6 +429,7 @@ static bool take_keys(void) {
         if (c[0] == '\x1b' && c[1] == ']') {
             char *end = strpbrk(c + 2, "\x07\x1b");
             if (!end || (*end == '\x1b' && !end[1])) { strlcpy(unfinished, c, sizeof unfinished); break; }
+            take_reply(c);
             c = end + (*end == '\x1b' ? 2 : 1);
             continue;
         }
@@ -440,6 +448,11 @@ static bool take_keys(void) {
             c += length;
             continue;
         }
+        if (sequence && strncmp(c, "\x1b[?", 3) == 0) {
+            take_reply(c);
+            c += sequence + 1;
+            continue;
+        }
         size_t used = 0;
         note = nil;
         forget_place();
@@ -450,7 +463,10 @@ static bool take_keys(void) {
             target += moves[i].lines * view.cell_h + moves[i].pages * view.height * 0.9;
         }
         if (!used) {
-            if (sequence) { c += sequence + 1; continue; }
+            if (sequence) {
+                c += sequence + 1;
+                continue;
+            }
             if (!in_block() && (*c == 'q' || *c == 3)) return false;
             if (*c == 0x7f) go_back();
             if (*c == 'y' || *c == 'c') copy_text();
@@ -602,9 +618,10 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--y") && more) y = atol(argv[++i]);
             else if (!strcmp(argv[i], "--zoom") && more) look.zoom = fmax(0.5, fmin(3, atof(argv[++i])));
             else if (!strcmp(argv[i], "--scale") && more) look.scale = fmax(1, fmin(4, atof(argv[++i])));
-            else if (!strcmp(argv[i], "--dark")) { look.dark = true; look.color = (Rgb){0.12, 0.12, 0.12}; }
+            else if (!strcmp(argv[i], "--dark")) look.theme.color = (Rgb){0.12, 0.12, 0.12};
             else path = [[NSURL fileURLWithFileSystemRepresentation:argv[i] isDirectory:NO relativeToURL:nil] path];
         }
+        settle_theme(&look.theme);
         if (look.scale == 0) look.scale = NSScreen.mainScreen.backingScaleFactor ?: 2;
         worker = dispatch_queue_create("layout", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
         laid = [NSMutableArray array];
@@ -623,7 +640,7 @@ int main(int argc, char **argv) {
         if (png) return write_png(png, width, height, y) ? 0 : 1;
         if (!in_block() && !open_tty()) return fail("markdown-rex: needs a terminal");
         if (!measure(&view)) return fail("markdown-rex: this terminal does not report its size in pixels");
-        start_screen(&look);
+        start_screen(&look.theme);
         if (report) {
             FILE *file = fopen(report.fileSystemRepresentation, "w");
             lay_out_all();
