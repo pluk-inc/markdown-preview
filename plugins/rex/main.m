@@ -264,6 +264,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     partial = false;
     if (!load_text(false)) show_message("This file cannot be read.");
     mdcore_forget_images(shown.core);
+    restart_movies();
     at = target = 0;
     change_page(^{ lay_out(); });
 }

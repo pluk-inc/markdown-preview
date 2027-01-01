@@ -14,7 +14,7 @@ enum { RING = 4, NUMBERS = 1 << 20 };
     @public unsigned long long state;
     @public NSData *ground;
     @public double start;
-    @public bool busy, ready, ended;
+    @public bool busy, ready, ended, dropped;
 }
 @end
 @implementation Movie
@@ -30,8 +30,10 @@ static uint32_t image_of(const Movie *movie, int number) { return movie->first +
 
 static double time_of(const Movie *movie) {
     double seconds = (now_ms() - movie->start) / 1000;
-    return movie->of->repeats ? fmod(seconds, movie->of->duration) : fmin(seconds, movie->of->duration);
+    return movie->of->plays > 0 && seconds >= movie->of->plays * movie->of->duration ? movie->of->duration : fmod(seconds, movie->of->duration);
 }
+
+static bool still(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
 
 static bool make(Movie *movie, int number, double time) {
     return share_image(image_of(movie, number), movie->width, movie->height, ^(void *pixels) {
@@ -54,6 +56,7 @@ static void request(Movie *movie) {
     int number = movie->made + 1;
     dispatch_async(movie_painter, ^{
         bool made = false;
+        if (movie->dropped) return;
         @autoreleasepool {
             unsigned long long state = moment_of(movie->of, time);
             bool same = number > 1 && state == movie->state;
@@ -62,11 +65,20 @@ static void request(Movie *movie) {
             @synchronized(movie) {
                 movie->busy = false;
                 movie->ready = made;
-                movie->ended = same && !movie->of->repeats && time >= movie->of->duration;
+                movie->ended = same && time >= movie->of->duration;
+                if (movie->dropped && made) forget_shared(image_of(movie, number));
             }
         }
         if (made) wake_up();
     });
+}
+
+static void drop(Movie *movie) {
+    for (int i = MAX(1, movie->made - 1); i <= movie->made; i++) [old_images addObject:@(image_of(movie, i))];
+    @synchronized(movie) {
+        movie->dropped = true;
+        if (movie->ready) forget_shared(image_of(movie, movie->made + 1));
+    }
 }
 
 static void find_movies(double top, double end) {
@@ -76,7 +88,7 @@ static void find_movies(double top, double end) {
     known_top = top - high;
     known_end = end + high;
     NSMutableArray<Movie *> *now = [NSMutableArray array];
-    for (Moving *each in moving_between(&shown, known_top, known_end)) {
+    for (Moving *each in still() ? @[] : moving_between(&shown, known_top, known_end)) {
         Movie *movie = nil;
         for (Movie *old in movies) if ([old->of->address isEqual:each->address] && NSEqualRects(old->of->place, each->place)) movie = old;
         if (!movie) {
@@ -91,12 +103,7 @@ static void find_movies(double top, double end) {
         }
         [now addObject:movie];
     }
-    for (Movie *old in movies) {
-        if ([now containsObject:old]) continue;
-        dispatch_sync(movie_painter, ^{});
-        for (int i = MAX(0, old->made - 1); i <= old->made; i++) [old_images addObject:@(image_of(old, i))];
-        if (old->ready) forget_shared(image_of(old, old->made + 1));
-    }
+    for (Movie *old in movies) if (![now containsObject:old]) drop(old);
     movies = now;
 }
 
@@ -122,8 +129,11 @@ double movies_due(void) {
 }
 
 bool movies_ready(void) {
+    if (movies.count > 0 && still()) {
+        known_end = -1;
+        return true;
+    }
     for (Movie *movie in movies) {
-        if (movie->placed == 0) continue;
         @synchronized(movie) { if (movie->ready) return true; }
     }
     return false;
@@ -136,7 +146,6 @@ void movies_step(void) {
 
 void draw_movies(long scroll) {
     if (!movies) {
-        if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return;
         movie_painter = dispatch_queue_create("movies", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
         movies = [NSMutableArray array];
         old_images = [NSMutableArray array];
@@ -144,13 +153,18 @@ void draw_movies(long scroll) {
         touch_movies();
     }
     double top = scroll / shown.look.scale - top_margin(shown.look);
+    bool fresh = known_end < 0;
     find_movies(top, top + view.height / shown.look.scale);
+    if (fresh && movies.count > 0) {
+        dispatch_semaphore_t drawn = dispatch_semaphore_create(0);
+        dispatch_async(movie_painter, ^{ dispatch_semaphore_signal(drawn); });
+        dispatch_semaphore_wait(drawn, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC));
+    }
     for (NSNumber *image in old_images) free_image(image.unsignedIntValue);
     [old_images removeAllObjects];
     for (Movie *movie in movies) {
         long x, y;
         bool visible = seen(movie, scroll, &x, &y);
-        if (visible && movie->made == 0) dispatch_sync(movie_painter, ^{});
         @synchronized(movie) { if (movie->ready) show(movie); }
         for (int i = MAX(1, movie->made - 1); i <= movie->made; i++) {
             long left = MAX(0, -x), above = MAX(0, -y), right = MIN(movie->width, view.width - x), below = MIN(movie->height, view.height - y);
@@ -164,10 +178,9 @@ void draw_movies(long scroll) {
 void forget_movies(void) {
     known_end = -1;
     if (!movies) return;
+    for (Movie *movie in movies) drop(movie);
     dispatch_sync(movie_painter, ^{});
-    for (Movie *movie in movies) {
-        for (int i = MAX(1, movie->made - 1); i <= movie->made; i++) [old_images addObject:@(image_of(movie, i))];
-        if (movie->ready) forget_shared(image_of(movie, movie->made + 1));
-    }
     [movies removeAllObjects];
 }
+
+void restart_movies(void) { [starts removeAllObjects]; }

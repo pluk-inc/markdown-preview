@@ -11,7 +11,7 @@ static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
     CGImageSourceRef file;
     NSSize size;
     double duration;
-    bool repeats;
+    long plays;
     NSMutableArray<NSNumber *> *ends;
     long wide;
     NSData *data;
@@ -103,8 +103,7 @@ static void find_times(PagePicture *picture) {
     for (NSArray *kind in kinds) {
         NSDictionary *facts = all[kind[0]];
         if (!facts) continue;
-        NSNumber *loops = facts[kind[2]];
-        picture->repeats = loops && loops.intValue != 1;
+        picture->plays = MAX(0, [facts[kind[2]] longValue]);
         picture->ends = [NSMutableArray array];
         for (size_t i = 0; i < count; i++) {
             NSDictionary *frame = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(picture->file, i, NULL));
@@ -123,7 +122,9 @@ static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
         if (!data) data = [NSData dataWithContentsOfURL:url];
         picture->svg = data.length > 0 ? mdcore_svg_open(data.bytes, (long)data.length) : NULL;
         if (!picture->svg) return nil;
-        mdcore_svg_info(picture->svg, &picture->size.width, &picture->size.height, &picture->duration, &picture->repeats);
+        bool repeats;
+        mdcore_svg_info(picture->svg, &picture->size.width, &picture->size.height, &picture->duration, &repeats);
+        picture->plays = repeats ? 0 : 1;
         return picture;
     }
     picture->file = data ? CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL) : CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
@@ -614,7 +615,7 @@ NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom)
             moving->place = NSMakeRect(list[i].x, from + list[i].y, list[i].w, list[i].h);
             moving->radius = list[i].radius;
             moving->duration = picture->duration;
-            moving->repeats = picture->repeats;
+            moving->plays = picture->plays;
             moving->picture = picture;
             [all addObject:moving];
         }

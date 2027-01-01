@@ -94,7 +94,7 @@ bool open_web(NSString *address);
     @public NSString *address;
     @public NSRect place;
     @public double radius, duration;
-    @public bool repeats;
+    @public long plays;
     @public id picture;
 }
 @end
@@ -109,6 +109,7 @@ bool movies_ready(void);
 void movies_step(void);
 void draw_movies(long scroll);
 void forget_movies(void);
+void restart_movies(void);
 
 bool move_sideways(double x, double y, double step);
 bool sideways_step(void);
