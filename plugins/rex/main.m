@@ -367,8 +367,10 @@ static void touch_text(int phase) {
     dirty = true;
 }
 
+static bool near_press(void) { return fabs(mouse_x - pressed_x) < view.cell_w && fabs(mouse_y - pressed_y) < view.cell_h / 2.0; }
+
 static void press(void) {
-    bool again = now_ms() - pressed_at < 400 && fabs(mouse_x - pressed_x) < view.cell_w && fabs(mouse_y - pressed_y) < view.cell_h / 2.0;
+    bool again = now_ms() - pressed_at < 400 && near_press();
     clicks = again ? clicks % 3 + 1 : 1;
     pressed_at = now_ms();
     pressed_x = mouse_x;
@@ -414,7 +416,7 @@ static void release(void) {
         if (answer) say(answer, @"");
     } else if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
-    } else if (same_hit(pressed, below)) {
+    } else if (same_hit(pressed, below) && near_press()) {
         if (pressed.kind == HIT_LINK) follow(pressed.text);
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
         if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
