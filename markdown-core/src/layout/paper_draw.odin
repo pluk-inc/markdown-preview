@@ -266,6 +266,7 @@ paper_box :: proc(l: ^Layout, p, slot: int, top, bottom: f64, out: ^[dynamic]Pap
 }
 
 paper_wide_ops :: proc(l: ^Layout, key: Code_Key, top, bottom: f32, out: ^[dynamic]Paper_Op) -> (left: f32, ok: bool) {
+	formula_runs_drop(&l.formulas.paper)
 	slot := block_slot(l, key) or_return
 	part := &l.parts[key.part]
 	box := part.boxes[slot]

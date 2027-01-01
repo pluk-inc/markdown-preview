@@ -354,6 +354,7 @@ static void touch_text(int phase) {
     touched_y = mouse_y + at;
     pointer_y = mouse_y;
     page_point(&shown, view.width, &x, &y);
+    tell_sides();
     mdcore_mouse(shown.core, x, y, phase);
     forget_marks();
     dirty = true;
@@ -365,7 +366,6 @@ static void press(void) {
     pressed_at = now_ms();
     pressed_x = mouse_x;
     pressed_y = mouse_y;
-    tell_sides();
     look_below();
     pressed = below;
     dragging = true;
