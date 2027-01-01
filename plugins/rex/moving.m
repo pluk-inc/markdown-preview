@@ -129,7 +129,9 @@ double movies_due(void) {
 }
 
 bool movies_ready(void) {
-    if (movies.count > 0 && still()) {
+    static bool was_still;
+    if (was_still != still()) {
+        was_still = !was_still;
         known_end = -1;
         return true;
     }

@@ -609,7 +609,8 @@ NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom)
             NSString *address = address_of(list[i].address, list[i].length);
             PagePicture *picture = address ? picture_of(address) : nil;
             if (!picture || from + list[i].y > bottom || from + list[i].y + list[i].h < top) continue;
-            if (picture->duration <= 0 || in_wide(page, from + list[i].y)) continue;
+            double scale = page->look.scale;
+            if (picture->duration <= 0 || in_wide(page, from + list[i].y) || list[i].w * scale * list[i].h * scale > 16 << 20) continue;
             Moving *moving = [Moving new];
             moving->address = address;
             moving->place = NSMakeRect(list[i].x, from + list[i].y, list[i].w, list[i].h);
