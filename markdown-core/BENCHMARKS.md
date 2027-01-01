@@ -5942,5 +5942,7 @@ the source view (+36 %, front). `app.py` was not run: a view is no paper.
 
 ## Edges of the paper and selected front matter (2027-01-01)
 
-Not measured: `core.py` and `app.py` draw no paper, and the two changes are in
-`mdcore_paper_draw` and in a new call that only a host with no surface makes.
+`core.py --base feature/rex-outline --documents all --case open --case layout`:
+no difference that counts in any of the twelve documents, each measure between
+-1.0 % and +1.1 % of the instructions. `app.py` was not run: the changes are in
+`mdcore_paper_draw` and in a new call, and a view makes neither.

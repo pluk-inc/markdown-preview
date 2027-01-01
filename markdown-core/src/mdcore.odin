@@ -4088,8 +4088,8 @@ mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	if ops, height, ok := paper_ops(ctx, page); ok && cg_context != nil {
-		last := int(page) == len(ctx.paper_pages) - 1
-		renderer.paper_draw(ops, cg_context, height, above = page == 0 ? 1 : 0, below = last ? 1 : 0)
+		last, room := int(page) == len(ctx.paper_pages) - 1, max(f32(ctx.page.style.zoom), 1)
+		renderer.paper_draw(ops, cg_context, height, above = page == 0 ? room : 0, below = last ? room : 0)
 	}
 }
 
@@ -6718,7 +6718,6 @@ mdcore_find_rects :: proc "c" (handle: rawptr, active: bool, top, bottom: f64, o
 	return c.long(len(quads))
 }
 
-// See the header.
 @(export)
 mdcore_front_rows_rect :: proc "c" (handle: rawptr, out: ^Host_Rect) -> bool {
 	PARTS :: 8
