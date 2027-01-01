@@ -63,7 +63,7 @@ void forget_links(void);
 NSString *file_of(NSString *address, NSString *folder);
 NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);
-bool task_at_line(NSData *source, long line, bool *checked, size_t *place);
+bool task_at_line(NSData *source, long line, size_t *place);
 Hit hit_at(const Layout *page, int width, double x, double y);
 bool same_layout(const Layout *page);
 void settle_again(Layout *page);

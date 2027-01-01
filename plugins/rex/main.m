@@ -393,22 +393,21 @@ static void follow_note(long number, bool back) {
     glide(place);
 }
 
-static bool same_version(void) {
-    struct timespec latest = changed_at();
+static bool same_version(struct timespec latest) {
     return latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec;
 }
 
 static void turn_task(long line) {
-    bool checked;
     size_t place;
-    if (!same_version() || !task_at_line(source, line, &checked, &place)) {
-        say(@"The file changed. Click again.", @"");
-        return;
-    }
-    int file = open(path.fileSystemRepresentation, O_WRONLY | O_CLOEXEC);
-    bool written = file >= 0 && pwrite(file, checked ? " " : "x", 1, (off_t)place) == 1;
+    char mark[3];
+    struct stat info;
+    int file = open(path.fileSystemRepresentation, O_RDWR | O_CLOEXEC);
+    bool same = file >= 0 && shown.text == text && fstat(file, &info) == 0 && same_version(info.st_mtimespec) && task_at_line(source, line, &place)
+        && pread(file, mark, 3, (off_t)place) == 3 && memcmp(mark, (const char *)source.bytes + place, 3) == 0;
+    bool written = same && pwrite(file, mark[1] == ' ' ? "x" : " ", 1, (off_t)place + 1) == 1;
     if (file >= 0) close(file);
     if (written) atomic_store(&touched, true);
+    else if (file >= 0 && !same) say(@"The file changed. Click again.", @"");
     else say(@"Cannot write ", path.lastPathComponent);
 }
 
@@ -505,6 +504,7 @@ static void press(void) {
     look_surely();
     pressed = below;
     dragging = true;
+    if (pressed.kind == HIT_TASK) clicks = 1;
     touch_text(0);
     if (clicks > 1) touch_text(clicks);
 }
@@ -591,7 +591,7 @@ static void follow_file(void) {
     if (!atomic_exchange(&touched, false)) return;
     watch();
     struct timespec latest = changed_at();
-    if (latest.tv_sec == 0 || same_version()) return;
+    if (latest.tv_sec == 0 || same_version(latest)) return;
     stop_painter();
     if (!load_text(true)) return;
     version = latest;

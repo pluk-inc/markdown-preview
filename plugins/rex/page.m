@@ -633,16 +633,14 @@ static bool inside(double x, double y, double left, double top, double width, do
 
 static const double ROOM = 4;
 
-bool task_at_line(NSData *source, long line, bool *checked, size_t *place) {
+bool task_at_line(NSData *source, long line, size_t *place) {
     const char *at = source.bytes, *end = at + source.length;
-    for (; line > 1 && at; line--) {
-        at = memchr(at, '\n', (size_t)(end - at));
-        if (at) at++;
+    for (; line > 1 && at < end; at++) {
+        if (*at == '\n' || (*at == '\r' && (at + 1 == end || at[1] != '\n'))) line--;
     }
-    for (; at && at + 2 < end && *at != '\n'; at++) {
-        if (at[0] != '[' || at[2] != ']' || !strchr(" xX", at[1]) || !at[1]) continue;
-        *checked = at[1] != ' ';
-        *place = (size_t)(at + 1 - (const char *)source.bytes);
+    for (; at + 2 < end && *at != '\n' && *at != '\r'; at++) {
+        if (at[0] != '[' || at[2] != ']' || (at[1] != ' ' && at[1] != 'x' && at[1] != 'X')) continue;
+        *place = (size_t)(at - (const char *)source.bytes);
         return true;
     }
     return false;
