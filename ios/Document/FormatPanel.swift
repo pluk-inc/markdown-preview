@@ -42,7 +42,7 @@ struct FormatPanel: View {
             }
             styles
             CommandRow {
-                group([.bold, .italic, .strikethrough, .code])
+                group([.bold, .italic, .strikethrough, .code], symbols: .monochrome)
                 group([.link(editLink), .table])
             }
             CommandRow {
@@ -54,6 +54,7 @@ struct FormatPanel: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var current: Int? {
@@ -84,7 +85,7 @@ struct FormatPanel: View {
                 .padding(4)
             }
             .scrollIndicators(.hidden)
-            .background(.fill.tertiary)
+            .background(Color(.quaternarySystemFill))
             .clipShape(.capsule)
             .onAppear { if let current { reader.scrollTo(current, anchor: .center) } }
             .onChange(of: current) { if let current { withAnimation { reader.scrollTo(current, anchor: .center) } } }
@@ -101,17 +102,18 @@ struct FormatPanel: View {
         }
     }
 
-    private func group(_ commands: [FormatCommand]) -> some View {
+    private func group(_ commands: [FormatCommand], symbols: SymbolRenderingMode = .hierarchical) -> some View {
         HStack(spacing: 1.5) {
             ForEach(commands, id: \.symbol) { command in
                 let isOn = command.isOn(model.state)
                 Button { command.run(page) } label: {
                     Image(systemName: command.symbol)
+                        .symbolRenderingMode(symbols)
                         .font(.body.weight(.medium))
                         .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity)
                         .frame(height: rowHeight)
-                        .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary))
+                        .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.tertiarySystemFill)))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

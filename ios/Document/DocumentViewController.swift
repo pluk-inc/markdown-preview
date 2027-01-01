@@ -452,8 +452,9 @@ final class DocumentViewController: UIDocumentViewController {
         let panel = UIHostingController(rootView: FormatPanel(
             model: formatModel, page: pageView, editLink: { [weak self] in self?.editLink() }, close: { [weak self] in self?.closeFormatPanel() }))
         panel.modalPresentationStyle = .popover
+        panel.safeAreaRegions = .container
         let width = traitCollection.horizontalSizeClass == .compact ? view.bounds.width : 400
-        let height = panel.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let height = panel.sizeThatFits(in: CGSize(width: width, height: 0)).height
         panel.preferredContentSize = CGSize(width: width, height: height)
         let popover = panel.popoverPresentationController
         popover?.sourceView = pageView

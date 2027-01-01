@@ -84,7 +84,9 @@ data, needs an entry, or the upload is refused.
   page keeps the focus, so the caret and the selection stay; `panelHeight` takes the
   keyboard away and is the room that the sheet covers. `present` closes the panel
   first, because a controller shows only one other. Markdown has no underline and no
-  color, so Code, Link and Table are in their place.
+  color, so Code, Link and Table are in their place. The content is fixed to the top,
+  because the safe area of a sheet changes after it opens and moved it. The grays are
+  system fills as `Color(...)`: `.fill` is darker on the glass than in Notes.
 - "…" has the actions of the document, never a list of files (maintainer,
   2026-12-31).
 - Undo is a button beside Share in Edit Mode, only when there is a change to
