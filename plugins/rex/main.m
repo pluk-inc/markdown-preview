@@ -215,6 +215,15 @@ static NSData *stops(void) {
     return tops;
 }
 
+static double shift(double place, NSData *was, NSData *now, bool stretched) {
+    const double *old = was.bytes, *new = now.bytes, middle = place + view.height / 2.0;
+    NSUInteger last = was.length / sizeof(double) - 1, i = 0;
+    if (place <= 0 || was.length != now.length) return 0;
+    while (i + 1 < last && old[i + 1] <= middle) i++;
+    double room = stretched ? old[i + 1] - old[i] : 0;
+    return new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
+}
+
 static void keep_place(void (^change)(void)) {
     NSData *was = stops();
     Look old_look = shown.look;
@@ -222,22 +231,16 @@ static void keep_place(void (^change)(void)) {
     long old_text = shown.text;
     change();
     if (shown.text != old_text) [returns removeAllObjects];
-    double match, middle = at + view.height / 2.0, moved = 0;
+    double match;
     bool came = find_again(at, &match);
     if (!same_layout(&shown)) {
         folds_moved = true;
         settle_again(&shown);
     }
     NSData *now = stops();
-    const double *old = was.bytes, *new = now.bytes;
-    NSUInteger last = was.length / sizeof(double) - 1, i = 0;
-    if (at > 0 && was.length == now.length) {
-        while (i + 1 < last && old[i + 1] <= middle) i++;
-        bool stretched = old_column != shown.column || !same_look(old_look, shown.look);
-        double room = stretched ? old[i + 1] - old[i] : 0;
-        moved = new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
-    }
-    outline_from += moved;
+    bool stretched = old_column != shown.column || !same_look(old_look, shown.look);
+    double moved = shift(at, was, now, stretched);
+    outline_from += shift(outline_from, was, now, stretched);
     at = clamp_scroll(at + moved);
     target = clamp_scroll(target + moved);
     show_find(came, match);
@@ -467,12 +470,14 @@ static void show_heading(long step) {
 
 static void choose_heading(long heading) {
     double y;
+    long height = shown.px;
     bool there = mdcore_heading_top(shown.core, heading, &y);
     end_outline();
-    follow_folds();
+    if (follow_folds()) there = mdcore_heading_top(shown.core, heading, &y);
     if (!there) return;
-    [history addObject:@[path, @(outline_from)]];
-    glide(scroll_to(y));
+    double place = scroll_to(y);
+    [history addObject:@[path, @(way_back(outline_from, place, height))]];
+    glide(place);
 }
 
 static bool outline_keys(const char *keys, size_t sequence, size_t *used) {
