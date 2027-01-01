@@ -101,7 +101,7 @@ class Page:
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
                 assert size == width * height * 4, "the picture has another size"
-                assert pixels[3] < 255 if image == 16 else pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
+                assert 0 < pixels[3] < 255 if image == 16 else pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
             os.close(memory)
             self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
             return self.take_pictures(b"")

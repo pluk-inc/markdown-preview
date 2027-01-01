@@ -320,12 +320,13 @@ static void look_below(void) {
     dirty = true;
 }
 
-static double touched_x, touched_y;
+static double touched_x, touched_y, pointer_y;
 
 static void touch_text(int phase) {
     double x = mouse_x, y = mouse_y + at;
     touched_x = mouse_x;
-    touched_y = mouse_y;
+    touched_y = mouse_y + at;
+    pointer_y = mouse_y;
     page_point(&shown, view.width, &x, &y);
     mdcore_mouse(shown.core, x, y, phase);
     forget_marks();
@@ -352,7 +353,8 @@ static bool copy_text(void) {
 }
 
 static void release(void) {
-    if (mouse_x != touched_x || mouse_y != touched_y) touch_text(1);
+    bool scrolled = mouse_y + at != touched_y && mdcore_has_selection(shown.core);
+    if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
     dragging = false;
     look_below();
     if (copy_text()) {
@@ -421,6 +423,11 @@ static bool take_keys(void) {
             char *end = strpbrk(c + 2, "\x07\x1b");
             if (!end || (*end == '\x1b' && !end[1])) { strlcpy(unfinished, c, sizeof unfinished); break; }
             c = end + (*end == '\x1b' ? 2 : 1);
+            continue;
+        }
+        if (c[0] == '\x1b' && c[1] == '\x1b') {
+            end_selection();
+            c++;
             continue;
         }
         size_t sequence = *c == '\x1b' ? strcspn(c + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~") + 1 : 0;
