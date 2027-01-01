@@ -195,6 +195,7 @@ void draw_wide(long scroll) {
 }
 
 void forget_wide(void) {
+    tell_sides();
     active = -1;
     if (!tiles) return;
     dispatch_sync(side_painter, ^{});
