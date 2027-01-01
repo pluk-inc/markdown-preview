@@ -102,6 +102,9 @@ data, needs an entry, or the upload is refused.
 - UIKit asks for the place one line down and then selects it. The marks at the
   caret change with that selection, and so do the lines, so `setSelection` does
   such a step with `mdcore_caret_move`, which finds the line again.
+- UIKit turns the caret on only after a tap in the text. Edit Mode starts with a button
+  and the page has the focus already, so `beginEditing` sets `isActivated` of the
+  selection display. To give the focus up and take it again does not do it.
 - Files of the Mac app that need no AppKit are in the target by
   reference ("Shared with macos" in the project), not as copies.
 - The page view is new code and not shared with the Mac app, whose view is
