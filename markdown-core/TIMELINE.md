@@ -2745,3 +2745,6 @@ not rewrite the history.
   the SVG, and a file with no view box. iOS showed gray boxes for them, as it has
   no other way to draw an SVG. The Mac draws them with the core now too: its own
   drawing had no blur and no `textLength`.
+- **2027-01-01** — The two Xcode Cloud workflows are off: Blacksmith ran the
+  same tests in 1 min 35 s, not 2 min 41 s. The release of the macOS app
+  builds on Blacksmith too, with Xcode 27.2.

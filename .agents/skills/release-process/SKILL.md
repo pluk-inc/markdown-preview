@@ -68,9 +68,9 @@ A release published with `--draft` or `--skip-github` has no GitHub release, so 
 
 ### Publish from GitHub
 
-`.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a GitHub Mac (`xcode-27`, with the Xcode that the workflow selects), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
+`.github/workflows/macos-release.yml` does the work of `macos/scripts/release.sh` on a Blacksmith Mac (with the Xcode that the workflow selects: a version that the machine does not have fails that step), through Amore's `release-action`. The `amore-cli` skill says that Amore cannot run on CI: that is out of date (https://amore.computer/help/github-actions/).
 
-This is the default way to release. Use `macos/scripts/release.sh` only when the maintainer asks for it or GitHub cannot build. When the maintainer asks for a release:
+This is the default way to release. Use `macos/scripts/release.sh` only when the maintainer asks for it or the workflow cannot build. When the maintainer asks for a release:
 
 1. Open the release PR. Merging it publishes nothing.
 2. When it is merged, push the tag on the merge commit (**Publish**). Offer a draft first if the signing, the packaging, or the workflow changed since the last release.

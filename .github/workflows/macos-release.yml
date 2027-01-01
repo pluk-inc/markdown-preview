@@ -31,7 +31,7 @@ defaults:
 jobs:
   check:
     name: macos version
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     outputs:
       version: ${{ steps.info.outputs.version }}
@@ -70,7 +70,7 @@ jobs:
     name: macos build and upload
     if: github.event_name != 'pull_request' && needs.check.outputs.published != 'true'
     needs: check
-    runs-on: xcode-27
+    runs-on: blacksmith-6vcpu-macos-27
     environment: macos-release
     timeout-minutes: 90
     env:
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
 
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       - name: Check that the keys belong to this app
         env:
@@ -208,7 +208,7 @@ jobs:
     name: macos github release
     if: github.event_name == 'push'
     needs: [check, release]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     permissions:
       contents: write
