@@ -130,28 +130,75 @@ void Updater::look() {
     const bool automatic = QSettings(m_file, QSettings::IniFormat).value("automatic", true).toBool();
     if (std::exchange(m_automatic, automatic) != automatic)
         emit automaticChanged();
-    if (!busy() && (replaced() || !ready().isNull()))
+    const QVersionNumber next = ready();
+    if (m_closed && next > m_closedAt) {
+        m_closed = false;
+        emit stateChanged();
+    }
+    if (!busy() && !m_offer && (replaced() || !next.isNull()))
         setState("ready");
 }
 
 void Updater::check(bool asked) {
-    if (!available() || busy())
+    if (!available())
+        return;
+    if (asked) {
+        m_asked = true;
+        emit stateChanged();
+    }
+    if (busy())
         return;
     look();
     if (replaced())
         return;
     const QSettings settings(m_file, QSettings::IniFormat);
     const qint64 since = QDateTime::currentSecsSinceEpoch() - settings.value("checked", 0).toLongLong();
-    if (!asked && (!m_automatic || (since >= 0 && since < day)))
+    if (!asked && (!m_automatic || m_offer || (m_state == "ready" && !m_closed) || (since >= 0 && since < day)))
         return;
     QDir().mkpath(QFileInfo(m_file).path());
     if (!m_lock.tryLock(0)) {
-        if (asked && m_state != "ready")
+        if (m_state != "ready")
             setState("failed");
         return;
     }
+    m_offer.reset();
+    m_asked = asked;
     setState("checking");
-    WebRequest::withCertificates(this, [this, asked] { ask(asked); });
+    WebRequest::withCertificates(this, [this] { ask(); });
+}
+
+void Updater::download() {
+    if (!m_offer || busy())
+        return;
+    const Release offer = *std::exchange(m_offer, std::nullopt);
+    if (!m_lock.tryLock(0))
+        setState("failed");
+    else if (offer.version <= ready())
+        end("ready");
+    else
+        download(offer);
+}
+
+void Updater::close() {
+    m_asked = false;
+    m_closed = true;
+    m_closedAt = ready();
+    m_offer.reset();
+    if (m_state == "downloading" && m_reply)
+        m_reply->abort();
+    if (busy() || m_state == "ready")
+        emit stateChanged();
+    else
+        setState("");
+}
+
+QString Updater::detail() const {
+    if (m_state == "refused")
+        return tr("The new version does not work on this system.");
+    if (m_state == "failed")
+        return tr("Try again later.");
+    const QVersionNumber version = m_offer ? m_offer->version : m_state == "ready" ? ready() : QVersionNumber();
+    return version.isNull() ? QString() : tr("Version %1").arg(version.toString());
 }
 
 QNetworkReply *Updater::get(const QUrl &url, const QByteArray &accept) {
@@ -165,14 +212,14 @@ QNetworkReply *Updater::get(const QUrl &url, const QByteArray &accept) {
     return reply;
 }
 
-void Updater::ask(bool asked) {
+void Updater::ask() {
     QNetworkReply *reply = get(m_address, "application/vnd.github+json");
-    connect(reply, &QNetworkReply::finished, this, [this, reply, asked] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
         const QJsonDocument releases = WebRequest::found(reply) ? QJsonDocument::fromJson(reply->readAll()) : QJsonDocument();
         if (releases.isArray())
-            answered(releases.array(), asked);
+            answered(releases.array());
         else
-            end(asked ? "failed" : "");
+            end("failed");
     });
 }
 
@@ -193,17 +240,20 @@ std::optional<Updater::Release> Updater::newest(const QJsonArray &releases, cons
     return best;
 }
 
-void Updater::answered(const QJsonArray &releases, bool asked) {
+void Updater::answered(const QJsonArray &releases) {
     const auto release = newest(releases, machine());
     QSettings settings(m_file, QSettings::IniFormat);
     settings.setValue("checked", QDateTime::currentSecsSinceEpoch());
     if (!release || release->version <= std::max(QVersionNumber::fromString(APP_VERSION), ready()))
         return end("newest");
-    if (!asked && settings.value("refused").toString() == release->version.toString())
+    if (!m_asked && settings.value("refused").toString() == release->version.toString())
         return end("");
     if (release->url.scheme() != m_address.scheme() || release->size <= 0 || release->size > largest)
         return end("failed");
-    download(*release);
+    if (!m_asked)
+        return download(*release);
+    m_offer = release;
+    end("available");
 }
 
 void Updater::download(const Release &release) {
@@ -217,6 +267,7 @@ void Updater::download(const Release &release) {
     setState("downloading");
     QNetworkReply *reply = get(release.url, "application/octet-stream");
     archive->setParent(reply);
+    m_reply = reply;
     const auto take = [this, reply, archive, size = release.size] {
         if (!WebRequest::found(reply))
             return;
@@ -248,7 +299,11 @@ void Updater::install(const Release &release) {
         QDir(updates + '/' + part).removeRecursively();
         return state;
     });
-    m_unpacked.then(this, [this](const QString &state) { end(state); });
+    m_unpacked.then(this, [this](const QString &state) {
+        if (state == "ready")
+            m_closed = false;
+        end(state);
+    });
 }
 
 QVersionNumber Updater::ready() const {
