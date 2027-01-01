@@ -331,13 +331,12 @@ static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && a.block == b.blo
 static void look_below(void) {
     look_again = false;
     bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
-    Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil, 0};
+    Hit hit = {HIT_NONE, nil, 0};
     if (inside) prepare_wide(mouse_x, mouse_y + at, lround(at));
-    int looked = look_at_code(inside, mouse_x, mouse_y + at, at);
+    int looked = look_at_button(inside, mouse_x, mouse_y + at, at);
     if (looked > 0) dirty = true;
     if (looked < 0) look_again = true;
-    long id;
-    if (on_copy_button(&id)) hit = (Hit){HIT_COPY, nil, id};
+    if (looked < 0 || !on_button(&hit)) hit = !inside ? hit : hit_at(&shown, view.width, mouse_x, mouse_y + at);
     if (same_hit(hit, below)) return;
     below = hit;
     note = nil;
@@ -386,6 +385,11 @@ static void show_picture(NSString *address) {
     if (first == NSNotFound || !open_preview(files, first)) say(@"Cannot open ", address);
 }
 
+static void show_figure(long block) {
+    NSString *file = figure_file(&shown, block);
+    if (!file || !open_preview(@[file], 0)) say(@"Cannot open the diagram", @"");
+}
+
 static bool copy_text(void) {
     NSString *answer = copy_selection();
     if (answer) say(answer, @"");
@@ -405,6 +409,7 @@ static void release(void) {
     } else if (same_hit(pressed, below)) {
         if (pressed.kind == HIT_LINK) follow(pressed.text);
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
+        if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
     }
 }
 

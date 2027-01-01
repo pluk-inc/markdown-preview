@@ -4,8 +4,8 @@
 static const uint32_t IMAGE = 17;
 static const double SIZE = 28, GAP = 8;
 
-static mdcore_code_block block;
-static bool showing, hot, placed;
+static struct { HitKind kind; long id; double x, y, width, height; } block;
+static bool hot, placed;
 static double copied_until;
 static NSString *sent;
 
@@ -21,28 +21,34 @@ static bool spot(double scroll, long *x, long *y, int *size) {
     *size = (int)lround(SIZE * scale);
     *x = lround((block.x + block.width - SIZE - gap() + left_edge(&shown, view.width)) * scale);
     *y = lround((top_of(scroll) + top_margin(shown.look)) * scale) - scroll;
-    return showing && *y >= 0 && *y + *size <= view.height && *x >= 0 && *x + *size <= view.width;
+    return block.kind && *y >= 0 && *y + *size <= view.height && *x >= 0 && *x + *size <= view.width;
 }
 
-int look_at_code(bool inside, double x, double y, double scroll) {
-    bool was_showing = showing, was_hot = hot;
-    mdcore_code_block was = block;
+int look_at_button(bool inside, double x, double y, double scroll) {
+    typeof(block) was = block, now = {0};
+    bool was_hot = hot;
     double at_x = x, at_y = y - scroll;
     page_point(&shown, view.width, &x, &y);
-    long answer = inside ? mdcore_code_block_at(shown.core, x, y, &block) : 0;
-    if (answer < 0) return -1;
-    showing = answer == 1;
+    mdcore_code_block code;
+    mdcore_figure figure;
+    long found = inside ? mdcore_code_block_at(shown.core, x, y, &code) : 0;
+    if (found == 1) now = (typeof(block)){HIT_COPY, code.id, code.x, code.y, code.width, code.height};
+    else if (inside && found == 0 && (found = mdcore_figure_at(shown.core, x, y, &figure)) == 1)
+        now = (typeof(block)){HIT_FIGURE, figure.block, figure.x, figure.y, figure.width, figure.height};
+    if (found < 0) return -1;
+    block = now;
     long left, top;
     int size;
     hot = spot(scroll, &left, &top, &size) && at_x >= left && at_x <= left + size && at_y >= top && at_y <= top + size;
     if (!hot) copied_until = 0;
-    return showing != was_showing || hot != was_hot || block.id != was.id || block.x != was.x || block.y != was.y ||
+    return hot != was_hot || block.kind != was.kind || block.id != was.id || block.x != was.x || block.y != was.y ||
            block.width != was.width || block.height != was.height;
 }
 
-bool on_copy_button(long *id) {
-    *id = block.id;
-    return hot;
+bool on_button(Hit *hit) {
+    bool on = hot || block.kind == HIT_FIGURE;
+    if (on) *hit = (Hit){block.kind, nil, block.id};
+    return on;
 }
 
 NSString *copy_code(void) {
@@ -91,7 +97,7 @@ void prepare_button(void) {
 }
 
 static bool send_button(int size) {
-    NSString *symbol = copied_until > 0 ? @"checkmark" : @"square.on.square";
+    NSString *symbol = block.kind == HIT_FIGURE ? @"arrow.up.left.and.arrow.down.right" : copied_until > 0 ? @"checkmark" : @"square.on.square";
     bool lit = hot;
     mdcore_color text = shade(shown.look, 1), page = shade(shown.look, 0);
     NSString *wanted = [NSString stringWithFormat:@"%@ %d %d %d.%d.%d %d.%d.%d", symbol, lit, size, text.r, text.g, text.b, page.r, page.g, page.b];

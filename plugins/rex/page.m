@@ -433,25 +433,48 @@ NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wante
     return all.array;
 }
 
-static NSString *web_folder;
+static NSString *preview_folder;
 
-static void remove_web_folder(void) { [NSFileManager.defaultManager removeItemAtPath:web_folder error:nil]; }
+static void remove_preview_folder(void) { [NSFileManager.defaultManager removeItemAtPath:preview_folder error:nil]; }
+
+static NSString *preview_place(NSString *own, NSString *name) {
+    if (!preview_folder) {
+        preview_folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"markdown-rex-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+        atexit(remove_preview_folder);
+    }
+    NSString *place = [preview_folder stringByAppendingPathComponent:own];
+    [NSFileManager.defaultManager createDirectoryAtPath:place withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
+    return [place stringByAppendingPathComponent:name];
+}
 
 NSString *picture_file(NSString *address) {
     PagePicture *picture = picture_of(address);
     if (!picture->data) return file_of(address, folder);
     if (picture->copy) return picture->copy;
-    if (!web_folder) {
-        web_folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"markdown-rex-" stringByAppendingString:NSUUID.UUID.UUIDString]];
-        atexit(remove_web_folder);
-    }
     NSString *type = picture->file ? [UTType typeWithIdentifier:(__bridge NSString *)CGImageSourceGetType(picture->file)].preferredFilenameExtension : @"svg";
     NSString *name = [NSURL URLWithString:address].path.lastPathComponent.stringByDeletingPathExtension;
-    NSString *place = [web_folder stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
-    [NSFileManager.defaultManager createDirectoryAtPath:place withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
-    NSString *file = [place stringByAppendingPathComponent:[name.length > 1 ? name : @"picture" stringByAppendingPathExtension:type ?: @"png"]];
+    NSString *file = preview_place(NSUUID.UUID.UUIDString, [name.length > 1 ? name : @"picture" stringByAppendingPathExtension:type ?: @"png"]);
     if ([picture->data writeToFile:file atomically:YES]) picture->copy = file;
     return picture->copy;
+}
+
+NSString *figure_file(const Layout *page, long block) {
+    double width, height, room = 24;
+    if (!mdcore_figure_picture(page->core, block, NULL, &width, &height)) return nil;
+    NSString *file = preview_place(@"diagram", @"Diagram.pdf");
+    CGRect paper = CGRectMake(0, 0, width + 2 * room, height + 2 * room);
+    CGContextRef cg = CGPDFContextCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:file], &paper, NULL);
+    if (!cg) return nil;
+    Rgb color = page->look.theme.color;
+    CGContextBeginPage(cg, NULL);
+    CGContextSetRGBFillColor(cg, color.r, color.g, color.b, 1);
+    CGContextFillRect(cg, paper);
+    CGContextTranslateCTM(cg, room, height + room);
+    CGContextScaleCTM(cg, 1, -1);
+    bool drawn = mdcore_figure_picture(page->core, block, cg, &width, &height);
+    CGContextEndPage(cg);
+    CGContextRelease(cg);
+    return drawn ? file : nil;
 }
 
 static long links_page = -1, links_count;
