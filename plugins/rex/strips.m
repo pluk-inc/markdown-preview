@@ -29,11 +29,16 @@ long clamp_scroll(double value) { return (long)lround(fmax(0, fmin((double)MAX(0
 
 static int height_of(long strip) { return (int)MIN((long)STRIP, shown.px - strip * STRIP); }
 static uint32_t image_id(long strip, uint32_t of_age) { return ((of_age % 200 + 1) << 24) + (uint32_t)strip + 1; }
-static void memory_name(char name[32], uint32_t image) { snprintf(name, 32, "/mdrex-%d-%x", getpid(), image); }
+static unsigned versions[64];
+
+static void memory_name(char name[32], uint32_t image) {
+    snprintf(name, 32, "/mdrex-%d-%x-%u", getpid(), image, image < 64 ? versions[image] % 8 : 0);
+}
 
 bool share_image(uint32_t image, int width, int height, void (^draw)(void *pixels)) {
     size_t size = (size_t)width * (size_t)height * 4;
     char name[32];
+    if (image < 64) versions[image]++;
     memory_name(name, image);
     shm_unlink(name);
     int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
