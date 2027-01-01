@@ -6419,8 +6419,9 @@ private final class CodeScrollView: NSScrollView {
     /// page under it.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        if let scroller = horizontalScroller, hit.isDescendant(of: scroller) { return hit }
-        return takesScroll && NSApp.currentEvent?.type == .scrollWheel ? self : nil
+        if NSApp.currentEvent?.type == .scrollWheel { return takesScroll ? self : nil }
+        guard let scroller = horizontalScroller, hit.isDescendant(of: scroller) else { return nil }
+        return hit
     }
 }
 
