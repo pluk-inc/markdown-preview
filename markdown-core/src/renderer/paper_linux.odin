@@ -43,9 +43,9 @@ paper_stroke_path :: proc(cr: Paper, width: f64) {
 }
 
 @(private)
-clip_to_page :: proc(cr: Paper, height: f32) {
+clip_to_page :: proc(cr: Paper, top, bottom: f32) {
 	cairo.new_path(cr)
-	cairo.rectangle(cr, -1e6, 0, 2e6, f64(height))
+	cairo.rectangle(cr, -1e6, f64(top), 2e6, f64(bottom - top))
 	cairo.clip(cr)
 }
 

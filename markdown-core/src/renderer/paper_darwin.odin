@@ -42,17 +42,17 @@ paper_stroke_path :: proc(cg: Paper, width: f64) {
 	CG.ContextStrokePath(cg)
 }
 
-// Clips to the page from its top to `height`. A path, not
+// Clips to the page from `top` to `bottom`. A path, not
 // CGContextClipToRect: the SVG package declares that function with a
 // rectangle type of its own, and two declarations of one function with
 // two types break the build.
 @(private)
-clip_to_page :: proc(cg: Paper, height: f32) {
+clip_to_page :: proc(cg: Paper, top, bottom: f32) {
 	CG.ContextBeginPath(cg)
-	CG.ContextMoveToPoint(cg, -1e6, 0)
-	CG.ContextAddLineToPoint(cg, 1e6, 0)
-	CG.ContextAddLineToPoint(cg, 1e6, f64(height))
-	CG.ContextAddLineToPoint(cg, -1e6, f64(height))
+	CG.ContextMoveToPoint(cg, -1e6, f64(top))
+	CG.ContextAddLineToPoint(cg, 1e6, f64(top))
+	CG.ContextAddLineToPoint(cg, 1e6, f64(bottom))
+	CG.ContextAddLineToPoint(cg, -1e6, f64(bottom))
 	CG.ContextClosePath(cg)
 	CG.ContextClip(cg)
 }

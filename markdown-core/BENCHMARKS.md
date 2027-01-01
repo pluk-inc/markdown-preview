@@ -5939,3 +5939,8 @@ measures differ by more in one document each, in code that this change does not
 touch: a copy of all text (-38 %, prose), the frames for accessibility (+21 %,
 short), a typed character with Find open (+13 %, front), and a step of Find in
 the source view (+36 %, front). `app.py` was not run: a view is no paper.
+
+## Edges of the paper and selected front matter (2027-01-01)
+
+Not measured: `core.py` and `app.py` draw no paper, and the two changes are in
+`mdcore_paper_draw` and in a new call that only a host with no surface makes.

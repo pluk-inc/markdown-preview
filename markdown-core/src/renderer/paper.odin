@@ -14,8 +14,10 @@ import "core:math"
 // host has their pixels and draws them after (`Paper_Image`). Nothing but
 // the lines of the page (their text and formulas) is drawn above the page
 // or below `height`:
-// a record that crosses a cut is cut there.
-paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32, left: f32 = 0) {
+// a record that crosses a cut is cut there. `above` and `below` are more
+// points to draw in where the page has no cut: the outer half of the edge
+// of a box that starts or ends the document.
+paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32, left: f32 = 0, above: f32 = 0, below: f32 = 0) {
 	paper := Paper(ctx)
 	paper_save(paper)
 	defer paper_restore(paper)
@@ -46,7 +48,7 @@ paper_draw :: proc(ops: []layout.Paper_Op, ctx: rawptr, height: f32, left: f32 =
 			clipped = false
 		} else if !in_line && !clipped {
 			paper_save(paper)
-			clip_to_page(paper, height)
+			clip_to_page(paper, -above, height + below)
 			clipped = true
 		}
 		switch o in op {
