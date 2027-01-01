@@ -283,7 +283,10 @@ The order of the next steps, from the review of the second step:
     (Decisions): the box of a block has a line of body text at its
     bottom for each (`layout.empty_height`), and those lines are the
     space above the next block, which then has no space of its own
-    (`layout.space_above`); only blocks with no empty line between keep
+    (`layout.space_above`), but for a heading, which has half of its
+    text size more (2027-01-01, the rule of Xcode's Markdown editor):
+    with a line above and a line below, it was in the middle between two
+    texts and not nearer to its own; only blocks with no empty line between keep
     the space between two blocks. So the space above a block is of the
     block before it, and a change that gives that block empty lines or
     takes all of them away lays out the next block again

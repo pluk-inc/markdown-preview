@@ -5841,3 +5841,26 @@ seconds between runs. 657 MB stayed after the PDF of 10 MB before, 233 MB now.
 The same build with no PDF: a document opens in 0.11 to 0.14 s (31 KB and 1 MB) and
 0.20 s (10 MB), with 73 to 81 MB and 130 MB of memory, and the app's part of a typed
 key is 3 to 6 ms.
+
+## Less space below a closed part, more above a heading (2027-01-01)
+
+Two pull requests, measured together against `main` (ce39ff83).
+
+`core.py --documents all`, all cases by name, four runs, with the Mac in use: the
+layout of all of a document has -0.8 to +1.3 % of the instructions of the base in
+each document, and the heap is the same. `real` shows +33 % for a typed character
+at a caret that a click put in the view. That is the place, not the work: the page
+is higher, so the click is in another block. With lines added at the end of that
+document the base itself has 2.2 to 3.4 million instructions there, and each build
+is the lower one at some places.
+
+The cases are by name because the walk of the caret stops on `main` too ("text
+typed after Up from a list mark is not where the caret is").
+
+`app.py`, ten launches of each build in turns: no difference that counts.
+
+| Short / long document | Base | Change |
+| --- | --- | --- |
+| To the committed frame (ms) | 565 / 594 | 584 / 605 |
+| Instructions, 6 s after the frame (millions) | 2971 / 3387 | 2972 / 3392 |
+| Memory then (MB) | 72.0 / 92.0 | 71.9 / 91.9 |

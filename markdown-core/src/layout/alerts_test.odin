@@ -485,7 +485,8 @@ test_closed_details_leave_only_the_empty_lines_after_them :: proc(t: ^testing.T)
 			line := l.parts[0].lines[l.parts[0].boxes[title].line_first]
 			return l.parts[0].boxes[5].top - line.top - line.height
 		}
-		testing.expect(t, abs(gap(l, 0) - empty_height(l)) < 0.01)
+		below := empty_height(l) + 0.5 * l.m.body * HEADING_SCALE[2]
+		testing.expect(t, abs(gap(l, 0) - below) < 0.01)
 		quads: [dynamic]base.Quad
 		defer delete(quads)
 		selection_quads(l, document.select_all(l.doc), -1e30, 1e30, 1, 0, &quads)
@@ -493,7 +494,20 @@ test_closed_details_leave_only_the_empty_lines_after_them :: proc(t: ^testing.T)
 		testing.expect(t, fold_toggle(l, 0))
 		testing.expect(t, fold_toggle(l, 3))
 		testing.expect_value(t, check(l), "")
-		testing.expect(t, abs(gap(l, 3) - empty_height(l)) < 0.01)
+		testing.expect(t, abs(gap(l, 3) - below) < 0.01)
+	})
+}
+
+@(test)
+test_a_heading_after_an_empty_line_has_half_its_size_above_it :: proc(t: ^testing.T) {
+	alert_layout(t, "# One\n\ntext\n\n## Two\n\ntext\n\n### Three\n\n- item\n\n  # In\n", proc(t: ^testing.T, l: ^Layout) {
+		boxes := l.parts[0].boxes
+		for box, block in boxes {
+			b := document.block_at(l.doc, block)
+			above := block == 0 ? 0 : box.top - boxes[block - 1].bottom
+			expected := block > 0 && b.kind == .Heading && b.spacing == .Block ? 0.5 * l.m.body * HEADING_SCALE[b.level] : 0
+			testing.expectf(t, abs(above - expected) < 0.01, "block %v has %v above it, not %v", block, above, expected)
+		}
 	})
 }
 
