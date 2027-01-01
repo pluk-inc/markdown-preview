@@ -184,7 +184,8 @@ static bool follow_folds(void) {
 static void show_find(bool found, double top) {
     if (!found) return;
     mdcore_rect match;
-    if (follow_folds() && mdcore_find_rects(shown.core, true, 0, INFINITY, &match, 1) > 0) top = match.y;
+    follow_folds();
+    if (mdcore_find_rects(shown.core, true, 0, INFINITY, &match, 1) > 0) top = match.y;
     double y = (top + top_margin(shown.look)) * shown.look.scale;
     if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
