@@ -75,7 +75,7 @@ static size_t part_of(NSData *text, size_t size) {
 static bool load_text(bool keep) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) return false;
-    bool stays = keep && part > LARGE && data.length > LARGE, all = !partial();
+    bool all = !partial(), stays = keep && (all || part > LARGE) && data.length > LARGE;
     source = data;
     text++;
     if (stays) {
@@ -165,6 +165,12 @@ static void lay_out_all(void) {
     adopt(made);
 }
 
+static void show_find(bool found, double top) {
+    if (!found) return;
+    double y = (top + top_margin(shown.look)) * shown.look.scale;
+    if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
+}
+
 static void keep_place(void (^change)(void)) {
     double middle = at + view.height / 2.0, before = 0, after = 0, height = shown.px, scale = shown.look.scale;
     double margin = top_margin(shown.look), column = shown.column;
@@ -172,7 +178,8 @@ static void keep_place(void (^change)(void)) {
     long heading = mdcore_heading_at(shown.core, middle / scale - margin);
     bool found = at > 0 && heading >= 0 && mdcore_heading_top(shown.core, heading, &before);
     change();
-    find_again(at);
+    double match;
+    bool came = find_again(at, &match);
     if (found && mdcore_heading_tops(shown.core, NULL, 0) == headings && mdcore_heading_top(shown.core, heading, &after)) {
         double moved = (after + top_margin(shown.look)) * shown.look.scale - (before + margin) * scale;
         at += moved;
@@ -183,6 +190,7 @@ static void keep_place(void (^change)(void)) {
     }
     at = clamp_scroll(at);
     target = clamp_scroll(target);
+    show_find(came, match);
 }
 
 static void say(NSString *what, NSString *about) {
@@ -480,12 +488,6 @@ static void follow_file(void) {
     forget_files();
     if (!large()) mdcore_forget_images(shown.core);
     change_page(^{ lay_out(); });
-}
-
-static void show_find(bool found, double top) {
-    if (!found) return;
-    double y = (top + top_margin(shown.look)) * shown.look.scale;
-    if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
 
 static bool find_keys(const char *keys, size_t sequence, size_t *used) {
