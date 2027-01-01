@@ -105,6 +105,7 @@ static void tell_core(void) {
     if (!mdcore_code_scroll_to(shown.core, place->id, place->scroll_x)) return;
     forget_links();
     forget_marks();
+    forget_finds();
 }
 
 void tell_sides(void) {
@@ -133,13 +134,26 @@ bool move_sideways(double x, double y, double step) {
     return true;
 }
 
+void take_sides(void) {
+    for (long i = 0; i < shown.wide_count; i++) {
+        mdcore_scrolling_code now, *place = &shown.wide[i].place;
+        if (mdcore_scrolling_codes(shown.core, place->y, place->y + 1, &now, 1) != 1 || now.id != place->id || fabs(now.scroll_x - place->scroll_x) < 0.01) continue;
+        if (i == active) active = -1;
+        place->scroll_x = now.scroll_x;
+        shown.wide[i].tiled = true;
+        if (!tiles) start();
+        forget_links();
+        forget_marks();
+    }
+}
+
 bool sideways_step(void) {
     if (active < 0) return false;
     double at = side_of(active);
     if (fabs(side_target - at) < 0.01) return false;
     bool ends = fabs(side_target - at) < 1.5;
     shown.wide[active].place.scroll_x = (ends ? side_target : at + (side_target - at) * 0.3) / shown.look.scale;
-    if (ends || mdcore_has_selection(shown.core)) tell_core();
+    if (ends || find_open() || mdcore_has_selection(shown.core)) tell_core();
     return !ends;
 }
 

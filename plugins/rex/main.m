@@ -33,6 +33,7 @@ static bool large(void) { return source.length > LARGE; }
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
+    if (find_open() && !note) return find_title();
     NSString *name = working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
     return [[(note ?: below.text ?: name) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
 }
@@ -157,6 +158,7 @@ static void keep_place(void (^change)(void)) {
     long heading = mdcore_heading_at(shown.core, middle / scale - margin);
     bool found = at > 0 && heading >= 0 && mdcore_heading_top(shown.core, heading, &before);
     change();
+    find_again(at / shown.look.scale);
     if (found && mdcore_heading_tops(shown.core, NULL, 0) == headings && mdcore_heading_top(shown.core, heading, &after)) {
         double moved = (after + top_margin(shown.look)) * shown.look.scale - (before + margin) * scale;
         at += moved;
@@ -254,6 +256,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     look_again = true;
     pressed_at = 0;
     end_selection();
+    close_find();
     stop_painter();
     use_folder(path.stringByDeletingLastPathComponent);
     watch();
@@ -464,6 +467,34 @@ static void follow_file(void) {
     change_page(^{ lay_out(); });
 }
 
+static void show_find(bool found, double top) {
+    if (!found) return;
+    double y = (top + top_margin(shown.look)) * shown.look.scale;
+    if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
+}
+
+static bool find_keys(const char *keys, size_t sequence, size_t *used) {
+    if (!find_open()) {
+        if (*keys != '/' && *keys != 6) return false;
+        open_find();
+        *used = 1;
+        return true;
+    }
+    double top = 0;
+    *used = sequence ? sequence + 1 : 1;
+    bool up = strncmp(keys, "\x1b[A", 3) == 0;
+    if (sequence && !up && strncmp(keys, "\x1b[B", 3) != 0) return false;
+    if (sequence || *keys == '\r' || *keys == 7) show_find(find_step(up, &top), top);
+    else if (*keys == 0x7f || *keys == 0x15) {
+        if (find_erase(*keys == 0x15)) show_find(find_now(target / shown.look.scale, &top), top);
+    } else if ((unsigned char)*keys >= ' ') {
+        while ((unsigned char)keys[*used] >= ' ' && keys[*used] != 0x7f) ++*used;
+        NSString *words = [[NSString alloc] initWithBytes:keys length:*used encoding:NSUTF8StringEncoding];
+        if (words && find_type(words)) show_find(find_now(target / shown.look.scale, &top), top);
+    }
+    return true;
+}
+
 static double escape_ends;
 
 static void take_reply(const char *sequence) {
@@ -482,7 +513,9 @@ static bool take_keys(void) {
     escape_ends = 0;
     if (late) {
         unfinished[0] = 0;
-        end_selection();
+        if (find_open()) close_find();
+        else end_selection();
+        dirty = true;
         return true;
     }
     static char input[65536];
@@ -523,6 +556,11 @@ static bool take_keys(void) {
         note = nil;
         forget_place();
         dirty = true;
+        if (find_keys(c, sequence, &used)) {
+            c += used;
+            continue;
+        }
+        used = 0;
         for (size_t i = 0; i < sizeof moves / sizeof *moves && !used; i++) {
             if (strncmp(c, moves[i].keys, strlen(moves[i].keys)) != 0) continue;
             used = strlen(moves[i].keys);

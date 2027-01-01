@@ -1,7 +1,7 @@
 #import "page.h"
 #import <Accelerate/Accelerate.h>
 
-static const uint32_t IMAGE = 17;
+static const uint32_t IMAGE = IMAGE_BUTTON;
 static const double SIZE = 28, GAP = 8;
 
 static struct { HitKind kind; long id; double x, y, width, height; } block;

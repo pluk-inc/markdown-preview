@@ -39,6 +39,9 @@ Backspace goes
 back after a link; `y` copies the selection again and Escape ends it; `q`
 quits in a terminal.
 
+`/` or Control-F looks for a text while you write it; Return and the arrows go
+to the next match and the one before, and Escape ends it.
+
 A click on a picture with no link opens it in Quick Look; the arrows go to the
 other pictures near it.
 
@@ -83,6 +86,9 @@ program.
 - `preview.m`: a click on a picture or a diagram starts the program again with `--preview`,
   which shows the system's Quick Look panel and ends with it. Pictures of the
   web go to a temporary file for it.
+- `find.m`: the core finds the matches and gives their places
+  (`mdcore_find_rects`). They are marked as the selection is, and the match that
+  the reader is at is a small picture of its own, with its mark below the text.
 - `select.m`: the selection is a transparent image over the page, so a drag
   draws no strip again.
 - Rex misses a few frames when it shows a strip for the first time. So strips
@@ -102,7 +108,6 @@ tests the protocol, a scroll, a new size, and a change of the file.
 
 ## What does not work yet
 
-- Find.
 - A table in a quote, a list, or an alert, or with a picture in it, is still made
   smaller to fit, and a selection in such a table can be at another place.
 - Selected rows of front matter show no highlight and are not copied.

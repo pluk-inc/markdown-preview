@@ -6690,6 +6690,33 @@ find_first :: proc(ctx: ^Ctx, backwards: bool) -> int {
 	return (backwards ? next + count - 1 : next) % count
 }
 
+@(export)
+mdcore_find_rects :: proc "c" (handle: rawptr, active: bool, top, bottom: f64, out: [^]Host_Rect, capacity: c.long) -> c.long {
+	PARTS :: 8
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if ctx.plain_on || !ctx.layout_valid {
+		return 0
+	}
+	find_refresh(ctx)
+	matches := ctx.find_matches[:]
+	if active {
+		if ctx.find_active < 0 {
+			return 0
+		}
+		matches = matches[ctx.find_active:][:1]
+	}
+	quads := make([dynamic]base.Quad, context.temp_allocator)
+	from := math.floor(top)
+	layout.find_quads(&ctx.page, matches, -1, top, bottom, PARTS, from * PARTS, &quads)
+	for q, i in quads[:min(len(quads), max(int(capacity), 0))] {
+		out[i] = {f64(q.pos.x) / PARTS, from + f64(q.pos.y) / PARTS, f64(q.size.x) / PARTS, f64(q.size.y) / PARTS}
+	}
+	return c.long(len(quads))
+}
+
 // See the header.
 @(export)
 mdcore_find_count :: proc "c" (handle: rawptr, index, total: ^c.long) {

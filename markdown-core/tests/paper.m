@@ -422,6 +422,26 @@ static void test_caret_leaves_empty_html(void) {
     expect_source(ctx, "\n<!-- c -->\n\n");
 }
 
+static void test_find_rects(void) {
+    void *ctx = paper_renderer("One word.\n\nA Word and a word.\n\n```\nno match\n```\n", 12);
+    lay_out(ctx, 0, 0);
+    long index, total;
+    double top, height;
+    EXPECT(mdcore_find(ctx, "word", 4, false, false, false, &index, &total, &top, &height) && index == 1 && total == 3,
+           "%ld of %ld matches", index, total);
+    mdcore_rect rects[4], active;
+    EXPECT(mdcore_find_rects(ctx, false, 0, 1e6, rects, 4) == 3, "not a rectangle for each match");
+    EXPECT(rects[0].x > 20 && rects[0].width > 15 && rects[1].y > rects[0].y + rects[0].height && rects[2].y == rects[1].y && rects[2].x > rects[1].x,
+           "the matches are at other places");
+    mdcore_find(ctx, "word", 4, false, false, false, &index, &total, &top, &height);
+    EXPECT(mdcore_find_rects(ctx, true, 0, 1e6, &active, 1) == 1 && memcmp(&active, &rects[1], sizeof active) == 0,
+           "the match of the reader is at another place");
+    EXPECT(mdcore_find_rects(ctx, false, 0, rects[0].y + rects[0].height / 2, rects, 4) == 1, "a match out of the range");
+    mdcore_find(ctx, "", 0, false, false, false, &index, &total, &top, &height);
+    EXPECT(mdcore_find_rects(ctx, false, 0, 1e6, rects, 4) == 0, "matches after the search");
+    mdcore_destroy(ctx);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -437,6 +457,7 @@ int main(int argc, char **argv) {
         test_book_text();
         test_book_pictures();
         test_caret_leaves_empty_html();
+        test_find_rects();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

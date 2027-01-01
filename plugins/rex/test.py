@@ -108,8 +108,8 @@ class Page:
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
                 assert size == width * height * 4, "the picture has another size"
-                if image >= 201 << 24:
-                    assert pixels[3] == 255, "the picture of a wide block lets the page through"
+                if image >= 201 << 24 or image in (18, 19):
+                    assert pixels[3] == 255, "the picture lets the page through"
                 else:
                     assert image != 16 or pixels[3] > 0, "the selection does not show"
                     assert pixels[3] < 255 if image < 64 else pixels[:3] == self.color[:3], "the picture is not a page"
@@ -210,8 +210,8 @@ def main():
         rex.show(write(folder, "code.md", "```sh\nbrew install x\necho two\n```\n"))
         page.status(rb" code\.md\x1b")
         page.type(b"\x1b[<35;30;3M")
-        page.until(lambda seen: re.search(rb"a=p,[^;]*i=17,", seen), "the copy button")
-        row, column = (int(n) for n in re.findall(rb"\x1b\[(\d+);(\d+)H\x1b_Ga=p,[^;]*i=17,", page.seen)[-1])
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=20,", seen), "the copy button")
+        row, column = (int(n) for n in re.findall(rb"\x1b\[(\d+);(\d+)H\x1b_Ga=p,[^;]*i=20,", page.seen)[-1])
         for select in (b"", b"\x1b[<0;8;3M\x1b[<32;14;3M\x1b[<0;14;3m"):
             if select:
                 page.type(select)
@@ -223,13 +223,28 @@ def main():
             page.status(rb" Copied\x1b")
             assert page.copied == "brew install x\necho two", repr(page.copied)
         page.type(b"\x1b[<35;30;18M")
-        page.status(rb"a=d,d=i,q=2,i=17\x1b")
+        page.status(rb"a=d,d=i,q=2,i=20\x1b")
 
         rex.show(write(folder, "diagram.md", "```mermaid\nflowchart LR\n  A --> B\n```\n"))
         page.status(rb" diagram\.md\x1b")
         page.seen = b""
         page.type(b"\x1b[<35;10;3M")
-        page.until(lambda seen: re.search(rb"a=p,[^;]*i=17,", seen), "the button of the diagram")
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=20,", seen), "the button of the diagram")
+
+        rex.show(write(folder, "find.md", "one word\n\n" + "text\n\n" * 200 + "a Word and a word\n"))
+        page.status(rb" find\.md\x1b")
+        page.type(b"/")
+        page.status(rb"Find: ")
+        page.type(b"wor")
+        page.status(rb"Find: wor[^\x1b]* 1 of 3")
+        page.type(b"d\r")
+        page.status(rb"Find: word[^\x1b]* 2 of 3.*9\d%")
+        page.type(b"\x1b[A")
+        page.status(rb"Find: word[^\x1b]* 1 of 3.*H0%")
+        page.type(b"s")
+        page.status(rb"Find: words[^\x1b]*not found")
+        page.type(b"\x1b")
+        page.status(rb" find\.md\x1b")
 
         cells = "|" + "".join(f" [a cell {n}](https://example.com/{n}) |" for n in range(40)) + "\n"
         rex.show(write(folder, "wide.md", cells + "|" + "---|" * 40 + "\n" + cells + "\n```\n" + words + "\n```\n"))

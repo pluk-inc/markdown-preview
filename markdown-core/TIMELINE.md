@@ -2786,3 +2786,5 @@ not rewrite the history.
 - **2027-01-01** — Paper can keep wide tables and code at their size, for a host
   that shows it on a screen (`mdcore_style.paper_scrolls`,
   `mdcore_paper_draw_wide`): the block of the Rex terminal moves them sideways.
+- **2027-01-01** — The places of the matches of Find for a host with no surface
+  (`mdcore_find_rects`): the block of the Rex terminal marks them.
