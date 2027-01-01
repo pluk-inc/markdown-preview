@@ -1,5 +1,6 @@
 package svg
 
+import "core:encoding/base64"
 import "core:encoding/json"
 import "core:encoding/xml"
 import "core:fmt"
@@ -90,14 +91,26 @@ test_the_time_of_an_animation :: proc(t: ^testing.T) {
 @(test)
 test_what_the_code_does_not_draw :: proc(t: ^testing.T) {
 	refused := [?]string {
-		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/></mask></defs><rect mask="url(#m)" width="5" height="5" fill="#000"/></svg>`,
 		`<svg viewBox="0 0 10 10"><use href="#a"/></svg>`,
-		`<svg width="10" height="10"><rect width="5" height="5" fill="#000"/></svg>`,
+		`<svg width="100%" height="10"><rect width="5" height="5" fill="#000"/></svg>`,
 		`<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#000"><animate attributeName="fill" dur="1s" values="#000;#fff"/></rect></svg>`,
 		// A mask in a mask, which can be the same mask with no end.
 		`<svg viewBox="0 0 10 10"><defs><mask id="m" maskUnits="userSpaceOnUse" mask-type="alpha"><g mask="url(#m)"><rect width="5" height="5" fill="#000"/></g></mask></defs><rect mask="url(#m)" width="5" height="5" fill="#000"/></svg>`,
-		// A gradient in parts of its shape (it says no units).
-		`<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs><rect width="5" height="5" fill="url(#g)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><path clip-rule="evenodd" d="M0 0h5v5z"/><rect width="5" height="5"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>a:hover rect,rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/><feDropShadow dx="1" dy="1" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur in="SourceAlpha" stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f" x="0" width="1"><feGaussianBlur stdDeviation="1"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect:not(:hover){fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>/* :hover below */ rect{fill:red}</style><rect width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><style>rect[id=":hover"]{fill:red}</style><rect id=":hover" width="5" height="5"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1 2"/></filter><rect width="5" height="5" filter="url(#f)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><g filter="url(#f)"><rect width="5" height="5" filter="url(#f)"/></g></svg>`,
+		`<svg viewBox="0 0 10 10"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter><mask id="m"><rect width="5" height="5" filter="url(#f)"/></mask><rect width="5" height="5" mask="url(#m)"/></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="9">a<tspan>b</tspan></text></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="9" lengthAdjust="spacingAndGlyphs">ab</text></svg>`,
+		`<svg viewBox="0 0 10 10"><text textLength="0">ab</text></svg>`,
 		// A shape of a clip path with a transform.
 		`<svg viewBox="0 0 10 10"><defs><clipPath id="c"><rect width="5" height="5" transform="translate(3,0)"/></clipPath></defs><rect clip-path="url(#c)" width="9" height="9" fill="#000"/></svg>`,
 		// Times with no loop that the code plays.
@@ -907,5 +920,197 @@ test_a_line_separator_does_not_end_the_text :: proc(t: ^testing.T) {
 			testing.expectf(t, drawn(t, separator) == spaced, "%q", separator)
 		}
 		free_all(context.temp_allocator)
+	}
+}
+
+@(test)
+test_a_drawing_with_no_view_box_has_its_size :: proc(t: ^testing.T) {
+	source := `<svg width="50" height="50"><rect width="25" height="50" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
+	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+	whole := `<svg width="100" height="100"><rect width="100%" height="50%" fill="#f00"/><circle cx="50%" cy="75%" r="10%" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, whole, 0, 90, 40), RED)
+	testing.expect_value(t, pixel(t, whole, 0, 90, 60), CLEAR)
+	testing.expect_value(t, pixel(t, whole, 0, 50, 82), RED)
+	testing.expect_value(t, pixel(t, whole, 0, 50, 90), CLEAR)
+	metric, metric_opened := open(transmute([]u8)string(`<svg viewBox="0 0 9 9"><rect width="9mm" height="9"/></svg>`))
+	testing.expect(t, !metric_opened, "a shape in millimeters")
+	close(metric)
+	masked := `<svg width="100" height="100" mask="url(#m)"><mask id="m"><rect width="50%" height="100%" fill="#fff"/></mask><rect width="100" height="100" fill="#f00"/></svg>`
+	testing.expect_value(t, pixel(t, masked, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, masked, 0, 60, 50), CLEAR)
+	for ends in ([3]string{`x2="100%"`, `x2="100"`, ``}) {
+		source := strings.concatenate({`<svg width="100" height="100"><linearGradient id="g" gradientUnits="userSpaceOnUse" `, ends, `><stop offset="50%" stop-color="#f00"/><stop offset="50%" stop-color="#00f"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	}
+	round := `<svg width="100" height="100"><radialGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="50%" stop-color="#f00"/><stop offset="50%" stop-color="#00f"/></radialGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, round, 0, 60, 50), RED)
+	corner := `<svg width="100" height="100"><g style="--r:50px"><rect width="100" height="100" rx="var(--r)" fill="#f00"/></g></svg>`
+	testing.expect_value(t, pixel(t, corner, 0, 50, 50), RED)
+	testing.expect_value(t, pixel(t, corner, 0, 3, 3), CLEAR)
+	ellipse := `<svg width="100" height="100"><g style="--r:40px"><ellipse cx="50" cy="50" rx="var(--r)" ry="10" fill="#f00"/></g></svg>`
+	testing.expect_value(t, pixel(t, ellipse, 0, 85, 50), RED)
+	testing.expect_value(t, pixel(t, ellipse, 0, 50, 65), CLEAR)
+	for shape in ([2]string{`<ellipse cx="50" cy="50" ry="50"`, `<rect width="100" height="100"`}) {
+		source := strings.concatenate({`<svg width="100" height="100">`, shape, ` style="rx:1px" fill="#f00"><animate attributeName="rx" dur="1s" begin="0s" values="1;49" keyTimes="0;1" fill="freeze"/></`, shape[1] == 'e' ? "ellipse" : "rect", `></svg>`}, context.temp_allocator)
+		testing.expect_value(t, pixel(t, source, 2, 90, 50), RED)
+		testing.expect_value(t, pixel(t, source, 2, 4, 4), CLEAR)
+	}
+}
+
+@(test)
+test_a_gradient_in_parts_of_its_shape :: proc(t: ^testing.T) {
+	down := `<svg viewBox="0 0 100 100"><linearGradient id="g" x2="0" y2="100%"><stop offset=".5" stop-color="#f00"/><stop offset=".5" stop-color="#00f"/></linearGradient><path d="M20 40h60v40h-60z" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, down, 0, 50, 45), RED)
+	testing.expect_value(t, pixel(t, down, 0, 50, 75), BLUE)
+	testing.expect_value(t, pixel(t, down, 0, 50, 30), CLEAR)
+	round := `<svg viewBox="0 0 100 100"><radialGradient id="g"><stop offset=".5" stop-color="#f00"/><stop offset=".5" stop-color="#00f"/></radialGradient><rect x="20" y="40" width="60" height="20" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, round, 0, 50, 50), RED)
+	testing.expect_value(t, pixel(t, round, 0, 25, 50), BLUE)
+	moved := `<svg viewBox="0 0 100 100"><linearGradient id="g" gradientUnits="userSpaceOnUse" x2="1" gradientTransform="matrix(100 0 0 1 0 0)"><stop offset=".5" stop-color="#f00"/><stop offset=".5"/></linearGradient><rect width="100" height="100" fill="url(#g)"/></svg>`
+	testing.expect_value(t, pixel(t, moved, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, moved, 0, 60, 50), [4]u8{0, 0, 0, 255})
+	flat := `<svg viewBox="0 0 100 100"><linearGradient id="g"><stop stop-color="#f00"/></linearGradient><path d="M0 50h100" stroke="url(#g)" stroke-width="20"/></svg>`
+	testing.expect_value(t, pixel(t, flat, 0, 50, 50), CLEAR)
+}
+
+@(test)
+test_the_bounds_of_a_curve :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><path d="M0 0C0 40 60 40 60 0"/><circle cx="50" cy="40" r="10"/><path d="M0 0L0 100ZC100 -100 0 -100 0 0"/></svg>`
+	s, ok := open(transmute([]u8)source)
+	testing.expect(t, ok)
+	defer close(s)
+	low, high := bounds_of(s, 1)
+	testing.expect_value(t, low, [2]f64{0, 0})
+	testing.expect_value(t, high, [2]f64{60, 30})
+	low, high = bounds_of(s, 2)
+	testing.expect_value(t, low, [2]f64{40, 30})
+	testing.expect_value(t, high, [2]f64{60, 50})
+	low, _ = bounds_of(s, 3)
+	testing.expect_value(t, low.y, -75)
+}
+
+@(test)
+test_a_mask_of_light :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><mask id="m"><rect width="40" height="100" fill="#fff"/><rect x="40" width="30" height="100"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 20, 80), RED)
+	testing.expect_value(t, pixel(t, source, 0, 55, 80), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 90, 80), CLEAR)
+	styled := `<svg viewBox="0 0 100 100"><mask id="m" mask-type="alpha" style="mask-type:luminance"><rect width="100" height="100"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, styled, 0, 50, 50), CLEAR)
+	bounded := `<svg viewBox="0 0 100 100"><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="50" height="100"><rect width="100" height="100" fill="#fff"/></mask><rect width="100" height="100" fill="#f00" mask="url(#m)"/></svg>`
+	testing.expect_value(t, pixel(t, bounded, 0, 25, 50), RED)
+	testing.expect_value(t, pixel(t, bounded, 0, 75, 50), CLEAR)
+}
+
+@(test)
+test_the_even_odd_rule :: proc(t: ^testing.T) {
+	filled := `<svg viewBox="0 0 100 100"><path fill="#f00" fill-rule="evenodd" d="M0 0h100v100h-100zM30 30h40v40h-40z"/></svg>`
+	testing.expect_value(t, pixel(t, filled, 0, 10, 50), RED)
+	testing.expect_value(t, pixel(t, filled, 0, 50, 50), CLEAR)
+	clipped := `<svg viewBox="0 0 100 100"><clipPath id="c"><path clip-rule="evenodd" d="M0 0h100v100h-100zM30 30h40v40h-40z"/></clipPath><rect width="100" height="100" fill="#f00" clip-path="url(#c)"/></svg>`
+	testing.expect_value(t, pixel(t, clipped, 0, 10, 50), RED)
+	testing.expect_value(t, pixel(t, clipped, 0, 50, 50), CLEAR)
+}
+
+@(test)
+test_a_blur_is_soft_and_ends_with_its_element :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><filter id="f"><feGaussianBlur stdDeviation="40"/></filter><g transform="scale(.1)"><rect x="300" y="300" width="400" height="400" fill="#f00" filter="url(#f)"/><rect x="900" y="900" width="100" height="100" fill="#00f"/></g></svg>`
+	testing.expect(t, pixel(t, source, 0, 50, 50)[3] > 245)
+	edge := pixel(t, source, 0, 30, 50)[3]
+	testing.expect(t, edge > 100 && edge < 160)
+	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 95, 95), BLUE)
+	bounded := `<svg viewBox="0 0 100 100"><filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="50" height="100"><feGaussianBlur stdDeviation="4"/></filter><rect x="30" y="30" width="40" height="40" fill="#f00" filter="url(#f)"/></svg>`
+	near := pixel(t, bounded, 0, 48, 50)[3]
+	testing.expect(t, near > 120 && near < 200)
+	testing.expect_value(t, pixel(t, bounded, 0, 52, 50), CLEAR)
+	sharp, _ := strings.replace(bounded, `"4"`, `"0.1"`, 1, context.temp_allocator)
+	testing.expect_value(t, pixel(t, sharp, 0, 48, 50), RED)
+	testing.expect_value(t, pixel(t, sharp, 0, 52, 50), CLEAR)
+	wide := `<svg viewBox="0 0 100 100"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><g transform="scale(4 1)"><rect x="10" y="40" width="5" height="20" fill="#f00" filter="url(#f)"/></g></svg>`
+	testing.expect(t, pixel(t, wide, 0, 30, 50)[3] > 10)
+	testing.expect_value(t, pixel(t, wide, 0, 50, 30), CLEAR)
+}
+
+@(test)
+test_the_length_of_a_text :: proc(t: ^testing.T) {
+	last :: proc(t: ^testing.T, length: string) -> int {
+		source := fmt.tprintf(`<svg viewBox="0 0 100 100"><text x="5" y="60" font-size="20"%s>HHH</text></svg>`, length)
+		s, ok := open(transmute([]u8)source)
+		testing.expect(t, ok)
+		defer close(s)
+		pixels := make([]u8, 100 * 100 * 4)
+		defer delete(pixels)
+		draw(s, 0, 100, 100, raw_data(pixels), 400)
+		right := 0
+		for y in 0 ..< 100 {
+			for x in 0 ..< 100 {
+				if pixels[(y * 100 + x) * 4 + 3] > 100 {
+					right = max(right, x)
+				}
+			}
+		}
+		return right
+	}
+	natural, wide, narrow := last(t, ""), last(t, ` textLength="85"`), last(t, ` textLength="30"`)
+	testing.expect(t, wide > 84 && wide <= 90)
+	testing.expect(t, narrow > 28 && narrow <= 35 && narrow < natural)
+}
+
+@(test)
+test_an_inner_drawing_with_no_size_fills_the_one_around_it :: proc(t: ^testing.T) {
+	source := `<svg viewBox="0 0 100 100"><svg viewBox="100 0 10 10"><rect x="100" width="5" height="10" fill="#f00"/></svg></svg>`
+	testing.expect_value(t, pixel(t, source, 0, 40, 90), RED)
+	testing.expect_value(t, pixel(t, source, 0, 60, 90), CLEAR)
+	empty := `<svg viewBox="0 0 100 100"><svg viewBox="0 0 0 0"><rect width="100" height="100" fill="#f00"/></svg></svg>`
+	testing.expect_value(t, pixel(t, empty, 0, 50, 50), CLEAR)
+}
+
+@(test)
+test_a_drawing_in_a_drawing :: proc(t: ^testing.T) {
+	inner := `<svg viewBox="0 0 10 10"><rect width="20" height="10" fill="#f00"/></svg>`
+	encoded := base64.encode(transmute([]u8)inner)
+	defer delete(encoded)
+	source := fmt.tprintf(`<svg viewBox="0 0 100 100"><image x="20" y="20" width="40" height="40" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	testing.expect_value(t, pixel(t, source, 0, 40, 50), RED)
+	testing.expect_value(t, pixel(t, source, 0, 70, 50), CLEAR)
+	testing.expect_value(t, pixel(t, source, 0, 10, 50), CLEAR)
+	outer := base64.encode(transmute([]u8)source)
+	defer delete(outer)
+	deep := fmt.tprintf(`<svg viewBox="0 0 100 100"><image width="40" height="40" href="data:image/svg+xml;base64,%s"/></svg>`, outer)
+	s, ok := open(transmute([]u8)deep)
+	testing.expect(t, !ok, "a drawing in a drawing in a drawing")
+	close(s)
+	full := fmt.tprintf(`<svg viewBox="0 0 100 100"><image x="50%%" width="50%%" height="100%%" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	testing.expect_value(t, pixel(t, full, 0, 95, 50), RED)
+	testing.expect_value(t, pixel(t, full, 0, 45, 50), CLEAR)
+	blurs := strings.repeat(`<rect width="1" height="1" filter="url(#f)"/>`, 20, context.temp_allocator)
+	soft := base64.encode(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 9 9"><filter id="f"><feGaussianBlur stdDeviation="1"/></filter>%s</svg>`, blurs))
+	defer delete(soft)
+	image := fmt.tprintf(`<image width="9" height="9" href="data:image/svg+xml;base64,%s"/>`, soft)
+	many, opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 100 100">%s%s</svg>`, image, image))
+	testing.expect(t, !opened, "40 blurs in two images")
+	close(many)
+	metric := fmt.tprintf(`<svg viewBox="0 0 100 100"><image width="10mm" height="9" href="data:image/svg+xml;base64,%s"/></svg>`, encoded)
+	other, other_opened := open(transmute([]u8)metric)
+	testing.expect(t, !other_opened, "an image in millimeters")
+	close(other)
+	masks := strings.repeat(`<rect width="1" height="1" mask="url(#m)"/>`, 200, context.temp_allocator)
+	masked, masked_opened := open(transmute([]u8)fmt.tprintf(`<svg viewBox="0 0 9 9"><mask id="m"/>%s</svg>`, masks))
+	testing.expect(t, !masked_opened, "200 masks")
+	close(masked)
+	group := `<svg viewBox="0 0 9 9"><defs><g id="m"><rect width="9" height="9"/></g></defs><rect width="9" height="9" %s="url(#m)"/></svg>`
+	for key in ([3]string{"mask", "filter", "clip-path"}) {
+		source, _ := strings.replace(group, "%s", key, 1, context.temp_allocator)
+		wrong, wrong_opened := open(transmute([]u8)source)
+		testing.expectf(t, !wrong_opened, "a %s that is a group", key)
+		close(wrong)
+	}
+	for blurred in ([2]bool{false, true}) {
+		around := fmt.tprintf(`<svg viewBox="0 0 9 9"><filter id="b"><feGaussianBlur stdDeviation="1"/></filter><g%s>%s</g></svg>`, blurred ? ` filter="url(#b)"` : "", image)
+		nested, nested_opened := open(transmute([]u8)around)
+		testing.expect_value(t, nested_opened, !blurred)
+		close(nested)
 	}
 }

@@ -444,9 +444,6 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 		from^, to^ = c.long(first), c.long(last)
 		return true
 	}
-	if ctx.caret < 0 {
-		return false
-	}
 	// The bytes that a copy takes (`document.copy_range`): a client hears
 	// the source of the text that shows as selected, with the marks of an
 	// element or a block that is all in it.
@@ -456,17 +453,19 @@ mdcore_selection_range :: proc "c" (handle: rawptr, from, to: ^c.long) -> bool {
 			first, last = from, to
 		}
 	}
+	if first < 0 {
+		return false
+	}
 	from^, to^ = c.long(first), c.long(last)
 	return true
 }
 
 // See the header.
 @(export)
-mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
+mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long, upstream: bool) -> bool {
 	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
-	// `select_to` holds the view.
 	sync.lock(&ctx.source_lock)
 	defer sync.unlock(&ctx.source_lock)
 	if from < 0 || to < 0 || int(max(from, to)) > len(ctx.doc.source) {
@@ -479,15 +478,71 @@ mdcore_select_range :: proc "c" (handle: rawptr, from, to: c.long) -> bool {
 		hold(ctx)
 		history.seal(&ctx.history)
 		plain_select(ctx, int(from), int(to))
+		ctx.caret_upstream = upstream
 		return true
 	}
-	if ctx.caret < 0 || ctx.doc.count == 0 {
+	if ctx.doc.count == 0 {
 		return false
+	}
+	hold(ctx)
+	if ctx.caret < 0 {
+		ctx.selection = {}
+		if from != to {
+			ctx.selection = {anchor = source_address(ctx, int(from)), focus = source_address(ctx, int(to)), active = true}
+		}
+		front_rows_end(ctx)
+		show_selection(ctx)
+		return true
 	}
 	// A move of the caret: typing after it is a step of Undo of its own.
 	history.seal(&ctx.history)
-	select_to(ctx, int(from), int(to))
+	select_held(ctx, int(from), int(to))
+	ctx.caret_upstream = upstream
 	return true
+}
+
+@(export)
+mdcore_source_move :: proc "c" (handle: rawptr, offset: c.long, move: Move, goal: ^f64, side: ^bool) -> c.long {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	sync.lock(&ctx.source_lock)
+	defer sync.unlock(&ctx.source_lock)
+	hold(ctx)
+	if ctx.plain_on || !ctx.layout_valid || ctx.doc.count == 0 || offset < 0 || int(offset) > len(ctx.doc.source) || move < min(Move) || move > max(Move) {
+		return -1
+	}
+	at := source_address(ctx, int(offset))
+	upstream := (side != nil && side^) || (int(offset) == ctx.caret && ctx.caret_upstream)
+	next: document.Address
+	next_upstream, found: bool
+	if move in MOVES_VERTICAL {
+		x, _, _, placed := layout.caret_y(&ctx.page, at, upstream)
+		if !placed {
+			return -1
+		}
+		if goal != nil {
+			if goal^ < 0 {
+				goal^ = f64(x)
+			}
+			x = f32(goal^)
+		}
+		next, next_upstream, found = line_step(ctx, at, upstream, x, move == .Down)
+	} else {
+		next, next_upstream, found = move_from(ctx, at, upstream, move, 0)
+	}
+	if !found {
+		return -1
+	}
+	stop, ok := stop_from(ctx, next, move != .Left && move != .Up && move != .Line_End)
+	if !ok {
+		return -1
+	}
+	defer stop_delete(stop)
+	if side != nil {
+		side^ = next_upstream && stop.at == next
+	}
+	return c.long(stop.offset)
 }
 
 // See the header.
@@ -580,7 +635,7 @@ mdcore_source_rects :: proc "c" (handle: rawptr, from, to: c.long, out: [^]Host_
 
 // See the header.
 @(export)
-mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
+mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64, side: ^bool) -> c.long {
 	context = base.core_context()
 	ctx := cast(^Ctx)handle
 	context.temp_allocator = ctx.temp
@@ -591,13 +646,16 @@ mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
 		if !ctx.plain_valid {
 			return -1
 		}
-		offset, _ := source.offset_at(&ctx.plain, f32(x), y)
+		offset, upstream := source.offset_at(&ctx.plain, f32(x), y)
+		if side != nil {
+			side^ = upstream
+		}
 		return c.long(offset)
 	}
 	if !ctx.layout_valid || ctx.doc.count == 0 {
 		return -1
 	}
-	at, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
+	at, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
 	if !hit {
 		return -1
 	}
@@ -606,6 +664,9 @@ mdcore_source_at :: proc "c" (handle: rawptr, x, y: f64) -> c.long {
 		return -1
 	}
 	defer stop_delete(stop)
+	if side != nil {
+		side^ = upstream && stop.at == at
+	}
 	return c.long(stop.offset)
 }
 

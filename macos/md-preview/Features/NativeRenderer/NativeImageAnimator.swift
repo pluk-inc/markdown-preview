@@ -6,7 +6,8 @@
 //  GIF, PNG, or WebP.
 //
 
-import AppKit
+import Foundation
+import QuartzCore
 import MDCore
 
 /// The core knows nothing of an animation: the host gives it the next
@@ -177,5 +178,22 @@ extension NativeImageStore.Pixels {
                 mdcore_set_image_pixels(ctx, address, address.utf8.count, $0.baseAddress, width, height, bytesPerRow)
             }
         }
+    }
+}
+
+extension NativeImageStore {
+    /// Gives the core the sizes of pictures (`nil`: no picture). From any
+    /// thread: the core lays out the blocks of the pictures again.
+    nonisolated static func give(_ sizes: [(address: String, size: Size?)],
+                                 to ctx: UnsafeMutableRawPointer?) {
+        // The addresses as C strings that live for the call.
+        let names = sizes.map { strdup($0.address) }
+        defer { names.forEach { free($0) } }
+        let answers = zip(sizes, names).map { entry, name in
+            mdcore_image_size(address: name, length: entry.address.utf8.count,
+                              width: entry.size?.width ?? 0, height: entry.size?.height ?? 0,
+                              pixels_wide: entry.size?.pixelsWide ?? 0)
+        }
+        mdcore_set_image_sizes(ctx, answers, answers.count)
     }
 }

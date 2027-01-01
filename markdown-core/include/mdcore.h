@@ -634,6 +634,9 @@ bool mdcore_redo(void *ctx);
 // puts in the place of the text of an input method (a paste), which
 // would else go on in the step of that text.
 void mdcore_end_undo_group(void *ctx);
+// The wait in seconds after which typed text is a step of Undo of its
+// own; 0 for the 0.3 s of a hardware keyboard.
+void mdcore_set_undo_gap(void *ctx, double seconds);
 // Ends the history: for another document, also one with the same text
 // (two empty files).
 void mdcore_forget_history(void *ctx);
@@ -642,8 +645,7 @@ bool mdcore_can_undo(void *ctx);
 bool mdcore_can_redo(void *ctx);
 
 // The text of the document as it is now, UTF-8: what a host saves after
-// edits. The pointer is good until the next call of this, of
-// mdcore_note_text or of mdcore_link_at.
+// edits. The pointer is good until the next call of this.
 const char *mdcore_source(void *ctx, long *length);
 
 // A heading of the document: its level (1 to 6), the source line where it
@@ -1267,7 +1269,7 @@ mdcore_pointer mdcore_pointer_shape(void *ctx, double x, double y, long *note, m
 // Links. The target of the link that a point of the page is on, as the
 // document has it (UTF-8, not resolved: "https://…", "other.md#part",
 // "#heading"), for a host that opens it. The pointer is good until the
-// next call of this, of mdcore_note_text or of mdcore_source. NULL for a
+// next call of this or of mdcore_note_text. NULL for a
 // point on no link.
 const char *mdcore_link_at(void *ctx, double x, double y, long *length);
 // Code blocks. A line of code is one line, as wide as its text: a long
@@ -1306,14 +1308,14 @@ long mdcore_code_block_at(void *ctx, double x, double y, mdcore_code_block *out)
 const char *mdcore_table_markdown(void *ctx, long id, long *length);
 // The text of a code block, with no fence lines (UTF-8, not ended by a
 // zero byte), for Copy. It is good until the next call of this, of
-// mdcore_code_language, of mdcore_link_at, of mdcore_note_text or of
-// mdcore_source. NULL for no such block.
+// mdcore_code_language, of mdcore_link_at or of
+// mdcore_note_text. NULL for no such block.
 const char *mdcore_code_text(void *ctx, long id, long *length);
 // The language of a code block as its source has it: the first word of
 // the line of its fence, in the letters of the source (UTF-8, not ended
 // by a zero byte; length 0 for a fence with no language). It is good
-// until the next call of this, of mdcore_code_text, of mdcore_link_at, of
-// mdcore_note_text or of mdcore_source. NULL for no such block, and for
+// until the next call of this, of mdcore_code_text, of mdcore_link_at or of
+// mdcore_note_text. NULL for no such block, and for
 // code by its indent. The core draws no name of the language on the card
 // of a code block: a host that shows it asks here, and changes it with
 // mdcore_code_set_language (the lines of a fence do not show in Edit
@@ -1563,7 +1565,7 @@ bool mdcore_animates(void *ctx);
 void mdcore_find_count(void *ctx, long *index, long *total);
 // The text of a footnote, plain, UTF-8: for a host that shows it beside
 // its number (a pointer over the number). The pointer is good until the
-// next call of this, of mdcore_source or of mdcore_link_at. NULL for no
+// next call of this or of mdcore_link_at. NULL for no
 // such footnote.
 const char *mdcore_note_text(void *ctx, long number, long *length);
 
@@ -1860,13 +1862,24 @@ bool mdcore_place_at(void *ctx, double x, double y, long *block, long *cell, lon
 // the bytes that a copy in Edit Mode takes (mdcore_selection_source), so
 // bold text that is all selected comes with its "**", and a range that
 // mdcore_select_range set can read back other. A caret is an empty range
-// at it. No side effect. False for no caret.
+// at it. No side effect. False for no caret and no selection.
 bool mdcore_selection_range(void *ctx, long *from, long *to);
 // Selects a range of the source, with the caret at `to`, which can be
 // before `from`; an empty range puts the caret there. The marks of the source at the caret show, as
-// after a move of the caret. False for no caret (Read mode) and for a
-// range that is not in the source: nothing changes then.
-bool mdcore_select_range(void *ctx, long from, long to);
+// after a move of the caret. With no caret (Read mode) it selects the text
+// of the range, and an empty range ends the selection. False for a
+// range that is not in the source: nothing changes then. `upstream`: the
+// caret is at the end of a line that wraps there, not at the start of the
+// next one, which has the same offset.
+bool mdcore_select_range(void *ctx, long from, long to, bool upstream);
+// The offset of the source where a caret at `offset` goes with a move. No
+// caret moves. -1 for no place to go to, in the view of the source, and
+// for an offset with no layout. A move up or down goes to the x `*goal`;
+// when that is below 0, it is the x of the offset, and is given back for
+// the next move of the run. NULL for no run. `*upstream` is the side of the
+// offset, as mdcore_select_range has it (the caret's own side counts too),
+// and then of the result. NULL for a host that does not need it.
+long mdcore_source_move(void *ctx, long offset, mdcore_move move, double *goal, bool *upstream);
 // The rectangles of a range of the source, as mdcore_block_range_rects
 // gives them (x in the view, y in document space): one for each line
 // of the text of the range, and the frame of each block or cell that is
@@ -1877,15 +1890,16 @@ bool mdcore_select_range(void *ctx, long from, long to);
 long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long capacity);
 // The offset of the source where a caret at a point goes (x in the view,
 // y in document space), in what is laid out. No caret moves. -1 for no
-// text there.
-long mdcore_source_at(void *ctx, double x, double y);
+// text there. `*upstream` is the side, as mdcore_select_range has it; NULL
+// for a host that does not need it.
+long mdcore_source_at(void *ctx, double x, double y, bool *upstream);
 
 // SVG drawings that the core draws itself: the kind that an export tool
-// writes, with an animation in it (groups, shapes, gradients, masks of
-// cover, values that change with time). The system draws no animation of
+// writes, with an animation in it (groups, shapes, gradients, masks,
+// values that change with time), and the badges of a README. The system draws no animation of
 // an SVG and draws such a file wrong. This is a part of SVG:
 // mdcore_svg_open gives null for a file with something that the core
-// does not draw (text, styles, an arc), and for what is no SVG; the host
+// does not draw (`use`, a style sheet, a picture of pixels), and for what is no SVG; the host
 // draws that file in its own way. These calls need no mdcore context. A
 // drawing is used by one thread at a time.
 void *mdcore_svg_open(const void *bytes, long length);

@@ -133,6 +133,13 @@ To build the library by hand:
 ARCHS="arm64 x86_64" markdown-core/build.sh /tmp/mdcore   # → /tmp/mdcore/libmdcore.a
 ```
 
+For iOS, `PLATFORM_NAME` (Xcode sets it) is `iphoneos` or
+`iphonesimulator`, arm64 only:
+
+```bash
+PLATFORM_NAME=iphoneos ARCHS=arm64 markdown-core/build.sh /tmp/mdcore-ios
+```
+
 The library has no dependency on the app. The layout of formulas is
 inside it (a library that is built ahead, `pkg/ratex`: the build needs
 no Rust), and so is the parser, with

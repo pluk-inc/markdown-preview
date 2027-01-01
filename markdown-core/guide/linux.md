@@ -76,6 +76,8 @@ package. The app is in `linux/` (`linux/README.md`).
 - Cairo has no blur: a shadow is three box blurs of the cover of the
   element, the approximation that the SVG specification gives. An element
   outside the picture casts no shadow into it (no diagram has one).
+- The `textLength` of a text makes its glyphs wider or narrower here, and
+  changes the space between them on Apple systems.
 
 ## How a frame is drawn
 

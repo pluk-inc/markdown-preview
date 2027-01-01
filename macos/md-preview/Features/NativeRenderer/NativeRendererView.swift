@@ -70,8 +70,7 @@ final class NativeRendererView: NSView {
         ctx = mdcore_create(Unmanaged.passUnretained(canvas.layer!).toOpaque())
         renderLoop = NativeRenderLoop(ctx: ctx)
         figureDrawer = NativeFigureDrawer(ctx: ctx)
-        Self.giveFigureMessages(to: ctx)
-        Self.giveAlertTitles(to: ctx)
+        CoreWords.give(to: ctx)
         renderLoop.didDraw = { [weak self] step in
             self?.frameDidDraw(step)
         }
@@ -1391,27 +1390,12 @@ final class NativeRendererView: NSView {
         let sizes = pendingImageSizes
         pendingImageSizes = []
         guard !sizes.isEmpty else { return }
-        Self.give(sizes, to: ctx)
+        NativeImageStore.give(sizes, to: ctx)
         // The page has another height, and the text below the images
         // another place.
         setNeedsDraw()
         updatePageArea()
     }
-    /// Gives the core the sizes of pictures (`nil`: no picture). From any
-    /// thread: the core lays out the blocks of the pictures again.
-    nonisolated static func give(_ sizes: [(address: String, size: NativeImageStore.Size?)],
-                                 to ctx: UnsafeMutableRawPointer?) {
-        // The addresses as C strings that live for the call.
-        let names = sizes.map { strdup($0.address) }
-        defer { names.forEach { free($0) } }
-        let answers = zip(sizes, names).map { entry, name in
-            mdcore_image_size(address: name, length: entry.address.utf8.count,
-                              width: entry.size?.width ?? 0, height: entry.size?.height ?? 0,
-                              pixels_wide: entry.size?.pixelsWide ?? 0)
-        }
-        mdcore_set_image_sizes(ctx, answers, answers.count)
-    }
-
     private var taskBuffer = [mdcore_task](repeating: mdcore_task(), count: 256)
 
     /// Puts a check box on each task near the visible part of the page.
@@ -1592,7 +1576,7 @@ final class NativeRendererView: NSView {
     func selectSource(from: Int, to: Int) {
         guard isEditable, hasCaret else { return }
         finishLoading()
-        guard mdcore_select_range(ctx, from, to) else { return }
+        guard mdcore_select_range(ctx, from, to, false) else { return }
         caretWasSet()
         caretDidMove()
         updateCaretIndicator()
@@ -6109,35 +6093,6 @@ extension NativeRendererView: @preconcurrency NSTextInputClient {
 /// back to 100 %). The core keeps the zoom of each diagram and draws it
 /// again at each zoom (`mdcore_figure_zoom`).
 extension NativeRendererView {
-    nonisolated static func giveAlertTitles(to ctx: UnsafeMutableRawPointer?) {
-        let alertTitles = EscapingHTMLFormatter.calloutTitles
-        let titleStorage = alertTitles.flatMap { [strdup($0.key), strdup($0.value)] }
-        let pairs = titleStorage.map { $0.map { UnsafePointer<CChar>($0) } }
-        pairs.withUnsafeBufferPointer { mdcore_set_alert_titles(ctx, $0.baseAddress, alertTitles.count) }
-        titleStorage.forEach { free($0) }
-    }
-
-    /// The words of the messages of a diagram that has an error, the
-    /// ones of the web page (`MarkdownHTML.diagramMessagesJS`).
-    nonisolated static func giveFigureMessages(to ctx: UnsafeMutableRawPointer?) {
-        let words = [
-            NSLocalizedString("The diagram could not be drawn.", comment: "Mermaid diagram error"),
-            NSLocalizedString("This diagram type is not supported.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram has a syntax error.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram is not valid.", comment: "Mermaid diagram error"),
-            NSLocalizedString("The diagram is too large to draw.", comment: "Mermaid diagram error"),
-            NSLocalizedString("This diagram is empty.", comment: "Shown for a Mermaid code block with no source"),
-            NSLocalizedString("Line %d, column %d", comment: "Position of a Mermaid diagram error: line, then column"),
-            NSLocalizedString("Details", comment: "Title of a collapsible <details> section of raw HTML that has no <summary>"),
-        ].map { strdup($0) }
-        defer { words.forEach { free($0) } }
-        var messages = mdcore_figure_messages(
-            other: words[0], unsupported: words[1], syntax: words[2], semantic: words[3],
-            limit: words[4], empty: words[5], position: words[6], details: words[7]
-        )
-        mdcore_set_figure_messages(ctx, &messages)
-    }
-
     /// The diagram whose drawing is at a point of the page, or none, or
     /// `busy`: the core works on a frame, and the call does not wait.
     private enum FigureLookup {

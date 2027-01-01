@@ -14,19 +14,29 @@ Way :: enum {
 	Stroke,
 }
 
-paint :: proc(s: ^Svg, cr: ^cairo.Context, value: Paint, opacity: f64, way := Way.Fill) {
+paint :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID, value: Paint, opacity: f64, way := Way.Fill) {
 	switch value.kind {
 	case .None:
 		return
 	case .Color:
 		cairo.set_source_rgba(cr, value.rgba.r, value.rgba.g, value.rgba.b, value.rgba.a * opacity)
 	case .Server:
-		gradient := gradient_of(s, value.server, opacity)
+		space, paints := gradient_space(s, value.server, id)
+		gradient := paints ? gradient_of(s, value.server, opacity) : nil
 		if gradient == nil {
+			if way != .Fill_And_Keep {
+				cairo.new_path(cr)
+			}
 			return
 		}
 		defer cairo.pattern_destroy(gradient)
+		before: Matrix
+		cairo.get_matrix(cr, &before)
+		if !concat(cr, space) {
+			return
+		}
 		cairo.set_source(cr, gradient)
+		cairo.set_matrix(cr, &before)
 	}
 	switch way {
 	case .Fill:
@@ -42,10 +52,11 @@ gradient_of :: proc(s: ^Svg, id: xml.Element_ID, opacity: f64) -> ^cairo.Pattern
 	pattern: ^cairo.Pattern
 	switch s.doc.elements[id].ident {
 	case "linearGradient":
-		pattern = cairo.pattern_create_linear(attr_number(s, id, "x1", 0), attr_number(s, id, "y1", 0), attr_number(s, id, "x2", 1), attr_number(s, id, "y2", 0))
+		from, to := gradient_line(s, id)
+		pattern = cairo.pattern_create_linear(from.x, from.y, to.x, to.y)
 	case "radialGradient":
-		cx, cy, r := attr_number(s, id, "cx", 0), attr_number(s, id, "cy", 0), attr_number(s, id, "r", 1)
-		pattern = cairo.pattern_create_radial(attr_number(s, id, "fx", cx), attr_number(s, id, "fy", cy), 0, cx, cy, r)
+		focus, center, r := radial_of(s, id)
+		pattern = cairo.pattern_create_radial(focus.x, focus.y, 0, center.x, center.y, r)
 	case:
 		return nil
 	}
@@ -168,49 +179,17 @@ shadow_draw :: proc(cr: ^cairo.Context, group: ^cairo.Pattern, shadow: Shadow, o
 	if failed || pixels == nil {
 		return false
 	}
-	blur(pixels, w, h, int(cairo.image_surface_get_stride(cover)), shadow.blur)
+	blur(pixels, w, h, 1, int(cairo.image_surface_get_stride(cover)), shadow.blur)
 	cairo.surface_mark_dirty(cover)
 	cairo.set_source_rgba(cr, shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a * opacity)
 	cairo.mask_surface(cr, cover, x0 + shadow.dx, y0 + shadow.dy)
 	return true
 }
 
-blur :: proc(pixels: [^]u8, w, h, stride: int, deviation: f64) {
-	size := int(math.floor(deviation * 3 * math.sqrt(math.TAU) / 4 + 0.5))
-	if size < 2 {
-		return
-	}
-	line := make([]u8, max(w, h), context.temp_allocator)
-	pass :: proc(pixels: [^]u8, count, step: int, line: []u8, before, after: int) {
-		sum := 0
-		for i in 0 ..< min(after, count) {
-			sum += int(pixels[i * step])
-		}
-		size := before + after + 1
-		for i in 0 ..< count {
-			if i + after < count {
-				sum += int(pixels[(i + after) * step])
-			}
-			line[i] = u8(sum / size)
-			if i - before >= 0 {
-				sum -= int(pixels[(i - before) * step])
-			}
-		}
-		for i in 0 ..< count {
-			pixels[i * step] = line[i]
-		}
-	}
-	half := size / 2
-	odd := size & 1 == 1
-	passes := [3][2]int{{half, odd ? half : half - 1}, {odd ? half : half - 1, half}, {half, half}}
-	for p in passes {
-		for y in 0 ..< h {
-			pass(pixels[y * stride:], w, 1, line, p[0], p[1])
-		}
-		for x in 0 ..< w {
-			pass(pixels[x:], h, stride, line, p[0], p[1])
-		}
-	}
+clip_to :: proc(cr: ^cairo.Context, place: [4]f64) {
+	cairo.new_path(cr)
+	cairo.rectangle(cr, place[0], place[1], place[2], place[3])
+	cairo.clip(cr)
 }
 
 draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
@@ -218,15 +197,17 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	style := &s.styles[id]
 	MASKS_MOST :: 4
 	switch el.ident {
-	case "defs", "linearGradient", "radialGradient", "mask", "clipPath", "filter", "animate", "animateTransform", "title", "desc", "metadata", "image":
+	case "defs", "linearGradient", "radialGradient", "mask", "clipPath", "filter", "animate", "animateTransform", "title", "desc", "metadata", "style":
 		return
 	}
+	outside := cr
+	cr := cr
 	opacity := opacity_at(s, id)
 	if opacity <= 0 || hidden_now(s, id) {
 		return
 	}
-	cairo.save(cr)
-	defer cairo.restore(cr)
+	cairo.save(outside)
+	defer cairo.restore(outside)
 	if written, has := live(s, id, "transform"); has && !concat(cr, transform_of(written)) {
 		return
 	}
@@ -236,17 +217,22 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		for value in s.doc.elements[clip].value {
 			if child, is_element := value.(xml.Element_ID); is_element && shape_add(s, cr, child) {
 				any = true
+				if s.styles[child].clip_even_odd {
+					cairo.set_fill_rule(cr, .Even_Odd)
+				}
 			}
 		}
 		if any {
 			cairo.clip(cr)
 		}
+		cairo.set_fill_rule(cr, .Winding)
 	}
 	cover: ^cairo.Surface
 	if mask, known := referred(s, id, "mask"); known && s.masks < MASKS_MOST {
 		s.masks += 1
 		defer s.masks -= 1
-		cover = cairo.image_surface_create(.A8, i32(s.width), i32(s.height))
+		light := mask_kind(s, mask) == .Light
+		cover = cairo.image_surface_create(light ? .Argb32 : .A8, i32(s.width), i32(s.height))
 		inner := cairo.create(cover)
 		defer {
 			s.failed |= cairo.status(inner) != 0
@@ -255,21 +241,59 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		m: Matrix
 		cairo.get_matrix(cr, &m)
 		cairo.set_matrix(inner, &m)
+		if region, has := region_of(s, mask, "maskUnits"); has {
+			clip_to(inner, region)
+		}
 		for value in s.doc.elements[mask].value {
 			if child, is_element := value.(xml.Element_ID); is_element {
 				draw_element(s, inner, child)
 			}
 		}
+		if light {
+			cairo.surface_flush(cover)
+			if pixels := cairo.image_surface_get_data(cover); pixels != nil {
+				row := int(cairo.image_surface_get_stride(cover))
+				light_of(pixels, s.width, s.height, row, pixels[3:], 4, row)
+				cairo.surface_mark_dirty(cover)
+			}
+		}
 		cairo.push_group(cr)
 	}
 	defer if cover != nil {
-		cairo.pop_group_to_source(cr)
-		cairo.identity_matrix(cr)
-		cairo.mask_surface(cr, cover, 0, 0)
+		cairo.pop_group_to_source(outside)
+		cairo.identity_matrix(outside)
+		cairo.mask_surface(outside, cover, 0, 0)
 		cairo.surface_destroy(cover)
 	}
 	m: Matrix
 	cairo.get_matrix(cr, &m)
+	region, bounded := blur_region(s, id)
+	if bounded {
+		clip_to(cr, region)
+	}
+	deviation, blurred := blur_of(s, m, id)
+	soft: ^cairo.Surface
+	if blurred {
+		soft = cairo.image_surface_create(.Argb32, i32(s.width), i32(s.height))
+		cr = cairo.create(soft)
+		cairo.set_matrix(cr, &m)
+		if bounded {
+			clip_to(cr, region)
+		}
+	}
+	defer if blurred {
+		s.failed |= cairo.status(cr) != 0
+		cairo.destroy(cr)
+		cairo.surface_flush(soft)
+		if pixels := cairo.image_surface_get_data(soft); pixels != nil {
+			blur_colors(pixels, s.width, s.height, int(cairo.image_surface_get_stride(soft)), deviation)
+			cairo.surface_mark_dirty(soft)
+		}
+		cairo.identity_matrix(outside)
+		cairo.set_source_surface(outside, soft, 0, 0)
+		cairo.paint(outside)
+		cairo.surface_destroy(soft)
+	}
 	shadow, shadowed := shadow_of(s, m, id)
 	layered := shadowed || opacity < 1
 	if layered {
@@ -287,11 +311,12 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 
 	switch el.ident {
 	case "svg", "g", "a":
+		around := s.viewport
+		defer s.viewport = around
 		if el.ident == "svg" && id != 0 {
-			place, inner := viewport_of(s, id) or_break
-			cairo.new_path(cr)
-			cairo.rectangle(cr, place[0], place[1], place[2], place[3])
-			cairo.clip(cr)
+			place, inner, view := viewport_of(s, id) or_break
+			s.viewport = view
+			clip_to(cr, place)
 			if !concat(cr, inner) {
 				return
 			}
@@ -301,6 +326,15 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 				draw_element(s, cr, child)
 			}
 		}
+	case "image":
+		image, place, inner := image_of(s, id) or_break
+		clip_to(cr, place)
+		if !concat(cr, inner) {
+			return
+		}
+		image.failed = false
+		draw_element(image, cr, 0)
+		s.failed |= image.failed
 	case "text":
 		draw_text(s, cr, id)
 	case "path", "ellipse", "circle", "rect", "line", "polyline", "polygon":
@@ -310,11 +344,13 @@ draw_element :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 			return
 		}
 		if filled {
-			paint(s, cr, style.fill, style.fill_opacity, stroked ? .Fill_And_Keep : .Fill)
+			cairo.set_fill_rule(cr, style.even_odd ? .Even_Odd : .Winding)
+			paint(s, cr, id, style.fill, style.fill_opacity, stroked ? .Fill_And_Keep : .Fill)
+			cairo.set_fill_rule(cr, .Winding)
 		}
 		if stroked {
 			stroke_setup(cr, style)
-			paint(s, cr, style.stroke, style.stroke_opacity, .Stroke)
+			paint(s, cr, id, style.stroke, style.stroke_opacity, .Stroke)
 		}
 	}
 }
@@ -357,8 +393,9 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		return
 	}
 	Shaped :: struct {
-		font: base.Font,
-		para: ^text.Paragraph,
+		font:    base.Font,
+		para:    ^text.Paragraph,
+		stretch: f64,
 	}
 	shaped := make([]Shaped, len(runs), context.temp_allocator)
 	defer for one in shaped {
@@ -373,6 +410,11 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		}
 		one.para = text.paragraph_create(run.text, {{start = 0, end = len(run.text), font = one.font}})
 		run.width = f64(text.paragraph_natural_width(one.para)) * font_grows(&s.styles[run.element])
+		one.stretch = 1
+		if run.length > 0 && run.width > 0 {
+			one.stretch = run.length / run.width
+			run.width = run.length
+		}
 	}
 	place_runs(s, runs[:])
 	for run, i in runs {
@@ -392,7 +434,7 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 		if opacity < 1 {
 			cairo.push_group(cr)
 		}
-		draw_run(s, cr, style, shaped[i].font, shaped[i].para, run.at.x, run.at.y - shift, run.width)
+		draw_run(s, cr, style, shaped[i].font, shaped[i].para, run.at.x, run.at.y - shift, run.width, shaped[i].stretch)
 		if opacity < 1 {
 			cairo.pop_group_to_source(cr)
 			cairo.paint_with_alpha(cr, opacity)
@@ -400,7 +442,7 @@ draw_text :: proc(s: ^Svg, cr: ^cairo.Context, id: xml.Element_ID) {
 	}
 }
 
-draw_run :: proc(s: ^Svg, cr: ^cairo.Context, style: ^Style, font: base.Font, para: ^text.Paragraph, x, y, width: f64) {
+draw_run :: proc(s: ^Svg, cr: ^cairo.Context, style: ^Style, font: base.Font, para: ^text.Paragraph, x, y, width, stretch: f64) {
 	line, ok := text.paragraph_next_line(para, 0, max(f32))
 	if !ok {
 		return
@@ -409,7 +451,7 @@ draw_run :: proc(s: ^Svg, cr: ^cairo.Context, style: ^Style, font: base.Font, pa
 	before: Matrix
 	cairo.get_matrix(cr, &before)
 	grows := font_grows(style)
-	larger := Matrix{grows, 0, 0, grows, x, y}
+	larger := Matrix{grows * stretch, 0, 0, grows, x, y}
 	if style.fill.kind == .Color {
 		rgba := style.fill.rgba
 		cairo.set_source_rgba(cr, rgba.r, rgba.g, rgba.b, rgba.a * style.fill_opacity)
@@ -423,13 +465,13 @@ draw_run :: proc(s: ^Svg, cr: ^cairo.Context, style: ^Style, font: base.Font, pa
 		text.line_path(line, cr, 0, 0)
 		cairo.set_matrix(cr, &before)
 		stroke_setup(cr, style)
-		paint(s, cr, style.stroke, style.stroke_opacity, .Stroke)
+		paint(s, cr, 0, style.stroke, style.stroke_opacity, .Stroke)
 	}
 	if style.underline && style.fill.kind == .Color {
 		top, thickness := text.font_underline(font)
 		cairo.new_path(cr)
 		cairo.rectangle(cr, x, y - f64(top) * grows, width, max(f64(thickness) * grows, 1))
-		paint(s, cr, style.fill, style.fill_opacity)
+		paint(s, cr, 0, style.fill, style.fill_opacity)
 	}
 }
 
@@ -468,10 +510,8 @@ draw_into :: proc(s: ^Svg, ctx: rawptr, x, y, w, h: f64) -> bool {
 	if s == nil || w <= 0 || h <= 0 || s.box[2] <= 0 || s.box[3] <= 0 {
 		return false
 	}
-	for _, id in s.doc.elements[:s.doc.element_count] {
-		if _, has := attr(s, xml.Element_ID(id), "mask"); has {
-			return false
-		}
+	if needs_pixels(s) {
+		return false
 	}
 	context.temp_allocator = virtual.arena_allocator(&s.scratch)
 	defer free_all(context.temp_allocator)

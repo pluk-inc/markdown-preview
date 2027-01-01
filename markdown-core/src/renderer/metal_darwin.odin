@@ -252,6 +252,9 @@ release_drawables :: proc(r: ^Renderer) {
 	size := r.layer->drawableSize()
 	r.layer->setDrawableSize(CG.Size{size.width + 1, size.height})
 	r.layer->setDrawableSize(size)
+	last := shared.queue->commandBuffer()
+	last->commit()
+	last->waitUntilScheduled()
 }
 
 // Gives back a drawable of `drawable_wait` that no frame used.

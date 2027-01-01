@@ -2754,3 +2754,22 @@ not rewrite the history.
 - **2026-12-30** — The Linux jobs of a pull request compile each package of
   the core on its own (`MDCORE_SEPARATE_MODULES`): 5 s, not 114 s, on a Mac.
   The compile used one processor, so a larger machine did not help.
+- **2026-12-30** — The core builds for iOS (arm64, a device and the
+  simulator) with no change of its source: `build.sh` reads the platform
+  from `PLATFORM_NAME`, and `pkg/ratex` has the library for both. The iOS
+  app itself comes in `ios/`.
+- **2026-12-30** — The iOS app in `ios/` shows a document with the core:
+  scroll, light and dark, diagrams, math (`ios/AGENTS.md`).
+- **2026-12-31** — Text input of iOS on the source of the document. New calls:
+  `mdcore_source_move`, and `mdcore_set_undo_gap`: the wait that starts a new
+  step of Undo is 0.8 s there, because the keys of a screen come slower than the
+  0.3 s of a hardware keyboard. `mdcore_source_at` and `mdcore_select_range`
+  have the side of a line that wraps.
+- **2026-12-31** — `mdcore_select_range` and `mdcore_selection_range` work with
+  no caret too: iOS selects text in Read mode through them.
+- **2026-12-31** — The SVG package draws the badges of a README (shields.io,
+  GitHub Actions, Codecov, badgen, badge.fury.io): blur, `textLength`, a
+  gradient in parts of its shape, a mask of light, the even-odd rule, an SVG in
+  the SVG, and a file with no view box. iOS showed gray boxes for them, as it has
+  no other way to draw an SVG. The Mac draws them with the core now too: its own
+  drawing had no blur and no `textLength`.

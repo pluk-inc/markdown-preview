@@ -5805,3 +5805,55 @@ time and ten times, with a tag added at its end; the median of nine calls:
 | No tag | 0.57 | 4.83 |
 | A tag with another name | 0.48 | 4.95 |
 | The tag of the link (a parse of all of the source) | 7.67 | 72.0 |
+
+## The iOS app on the same core (2026-12-30, #1014 to #1025)
+
+The stack changes the core for the text input of UIKit and for the selection in
+Read mode, and takes parts of the Mac's picture store and paper session into files
+that both apps use. The Mac app has the same speed: `core.py` with all cases, four
+runs of each build in turns against `c1e87dc7`, has instructions between -1.3 % and
++1.4 % of the base, the same heap, and no marked difference.
+
+`app.py`, ten launches of each build in turns: no difference that counts.
+
+| Short / long document | Base | Change |
+| --- | --- | --- |
+| To the committed frame (ms) | 527 / 546 | 539 / 562 |
+| Instructions, 6 s after the frame (millions) | 3300 / 3718 | 3307 / 3720 |
+| Memory then (MB) | 71.6 / 91.7 | 71.8 / 91.8 |
+
+The iOS app, a Release build in the simulator, one run. The simulator does not count
+the memory of the GPU, so a number on a device is higher.
+
+| | 1 MB | 10 MB |
+| --- | --- | --- |
+| Memory with the document open (MB) | 36 | 94 |
+| Memory after typing in it (MB) | 48 | 131 |
+| A PDF: time (s) / highest memory (MB) | 3.1 / 178 | 22 / 1597 |
+
+A page with twelve photos of 12 megapixels has 33 MB open, and its PDF takes 1.1 s
+with 71 MB at the highest. The layout of all of a document for paper is what costs
+the memory of a PDF, so the app does not start one that has no room.
+
+## A PDF keeps the text of one page (2026-12-31)
+
+Each read of a page of paper shaped its lines, and nothing released them, so the
+shaped text of the full document was in memory at the end. Now a page releases the
+text of the others. The PDFs have the same bytes as before but for their date.
+
+The iOS app, a Release build on an iPhone 14 Pro, one run of each: time (s) / highest
+memory (MB).
+
+| Document | Before | After |
+| --- | --- | --- |
+| README, 31 KB | 0.9 / 156 | 0.9 / 143 |
+| 1 MB, 714 pages | 3.1 / 307 | 3.6 / 180 |
+| 10 MB, 7395 pages | 25.3 / 1960 | 33.9 / 371 |
+
+The time is higher because a page is shaped once for its pictures and once more when
+it is drawn. Pictures of the web are part of these times, which change by some
+seconds between runs. 657 MB stayed after the PDF of 10 MB before, 233 MB now.
+
+The same build with no PDF: a document opens in 0.11 to 0.14 s (31 KB and 1 MB) and
+0.20 s (10 MB), with 73 to 81 MB and 130 MB of memory, and the app's part of a typed
+key is 3 to 6 ms.

@@ -95,9 +95,9 @@ void MarkdownPage::placeCaret(bool now) {
 void MarkdownPage::takeCaret(const QPointF &at, bool extend) {
     long from = -1, to = -1;
     const long caret = mdcore_caret_offset(core());
-    const long there = extend && caret >= 0 ? mdcore_source_at(core(), at.x(), at.y()) : -1;
+    const long there = extend && caret >= 0 ? mdcore_source_at(core(), at.x(), at.y(), nullptr) : -1;
     if (there >= 0 && mdcore_selection_range(core(), &from, &to))
-        mdcore_select_range(core(), caret == from ? to : from, there);
+        mdcore_select_range(core(), caret == from ? to : from, there, false);
     else
         mdcore_caret_set(core(), at.x(), at.y());
     m_caretWaits = m_caretWaits && !hasCaret();

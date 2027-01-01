@@ -145,8 +145,10 @@ paper_pieces :: proc(l: ^Layout, part: int, para: ^Para) -> []int {
 // memory of the layout and of the working memory: use them before the
 // next change of the layout.
 paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
-	// The steps of the page before are drawn: their fonts can go.
+	// The steps of the page before are drawn: their fonts and the shaped
+	// text of the other pages can go.
 	formula_runs_drop(&l.formulas.paper)
+	keep(l, top, bottom)
 	paper_panel_ops(l, top, bottom, out)
 	zoom := zoom_of(l)
 	// The boxes on the page.

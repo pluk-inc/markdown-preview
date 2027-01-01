@@ -1371,7 +1371,7 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
     func range(at point: NSPoint) -> NSRange {
         refresh()
         guard let inPage = page.pagePoint(fromScreen: point) else { return NSRange(location: NSNotFound, length: 0) }
-        let byte = mdcore_source_at(ctx, inPage.x, inPage.y)
+        let byte = mdcore_source_at(ctx, inPage.x, inPage.y, nil)
         guard byte >= 0 else { return NSRange(location: NSNotFound, length: 0) }
         let found = character(at: unit(ofByte: byte))
         return found.location == NSNotFound ? NSRange(location: text.utf16.count, length: 0) : found
@@ -1381,8 +1381,8 @@ final class SourceAccessibility: NSObject, NSAccessibilityCustomRotorItemSearchD
     var visibleRange: NSRange {
         refresh()
         let shown = page.visibleRect
-        let from = mdcore_source_at(ctx, shown.minX, shown.minY)
-        let to = mdcore_source_at(ctx, shown.maxX, shown.maxY)
+        let from = mdcore_source_at(ctx, shown.minX, shown.minY, nil)
+        let to = mdcore_source_at(ctx, shown.maxX, shown.maxY, nil)
         guard from >= 0, to >= from else { return NSRange(location: 0, length: 0) }
         return units(from, to)
     }

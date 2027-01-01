@@ -867,6 +867,18 @@ test_a_page_draws_only_its_own_records :: proc(t: ^testing.T) {
 				testing.expectf(t, o.baseline > 0 && o.baseline < height + 1, "a line of another page at %v on a page of %v", o.baseline, height)
 			}
 		}
+		for &part in f.page.parts {
+			for first := 0; first < len(part.lines); {
+				end := first + 1
+				for end < len(part.lines) && part.lines[end].para == part.lines[first].para {
+					end += 1
+				}
+				last := part.lines[end - 1]
+				on := part.top + f64(last.top + last.height) > page.top - OVERHANG && part.top + f64(part.lines[first].top) < page.bottom + OVERHANG
+				testing.expect(t, on || !text.line_shaped(part.lines[first].line), "the shaped text of another page stays")
+				first = end
+			}
+		}
 	}
 }
 
