@@ -28,7 +28,9 @@ class Rex:
         self.listener.settimeout(LIMIT)
         plugin_in, self.to_plugin = os.pipe()
         self.from_plugin, plugin_out = os.pipe()
-        environment = dict(os.environ, REX_PLUGIN_PIPES=f"{plugin_in},{plugin_out}")
+        self.opened = os.path.join(folder, "opened")
+        os.chmod(write(folder, "rex", f'#!/bin/sh\necho "$REX_BLOCK $*" >> {self.opened}\n'), 0o755)
+        environment = dict(os.environ, REX_PLUGIN_PIPES=f"{plugin_in},{plugin_out}", REX_BIN_DIR=folder)
         self.process = subprocess.Popen([PROGRAM, "--rex-plugin"], env=environment, pass_fds=(plugin_in, plugin_out))
         os.close(plugin_in)
         os.close(plugin_out)
@@ -110,9 +112,20 @@ class Page:
     def type(self, keys):
         self.frame(1, keys)
 
+    def click(self, column, row):
+        place = f"{column};{row}".encode()
+        self.type(b"\x1b[<35;" + place + b"M\x1b[<0;" + place + b"M\x1b[<0;" + place + b"m")
+
     def status(self, pattern):
         self.until(lambda seen: re.search(pattern, seen), pattern)
         self.seen = b""
+
+
+def write(folder, name, text):
+    path = os.path.join(folder, name)
+    with open(path, "w") as file:
+        file.write(text)
+    return path
 
 
 def main():
@@ -152,19 +165,56 @@ def main():
         page.status(rb" codeblocks\.md\x1b[^H]*H0%")
         assert rex.ask("block.call", method="open", args={"items": [{"kind": "directory"}]})["result"] == {"declined": True}
 
-        copy = os.path.join(folder, "copy.md")
-        with open(copy, "w") as file:
-            file.write("one line\n")
+        copy = write(folder, "copy.md", "one line\n")
         rex.show(copy)
         page.status(rb" copy\.md\x1b[^H]*H100%")
         time.sleep(0.1)
-        with open(copy, "w") as file:
-            file.write("a paragraph\n\n" * 200)
+        write(folder, "copy.md", "a paragraph\n\n" * 200)
         page.status(rb" copy\.md\x1b[^H]*H0%")
 
-        long = os.path.join(folder, "long.md")
-        with open(long, "w") as file:
-            file.write("a line of a long paragraph\n" * 60000)
+        words = "word " * 120
+        part = "# A part, here\n\n" + "a paragraph\n\n" * 100
+        write(folder, "other.mkdn", "a paragraph\n\n" * 100 + part)
+        write(folder, "large.md", "a paragraph\n\n" * 90000 + part)
+        for target, answer in (("large.md#a-part-here", rb" large\.md\x1b[^H]*H99%"),
+                               ("https://example.com/a?b=c", rb"Opened https://example\.com/a\?b=c"),
+                               ("file:///etc/hosts", rb"Cannot open file:///etc/hosts"),
+                               ("missing.md", rb"Cannot open missing\.md"),
+                               ("#nowhere", rb"No such place: #nowhere"),
+                               ("other.mkdn#a-part-here", rb" other\.mkdn\x1b[^H]*H[45][0-9]%")):
+            rex.show(write(folder, "links.md", f"[{words}]({target})\n"))
+            page.status(rb" links\.md\x1b")
+            page.click(30, 3)
+            page.status(answer)
+            if target == "missing.md":
+                page.status(rb" missing\.md\x1b")
+        rex.send(type="data.cancel", block_id=BLOCK, stream_id=1, cause="other")
+        assert rex.read()["type"] == "data.closed"
+        page = rex.open_page()
+        page.status(rb" other\.mkdn\x1b[^H]*H0%")
+        rex.show(os.path.join(folder, "links.md"))
+        page.status(rb" links\.md\x1b")
+        page.click(30, 3)
+        page.status(rb" other\.mkdn\x1b[^H]*H[45][0-9]%")
+        page.type(b"\x7f")
+        page.status(rb" links\.md\x1b")
+        rex.show(write(folder, "lost.md", f"[{words}](back.md)\n"))
+        write(folder, "back.md", f"[{words}](#nowhere)\n")
+        page.status(rb" lost\.md\x1b")
+        page.click(30, 3)
+        page.status(rb" back\.md\x1b")
+        page.click(30, 3)
+        page.status(rb"No such place: #nowhere")
+        page.type(b"\x7f")
+        page.status(rb" lost\.md\x1b")
+        end = time.monotonic() + LIMIT
+        while not os.path.exists(rex.opened) or not os.path.getsize(rex.opened):
+            assert time.monotonic() < end, "no program opened the web link"
+            time.sleep(0.02)
+        with open(rex.opened) as file:
+            assert file.read() == f"{BLOCK} open https://example.com/a?b=c\n"
+
+        long = write(folder, "long.md", "a line of a long paragraph\n" * 60000)
         rex.show(long)
         page.status(rb" long\.md  loading")
         rex.show(copy)

@@ -3,7 +3,8 @@
 
 typedef struct { double r, g, b; } Rgb;
 typedef struct { Rgb color; bool dark; double zoom, scale; } Look;
-typedef struct { int cols, rows, cell_h, width, height; } View;
+typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
+typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct {
     void *core;
     Look look;
@@ -38,8 +39,11 @@ void draw_strip(const Layout *page, void *pixels, int width, int height, long y)
 void use_folder(NSString *folder);
 void forget_files(void);
 void forget_drawn(void);
+void forget_links(void);
+NSString *file_of(NSString *address, NSString *folder);
 NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);
+NSString *link_at(const Layout *page, int width, double x, double y);
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses);
 
 extern Layout shown;
@@ -55,5 +59,9 @@ void frame(long scroll, NSString *name);
 void frame_again(long scroll, NSString *name);
 void prepare_next(long scroll, bool resting);
 long clamp_scroll(double value);
+
+bool place_named(void *core, NSString *fragment, double *y);
+LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString **fragment);
+bool open_web(NSString *address);
 
 int run_plugin(void);
