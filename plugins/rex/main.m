@@ -363,6 +363,8 @@ static void release(void) {
 }
 
 static void mouse(int button, int column, int row, bool down) {
+    const int modifiers = 4 | 8 | 16;
+    button &= ~modifiers;
     if (column < 1 && row < 1) return;
     mouse_x = mouse_in_pixels() ? column : (column - 0.5) * view.cell_w;
     mouse_y = mouse_in_pixels() ? row : (row - 0.5) * view.cell_h;
