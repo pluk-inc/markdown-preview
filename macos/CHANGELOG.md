@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.0.81] – 2027-01-01 – Clearer headings, fresher images
+
+Markdown Preview 0.0.81 brings clearer spacing around headings, an app icon that adapts to your icon style, and fixes for images, links, and mouse scrolling in the new renderer.
+
+### Changed
+
+- **Headings Closer to Their Text.** Headings now have more space above them than below, so you can see at a glance which text each one belongs to ([#1046](https://github.com/pluk-inc/markdown-preview/pull/1046)).
+- **An App Icon That Adapts.** The app icon now follows the clear and tinted icon styles of macOS, so it no longer stays a solid white tile beside your other apps ([#1039](https://github.com/pluk-inc/markdown-preview/pull/1039)).
+
+### Fixed
+
+- **Images Stay Up to Date.** When you save a new version of a diagram or screenshot, the open document shows it right away, without a change to the Markdown file ([#920](https://github.com/pluk-inc/markdown-preview/pull/920)).
+- **Smooth Scrolling with a Mouse.** The page keeps scrolling when the pointer passes over the sideways scroll bar of a wide table or code block ([#1050](https://github.com/pluk-inc/markdown-preview/pull/1050)).
+- **Links to Anchors Work Again.** A link to an HTML anchor, such as `<a id="item-1">`, now goes to its place in the document in the new renderer too ([#1004](https://github.com/pluk-inc/markdown-preview/pull/1004)).
+- **Bold Chinese and Japanese Text.** Bold text that ends in a full-width bracket or colon now shows as bold instead of showing its asterisks ([#936](https://github.com/pluk-inc/markdown-preview/pull/936)).
+- **No Gap Below Closed Sections.** A closed `<details>` section now takes up only its title line, so the text after it follows without a large empty space ([#1045](https://github.com/pluk-inc/markdown-preview/pull/1045)).
+- **Smaller Fixes.** README badges show their text with the right width and a soft shadow, and a PDF export of a long document needs much less memory ([#1026](https://github.com/pluk-inc/markdown-preview/pull/1026), [#1031](https://github.com/pluk-inc/markdown-preview/pull/1031)).
+
+### Contributors
+
+- [@rusitschka](https://github.com/rusitschka) — images that stay up to date ([#920](https://github.com/pluk-inc/markdown-preview/pull/920)).
+- [@Hertaspace](https://github.com/Hertaspace) — bold text that ends in Chinese punctuation ([#936](https://github.com/pluk-inc/markdown-preview/pull/936)).
+- [@xijianchi](https://github.com/xijianchi) — reported the bold text ([#559](https://github.com/pluk-inc/markdown-preview/issues/559)).
+- [@dclairac](https://github.com/dclairac) — reported the links to anchors ([#1003](https://github.com/pluk-inc/markdown-preview/issues/1003)).
+- [@duolaamengccc](https://github.com/duolaamengccc) — reported the mouse scrolling ([#1049](https://github.com/pluk-inc/markdown-preview/issues/1049)).
+
 ## [0.0.80] – 2026-12-30 – Right-to-left text, fewer crashes
 
 Markdown Preview 0.0.80 brings right-to-left text, release notes in the new renderer, and fixes for crashes, find, and Edit Mode on macOS 15.
