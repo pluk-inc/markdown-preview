@@ -298,39 +298,31 @@ Things that cost time before:
   used there needs a stub in that script.
 - `MarkdownWebView.swift` is shared with the Quick Look target: no
   app-only type in it.
-- `macos/ci_scripts/` is for Xcode Cloud workflows with the Build action, not
-  Archive: that runs the Sentry upload phase. `ci_post_clone.sh` installs
-  Odin. Xcode Cloud takes the package versions from the `Package.resolved`
-  of the project and never resolves them, so commit that file with each
-  change of a package. The script also sets the language of the machine to
-  English: the machine prefers every language, and with Dutch, Turkish,
-  Catalan, or Romanian in that list a font keeps more words, which a test
-  of `layout/tables_test.odin` counts (`guide/tables.md`). After a build that works, `ci_post_xcodebuild.sh`
-  runs the checks that the workflow names in its `MDP_CHECKS` variable:
-  `swift` (the Swift tests and the two Python tests) and `core`
+- `.github/workflows/macos.yml` tests and builds the macOS app on Blacksmith
+  Macs, with the scripts of `macos/ci_scripts/`. `ci_post_clone.sh` installs
+  Odin and sets the language of the machine to English: with Dutch, Turkish,
+  Catalan, or Romanian in the list of a machine, a font keeps more words,
+  which a test of `layout/tables_test.odin` counts (`guide/tables.md`).
+  `ci_post_xcodebuild.sh` runs the checks that `MDP_CHECKS` names: `swift`
+  (the Swift tests and the two Python tests) and `core`
   (`markdown-core/test.sh`), at the same time; the log has each one when it
-  ends. Xcode Cloud cannot run a script with no build before it, and the
-  build of the app is half of a run, so there are two workflows:
-  - `macOS tests` builds the scheme `macos-tests`, which is only the small
-    service `quick-look-web-pictures`, and runs `swift core`. It starts for
-    a pull request that changes `macos/`, `markdown-core/`, `tests/`, or
-    `samples/`
-    (a newer push stops the older build).
-  - `macOS app` builds the scheme `md-preview` with no checks. It starts for
-    a push to `main`, so a compile fault of the app that no test compiles
-    shows after the merge, not on the pull request (a decision of
-    2026-12-29, for a shorter wait). A release pull request has no build
-    of its own: the `main` below it has one.
-  The folders are set in the workflows, not in the repository. Start one by
-  hand in Xcode: Integrate > md-preview > Start Build.
-- `.github/workflows/macos.yml` runs the same two builds on Blacksmith Macs,
-  with the same scripts, beside Xcode Cloud until its times are proven.
+  ends. The workflow has two jobs:
+  - `macos tests` runs both checks for a pull request.
+  - `macos app` builds the app for a push to `main`, so a compile fault of
+    the app that no test compiles shows after the merge, not on the pull
+    request (a decision of 2026-12-29, for a shorter wait).
   Its app build takes `libmdcore.a` from a cache when no source of the core
   changed. A pull request can read only its own caches and those of `main`,
   so the app build on `main` also fills the package cache of the tests.
-- No job tests on a Mac of GitHub: a job often waited 7 to 20 minutes for one,
-  or got none. Only the release of the macOS app runs there
-  (`macos-release.yml`, on `xcode-27`). On Linux, "core
+  The builds take the package versions from the `Package.resolved` of the
+  project and never resolve them, so commit that file with each change of a
+  package.
+- The two Xcode Cloud workflows did the same work and are off since
+  2027-01-01. They are still in Xcode (Integrate > Manage Workflows), and
+  the scripts keep the names that Xcode Cloud looks for.
+- No job runs on a Mac of GitHub: a job often waited 7 to 20 minutes for one,
+  or got none. The release of the macOS app (`macos-release.yml`) is on
+  Blacksmith too, with the newest Xcode that its machines have. On Linux, "core
   test" runs the tests of the core that work there, and "core pictures"
   compares the frames of `samples/` with the pictures in `tests/frames/`.
   After a change of the look of the page, or of a sample, make them again
