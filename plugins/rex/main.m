@@ -483,7 +483,7 @@ static bool find_keys(const char *keys, size_t sequence, size_t *used) {
     double top = 0;
     *used = sequence ? sequence + 1 : 1;
     bool up = strncmp(keys, "\x1b[A", 3) == 0;
-    if (sequence && !up && strncmp(keys, "\x1b[B", 3) != 0) return false;
+    if (*keys == 3 || (sequence && !up && strncmp(keys, "\x1b[B", 3) != 0)) return false;
     if (sequence || *keys == '\r' || *keys == 7) show_find(find_step(up, &top), top);
     else if (*keys == 0x7f || *keys == 0x15) {
         if (find_erase(*keys == 0x15)) show_find(find_now(target, &top), top);
