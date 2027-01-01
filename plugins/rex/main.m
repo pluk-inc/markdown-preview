@@ -344,6 +344,14 @@ static void look_below(void) {
     dirty = true;
 }
 
+static void look_surely(void) {
+    look_below();
+    for (int i = 0; i < 50 && look_again; i++) {
+        usleep(1000);
+        look_below();
+    }
+}
+
 static double touched_x, touched_y, pointer_y;
 
 static void touch_text(int phase) {
@@ -366,7 +374,7 @@ static void press(void) {
     pressed_x = mouse_x;
     pressed_y = mouse_y;
     tell_sides();
-    look_below();
+    look_surely();
     pressed = below;
     dragging = true;
     touch_text(0);
@@ -400,7 +408,7 @@ static void release(void) {
     bool scrolled = mouse_y + at != touched_y && mdcore_has_selection(shown.core);
     if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
     dragging = false;
-    look_below();
+    look_surely();
     if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
