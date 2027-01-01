@@ -360,15 +360,28 @@ static void glide(double place) {
     dirty = true;
 }
 
-static double way_back(double from, double to, long height) { return to < from ? from + (double)(shown.px - height) : from; }
+typedef struct { double place, top; long block; } Spot;
+
+static double top_of_block(long block) {
+    mdcore_frame frame;
+    return mdcore_block_frame(shown.core, block, -1, &frame) ? frame.y : 0;
+}
+
+static Spot spot_at(double place) {
+    long block, cell, byte;
+    if (!mdcore_place_at(shown.core, 1, (place + view.cell_h) / shown.look.scale - top_margin(shown.look), &block, &cell, &byte)) return (Spot){place, 0, -1};
+    return (Spot){place, top_of_block(block), block};
+}
+
+static double place_of(Spot spot) { return spot.block < 0 ? spot.place : spot.place + (top_of_block(spot.block) - spot.top) * shown.look.scale; }
 
 static void follow_note(long number, bool back) {
     double y = 0;
-    long height = shown.px;
+    Spot from_here = spot_at(at);
     NSNumber *from = back ? returns[@(number)] : nil;
     if (!from && !mdcore_note_top(shown.core, number, back ? 1 : 0, &y)) return;
     if (follow_folds() && !from) mdcore_note_top(shown.core, number, back ? 1 : 0, &y);
-    double place = from ? clamp_scroll(from.doubleValue) : scroll_to(y), here = way_back(at, place, height);
+    double place = from ? clamp_scroll(from.doubleValue) : scroll_to(y), here = place_of(from_here);
     if (back) [returns removeObjectForKey:@(number)];
     else {
         returns[@(number)] = @(here);
@@ -381,10 +394,9 @@ static void go_to(NSString *fragment) {
     sought = fragment;
     sought_at = -1;
     double place;
-    long height = shown.px;
+    Spot from = spot_at(at);
     if (find_place(&place)) {
-        NSArray *last = history.lastObject;
-        if (last) history[history.count - 1] = @[last[0], @(way_back([last[1] doubleValue], place, height))];
+        if (history.count > 0) history[history.count - 1] = @[path, @(place_of(from))];
         glide(place);
         sought = nil;
     } else if (!working()) {
