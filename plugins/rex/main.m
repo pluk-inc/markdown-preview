@@ -531,7 +531,10 @@ static void release(void) {
         if (pressed.kind == HIT_FOLD) {
             double x = mouse_x, y = mouse_y + at;
             page_point(&shown, view.width, &x, &y);
-            if (mdcore_fold_toggle(shown.core, x, y, false)) follow_folds();
+            if (mdcore_fold_toggle(shown.core, x, y, false)) {
+                [returns removeAllObjects];
+                follow_folds();
+            }
         }
     }
 }
