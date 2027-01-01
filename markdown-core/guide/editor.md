@@ -290,7 +290,9 @@ The order of the next steps, from the review of the second step:
     (`layout.remake_after`). The empty lines after the last block of a
     closed alert show below its card: a line with nothing in it ends a
     quote, so they are lines after the alert, and the body that a fold
-    hides and shows (`fold_body`) ends above them. A first form showed
+    hides and shows (`fold_body`) ends above them. A `<details>` can
+    have empty lines after its title and between its blocks too: those
+    are of the body, so they go with it (`layout.shows_empties`). A first form showed
     them only in Edit
     Mode, with a switch; the maintainer saw the page change between the
     two modes and said no.

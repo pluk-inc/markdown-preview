@@ -131,14 +131,19 @@ container_info :: proc(l: ^Layout, block: int, b: ^document.Block, level: int) -
 @(private)
 container_last :: proc(l: ^Layout, first, level: int) -> int {
 	last := first
-	for last + 1 < l.doc.count {
-		next := document.block_at(l.doc, last + 1)
-		if document.nest_depth(next) <= level || opens_level(next, level) {
-			break
-		}
+	for !ends_level(l, last, level) {
 		last += 1
 	}
 	return last
+}
+
+@(private)
+ends_level :: proc(l: ^Layout, block, level: int) -> bool {
+	if block + 1 >= l.doc.count {
+		return true
+	}
+	next := document.block_at(l.doc, block + 1)
+	return document.nest_depth(next) <= level || opens_level(next, level)
 }
 
 // The last block of the alert of a title block.
@@ -178,6 +183,22 @@ in_fold :: proc(b: ^document.Block) -> bool {
 block_hidden :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
 	_, _, hidden := hiding_title(l, block, b, 0)
 	return hidden || b.release == .Group
+}
+
+@(private)
+shows_empties :: proc(l: ^Layout, block: int, b: ^document.Block) -> bool {
+	if b.empties == 0 {
+		return false
+	}
+	if _, level, hidden := hiding_title(l, block, b, 0); hidden {
+		return ends_level(l, block, level)
+	}
+	return !alert_closed(l, block, b) || ends_level(l, block, document.nest_depth(b) - 1)
+}
+
+@(private)
+empties_height :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
+	return shows_empties(l, block, b) ? f32(b.empties) * empty_height(l) : 0
 }
 
 // How many containers end at a block as it shows (`Shape.closes`): for
@@ -403,6 +424,9 @@ fold_body_lay :: proc(l: ^Layout, title: int) -> bool {
 // blocks have no records (`fold_body_lay`).
 fold_body :: proc(l: ^Layout, title: int) -> (top, bottom: f64, ok: bool) {
 	b, last := fold_body_last(l, title) or_return
+	if alert_closed(l, title, b) {
+		return
+	}
 	p, slot := document.locate(l.doc, title)
 	q, end := document.locate(l.doc, last)
 	if slot >= len(l.parts[p].boxes) || end >= len(l.parts[q].boxes) {
@@ -412,7 +436,7 @@ fold_body :: proc(l: ^Layout, title: int) -> (top, bottom: f64, ok: bool) {
 	// they are after the alert, and show when it is closed too.
 	_, pad := alert_room(l, b, 0, closes_to(l, b, last))
 	empties := f32(document.block_at(l.doc, last).empties) * empty_height(l)
-	top = l.parts[p].top + f64(l.parts[p].boxes[slot].bottom)
+	top = l.parts[p].top + f64(l.parts[p].boxes[slot].bottom - f32(b.empties) * empty_height(l))
 	bottom = l.parts[q].top + f64(l.parts[q].boxes[end].bottom - empties - pad)
 	return top, bottom, bottom > top
 }

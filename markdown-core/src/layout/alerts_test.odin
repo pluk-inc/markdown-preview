@@ -342,6 +342,8 @@ test_the_body_of_an_alert_is_what_a_closed_one_leaves_out :: proc(t: ^testing.T)
 		"Before\n\n> [!faq]+ Why?\n> Because.\n>\n> - item\n>\n> ```\n> code\n> ```\n>\n> More.\n\nAfter\n",
 		"> Quote.\n>\n> > [!note]+ Title\n> > Body.\n> >\n> > > Deeper.\n\nAfter\n",
 		"> [!tip]+ T\n> Body.\n\n# After\n",
+		"<details open>\n<summary>S</summary>\n\n### H\n\nBody.\n\n<details>\n<summary>In</summary>\n\nDeep.\n\n</details>\n\n</details>\n\n## After\n",
+		"<details open>\n<summary>S</summary>\n\nBody.\n</details>\n\nAfter\n",
 	}
 	for source in sources {
 		alert_layout(t, source, proc(t: ^testing.T, l: ^Layout) {
@@ -468,6 +470,30 @@ test_details_fold_as_a_browser_shows_them :: proc(t: ^testing.T) {
 		testing.expect(t, !block_hidden(l, 1, document.block_at(l.doc, 1)))
 		testing.expect_value(t, records_of(l, 0, .Icon)[0].icon, ICON_OPEN)
 		testing.expect(t, part.boxes[0].line_end > part.boxes[0].line_first)
+	})
+}
+
+@(test)
+test_closed_details_leave_only_the_empty_lines_after_them :: proc(t: ^testing.T) {
+	source := "<details>\n<summary>S</summary>\n\n### H\n\nBody.\n\n<details open>\n<summary>In</summary>\n\nDeep.\n\n</details>\n\n</details>\n\n## After\n"
+	alert_layout(t, source, proc(t: ^testing.T, l: ^Layout) {
+		boxes := l.parts[0].boxes
+		if !testing.expect_value(t, len(boxes), 6) {
+			return
+		}
+		gap := proc(l: ^Layout, title: int) -> f32 {
+			line := l.parts[0].lines[l.parts[0].boxes[title].line_first]
+			return l.parts[0].boxes[5].top - line.top - line.height
+		}
+		testing.expect(t, abs(gap(l, 0) - empty_height(l)) < 0.01)
+		quads: [dynamic]base.Quad
+		defer delete(quads)
+		selection_quads(l, document.select_all(l.doc), -1e30, 1e30, 1, 0, &quads)
+		testing.expect_value(t, len(quads), 3)
+		testing.expect(t, fold_toggle(l, 0))
+		testing.expect(t, fold_toggle(l, 3))
+		testing.expect_value(t, check(l), "")
+		testing.expect(t, abs(gap(l, 3) - empty_height(l)) < 0.01)
 	})
 }
 

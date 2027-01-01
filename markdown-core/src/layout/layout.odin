@@ -1904,7 +1904,7 @@ empty_height :: proc(l: ^Layout) -> f32 {
 @(private)
 estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 	if block_hidden(l, block, b) {
-		return f32(b.empties) * empty_height(l)
+		return empties_height(l, block, b)
 	}
 	if b.release != .None {
 		return estimate_release(l, block, b)
@@ -1947,7 +1947,7 @@ estimate_block :: proc(l: ^Layout, block: int, b: ^document.Block) -> f32 {
 		height = f32(document.table_rows(b)) * (math.round(l.m.body * l.m.line_height) + 2 * pad_y)
 	}
 	// The lines of its empty paragraphs.
-	height += f32(b.empties) * empty_height(l)
+	height += empties_height(l, block, b)
 	// The padding of the cards of the alerts that start and end at it.
 	above, below := alert_room(l, b, 0, shown_closes(l, block, b))
 	return height + (first ? 0 : space_above(l, after_empty(l, block), b, size)) + above + below
@@ -2183,9 +2183,9 @@ alert_room :: proc(l: ^Layout, b: ^document.Block, level, closes: int) -> (above
 // that goes on reaches to the bottom of the box, so its record and the
 // one of the next block meet. Returns the bottom of the box.
 @(private)
-finish_containers :: proc(l: ^Layout, b: ^document.Block, box: ^Box, text_bottom: f32, closes: int) -> f32 {
+finish_containers :: proc(l: ^Layout, block: int, b: ^document.Block, box: ^Box, text_bottom: f32, closes: int) -> f32 {
 	_, closing := alert_room(l, b, 0, closes)
-	bottom := text_bottom + closing + f32(b.empties) * empty_height(l)
+	bottom := text_bottom + closing + empties_height(l, block, b)
 	set_container_bottoms(l, l.work.decor[box.decor_first:], b, closes, text_bottom, bottom)
 	return bottom
 }
@@ -2258,14 +2258,14 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 		b := &blocks.blocks[slot]
 		block := l.doc.starts[index] + slot
 		// A block of the body of a closed alert does not show: a box with
-		// no records (folds.odin), as high as its empty lines only. Those
-		// are lines after the alert (a line with nothing in it ends a
-		// quote), so they show below its card, as each empty line does.
+		// no records (folds.odin), with no height but for the empty lines
+		// of the last block of the body (`shows_empties`): they show below
+		// the closed alert.
 		if !l.in_block && block_hidden(l, block, b) {
 			// Its estimate (`estimate_block`) goes out of the rest of the
 			// part, as for a block that shows.
 			top := l.y
-			l.y += f32(b.empties) * empty_height(l)
+			l.y += empties_height(l, block, b)
 			open_part(l).rest -= l.y - top
 			append(&work.boxes, Box{top = top, bottom = l.y, line_first = len(work.lines), line_end = len(work.lines), decor_first = len(work.decor), decor_end = len(work.decor), para_first = len(work.paras), para_end = len(work.paras), row_first = i32(len(work.rows)), row_end = i32(len(work.rows)), after_empty = after_empty(l, block)})
 			show_work(l)
@@ -2470,7 +2470,7 @@ advance :: proc(l: ^Layout, index: int, until: f32, until_slot: int) -> bool {
 			// own at the bottom of the box of the block, where a caret
 			// can be: below the padding of the cards of the alerts that
 			// end at it.
-			l.y = finish_containers(l, b, box, l.y, closes)
+			l.y = finish_containers(l, block, b, box, l.y, closes)
 		}
 		box.bottom = l.y
 		box.line_end = len(work.lines)
