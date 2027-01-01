@@ -63,7 +63,7 @@ static bool load_text(bool keep) {
     if (partial) {
         const char *bytes = data.bytes;
         for (length = FIRST_PART; length < 2 * FIRST_PART && !(bytes[length - 1] == '\n' && bytes[length] == '\n');) length++;
-        while (length > FIRST_PART && length == 2 * FIRST_PART && (bytes[length] & 0xc0) == 0x80) length--;
+        if (length == 2 * FIRST_PART) while ((bytes[length] & 0xc0) == 0x80) length--;
     }
     set_text(data.bytes, length);
     return true;
@@ -195,6 +195,7 @@ static bool take_orders(void) {
     version = changed_at();
     partial = false;
     if (!load_text(false)) show_note("This file cannot be read.");
+    mdcore_forget_images(shown.core);
     at = target = 0;
     change_page(^{ lay_out(); });
     return true;
@@ -205,26 +206,26 @@ static void follow_file(void) {
     watch();
     struct timespec latest = changed_at();
     if (latest.tv_sec == 0 || (latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec)) return;
-    version = latest;
     stop_painter();
     if (!load_text(true)) return;
+    version = latest;
     forget_files();
+    if (!large()) mdcore_forget_images(shown.core);
     change_page(^{ lay_out(); });
 }
 
-static bool escape;
+static double escape_ends;
 
 static bool take_keys(void) {
     static const struct { const char *keys; double lines, pages; } moves[] = {
         {"\x1b[A", -3, 0}, {"\x1b[B", 3, 0}, {"k", -3, 0}, {"j", 3, 0}, {"\x1b[5~", 0, -1}, {"\x1b[6~", 0, 1},
         {"b", 0, -1}, {"u", 0, -1}, {" ", 0, 1}, {"d", 0, 1}, {"\x1b[H", 0, -1e9}, {"g", 0, -1e9}, {"\x1b[F", 0, 1e9}, {"G", 0, 1e9}};
     static char unfinished[64];
-    if (escape) {
-        escape = false;
-        if (poll(&(struct pollfd){input_fd(), POLLIN, 0}, 1, 0) <= 0) {
-            unfinished[0] = 0;
-            return true;
-        }
+    bool late = escape_ends > 0 && poll(&(struct pollfd){input_fd(), POLLIN, 0}, 1, 0) <= 0;
+    escape_ends = 0;
+    if (late) {
+        unfinished[0] = 0;
+        return true;
     }
     static char input[65536];
     size_t kept = strlcpy(input, unfinished, sizeof input);
@@ -233,8 +234,14 @@ static bool take_keys(void) {
     if (n < 0) return false;
     input[kept + (size_t)n] = 0;
     for (char *c = input; *c;) {
+        if (c[0] == '\x1b' && c[1] == ']') {
+            char *end = strpbrk(c + 2, "\x07\x1b");
+            if (!end || (*end == '\x1b' && !end[1])) { strlcpy(unfinished, c, sizeof unfinished); break; }
+            c = end + (*end == '\x1b' ? 2 : 1);
+            continue;
+        }
         size_t sequence = *c == '\x1b' ? strcspn(c + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~") + 1 : 0;
-        if (sequence && !c[sequence]) { strlcpy(unfinished, c, sizeof unfinished); escape = !c[1]; break; }
+        if (sequence && !c[sequence]) { strlcpy(unfinished, c, sizeof unfinished); escape_ends = c[1] ? 0 : now_ms() + 50; break; }
         int button, x, y, length = 0;
         char kind;
         if (sscanf(c, "\x1b[<%d;%d;%d%c%n", &button, &x, &y, &kind, &length) == 4) {
@@ -292,10 +299,11 @@ static void run(void) {
                 flush_out();
             }
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
-            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : escape ? 50 : downloading() ? 100 : -1;
+            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : downloading() ? 100 : -1;
+            if (escape_ends > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, escape_ends - now_ms()));
             if (resized || stopping) continue;
             if (poll(ready, 3, (int)rest) <= 0) {
-                if (escape && !take_keys()) return;
+                if (escape_ends > 0 && now_ms() >= escape_ends && !take_keys()) return;
                 if (moving || dirty) usleep((useconds_t)(fmax(0, tick - now_ms()) * 1000));
                 continue;
             }

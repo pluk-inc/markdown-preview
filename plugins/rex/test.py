@@ -127,9 +127,12 @@ def main():
         page = rex.open_page()
         page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=1280,", seen), "a picture as wide as the pane")
         page.status(rb" full\.md\x1b[^H]*H0%")
-        page.type(b"\x1b")
-        page.type(b"[<65;5;5M" + b"\x1b[<65;5;5M" * 20 + b"\x1b[")
-        page.type(b"B")
+        for first, second, place in ((b"\x1b", b"[<65;5;5M", b"32"), (b"\x1b[", b"B", b"128"), (b"\x1b]11;rgb:ff", b"ff/ffff/ffff\x1b\\j", b"224")):
+            page.type(first)
+            time.sleep(0.01)
+            page.type(second)
+            page.status(rb",p=1,x=0,y=" + place + rb",w=1280")
+        page.type(b"\x1b[<65;5;5M" * 20)
         page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]*%")
         for _ in range(40):
             page.type(b"\x1b[<65;5;5M" * 100)
