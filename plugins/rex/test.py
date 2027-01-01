@@ -134,6 +134,12 @@ def main():
         for _ in range(40):
             page.type(b"\x1b[<65;5;5M" * 100)
         page.status(rb" full\.md\x1b[^H]*H100%")
+        page.type(b"\x1b")
+        time.sleep(0.2)
+        page.type(b"g")
+        page.status(rb" full\.md\x1b[^H]*H0%")
+        page.type(b"G")
+        page.status(rb" full\.md\x1b[^H]*H100%")
         page.type(b"\x1b[<64;5;5M" * 40)
         page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]%")
         page.frame(2, struct.pack(">4I", 60, 20, 16, 32))
