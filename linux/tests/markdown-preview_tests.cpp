@@ -1149,9 +1149,11 @@ private slots:
             QSettings(dir.filePath("other.conf"), QSettings::IniFormat).setValue("version", "0.0.1");
             failing.start();
             QTRY_COMPARE(failing.state(), "updated");
+            QSignalSpy steps(&failing, &Updater::stateChanged);
             failing.check(false);
-            QTRY_COMPARE(server.asked.value("/none"), 1);
-            QTest::qWait(50);
+            QTRY_COMPARE(steps.size(), 2);
+            QCOMPARE(server.asked.value("/none"), 1);
+            QCOMPARE(failing.state(), "updated");
             QCOMPARE(failing.detail(), "");
             server.requests.clear();
         }
