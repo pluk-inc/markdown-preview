@@ -8,6 +8,7 @@
 
 import Foundation
 import JavaScriptCore
+import Synchronization
 
 /// Runs the bundled highlight.js grammar set in a JavaScriptCore context on
 /// the render thread and returns the highlighted inner HTML of a code block.
@@ -150,26 +151,23 @@ nonisolated enum CodeHighlighter {
         /// Created on first use from the bundled grammar; `nil` when the
         /// bundle is missing. `useGrammar(source:)` replaces it.
         static var shared: Engine? {
-            lock.lock()
-            defer { lock.unlock() }
-            if let engine = storage { return engine }
-            let bundled = MarkdownHTML.bundledVendorResource(
-                "highlight.min", ext: "js", subdir: "Vendor/Highlight"
-            )
-            let engine = bundled.flatMap(Engine.init(source:))
-            storage = .some(engine)
-            return engine
+            storage.withLock { storage in
+                if let engine = storage { return engine }
+                let bundled = MarkdownHTML.bundledVendorResource(
+                    "highlight.min", ext: "js", subdir: "Vendor/Highlight"
+                )
+                let engine = bundled.flatMap(Engine.init(source:))
+                storage = .some(engine)
+                return engine
+            }
         }
 
         static func install(source: String) {
-            lock.lock()
-            defer { lock.unlock() }
-            storage = .some(Engine(source: source))
+            storage.withLock { $0 = .some(Engine(source: source)) }
         }
 
-        private static let lock = NSLock()
         /// `nil` until the first lookup; `.some(nil)` when the bundle was missing.
-        nonisolated(unsafe) private static var storage: Engine??
+        private static let storage = Mutex<Engine??>(nil)
 
         private let context: JSContext
         private let hljs: JSValue

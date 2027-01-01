@@ -83,7 +83,7 @@ enum ReleaseNotes {
 
     // MARK: - What's New
 
-    private static var whatsNewDownload: Task<URL, Error>?
+    private static var whatsNewDownload: Task<URL, any Error>?
 
     /// Starts downloading the releases after `previousVersion` up to the
     /// running one; empty for a reader whose previous version is unknown,
@@ -162,7 +162,7 @@ enum ReleaseNotes {
 
     /// The releases, downloaded once a session: What's New and then every
     /// release ask for the same list.
-    private static var releasesDownload: Task<[ReleaseNotesFormatter.Release], Error>?
+    private static var releasesDownload: Task<[ReleaseNotesFormatter.Release], any Error>?
 
     private static func allReleases() async throws -> [ReleaseNotesFormatter.Release] {
         let download = releasesDownload ?? Task { try await fetchReleases() }

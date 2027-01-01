@@ -108,7 +108,7 @@ extension DocumentWindowController {
         }
     }
 
-    private func finishSearchOpen(_ result: Result<String, Error>, url: URL,
+    private func finishSearchOpen(_ result: Result<String, any Error>, url: URL,
                                   originalURL: URL?, requestID: UUID, preserveEditMode: Bool) {
         // windowWillClose invalidates the request. A background tab may be
         // hidden after opening another tab, but its pending read is still valid.

@@ -747,7 +747,7 @@ extension EditorWKWebView: NSServicesMenuRequestor {
         if documentWindowController?.insertImage(from: pboard) == true {
             return true
         }
-        let selector = #selector(NSServicesMenuRequestor.readSelection(from:))
+        let selector = #selector((any NSServicesMenuRequestor).readSelection(from:))
         guard let method = class_getInstanceMethod(WKWebView.self, selector) else { return false }
         typealias ReadSelection = @convention(c) (AnyObject, Selector, NSPasteboard) -> Bool
         let webKitReadSelection = unsafeBitCast(method_getImplementation(method), to: ReadSelection.self)

@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import ImageIO
+import Synchronization
 import UniformTypeIdentifiers
 
 /// Saves an image of a document's first screen after it paints, and shows
@@ -38,11 +39,10 @@ final class DocumentSnapshotCache {
 
     /// A background read and decode, started as soon as the document text is
     /// known.
-    final class Prefetch: @unchecked Sendable {
+    nonisolated final class Prefetch: Sendable {
         let contentHash: String
         fileprivate let done = DispatchSemaphore(value: 0)
-        fileprivate var image: CGImage?
-        fileprivate var metadata: Metadata?
+        fileprivate let decoded = Mutex<(image: CGImage, metadata: Metadata)?>(nil)
 
         fileprivate init(contentHash: String) {
             self.contentHash = contentHash
@@ -70,8 +70,7 @@ final class DocumentSnapshotCache {
                   let image = CGImageSourceCreateImageAtIndex(source, 0, [
                       kCGImageSourceShouldCacheImmediately: true,
                   ] as CFDictionary) else { return }
-            prefetch.metadata = metadata
-            prefetch.image = image
+            prefetch.decoded.withLock { $0 = (image, metadata) }
         }
         return prefetch
     }
@@ -81,8 +80,8 @@ final class DocumentSnapshotCache {
         guard prefetch.done.wait(timeout: .now() + Self.decodeWait) == .success else { return nil }
         // Leave the semaphore signalled for any later call.
         prefetch.done.signal()
-        guard prefetch.metadata == expected else { return nil }
-        return prefetch.image
+        guard let decoded = prefetch.decoded.withLock({ $0 }), decoded.metadata == expected else { return nil }
+        return decoded.image
     }
 
     func store(_ image: CGImage, fileURL: URL, metadata: Metadata) {

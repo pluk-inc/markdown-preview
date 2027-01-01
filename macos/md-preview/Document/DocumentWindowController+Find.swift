@@ -165,7 +165,7 @@ extension DocumentWindowController {
     }
 
     func handleFindAction(_ sender: Any?) {
-        let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? 1
+        let tag = (sender as? any NSValidatedUserInterfaceItem)?.tag ?? 1
         switch tag {
         case NSTextFinder.Action.nextMatch.rawValue:
             findFromCurrentQuery(backwards: false)

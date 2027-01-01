@@ -118,10 +118,18 @@ extension DocumentWindowController {
     }
 
     /// Restore shared preferences into this window's independent toolbar.
-    /// Keep a complete item order alongside AppKit's opaque configuration.
-    func restoreToolbarItemOrder(_ toolbar: NSToolbar) {
-        let key = "MainToolbar.expandedItemIdentifiers"
-        if let saved = UserDefaults.standard.stringArray(forKey: key) {
+    /// The "TB" keys are the ones of AppKit's configuration dictionary, which
+    /// older versions saved; only those have the items in it.
+    func restoreToolbarPreferences(_ toolbar: NSToolbar) {
+        let defaults = UserDefaults.standard
+        let display = defaults.dictionary(forKey: "MainToolbar.configuration")
+            ?? defaults.dictionary(forKey: "NSToolbar Configuration MainToolbar")
+        if let mode = (display?["TB Display Mode"] as? UInt).flatMap(NSToolbar.DisplayMode.init(rawValue:)) {
+            toolbar.displayMode = mode
+        }
+        if let isShown = display?["TB Is Shown"] as? Bool { toolbar.isVisible = isShown }
+        if let saved = defaults.stringArray(forKey: "MainToolbar.expandedItemIdentifiers")
+            ?? display?["TB Item Identifiers"] as? [String] {
             toolbar.itemIdentifiers = saved.map { NSToolbarItem.Identifier($0) }
         }
     }
@@ -177,7 +185,10 @@ extension DocumentWindowController {
     /// The canonical item order is saved only on item edits or initialization.
     /// Display changes in another window must not overwrite that shared order.
     private func saveToolbarDisplayPreferences(_ toolbar: NSToolbar) {
-        UserDefaults.standard.set(toolbar.configuration, forKey: "MainToolbar.configuration")
+        UserDefaults.standard.set([
+            "TB Display Mode": toolbar.displayMode.rawValue,
+            "TB Is Shown": toolbar.isVisible
+        ] as [String: Any], forKey: "MainToolbar.configuration")
     }
 
     func toolbar(_ toolbar: NSToolbar,
@@ -635,7 +646,7 @@ private final class ShareToolbarItem: NSSharingServicePickerToolbarItem {
     /// the items at once, while the toolbar is built.
     private(set) var isAttaching = false
 
-    func attach(_ delegate: NSSharingServicePickerToolbarItemDelegate) {
+    func attach(_ delegate: any NSSharingServicePickerToolbarItemDelegate) {
         isAttaching = true
         self.delegate = delegate
         isAttaching = false

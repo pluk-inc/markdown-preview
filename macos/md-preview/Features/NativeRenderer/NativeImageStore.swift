@@ -261,7 +261,7 @@ actor NativeImageStore {
             case drawing(NSImage)
             #endif
             /// A drawing that the core draws itself, with its animation.
-            case vector(NativeVectorDrawing)
+            case vector(any NativeVectorDrawing)
         }
 
         private let form: Form
@@ -590,5 +590,5 @@ nonisolated enum NativeVectorDrawings {
     /// Opens the bytes of an SVG as a drawing of the core; `nil` for a
     /// file that the core does not draw. Set one time, when the app
     /// starts its first native page.
-    nonisolated(unsafe) static var open: (@Sendable (Data) -> NativeVectorDrawing?)?
+    nonisolated(unsafe) static var open: (@Sendable (Data) -> any NativeVectorDrawing?)?
 }

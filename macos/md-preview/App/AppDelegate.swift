@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     /// set (`setSymbolImage`).
     private var pendingMenuItemSymbols: [(item: NSMenuItem, symbol: String, configuration: NSImage.SymbolConfiguration?)] = []
     private var didLoadMenuItemSymbols = false
-    private var menuTrackingObserver: NSObjectProtocol?
+    private var menuTrackingObserver: any NSObjectProtocol?
     /// The shared reading look the first window was rendered with, compared
     /// again when the deferred services create the settings model.
     private var launchLook: SharedLook?

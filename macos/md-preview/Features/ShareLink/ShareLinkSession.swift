@@ -43,7 +43,7 @@ enum ShareLinkSession {
 
     /// One job per file: two windows of the same file must not both create
     /// a share, or the later one would drop the earlier one's owner token.
-    private static var jobs: [String: Task<URL, Error>] = [:]
+    private static var jobs: [String: Task<URL, any Error>] = [:]
 
     /// Creates or refreshes the link for `fileURL` and puts it on the
     /// clipboard, unless the task was cancelled while it uploaded.
@@ -160,7 +160,7 @@ enum ShareLinkSession {
         store.remove(id: record.id)
     }
 
-    static func message(for error: Error) -> String {
+    static func message(for error: any Error) -> String {
         switch error {
         case ShareLinkCrypto.Failure.tooLarge, ShareLinkClient.Failure.tooLarge:
             L("This document is too large to share as a link.")

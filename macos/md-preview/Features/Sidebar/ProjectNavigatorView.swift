@@ -545,14 +545,14 @@ final class ProjectNavigatorView: NSView {
         }
     }
 
-    private static func isPermissionError(_ error: Error) -> Bool {
+    private static func isPermissionError(_ error: any Error) -> Bool {
         let error = error as NSError
         if error.domain == NSCocoaErrorDomain, error.code == CocoaError.fileWriteNoPermission.rawValue { return true }
         if error.domain == NSPOSIXErrorDomain, error.code == Int(EPERM) || error.code == Int(EACCES) { return true }
         return false
     }
 
-    private func showError(_ error: Error) {
+    private func showError(_ error: any Error) {
         guard let window else { return }
         NSAlert(error: error).beginSheetModal(for: window)
     }
@@ -1293,7 +1293,7 @@ private final class FileCellView: SidebarLabelCellView {
 
 private final class DirectoryWatcher {
     private let onChange: () -> Void
-    private var source: DispatchSourceFileSystemObject?
+    private var source: any DispatchSourceFileSystemObject?
     private var fileDescriptor: Int32 = -1
     private var debounce: DispatchWorkItem?
 

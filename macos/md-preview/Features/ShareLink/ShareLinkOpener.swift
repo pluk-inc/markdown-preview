@@ -135,7 +135,7 @@ enum ShareLinkOpener {
         return alert
     }
 
-    private static func presentFailure(_ error: Error) {
+    private static func presentFailure(_ error: any Error) {
         let alert = NSAlert()
         alert.messageText = L("The shared document can’t be opened.")
         alert.informativeText = switch error {

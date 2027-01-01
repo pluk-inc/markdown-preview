@@ -863,7 +863,7 @@ private final class KeyEquivalentView: NSView {
 private final class FileSearchPanelPresentation: NSObject, NSWindowDelegate {
     private var panel: FileSearchPanel?
     private weak var presentedController: FileSearchPanelController?
-    private var parentCloseObserver: NSObjectProtocol?
+    private var parentCloseObserver: any NSObjectProtocol?
 
     func present(_ viewController: FileSearchPanelController, relativeTo parent: NSWindow?) {
         let content = viewController.view

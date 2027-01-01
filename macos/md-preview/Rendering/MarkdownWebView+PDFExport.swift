@@ -73,9 +73,9 @@ struct FileExportSource {
     let sourceURL: URL?
     let assetBaseURL: URL?
     /// Reports nil after the image has been saved.
-    let writePNG: (URL, @escaping (Error?) -> Void) -> Void
+    let writePNG: (URL, @escaping (any Error?) -> Void) -> Void
     /// Reports nil after the book has been saved.
-    let writeEPUB: (URL, @escaping (Error?) -> Void) -> Void
+    let writeEPUB: (URL, @escaping (any Error?) -> Void) -> Void
 
     func writeHTML(to url: URL) throws {
         let html = MarkdownHTML.makeHTML(
@@ -376,7 +376,7 @@ private final class PrintNumberRowView: NSView {
 private final class PrintSizeAccessoryController: NSViewController, NSPrintPanelAccessorizing {
     var preparePaper: ((NSPrintInfo, Int) async throws -> Void)?
     var prepareExport: ((DocumentExportFormat, NSPrintInfo) async throws -> Void)?
-    var presentError: ((Error) -> Void)?
+    var presentError: ((any Error) -> Void)?
     var exportFormatDidChange: ((DocumentExportFormat) -> Void)?
 
     /// Refresh the native preview after the new layout is ready.
@@ -876,7 +876,7 @@ final class ExportPrintPanel: NSPrintPanel {
         }
     }
 
-    private func completeFileExport(error: Error?) {
+    private func completeFileExport(error: any Error?) {
         guard let printSheetWindow else { return }
         guard let error else {
             dismissAfterFileExport()

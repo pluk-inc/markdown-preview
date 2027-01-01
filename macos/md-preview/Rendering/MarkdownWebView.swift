@@ -10,6 +10,7 @@ import WebKit
 /// Presents table operations with a real AppKit context menu. The web views
 /// only identify the clicked cell and apply the selected command; menu
 /// rendering, submenus, keyboard navigation, and accessibility stay native.
+@MainActor
 final class TableContextMenuPresenter: NSObject {
     struct Context {
         let canInsertRowAbove: Bool
@@ -250,7 +251,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     #endif
     private var currentMarkdown: String?
     private weak var webScrollView: NSScrollView?
-    nonisolated(unsafe) private var scrollBoundsObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var scrollBoundsObserver: any NSObjectProtocol?
 
     /// A spare's empty page also loads the math and code renderers, so it
     /// can take most documents without a full page load.
@@ -1883,7 +1884,7 @@ private final class PreviewWKWebView: WKWebView {
 
     override func evaluateJavaScript(
         _ javaScriptString: String,
-        completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
+        completionHandler: (@MainActor @Sendable (Any?, any Error?) -> Void)? = nil
     ) {
         guard !rejectsScripts else {
             // Callers that wait for a result get an answer.
