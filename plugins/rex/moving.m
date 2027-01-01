@@ -36,15 +36,18 @@ static double time_of(const Movie *movie) {
 static bool still(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
 
 static bool make(Movie *movie, int number, double time) {
-    return share_image(image_of(movie, number), movie->width, movie->height, ^(void *pixels) {
+    __block bool drawn = false;
+    bool shared = share_image(image_of(movie, number), movie->width, movie->height, ^(void *pixels) {
         size_t size = (size_t)movie->width * (size_t)movie->height * 4;
         if (!movie->ground) {
             draw_ground(&shown, pixels, movie->width, movie->height, movie->of->place);
             movie->ground = [NSData dataWithBytes:pixels length:size];
         }
         memcpy(pixels, movie->ground.bytes, size);
-        draw_moment(movie->of, time, shown.look.scale, pixels, movie->width, movie->height);
+        drawn = draw_moment(movie->of, time, shown.look.scale, pixels, movie->width, movie->height);
     });
+    if (shared && !drawn) forget_shared(image_of(movie, number));
+    return shared && drawn;
 }
 
 static void request(Movie *movie) {
@@ -170,7 +173,7 @@ void draw_movies(long scroll) {
         @synchronized(movie) { if (movie->ready) show(movie); }
         for (int i = MAX(1, movie->made - 1); i <= movie->made; i++) {
             long left = MAX(0, -x), above = MAX(0, -y), right = MIN(movie->width, view.width - x), below = MIN(movie->height, view.height - y);
-            if (visible && right > left && below > above) place_part(image_of(movie, i), 1, 0, x + left, y + above, right - left, below - above, left, above);
+            if (visible && right > left && below > above) place_part(image_of(movie, i), 1, i - movie->made, x + left, y + above, right - left, below - above, left, above);
             else if (movie->placed > 0) remove_image(image_of(movie, i));
         }
         movie->placed = visible ? movie->made : 0;

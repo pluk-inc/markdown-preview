@@ -636,9 +636,9 @@ void draw_ground(const Layout *page, void *pixels, int width, int height, NSRect
     });
 }
 
-void draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height) {
+bool draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height) {
     CGImageRef image = image_at(moving->picture, time, width, height);
-    if (!image) return;
+    if (!image) return false;
     CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGPathRef edge = CGPathCreateWithRoundedRect(CGRectMake(0, 0, width, height), fmin(moving->radius * scale, width / 2.0), fmin(moving->radius * scale, height / 2.0), NULL);
@@ -648,6 +648,7 @@ void draw_moment(const Moving *moving, double time, double scale, void *pixels, 
     CGPathRelease(edge);
     CGContextRelease(cg);
     CGImageRelease(image);
+    return true;
 }
 
 void draw_match(const Layout *page, void *pixels, int width, int height, double x, double y, double room) {

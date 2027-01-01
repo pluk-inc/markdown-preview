@@ -100,7 +100,7 @@ bool open_web(NSString *address);
 @end
 NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom);
 unsigned long long moment_of(const Moving *moving, double time);
-void draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height);
+bool draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height);
 void draw_ground(const Layout *page, void *pixels, int width, int height, NSRect place);
 
 void touch_movies(void);
