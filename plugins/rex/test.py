@@ -161,7 +161,7 @@ class Page:
         for row in range(2, 8):
             for column in range(2, 32):
                 self.type(f"\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m".encode())
-                time.sleep(0.03)
+                self.rest()
                 if done():
                     return
         raise AssertionError("no click did it")
