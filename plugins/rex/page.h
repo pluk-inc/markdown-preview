@@ -90,6 +90,26 @@ bool place_named(void *core, NSString *fragment, double *y);
 LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString **fragment);
 bool open_web(NSString *address);
 
+@interface Moving : NSObject {
+    @public NSString *address;
+    @public NSRect place;
+    @public double radius, duration;
+    @public bool repeats;
+    @public id picture;
+}
+@end
+NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom);
+unsigned long long moment_of(const Moving *moving, double time);
+void draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height);
+void draw_ground(const Layout *page, void *pixels, int width, int height, NSRect place);
+
+void touch_movies(void);
+double movies_due(void);
+bool movies_ready(void);
+void movies_step(void);
+void draw_movies(long scroll);
+void forget_movies(void);
+
 bool move_sideways(double x, double y, double step);
 bool sideways_step(void);
 void tell_sides(void);

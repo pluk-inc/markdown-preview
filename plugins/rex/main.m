@@ -536,6 +536,7 @@ static bool take_keys(void) {
     unfinished[0] = 0;
     ssize_t n = read_input(input + kept, sizeof input - 1 - kept);
     if (n < 0) return false;
+    touch_movies();
     size_t length = kept + (size_t)n, whole = whole_length(input, length);
     snprintf(unfinished, sizeof unfinished, "%.*s", (int)(length - whole), input + whole);
     input[whole] = 0;
@@ -648,11 +649,14 @@ static void run(void) {
                 left = send_done(1);
                 flush_out();
             }
+            if (!moving && movies_ready()) dirty = true;
+            if (!moving && now_ms() >= movies_due()) movies_step();
             if (look_again && !moving) look_below();
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
             double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : look_again || edge_step() != 0 ? 8 : downloading() ? 100 : -1;
             if (note) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, note_ends - now_ms()) + 1);
             if (copy_ends() > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, copy_ends() - now_ms()) + 1);
+            if (!moving && movies_due() < INFINITY) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, movies_due() - now_ms()));
             if (escape_ends > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, escape_ends - now_ms()));
             if (resized || stopping) continue;
             if (poll(ready, 3, (int)rest) <= 0) {
