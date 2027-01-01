@@ -67,6 +67,10 @@ A click on the title of an alert that folds opens or closes it. A click on the
 number of a footnote goes to its text, a click on the number there goes back,
 and the pointer over the number shows the text in the last line.
 
+A click on the box of a task checks or opens it in the file, as in Read mode of
+the Mac app. It writes only the one character between the brackets, and nothing
+when the file changed since the page read it.
+
 A click on a link opens a web address in the browser of the computer that
 shows the pane, another Markdown file in the same pane, and a `#part` at its
 heading. Other links only show their address: a document cannot start a

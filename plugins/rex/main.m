@@ -393,6 +393,25 @@ static void follow_note(long number, bool back) {
     glide(place);
 }
 
+static bool same_version(void) {
+    struct timespec latest = changed_at();
+    return latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec;
+}
+
+static void turn_task(long line) {
+    bool checked;
+    size_t place;
+    if (!same_version() || !task_at_line(source, line, &checked, &place)) {
+        say(@"The file changed. Click again.", @"");
+        return;
+    }
+    int file = open(path.fileSystemRepresentation, O_WRONLY | O_CLOEXEC);
+    bool written = file >= 0 && pwrite(file, checked ? " " : "x", 1, (off_t)place) == 1;
+    if (file >= 0) close(file);
+    if (written) atomic_store(&touched, true);
+    else say(@"Cannot write ", path.lastPathComponent);
+}
+
 static void go_to(NSString *fragment) {
     sought = fragment;
     sought_at = -1;
@@ -528,6 +547,7 @@ static void release(void) {
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
         if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
         if (pressed.kind == HIT_NOTE || pressed.kind == HIT_NOTE_TEXT) follow_note(pressed.block, pressed.kind == HIT_NOTE_TEXT);
+        if (pressed.kind == HIT_TASK) turn_task(pressed.block);
         if (pressed.kind == HIT_FOLD) {
             double x = mouse_x, y = mouse_y + at;
             page_point(&shown, view.width, &x, &y);
@@ -571,7 +591,7 @@ static void follow_file(void) {
     if (!atomic_exchange(&touched, false)) return;
     watch();
     struct timespec latest = changed_at();
-    if (latest.tv_sec == 0 || (latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec)) return;
+    if (latest.tv_sec == 0 || same_version()) return;
     stop_painter();
     if (!load_text(true)) return;
     version = latest;
