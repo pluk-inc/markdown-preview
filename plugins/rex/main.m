@@ -62,8 +62,8 @@ static bool load_text(bool keep) {
     partial = large();
     if (partial) {
         const char *bytes = data.bytes;
-        length = FIRST_PART;
-        while (length < data.length && !(bytes[length - 1] == '\n' && bytes[length] == '\n')) length++;
+        for (length = FIRST_PART; length < 2 * FIRST_PART && !(bytes[length - 1] == '\n' && bytes[length] == '\n');) length++;
+        while (length > FIRST_PART && length == 2 * FIRST_PART && (bytes[length] & 0xc0) == 0x80) length--;
     }
     set_text(data.bytes, length);
     return true;
@@ -165,20 +165,30 @@ static void take_layouts(void) {
 }
 
 static void take_pictures(void) {
-    NSArray<NSString *> *addresses = take_arrived(large());
+    NSArray<NSString *> *addresses = take_arrived(large() ? INFINITY : 150);
     if (addresses.count == 0) return;
     if (working()) [late addObjectsFromArray:addresses];
     change_page(^{ give_arrived(&shown, addresses); });
 }
 
+static const char *last_end(const char *bytes, NSUInteger length) {
+    while (length > 0 && bytes[length - 1] != 0) length--;
+    return length > 0 ? bytes + length - 1 : NULL;
+}
+
 static bool take_orders(void) {
-    char name[PATH_MAX + 1] = {0};
-    ssize_t length = read(STDIN_FILENO, name, PATH_MAX);
+    static NSMutableData *orders;
+    if (!orders) orders = [NSMutableData data];
+    char part[PATH_MAX];
+    ssize_t length = read(STDIN_FILENO, part, sizeof part);
     if (length <= 0) return false;
-    while (length > 0 && name[length - 1] == 0) length--;
-    const char *last = name + length;
-    while (last > name && last[-1] != 0) last--;
+    [orders appendBytes:part length:(NSUInteger)length];
+    const char *start = orders.bytes, *end = last_end(start, orders.length);
+    if (!end) return true;
+    const char *last = end;
+    while (last > start && last[-1] != 0) last--;
     path = @(last);
+    [orders replaceBytesInRange:NSMakeRange(0, (NSUInteger)(end - start) + 1) withBytes:NULL length:0];
     stop_painter();
     use_folder(path.stringByDeletingLastPathComponent);
     watch();
@@ -216,7 +226,7 @@ static bool take_keys(void) {
             return true;
         }
     }
-    char input[4096];
+    static char input[65536];
     size_t kept = strlcpy(input, unfinished, sizeof input);
     unfinished[0] = 0;
     ssize_t n = read_input(input + kept, sizeof input - 1 - kept);
@@ -335,7 +345,7 @@ static bool write_png(NSString *file, int width, int height, long y) {
     view.width = width;
     lay_out_all();
     for (double limit = now_ms() + 20000; downloading() && now_ms() < limit;) usleep(20000);
-    give_arrived(&shown, take_arrived(true));
+    give_arrived(&shown, take_arrived(0));
     height = (int)MAX(1, MIN(height, shown.px - y));
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height
         bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:width * 4 bitsPerPixel:32];

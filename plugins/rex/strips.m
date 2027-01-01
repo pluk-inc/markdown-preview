@@ -28,7 +28,7 @@ void start_strips(void) {
 long clamp_scroll(double value) { return (long)lround(fmax(0, fmin((double)MAX(0, shown.px - view.height), value))); }
 
 static int height_of(long strip) { return (int)MIN((long)STRIP, shown.px - strip * STRIP); }
-static uint32_t image_id(long strip, uint32_t of_age) { return (of_age % 200 + 1) * 65536 + (uint32_t)(strip % 65536) + 1; }
+static uint32_t image_id(long strip, uint32_t of_age) { return ((of_age % 200 + 1) << 24) + (uint32_t)strip + 1; }
 static void memory_name(char name[32], long strip) { snprintf(name, 32, "/mdrex-%d-%x", getpid(), image_id(strip, age)); }
 
 static bool draw_to_memory(long strip) {

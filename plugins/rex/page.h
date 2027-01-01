@@ -38,7 +38,7 @@ void draw_strip(const Layout *page, void *pixels, int width, int height, long y)
 void use_folder(NSString *folder);
 void forget_files(void);
 void forget_drawn(void);
-NSArray<NSString *> *take_arrived(bool all);
+NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses);
 

@@ -61,7 +61,8 @@ Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
   of memory for the logo of this repository.
 
 `--png FILE` draws to a picture, and `--bench FILE` writes the times of a
-scroll of 600 frames. `test.py build/markdown-rex` plays the part of Rex and
+scroll of 600 frames. `python3 plugins/rex/test.py
+plugins/rex/build/markdown-rex` plays the part of Rex and
 tests the protocol, a scroll, a new size, and a change of the file.
 
 ## What does not work yet

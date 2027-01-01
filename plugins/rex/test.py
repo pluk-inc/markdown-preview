@@ -161,7 +161,7 @@ def main():
 
         long = os.path.join(folder, "long.md")
         with open(long, "w") as file:
-            file.write("a paragraph of a long file\n\n" * 60000)
+            file.write("a line of a long paragraph\n" * 60000)
         rex.show(long)
         page.status(rb" long\.md  loading")
         rex.show(copy)

@@ -29,7 +29,9 @@ static NSMutableArray<NSString *> *arrived;
 static NSCache<NSString *, NSImage *> *drawn;
 static NSString *folder;
 static NSURLSession *session;
-static int pending;
+static NSMutableArray<NSURLSessionTask *> *waiting;
+static int pending, loading;
+static const int AT_ONCE = 6;
 static double first_arrived;
 
 static CGColorSpaceRef srgb(void) { return NSColorSpace.sRGBColorSpace.CGColorSpace; }
@@ -99,6 +101,14 @@ static bool remote(NSString *address) {
     return [low hasPrefix:@"https://"] || [low hasPrefix:@"http://"];
 }
 
+static void load_next(void) {
+    while (loading < AT_ONCE && waiting.count > 0) {
+        loading++;
+        [waiting.firstObject resume];
+        [waiting removeObjectAtIndex:0];
+    }
+}
+
 @implementation Downloads {
     NSMutableDictionary<NSNumber *, NSMutableData *> *parts;
 }
@@ -124,7 +134,10 @@ static bool remote(NSString *address) {
     NSString *address = task.taskDescription;
     PagePicture *picture = !error && data ? open_picture(data, nil, [task.response.MIMEType containsString:@"svg"]) : nil;
     @synchronized(pictures) {
+        if (from != session) return;
         pending--;
+        loading--;
+        load_next();
         if (picture) {
             pictures[address] = picture;
             if (arrived.count == 0) first_arrived = now_ms();
@@ -143,11 +156,13 @@ static void download(NSString *address) {
         settings.timeoutIntervalForRequest = 15;
         settings.timeoutIntervalForResource = 60;
         session = [NSURLSession sessionWithConfiguration:settings delegate:[Downloads new] delegateQueue:nil];
+        waiting = [NSMutableArray array];
     }
     pending++;
     NSURLSessionDataTask *task = [session dataTaskWithURL:url];
     task.taskDescription = address;
-    [task resume];
+    [waiting addObject:task];
+    load_next();
 }
 
 static PagePicture *picture_of(NSString *address) {
@@ -177,6 +192,9 @@ void use_folder(NSString *name) {
     }
     @synchronized(pictures) {
         folder = name;
+        [session invalidateAndCancel];
+        session = nil;
+        pending = loading = 0;
         [pictures removeAllObjects];
         [arrived removeAllObjects];
     }
@@ -198,9 +216,9 @@ bool downloading(void) {
     @synchronized(pictures) { return pending > 0; }
 }
 
-NSArray<NSString *> *take_arrived(bool all) {
+NSArray<NSString *> *take_arrived(double patience) {
     @synchronized(pictures) {
-        if (arrived.count == 0 || (pending > 0 && (all || now_ms() - first_arrived < 150))) return @[];
+        if (arrived.count == 0 || (pending > 0 && now_ms() - first_arrived < patience)) return @[];
         NSArray *list = [arrived copy];
         [arrived removeAllObjects];
         return list;
