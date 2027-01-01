@@ -1145,6 +1145,14 @@ private slots:
             QTest::qWait(50);
             QVERIFY(QFileInfo::exists(folder + "/.update/part"));
             server.answers["/releases?per_page=3"] = before;
+            Updater failing(folder, dir.filePath("other.conf"), QUrl(QString::fromUtf8(server.at("/none"))));
+            QSettings(dir.filePath("other.conf"), QSettings::IniFormat).setValue("version", "0.0.1");
+            failing.start();
+            QTRY_COMPARE(failing.state(), "updated");
+            failing.check(false);
+            QTRY_COMPARE(server.asked.value("/none"), 1);
+            QTest::qWait(50);
+            QCOMPARE(failing.detail(), "");
             server.requests.clear();
         }
         QVERIFY(QDir(folder + "/.update").removeRecursively());

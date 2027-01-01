@@ -244,11 +244,12 @@ void Updater::close() {
 }
 
 QString Updater::detail() const {
-    if (m_state == "refused")
+    const QString shown = state();
+    if (shown == "refused")
         return tr("The new version does not work on this system.");
-    if (m_state == "failed")
+    if (shown == "failed")
         return tr("Try again later.");
-    const QVersionNumber version = m_offer ? m_offer->version : m_state == "ready" ? ready() : QVersionNumber();
+    const QVersionNumber version = m_offer ? m_offer->version : shown == "ready" ? ready() : QVersionNumber();
     return version.isNull() ? QString() : tr("Version %1").arg(version.toString());
 }
 
