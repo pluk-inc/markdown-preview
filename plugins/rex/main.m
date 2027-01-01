@@ -513,6 +513,12 @@ static size_t whole_length(const char *text, size_t length) {
     return length - start + 1 < needed ? start - 1 : length;
 }
 
+static void escape(void) {
+    if (find_open()) close_find();
+    else end_selection();
+    dirty = true;
+}
+
 static bool take_keys(void) {
     static const struct { const char *keys; double lines, pages; } moves[] = {
         {"\x1b[A", -3, 0}, {"\x1b[B", 3, 0}, {"k", -3, 0}, {"j", 3, 0}, {"\x1b[5~", 0, -1}, {"\x1b[6~", 0, 1},
@@ -522,9 +528,7 @@ static bool take_keys(void) {
     escape_ends = 0;
     if (late) {
         unfinished[0] = 0;
-        if (find_open()) close_find();
-        else end_selection();
-        dirty = true;
+        escape();
         return true;
     }
     static char input[65536];
@@ -544,7 +548,7 @@ static bool take_keys(void) {
             continue;
         }
         if (c[0] == '\x1b' && c[1] == '\x1b') {
-            end_selection();
+            escape();
             c++;
             continue;
         }
