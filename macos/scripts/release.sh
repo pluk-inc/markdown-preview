@@ -154,7 +154,6 @@ INFO="$(mktemp -d)"
 NOTES="$(cat "$INFO/notes.md")"
 TITLE="$(cat "$INFO/title")"
 
-# ── Rex plugin ─────────────────────────────────────────────────────────────
 if ! $SKIP_GH; then
     echo "▸ Rex plugin"
     PLUGIN="$(mktemp -d)"

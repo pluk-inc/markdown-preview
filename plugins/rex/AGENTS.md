@@ -4,9 +4,9 @@ The plugin is a host of `markdown-core`. Build it with `plugins/rex/build.sh`
 and test it with
 `python3 plugins/rex/test.py plugins/rex/build/markdown-rex`, which plays the
 part of Rex. To try a build in Rex, give it to the plugin in `init.lua`
-(`command`), then run
-`rex api call server.plugin_restart '{"name":"markdown"}'`: Rex counts a killed
-plugin as a crash. The plugin is in English only.
+(`command`) and run `rex config reload`. After each new build at the same path,
+run `rex api call server.plugin_restart '{"name":"markdown"}'`: Rex counts a
+killed plugin as a crash. The plugin is in English only.
 
 ## How it works
 

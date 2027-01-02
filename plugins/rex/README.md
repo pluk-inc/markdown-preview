@@ -1,7 +1,7 @@
 # Markdown Preview for Rex
 
 A [Rex](https://www.superlogical.com/rex) plugin that shows a Markdown file in a
-pane, as the [Markdown Preview](../../README.md) app draws it: tables, code with
+pane, as the [Markdown Preview](https://github.com/pluk-inc/markdown-preview) app draws it: tables, code with
 colors, math, Mermaid diagrams, alerts, footnotes, and pictures. It takes the
 colors of your terminal and follows the file when it changes.
 
@@ -33,8 +33,9 @@ To update the plugin, do step 1 again and run
 
 ## Open a file
 
-Choose **Open Markdown File** in the command palette and write a path. A path
-with no `/` at its start is from the folder of the pane you are in.
+Choose **Open Markdown File** in the command palette and write a path. In a
+terminal pane the path can start at the folder of that pane; elsewhere, write the
+full path or start it with `~/`.
 
 From a shell, with a full path:
 
@@ -95,4 +96,4 @@ require("plugins.markdown-preview").setup{
 
 Only to change the plugin. With Xcode and Odin (`brew install odin`), run
 `plugins/rex/build.sh`, and give the program to `setup` as `command`. How it
-works is in [`AGENTS.md`](AGENTS.md).
+works is in [`AGENTS.md`](https://github.com/pluk-inc/markdown-preview/blob/main/plugins/rex/AGENTS.md).
