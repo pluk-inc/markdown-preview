@@ -20,8 +20,9 @@ static NSMutableArray<NSValue *> *laid;
 static NSMutableArray<NSString *> *late;
 static dispatch_source_t watches[2];
 static NSString *below, *pressed, *note;
-static int mouse_x, mouse_y;
-static bool look_again;
+static double mouse_x = -1, mouse_y, pressed_x, pressed_y, pressed_at;
+static int clicks;
+static bool dragging, look_again;
 static NSString *sought;
 static double sought_at = -1, note_ends;
 static NSMutableArray<NSArray *> *history;
@@ -85,9 +86,15 @@ static void show_message(const char *message) {
 
 static void adopt(Layout made) {
     void *old = shown.core;
+    long from, to;
+    if (old != made.core) {
+        dragging = false;
+        if (made.text == shown.text && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
+    }
     shown = made;
     forget_drawn();
     forget_links();
+    forget_marks();
     if (old != made.core) dispatch_async(worker, ^{ mdcore_destroy(old); });
 }
 
@@ -167,13 +174,16 @@ static void miss(NSString *fragment) {
     tried = false;
 }
 
+static void forget_place(void) {
+    sought = nil;
+    sought_at = -1;
+}
+
 static void take_place(void) {
     if (!sought && sought_at < 0) return;
     if (find_place(&target)) at = target;
     else if (!working()) miss(sought);
-    if (working()) return;
-    sought = nil;
-    sought_at = -1;
+    if (!working()) forget_place();
 }
 
 static void change_page(void (^change)(void)) {
@@ -209,6 +219,14 @@ static void take_pictures(void) {
     change_page(^{ give_arrived(&shown, addresses); });
 }
 
+static void end_selection(void) {
+    dragging = false;
+    note = nil;
+    mdcore_select_none(shown.core);
+    forget_marks();
+    dirty = true;
+}
+
 static void show_file(NSString *file, NSString *fragment, double place) {
     const char *state = getenv("MARKDOWN_REX_STATE");
     path = file;
@@ -216,8 +234,10 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     sought = fragment.length > 0 ? fragment : nil;
     sought_at = place;
     if (below) emit(@"\x1b]22;\x1b\\");
-    below = pressed = note = nil;
+    below = nil;
     look_again = true;
+    pressed_at = 0;
+    end_selection();
     stop_painter();
     use_folder(path.stringByDeletingLastPathComponent);
     watch();
@@ -272,8 +292,7 @@ static void go_back(void) {
     [history removeLastObject];
     if (![last[0] isEqual:path]) show_file(last[0], nil, [last[1] doubleValue]);
     else {
-        sought = nil;
-        sought_at = -1;
+        forget_place();
         at = target = clamp_scroll([last[1] doubleValue]);
     }
 }
@@ -293,8 +312,7 @@ static void follow(NSString *link) {
 
 static void look_below(void) {
     look_again = false;
-    double x = (mouse_x - 0.5) * view.cell_w, y = (mouse_y - 0.5) * view.cell_h;
-    NSString *link = mouse_x > 0 && y < view.height ? link_at(&shown, view.width, x, y + at) : nil;
+    NSString *link = mouse_x >= 0 && mouse_y < view.height && !dragging ? link_at(&shown, view.width, mouse_x, mouse_y + at) : nil;
     if (link == below || [link isEqual:below]) return;
     below = link;
     note = nil;
@@ -302,18 +320,69 @@ static void look_below(void) {
     dirty = true;
 }
 
-static void mouse(int button, int x, int y, bool down) {
-    bool moved = x != mouse_x || y != mouse_y;
-    mouse_x = x;
-    mouse_y = y;
-    if (button == 64 || button == 65) { target += button == 64 ? -view.cell_h : view.cell_h; sought = nil; sought_at = -1; return; }
-    look_again |= moved;
-    if (button == 0) look_below();
-    if (button != 0) return;
-    if (down) { pressed = below; return; }
-    NSString *link = pressed && [pressed isEqual:below] ? pressed : nil;
-    pressed = nil;
-    if (link) follow(link);
+static double touched_x, touched_y, pointer_y;
+
+static void touch_text(int phase) {
+    double x = mouse_x, y = mouse_y + at;
+    touched_x = mouse_x;
+    touched_y = mouse_y + at;
+    pointer_y = mouse_y;
+    page_point(&shown, view.width, &x, &y);
+    mdcore_mouse(shown.core, x, y, phase);
+    forget_marks();
+    dirty = true;
+}
+
+static void press(void) {
+    bool again = now_ms() - pressed_at < 400 && fabs(mouse_x - pressed_x) < view.cell_w && fabs(mouse_y - pressed_y) < view.cell_h / 2.0;
+    clicks = again ? clicks % 3 + 1 : 1;
+    pressed_at = now_ms();
+    pressed_x = mouse_x;
+    pressed_y = mouse_y;
+    look_below();
+    pressed = below;
+    dragging = true;
+    touch_text(0);
+    if (clicks > 1) touch_text(clicks);
+}
+
+static bool copy_text(void) {
+    NSString *answer = copy_selection();
+    if (answer) say(answer, @"");
+    return answer != nil;
+}
+
+static void release(void) {
+    bool scrolled = mouse_y + at != touched_y && mdcore_has_selection(shown.core);
+    if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
+    dragging = false;
+    look_below();
+    if (copy_text()) {
+        if (clicks == 1) pressed_at = 0;
+    } else if ([pressed isEqual:below]) {
+        follow(pressed);
+    }
+}
+
+static void mouse(int button, int column, int row, bool down) {
+    const int modifiers = 4 | 8 | 16;
+    button &= ~modifiers;
+    if (column < 1 && row < 1) return;
+    mouse_x = mouse_in_pixels() ? column : (column - 0.5) * view.cell_w;
+    mouse_y = mouse_in_pixels() ? row : (row - 0.5) * view.cell_h;
+    if (button == 64 || button == 65) {
+        target += button == 64 ? -view.cell_h : view.cell_h;
+        forget_place();
+    } else if (button == 32 && dragging) touch_text(1);
+    else if (button == 35) look_again = true;
+    else if (button == 0 && down && mouse_y < view.height) press();
+    else if (button == 0 && !down && dragging) release();
+}
+
+static double edge_step(void) {
+    if (!dragging || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
+    double step = mouse_y < view.cell_h ? -view.cell_h / 2.0 : mouse_y >= view.height - view.cell_h ? view.cell_h / 2.0 : 0;
+    return clamp_scroll(at + step) - at;
 }
 
 static void follow_file(void) {
@@ -340,6 +409,7 @@ static bool take_keys(void) {
     escape_ends = 0;
     if (late) {
         unfinished[0] = 0;
+        end_selection();
         return true;
     }
     static char input[65536];
@@ -355,6 +425,11 @@ static bool take_keys(void) {
             c = end + (*end == '\x1b' ? 2 : 1);
             continue;
         }
+        if (c[0] == '\x1b' && c[1] == '\x1b') {
+            end_selection();
+            c++;
+            continue;
+        }
         size_t sequence = *c == '\x1b' ? strcspn(c + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz~") + 1 : 0;
         if (sequence && !c[sequence]) { strlcpy(unfinished, c, sizeof unfinished); escape_ends = c[1] ? 0 : now_ms() + 50; break; }
         int button, x, y, length = 0;
@@ -366,8 +441,8 @@ static bool take_keys(void) {
             continue;
         }
         size_t used = 0;
-        note = sought = nil;
-        sought_at = -1;
+        note = nil;
+        forget_place();
         dirty = true;
         for (size_t i = 0; i < sizeof moves / sizeof *moves && !used; i++) {
             if (strncmp(c, moves[i].keys, strlen(moves[i].keys)) != 0) continue;
@@ -378,6 +453,7 @@ static bool take_keys(void) {
             if (sequence) { c += sequence + 1; continue; }
             if (!in_block() && (*c == 'q' || *c == 3)) return false;
             if (*c == 0x7f) go_back();
+            if (*c == 'y' || *c == 'c') copy_text();
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
             if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }
             used = 1;
@@ -395,6 +471,7 @@ static void run(void) {
             if (resized) {
                 resized = 0;
                 drop_strips();
+                forget_layer();
                 if (!measure(&view)) return;
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
@@ -406,6 +483,11 @@ static void run(void) {
             if (note && now_ms() >= note_ends) {
                 note = nil;
                 dirty = true;
+            }
+            double step = now_ms() >= tick ? edge_step() : 0;
+            if (step != 0) {
+                at = target = at + step;
+                touch_text(1);
             }
             bool moving = at != target;
             long left = 0;
@@ -425,7 +507,7 @@ static void run(void) {
             }
             if (look_again && at == target) look_below();
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
-            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : downloading() ? 100 : -1;
+            double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : edge_step() != 0 ? 8 : downloading() ? 100 : -1;
             if (note) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, note_ends - now_ms()) + 1);
             if (escape_ends > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, escape_ends - now_ms()));
             if (resized || stopping) continue;

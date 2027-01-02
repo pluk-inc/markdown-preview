@@ -36,7 +36,12 @@ was tried.
 Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
 `g` and `G` go to the start and the end; `+`, `-`, and `0` set the text size;
 Backspace goes
-back after a link; `q` quits in a terminal.
+back after a link; `y` copies the selection again and Escape ends it; `q`
+quits in a terminal.
+
+A drag selects text, a double click a word, and a triple click a paragraph.
+The text goes to the clipboard of the computer that shows the pane when the
+button goes up (`OSC 52`), as the app copies it in Read mode.
 
 A click on a link opens a web address in the browser of the computer that
 shows the pane, another Markdown file in the same pane, and a `#part` at its
@@ -58,6 +63,8 @@ program.
 - `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
   Each strip goes to the terminal one time, as a Kitty image in shared
   memory; a scroll only moves the strips.
+- `select.m`: the selection is a transparent image over the page, so a drag
+  draws no strip again.
 - Rex misses a few frames when it shows a strip for the first time. So strips
   are sent ahead while the page rests, each with one hidden pixel on the
   screen.
@@ -75,7 +82,9 @@ tests the protocol, a scroll, a new size, and a change of the file.
 
 ## What does not work yet
 
-- Text selection, copy, and Find.
+- Find.
+- A selection in a wide table that paper makes smaller can be at another place,
+  and selected rows of front matter show no highlight and are not copied.
 - The place on the page after a restart of Rex.
 - Remote hosts were not tried (the pictures use shared memory).
 - The bottom line of a code block or a diagram that ends the document is cut

@@ -93,14 +93,15 @@ class Page:
 
     def take_pictures(self, part):
         self.commands += part
-        sent = re.compile(rb"\x1b_Ga=t,[^;]*s=(\d+),v=(\d+),S=(\d+),[^;]*;([^\x1b]*)\x1b\\")
+        sent = re.compile(rb"\x1b_Ga=t,[^;]*s=(\d+),v=(\d+),S=(\d+),i=(\d+);([^\x1b]*)\x1b\\")
         for found in sent.finditer(self.commands):
-            width, height, size = (int(number) for number in found.groups()[:3])
-            name = base64.b64decode(found[4]).decode()
+            width, height, size, image = (int(number) for number in found.groups()[:4])
+            name = base64.b64decode(found[5]).decode()
             memory = _posixshmem.shm_open(name, os.O_RDONLY, 0)
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
-                assert size == width * height * 4 and pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
+                assert size == width * height * 4, "the picture has another size"
+                assert 0 < pixels[3] < 255 if image == 16 else pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
             os.close(memory)
             self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
             return self.take_pictures(b"")
@@ -118,6 +119,8 @@ class Page:
 
     def status(self, pattern):
         self.until(lambda seen: re.search(pattern, seen), pattern)
+        for text in re.findall(rb"\x1b\]52;c;([^\x1b]+)\x1b", self.seen):
+            self.copied = base64.b64decode(text).decode()
         self.seen = b""
 
 
@@ -213,6 +216,21 @@ def main():
             time.sleep(0.02)
         with open(rex.opened) as file:
             assert file.read() == f"{BLOCK} open https://example.com/a?b=c\n"
+
+        rex.show(write(folder, "text.md", words + "\n"))
+        page.status(rb" text\.md\x1b")
+        for press in (b"\x1b[<0;30;3M\x1b[<0;45;3m", b"\x1b[<0;30;3M\x1b[<32;45;3M\x1b[<0;45;3m", b"y"):
+            page.copied = None
+            page.type(press)
+            page.status(rb"\x1b_Ga=p,[^;]*i=16,p=1,.* Copied")
+            assert page.copied and len(page.copied) > 5 and page.copied in words, page.copied
+        page.type(b"\x1b[<0;30;3M\x1b[<32;45;3M\x1b")
+        page.status(rb"i=16,p=1,.*a=d,d=i,q=2,i=16\x1b(?!.*i=16,p=1).* text\.md\x1b")
+        page.type(b"\x1b[<0;45;3m")
+        page.copied = None
+        page.type(b"\x1b[<0;30;3M\x1b[<0;30;3m\x1b[<35;50;3M\x1b[<0;50;3M\x1b[<0;50;3m\x1b[<0;50;3M\x1b[<0;50;3m")
+        page.status(rb"i=16,p=1,.* Copied")
+        assert page.copied == "word", page.copied
 
         long = write(folder, "long.md", "a line of a long paragraph\n" * 60000)
         rex.show(long)
