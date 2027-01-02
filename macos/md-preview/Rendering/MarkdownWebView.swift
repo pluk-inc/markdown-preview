@@ -1749,7 +1749,7 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         switch MarkdownLinkTarget.resolve(url, assetBase: currentAssetBase) {
         case .fragment(let fragment): fragmentLinkActivated?(fragment)
         case .markdownFile(let file): localMarkdownLinkActivated?(file)
-        case .file(let file): NSWorkspace.shared.open(file)
+        case .file(let file): ExternalLinkOpener.openLocalFile(file)
         case .external(let address): ExternalLinkOpener.open(address, window: window)
         case nil: break
         }

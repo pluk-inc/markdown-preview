@@ -6,6 +6,33 @@ nonisolated enum ExternalLinkPolicy {
     static let defaultsKey = "MarkdownPreview.approvedLinkSchemes"
     static let generationKey = defaultsKey + ".generation"
 
+    private static let executionHandlerBundleIDs: Set<String> = [
+        "com.apple.automator",
+        "com.apple.diskimagemounter",
+        "com.apple.installer",
+        "com.apple.jarlauncher",
+        "com.apple.python.pythonlauncher",
+        "com.apple.scripteditor2",
+        "com.apple.shortcuts",
+        "com.apple.terminal",
+        "com.github.wez.wezterm",
+        "com.googlecode.iterm2",
+        "com.mitchellh.ghostty",
+        "dev.warp.warp-stable",
+        "net.kovidgoyal.kitty",
+        "org.alacritty",
+        "org.python.pythonlauncher",
+    ]
+
+    static func isExecutionHandler(bundleIdentifier: String?, appName: String) -> Bool {
+        if let id = bundleIdentifier?.lowercased() {
+            if executionHandlerBundleIDs.contains(id) || id.hasPrefix("org.python.pythonlauncher") {
+                return true
+            }
+        }
+        return appName.lowercased() == "python launcher"
+    }
+
     enum Decision: Equatable { case blocked, open, confirm }
 
     static func isExternal(_ url: URL) -> Bool {

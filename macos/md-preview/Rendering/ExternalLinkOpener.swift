@@ -2,6 +2,25 @@ import AppKit
 
 @MainActor
 enum ExternalLinkOpener {
+    static func openLocalFile(_ file: URL) {
+        let workspace = NSWorkspace.shared
+        guard let application = workspace.urlForApplication(toOpen: file) else {
+            if FileManager.default.fileExists(atPath: file.path) {
+                workspace.activateFileViewerSelecting([file])
+            }
+            return
+        }
+        let bundleID = Bundle(url: application)?.bundleIdentifier
+        let appName = application.deletingPathExtension().lastPathComponent
+        if ExternalLinkPolicy.isExecutionHandler(bundleIdentifier: bundleID, appName: appName) {
+            if FileManager.default.fileExists(atPath: file.path) {
+                workspace.activateFileViewerSelecting([file])
+            }
+            return
+        }
+        workspace.open(file)
+    }
+
     /// Called only for an explicit link activation or the Open Link menu action.
     static func open(_ url: URL, window: NSWindow?) {
         let defaults = AppearanceMode.sharedDefaults()
