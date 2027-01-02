@@ -2788,3 +2788,6 @@ not rewrite the history.
   `mdcore_paper_draw_wide`): the block of the Rex terminal moves them sideways.
 - **2027-01-01** — The places of the matches of Find for a host with no surface
   (`mdcore_find_rects`): the block of the Rex terminal marks them.
+- **2027-01-01** — Alerts fold on paper that a host shows on a screen
+  (`paper_scrolls`), and the tops of all headings open no alert
+  (#1070, `guide/paper.md`).

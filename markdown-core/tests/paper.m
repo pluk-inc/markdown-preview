@@ -30,6 +30,8 @@ static int failures = 0;
 // of the app (54 pt at the sides, 36 at the top, 43.2 at the bottom).
 static const double PAPER_WIDTH = 612 - 2 * 54, PAPER_HEIGHT = 792 - 36 - 43.2;
 
+static bool on_screen;
+
 static void *paper_renderer(const char *markdown, double body_size) {
     void *ctx = mdcore_create(NULL);
     CTFontRef body = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, body_size, NULL);
@@ -39,7 +41,7 @@ static void *paper_renderer(const char *markdown, double body_size) {
         .body_font = body, .bold_font = bold, .heading_font = bold, .code_font = mono,
         .body_size = body_size, .line_height = 1.6,
         .text = {0, 0, 0, 255}, .secondary = {100, 100, 100, 255}, .link = {0, 0, 200, 255},
-        .paper = PAPER_HEIGHT,
+        .paper = PAPER_HEIGHT, .paper_scrolls = on_screen,
     };
     mdcore_set_style(ctx, &style);
     CFRelease(body);
@@ -458,6 +460,19 @@ static void test_find_rects(void) {
     mdcore_rect selected;
     EXPECT(mdcore_source_rects(ctx, first, first + 3, &selected, 1) == 1 && fabs(selected.x - rects[0].x) < 0.6 && fabs(selected.width - rects[0].width) < 0.6,
            "a selection of the match is at %g, not at %g", selected.x, rects[0].x);
+    mdcore_destroy(ctx);
+
+    on_screen = true;
+    ctx = paper_renderer("> [!faq]- Why?\n> needle\n\nOne.\n\nTwo.\n", 12);
+    on_screen = false;
+    lay_out(ctx, 0, 0);
+    double origin, all;
+    mdcore_page_area(ctx, &origin, &all);
+    mdcore_note_scroll(ctx, origin + all - 10);
+    EXPECT(mdcore_find(ctx, "needle", 6, false, false, false, &index, &total, &top, &height), "no match in a closed alert");
+    double after, more;
+    mdcore_page_area(ctx, &after, &more);
+    EXPECT(after == origin && more > all, "the top of the paper moved from %g to %g", origin, after);
     mdcore_destroy(ctx);
 }
 

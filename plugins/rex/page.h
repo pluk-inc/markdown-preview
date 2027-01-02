@@ -5,7 +5,7 @@ typedef struct { double r, g, b; } Rgb;
 typedef struct { Rgb color, text, palette[7]; unsigned entries; bool dark; } Theme;
 typedef struct { Theme theme; double zoom, scale; } Look;
 typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
-typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_FIGURE, HIT_COPY } HitKind;
+typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_FIGURE, HIT_COPY, HIT_NOTE, HIT_NOTE_TEXT, HIT_FOLD } HitKind;
 typedef struct { HitKind kind; NSString *text; long block; } Hit;
 typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct { mdcore_scrolling_code place; bool tiled; } Wide;
@@ -15,7 +15,7 @@ typedef struct {
     long wide_count;
     Look look;
     double column, ms;
-    long pages, px, text, number;
+    long pages, px, text, number, revision;
     size_t shows;
 } Layout;
 
@@ -64,6 +64,9 @@ NSString *file_of(NSString *address, NSString *folder);
 NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);
 Hit hit_at(const Layout *page, int width, double x, double y);
+bool same_layout(const Layout *page);
+void settle_again(Layout *page);
+bool take_folds(void *from, void *to);
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses);
 
 extern Layout shown;

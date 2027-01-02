@@ -43,9 +43,10 @@ take_place :: proc(l: ^Layout, y: f64) -> Reader_Place {
 // After a new layout of the same document: lays out the block of the
 // place, and moves the top of the page so that the place is at the height
 // it had. The offset of the reader's view then shows the same text, with
-// no new offset. With no place, the top of the page stays where it is.
+// no new offset. With no place, and on paper, the top of the page stays
+// where it is.
 restore_place :: proc(l: ^Layout, kept: Reader_Place) {
-	if !kept.known {
+	if !kept.known || on_paper(l) {
 		return
 	}
 	lay_out_block(l, kept.place.block)

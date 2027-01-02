@@ -309,6 +309,8 @@ static void list_wide(Layout *page) {
 
 static void forget_pages(void);
 
+bool same_layout(const Layout *page) { return page->revision == mdcore_document_revision(page->core); }
+
 static bool settle(Layout *page, bool (^stale)(void)) {
     for (int pass = 0; pass < 20 && !mdcore_paper_lay_out(page->core); pass++) {
         if (stale && stale()) return false;
@@ -327,6 +329,7 @@ static bool settle(Layout *page, bool (^stale)(void)) {
     if (page->pages > 0) mdcore_paper_page(page->core, page->pages - 1, &top, &height);
     page->px = (long)ceil((top + height + 2 * top_margin(page->look)) * page->look.scale);
     list_wide(page);
+    page->revision = mdcore_document_revision(page->core);
     return true;
 }
 
@@ -339,12 +342,34 @@ bool lay_out_page(Layout *page, bool (^stale)(void)) {
     return done;
 }
 
+void settle_again(Layout *page) {
+    forget_finds();
+    forget_links();
+    forget_marks();
+    settle(page, nil);
+}
+
+bool take_folds(void *from, void *to) {
+    enum { SOME = 256 };
+    mdcore_block_info *was = calloc(SOME, sizeof *was), *now = calloc(SOME, sizeof *now);
+    bool changed = false;
+    for (long first = 0, count = SOME; count == SOME && was && now; first += SOME) {
+        count = MIN(mdcore_blocks(from, first, was, SOME), mdcore_blocks(to, first, now, SOME));
+        for (long i = 0; i < count; i++) {
+            if (was[i].fold != MDCORE_FOLD_NONE && now[i].fold != MDCORE_FOLD_NONE && was[i].fold != now[i].fold)
+                changed |= mdcore_fold_toggle_block(to, first + i, false);
+        }
+    }
+    free(was);
+    free(now);
+    return changed;
+}
+
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses) {
     if (addresses.count == 0) return false;
     give_sizes(page->core, addresses);
-    forget_links();
-    forget_marks();
-    return settle(page, nil);
+    settle_again(page);
+    return true;
 }
 
 static size_t frame_at(PagePicture *picture, double time) {
@@ -608,6 +633,13 @@ static bool inside(double x, double y, double left, double top, double width, do
 
 Hit hit_at(const Layout *page, int width, double x, double y) {
     page_point(page, width, &x, &y);
+    long number, length;
+    bool definition;
+    if (mdcore_note_at(page->core, x, y, &number, &definition)) {
+        const char *text = definition ? NULL : mdcore_note_text(page->core, number, &length);
+        NSString *words = text ? [[NSString alloc] initWithBytes:text length:(NSUInteger)length encoding:NSUTF8StringEncoding] : nil;
+        return (Hit){definition ? HIT_NOTE_TEXT : HIT_NOTE, words, number};
+    }
     if (!load_links(page, y)) return (Hit){HIT_NONE, nil, 0};
     y -= links_top;
     for (long i = 0; i < links_count; i++) {
@@ -618,6 +650,7 @@ Hit hit_at(const Layout *page, int width, double x, double y) {
         NSString *address = address_of(images[i].address, images[i].length);
         if (address && picture_of(address)) return (Hit){HIT_PICTURE, address, 0};
     }
+    if (mdcore_fold_at(page->core, x, y + links_top)) return (Hit){HIT_FOLD, nil, 0};
     return (Hit){HIT_NONE, nil, 0};
 }
 

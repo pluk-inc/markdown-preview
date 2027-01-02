@@ -465,9 +465,10 @@ fold_reveal :: proc(l: ^Layout, block: int) -> (changed: bool) {
 // True when each alert shows open: in an editor (`Layout.unfolded`), and
 // on paper, which has no way to open one. Not a state of its own for
 // paper: the same layout back on a view shows the alerts as before.
+// Paper that scrolls is on a screen, where a click opens one.
 @(private)
 all_open :: proc(l: ^Layout) -> bool {
-	return l.unfolded || on_paper(l)
+	return l.unfolded || fits_paper(l)
 }
 
 // Shows each alert open, or as its mark and the reader say: for an

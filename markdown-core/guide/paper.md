@@ -41,7 +41,12 @@ steps is the stack that starts with `feature/native-print-surface`.
   it moved, and code only in its card (`Paper_Text.sides`).
   `mdcore_paper_draw_wide` draws one block alone, whole and not moved, so
   the host can keep it as a picture and move the picture. Print and export
-  do not set it.
+  do not set it. Alerts fold there as in a view (`all_open`): the host calls
+  `mdcore_fold_toggle` with no slide, then lays out again. A search, a
+  heading, or a footnote can open an alert too, so the host compares
+  `mdcore_document_revision` after each of these. Paper keeps its top then,
+  not the reader's place (`restore_place`): its pages start at the top. `mdcore_heading_tops` opens
+  none, so a host can keep the reader's place with it.
 - A table on paper gets column widths of its own (`paper_table`,
   2026-12-17), as the web path's `ExportTableLayout`: a column gets at
   least the width of its widest word, so no word breaks, and the rest
