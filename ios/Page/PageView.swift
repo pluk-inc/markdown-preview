@@ -31,6 +31,7 @@ final class PageView: UIScrollView {
 
     private var geometry: Geometry?
     private var barInsets = UIEdgeInsets.zero
+    private var pageTop: CGFloat = 0
     private(set) var hasDocument = false
     private var frameOffset: CGFloat?
     private var styleIsStale = true
@@ -401,9 +402,9 @@ final class PageView: UIScrollView {
 
     private func barsDidChange() {
         let isScrolling = isTracking || isDecelerating || isScrollAnimating
-        let wasAtTop = contentOffset.y <= offsetRange.lowerBound
-        setBarInsets(top: contentInset.top + safeAreaInsets.top - barInsets.top)
+        let wasAtTop = contentOffset.y <= pageTop - barInsets.top
         barInsets = safeAreaInsets
+        setBarInsets()
         let y = wasAtTop ? offsetRange.lowerBound : clamped(contentOffset.y)
         if !isScrolling, contentOffset.y != y { contentOffset.y = y }
     }
@@ -457,8 +458,8 @@ final class PageView: UIScrollView {
                               width: bounds.width - insets.left - insets.right, height: bounds.height)
     }
 
-    private func setBarInsets(top: CGFloat) {
-        let insets = UIEdgeInsets(top: top, left: 0, bottom: bottomInset, right: 0)
+    private func setBarInsets() {
+        let insets = UIEdgeInsets(top: safeAreaInsets.top - pageTop, left: 0, bottom: bottomInset, right: 0)
         guard contentInset != insets else { return }
         contentInset = insets
         verticalScrollIndicatorInsets.bottom = bottomInset - safeAreaInsets.bottom
@@ -467,7 +468,8 @@ final class PageView: UIScrollView {
     private func updatePageArea() {
         var top = 0.0, height = 0.0
         layoutRevision = mdcore_page_area(core, &top, &height)
-        setBarInsets(top: safeAreaInsets.top - top)
+        pageTop = top
+        setBarInsets()
         let size = CGSize(width: 0, height: top + height)
         if contentSize != size { contentSize = size }
         updateControls()
