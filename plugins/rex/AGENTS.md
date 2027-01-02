@@ -60,6 +60,6 @@ tests the protocol, a scroll, a new size, and a change of the file.
   app. The community installer `rexpkg` reads only the latest release, so each
   one must have it. `init.lua` works at the top of the plugin's folder, where a
   reader unpacks it, and in `lua/markdown-preview/`, where `rexpkg` puts it.
-- `install.sh` is served at `markdownpreview.app/install-rex.sh`, a redirect to
+- `install.sh` is served at `markdownpreview.app/rex.sh`, a redirect to
   the file on `main`, so a change is live with the merge. It searches the latest
   release for the end of the name of the package.

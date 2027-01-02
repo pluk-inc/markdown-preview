@@ -11,7 +11,7 @@ You need a Mac with macOS 15 or later and Rex Server 1.1, which is a preview
 version now.
 
 ```sh
-curl -fsSL https://markdownpreview.app/install-rex.sh | sh
+curl -fL https://markdownpreview.app/rex.sh | sh
 ```
 
 This downloads the plugin into `~/.config/rex/plugins/markdown-preview`, adds one
