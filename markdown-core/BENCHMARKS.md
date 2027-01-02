@@ -5946,3 +5946,26 @@ the source view (+36 %, front). `app.py` was not run: a view is no paper.
 no difference that counts in any of the twelve documents, each measure between
 -1.0 % and +1.1 % of the instructions. `app.py` was not run: the changes are in
 `mdcore_paper_draw` and in a new call, and a view makes neither.
+
+## Small pictures keep their own corners (2027-01-02, #1084)
+
+Each picture that shows asks for its size one more time, with no limit of the
+text width. `pictures` is the document that it can change. Two builds in turns
+on a busy computer: no difference that counts.
+
+| `pictures` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts new (ms) | 13.7 | 14.8 | +1.2 % |
+| The same in a later view of the process (ms) | 3.07 | 3.60 | +0.2 % |
+| All of the document laid out, by frames through it (CPU ms) | 32.3 | 34.6 | 0.0 % |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.140 | 0.164 | +1.8 % |
+| Scroll frame, glyphs ready: mean (CPU ms) | 0.129 | 0.143 | +2.8 % |
+| Heap with all of the document laid out (MB) | 7.87 | 7.86 | – |
+| App: launch to the committed frame (ms) | 533 | 537 | -1.0 % |
+| App: memory, 6 s after the frame (MB) | 116 | 114 | – |
+
+`core.py --documents all --case open --case layout`: the layout of all of each
+of the twelve documents is between -0.7 % and 0.0 % of the instructions. The
+app with `short`: 563 and 560 ms to the committed frame. The walk of the caret
+in `core.py` stops in `short.md` ("text typed after Up from a list mark") with
+the base too, so the cases were run by name.

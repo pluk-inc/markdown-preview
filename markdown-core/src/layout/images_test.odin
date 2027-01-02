@@ -301,7 +301,7 @@ test_the_mark_of_an_item_stays_at_its_text :: proc(t: ^testing.T) {
 @(test)
 test_only_a_large_picture_has_round_corners :: proc(t: ^testing.T) {
 	f: Fixture
-	setup(&f, "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png)\n", 600)
+	setup(&f, "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png) ![e](e.png) <img src=\"f.png\" width=\"50%\">\n", 600)
 	defer teardown(&f)
 	for zoom in ([]f64{1, 1.5}) {
 		style := f.style
@@ -310,6 +310,8 @@ test_only_a_large_picture_has_round_corners :: proc(t: ^testing.T) {
 		sized(t, &f, "a.png", 22, 22)
 		sized(t, &f, "b.png", 120, 63)
 		sized(t, &f, "c.png", 64, 64)
+		sized(t, &f, "e.png", 2000, 250)
+		sized(t, &f, "f.png", 400, 100)
 		all(&f.page)
 		look := f.page.parts[0].paras[0].look
 		seen := 0
@@ -324,13 +326,13 @@ test_only_a_large_picture_has_round_corners :: proc(t: ^testing.T) {
 			switch target.address {
 			case "a.png", "b.png":
 				testing.expect_value(t, radius, 0)
-			case "c.png":
+			case "c.png", "e.png", "f.png":
 				testing.expect_value(t, radius, IMAGE_RADIUS)
 			case "d.png":
 				testing.expect(t, radius > 0)
 			}
 		}
-		testing.expect_value(t, seen, 4)
+		testing.expect_value(t, seen, 6)
 	}
 }
 
