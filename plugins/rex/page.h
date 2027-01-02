@@ -5,7 +5,7 @@ typedef struct { double r, g, b; } Rgb;
 typedef struct { Rgb color, text, palette[7]; unsigned entries; bool dark; } Theme;
 typedef struct { Theme theme; double zoom, scale; } Look;
 typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
-typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_COPY } HitKind;
+typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE, HIT_FIGURE, HIT_COPY } HitKind;
 typedef struct { HitKind kind; NSString *text; long block; } Hit;
 typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct { mdcore_scrolling_code place; bool tiled; } Wide;
@@ -100,8 +100,8 @@ void draw_marks(long scroll);
 void forget_layer(void);
 NSString *copy_selection(void);
 
-int look_at_code(bool inside, double x, double y, double scroll);
-bool on_copy_button(long *id);
+int look_at_button(bool inside, double x, double y, double scroll);
+bool on_button(Hit *hit);
 NSString *copy_code(void);
 void draw_button(long scroll);
 void forget_button(void);
@@ -111,6 +111,7 @@ void prepare_button(void);
 
 NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wanted);
 NSString *picture_file(NSString *address);
+NSString *figure_file(const Layout *page, long block);
 bool open_preview(NSArray<NSString *> *files, NSUInteger first);
 int run_preview(int count, char **words);
 

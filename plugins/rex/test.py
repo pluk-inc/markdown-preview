@@ -225,6 +225,12 @@ def main():
         page.type(b"\x1b[<35;30;18M")
         page.status(rb"a=d,d=i,q=2,i=17\x1b")
 
+        rex.show(write(folder, "diagram.md", "```mermaid\nflowchart LR\n  A --> B\n```\n"))
+        page.status(rb" diagram\.md\x1b")
+        page.seen = b""
+        page.type(b"\x1b[<35;10;3M")
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=17,", seen), "the button of the diagram")
+
         cells = "|" + "".join(f" [a cell {n}](https://example.com/{n}) |" for n in range(40)) + "\n"
         rex.show(write(folder, "wide.md", cells + "|" + "---|" * 40 + "\n" + cells + "\n```\n" + words + "\n```\n"))
         page.status(rb" wide\.md\x1b")

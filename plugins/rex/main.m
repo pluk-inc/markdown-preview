@@ -331,18 +331,25 @@ static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && a.block == b.blo
 static void look_below(void) {
     look_again = false;
     bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
-    Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil, 0};
+    Hit hit = {HIT_NONE, nil, 0};
     if (inside) prepare_wide(mouse_x, mouse_y + at, lround(at));
-    int looked = look_at_code(inside, mouse_x, mouse_y + at, at);
+    int looked = look_at_button(inside, mouse_x, mouse_y + at, at);
     if (looked > 0) dirty = true;
     if (looked < 0) look_again = true;
-    long id;
-    if (on_copy_button(&id)) hit = (Hit){HIT_COPY, nil, id};
+    if (looked < 0 || !on_button(&hit)) hit = !inside ? hit : hit_at(&shown, view.width, mouse_x, mouse_y + at);
     if (same_hit(hit, below)) return;
     below = hit;
     note = nil;
     emit(@"\x1b]22;%@\x1b\\", hit.kind ? @"pointer" : @"");
     dirty = true;
+}
+
+static void look_surely(void) {
+    look_below();
+    for (int i = 0; i < 50 && look_again; i++) {
+        usleep(1000);
+        look_below();
+    }
 }
 
 static double touched_x, touched_y, pointer_y;
@@ -360,14 +367,16 @@ static void touch_text(int phase) {
     dirty = true;
 }
 
+static bool near_press(void) { return fabs(mouse_x - pressed_x) < view.cell_w && fabs(mouse_y - pressed_y) < view.cell_h / 2.0; }
+
 static void press(void) {
-    bool again = now_ms() - pressed_at < 400 && fabs(mouse_x - pressed_x) < view.cell_w && fabs(mouse_y - pressed_y) < view.cell_h / 2.0;
+    bool again = now_ms() - pressed_at < 400 && near_press();
     clicks = again ? clicks % 3 + 1 : 1;
     pressed_at = now_ms();
     pressed_x = mouse_x;
     pressed_y = mouse_y;
     tell_sides();
-    look_below();
+    look_surely();
     pressed = below;
     dragging = true;
     touch_text(0);
@@ -386,6 +395,11 @@ static void show_picture(NSString *address) {
     if (first == NSNotFound || !open_preview(files, first)) say(@"Cannot open ", address);
 }
 
+static void show_figure(long block) {
+    NSString *file = figure_file(&shown, block);
+    if (!file || !open_preview(@[file], 0)) say(@"Cannot open the diagram", @"");
+}
+
 static bool copy_text(void) {
     NSString *answer = copy_selection();
     if (answer) say(answer, @"");
@@ -396,15 +410,16 @@ static void release(void) {
     bool scrolled = mouse_y + at != touched_y && mdcore_has_selection(shown.core);
     if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
     dragging = false;
-    look_below();
+    look_surely();
     if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
     } else if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
-    } else if (same_hit(pressed, below)) {
+    } else if (same_hit(pressed, below) && near_press()) {
         if (pressed.kind == HIT_LINK) follow(pressed.text);
         if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
+        if (pressed.kind == HIT_FIGURE) show_figure(pressed.block);
     }
 }
 

@@ -42,6 +42,10 @@ quits in a terminal.
 A click on a picture with no link opens it in Quick Look; the arrows go to the
 other pictures near it.
 
+A click on a diagram, or on the button that it shows under the pointer, opens it
+in Quick Look too, where it can be made larger and moved. It is a PDF, so it
+stays sharp.
+
 A table that is wider than the page and a long line of code go sideways with a
 sideways scroll over them, as in the app.
 
@@ -76,7 +80,7 @@ program.
   its own, at its full width, over the strips (`mdcore_style.paper_scrolls`,
   `mdcore_paper_draw_wide`). A move shows another part of them and draws
   nothing. The core hears of the move when it ends, for links and the selection.
-- `preview.m`: a click on a picture starts the program again with `--preview`,
+- `preview.m`: a click on a picture or a diagram starts the program again with `--preview`,
   which shows the system's Quick Look panel and ends with it. Pictures of the
   web go to a temporary file for it.
 - `select.m`: the selection is a transparent image over the page, so a drag
