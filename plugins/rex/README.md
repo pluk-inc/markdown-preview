@@ -27,11 +27,11 @@ release of Markdown Preview after 0.0.81.
 
 1. Download `markdown-rex-…-macos.tar.gz` from the
    [latest release](https://github.com/pluk-inc/markdown-preview/releases/latest)
-   and unpack it:
+   and unpack it, with the version you downloaded in the name:
 
    ```sh
    mkdir -p ~/.config/rex/plugins/markdown-preview
-   tar -xzf ~/Downloads/markdown-rex-*-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
+   tar -xzf ~/Downloads/markdown-rex-v0.0.82-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
    ```
 
 2. Add this line to `~/.config/rex/init.lua`:
