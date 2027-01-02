@@ -312,6 +312,7 @@ Table_Cell :: struct {
 	frame_y:      f64,
 	frame_width:  f32,
 	frame_height: f32,
+	header:       f32,
 }
 
 table_cell_at :: proc(l: ^Layout, x: f32, y: f64, row_band := max(f32)) -> (cell: Table_Cell, ok: bool) {
@@ -338,8 +339,9 @@ table_cell_at :: proc(l: ^Layout, x: f32, y: f64, row_band := max(f32)) -> (cell
 		frame_width = around.w,
 		frame_height = around.h,
 	}
+	box := part.boxes[slot]
+	cell.header = pinned_height(l, part, box)
 	if x - around.x <= row_band {
-		box := part.boxes[slot]
 		if box.row_end <= box.row_first {
 			return
 		}

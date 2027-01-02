@@ -401,7 +401,7 @@ mdcore_place_at :: proc "c" (handle: rawptr, x, y: f64, block, cell, byte: ^c.lo
 	if !ctx.layout_valid || ctx.doc.count == 0 {
 		return false
 	}
-	at := layout.hit_test(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
+	at := layout.hit_test(&ctx.page, f32(x), shown_page_y(ctx, y)) or_return
 	block^, cell^, byte^ = c.long(at.block), c.long(at.cell), c.long(at.byte)
 	return true
 }

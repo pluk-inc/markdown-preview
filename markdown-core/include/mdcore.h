@@ -1252,6 +1252,18 @@ void mdcore_forget_images(void *ctx);
 // one below it. 0 when nothing covers the view.
 void mdcore_set_top_inset(void *ctx, double inset);
 
+// A table whose header is above the first line that shows has its header
+// at the top of the view, over its rows (a frame draws it there, and no
+// layout changes). The calls for a place of the pointer know it. For each
+// other call: the height of the page that shows at a height, which is a
+// height of the header row for one on a pinned header.
+double mdcore_shown_y(void *ctx, double y);
+
+// How high the header is that covers the page below `y` when the view
+// starts at `y`: 0 for a height in no table, and in the header itself. A
+// host that scrolls to a place adds it to the room above the place.
+double mdcore_header_over(void *ctx, double y);
+
 // The scroll position of the view. The host calls this each time the
 // position changes, and before the first frame; it never waits. The core
 // takes the place from the last position in each call that changes the
@@ -1452,11 +1464,15 @@ typedef enum {
 // items of a menu. With the places in the view's page: the left and the width of the column,
 // the top and the height of the row, and the frame of the rows of the
 // table that are laid out (a table of many rows has some of them).
+// `header` is how much of the view the header covers while it is pinned
+// (its row and a little room above it), 0 for a table that
+// pins none.
 // False, with nothing written, for each other point.
 typedef struct {
     long id, row, column, allowed;
     double x, width, y, height;
     double frame_x, frame_y, frame_width, frame_height;
+    double header;
 } mdcore_table_cell;
 bool mdcore_table_cell_at(void *ctx, double x, double y, mdcore_table_cell *out);
 // The same for a move of the pointer: it does not wait, and returns -1
@@ -1922,7 +1938,8 @@ bool mdcore_front_rows_rect(void *ctx, mdcore_rect *out);
 // with no surface, which marks them itself.
 long mdcore_find_rects(void *ctx, bool active, double top, double bottom, mdcore_rect *out, long capacity);
 // The offset of the source where a caret at a point goes (x in the view,
-// y in document space), in what is laid out. No caret moves. -1 for no
+// y in document space; for a pointer, mdcore_shown_y first), in what is
+// laid out. No caret moves. -1 for no
 // text there. `*upstream` is the side, as mdcore_select_range has it; NULL
 // for a host that does not need it.
 long mdcore_source_at(void *ctx, double x, double y, bool *upstream);

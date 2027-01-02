@@ -1190,29 +1190,82 @@ lines_near :: proc(part: ^Part, box: Box, y: f32) -> (first, end: int) {
 // The records of a table box that can show between two heights (from the
 // top of the part): the ones before its first row (its frame, which is
 // as high as the rows, and the mark of a list item), and the ones of the
-// rows that reach into the range. All of its records for a box with no
-// rows.
+// rows that reach into the range. Also the header row above the range, for
+// a pinned header: its spans are `pinned`, and show at no height of the
+// range. All of its records for a box with no rows.
 @(private)
 Box_Spans :: struct {
-	decor, lines: [2][2]int,
+	decor: [4]Span,
+	lines: [3]Span,
+}
+
+@(private)
+Span :: struct {
+	first, end: int,
+	pinned:     bool,
 }
 
 @(private)
 box_spans :: proc(part: ^Part, box: Box, from, to: f32) -> (s: Box_Spans) {
 	if box.row_end <= box.row_first {
-		s.decor[0], s.lines[0] = {box.decor_first, box.decor_end}, {box.line_first, box.line_end}
+		s.decor[1], s.lines[1] = {box.decor_first, box.decor_end, false}, {box.line_first, box.line_end, false}
 		return
 	}
 	head := part.rows[box.row_first]
+	below := row_edge(part.rows, part.decor, box, int(box.row_first) + 1)
 	// A row that starts at `from` has the rule of the row above it there.
 	first := row_at(part.rows, box, from)
 	if first > int(box.row_first) && part.rows[first].top >= from {
 		first -= 1
 	}
 	end := row_edge(part.rows, part.decor, box, row_at(part.rows, box, to) + 1)
-	s.decor = {{box.decor_first, int(head.decor)}, {int(part.rows[first].decor), int(end.decor)}}
-	s.lines = {{box.line_first, int(head.line)}, {int(part.rows[first].line), int(end.line)}}
+	if head.top < from {
+		first = max(first, int(box.row_first) + 1)
+		s.decor[0] = {box.decor_first, box.decor_first + FRAME_AROUND, true}
+		s.decor[2] = {int(head.decor), int(below.decor), true}
+		s.lines[0] = {int(head.line), int(below.line), true}
+	}
+	shown := row_edge(part.rows, part.decor, box, first)
+	s.decor[1] = {max(box.decor_first, s.decor[0].end), int(head.decor), false}
+	s.decor[3] = {int(shown.decor), int(end.decor), false}
+	s.lines[1], s.lines[2] = {box.line_first, int(head.line), false}, {int(shown.line), int(end.line), false}
 	return
+}
+
+@(private)
+TABLE_PINNED_MOST :: 0.4
+
+@(private)
+TABLE_PINNED_ROOM :: 8
+
+Pinned_Header :: struct {
+	top, y: f64,
+	height: f32,
+}
+
+@(private)
+pinned_height :: proc(l: ^Layout, part: ^Part, box: Box) -> f32 {
+	if box.row_end - box.row_first < 2 {
+		return 0
+	}
+	height := part.rows[box.row_first + 1].top - part.rows[box.row_first].top + TABLE_PINNED_ROOM
+	return height <= l.view_height * TABLE_PINNED_MOST ? height : 0
+}
+
+table_pinned :: proc(l: ^Layout, y: f64) -> (pin: Pinned_Header, ok: bool) {
+	p, slot, _, _, _, found := table_frame_at(l, y)
+	if !found {
+		p, slot, _, _, _ = table_frame_at(l, y + TABLE_PINNED_ROOM) or_return
+	}
+	part := &l.parts[p]
+	box := part.boxes[slot]
+	pin.height = pinned_height(l, part, box)
+	if pin.height == 0 {
+		return
+	}
+	pin.top = part.top + f64(part.rows[box.row_first].top) - TABLE_PINNED_ROOM
+	pin.y = min(y, part.top + f64(frame_bottom(part.decor[:], box)) - f64(pin.height))
+	return pin, pin.y > pin.top
 }
 
 // Where the records of a row of a table start in its box, and the top of

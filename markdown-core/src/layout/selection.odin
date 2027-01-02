@@ -444,10 +444,14 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 			defer clip_box(l, part, first + n, scale, out, quad_first)
 			// Of a table, the lines of the rows in the range only.
 			spans := box_spans(part, box, top, bottom)
-			for span in spans.lines do for i in span[0] ..< span[1] {
+			live := [2]int{part.live_first, part.live_end}
+			for span in spans.lines do for i in span.first ..< span.end {
+				defer if span.pinned && i == span.end - 1 {
+					header_trim(l, part, span, live)
+				}
 				line := part.lines[i]
 				para := &part.paras[line.para]
-				if line.top + line.height < top || line.top > bottom {
+				if !span.pinned && (line.top + line.height < top || line.top > bottom) {
 					continue // a long block: only its lines in the range
 				}
 				start, end := selected_part(para, b, block, line, from, to) or_continue
@@ -627,10 +631,14 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 			defer clip_box(l, part, first + n, scale, out, quad_first)
 			// Of a table, the lines of the rows in the range only.
 			spans := box_spans(part, box, top, bottom)
-			for span in spans.lines do for i in span[0] ..< span[1] {
+			live := [2]int{part.live_first, part.live_end}
+			for span in spans.lines do for i in span.first ..< span.end {
+				defer if span.pinned && i == span.end - 1 {
+					header_trim(l, part, span, live)
+				}
 				line := part.lines[i]
 				para := &part.paras[line.para]
-				if line.top + line.height < top || line.top > bottom || para.src == nil {
+				if (!span.pinned && (line.top + line.height < top || line.top > bottom)) || para.src == nil {
 					continue
 				}
 				cell := document.cell_of(b, para.src)

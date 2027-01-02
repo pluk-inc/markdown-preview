@@ -48,7 +48,7 @@ void MarkdownPage::updateTable() {
 
 void MarkdownPage::showTable(const std::optional<mdcore_table_cell> &table) {
     const auto parts = [](const mdcore_table_cell &one) {
-        return std::tie(one.id, one.row, one.column, one.allowed, one.x, one.width, one.y, one.height, one.frame_x, one.frame_y, one.frame_width, one.frame_height);
+        return std::tie(one.id, one.row, one.column, one.allowed, one.x, one.width, one.y, one.height, one.frame_x, one.frame_y, one.frame_width, one.frame_height, one.header);
     };
     if (table.has_value() == m_table.has_value() && (!table || parts(*table) == parts(*m_table)))
         return;
@@ -61,7 +61,7 @@ QVariantMap MarkdownPage::table() const {
         return {};
     QVariantMap table = cellOf(*m_table);
     table.insert({{"x", m_table->frame_x}, {"y", m_table->frame_y}, {"width", m_table->frame_width}, {"height", m_table->frame_height},
-                  {"columnX", m_table->x}, {"columnWidth", m_table->width}, {"rowY", m_table->y}, {"rowHeight", m_table->height}});
+                  {"columnX", m_table->x}, {"columnWidth", m_table->width}, {"rowY", m_table->y}, {"rowHeight", m_table->height}, {"header", m_table->header}});
     return table;
 }
 

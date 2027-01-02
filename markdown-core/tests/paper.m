@@ -505,6 +505,42 @@ static void test_edges_of_the_document(void) {
     mdcore_destroy(ctx);
 }
 
+static void test_pointer_on_a_pinned_header(void) {
+    NSMutableString *source = [NSMutableString stringWithString:@"Before\n\n| Alpha | Beta |\n|---|---|\n"];
+    for (int row = 1; row <= 40; row++) [source appendFormat:@"| a%d | b%d |\n", row, row];
+    void *ctx = mdcore_create(NULL);
+    mdcore_set_markdown(ctx, source.UTF8String, (long)source.length);
+    mdcore_resize(ctx, 600, 400, 1);
+    mdcore_set_top_inset(ctx, 50);
+    mdcore_table_cell head, cell;
+    double y = 0;
+    while (y < 400 && !mdcore_table_cell_at(ctx, 60, y, &head)) y += 4;
+    EXPECT(y < 400 && head.row == 0, "no header row");
+    EXPECT(mdcore_header_over(ctx, head.y + 2) == 0, "the header is over itself");
+
+    double scroll = head.y + 10 * head.height, room = 8, top = scroll + 50 + room;
+    EXPECT(fabs(mdcore_header_over(ctx, top) - head.height - room) < 0.01, "%g points over the rows", mdcore_header_over(ctx, top));
+    mdcore_note_scroll(ctx, scroll);
+    EXPECT(fabs(mdcore_shown_y(ctx, top + 5) - head.y - 5) < 0.01, "a point on the header is at %g", mdcore_shown_y(ctx, top + 5));
+    EXPECT(mdcore_shown_y(ctx, top + head.height + 5) == top + head.height + 5, "a point below the header moved");
+    EXPECT(mdcore_table_cell_at(ctx, 60, top + 5, &cell) && cell.row == 0, "the pinned header is row %ld", cell.row);
+    EXPECT(mdcore_table_cell_near(ctx, 60, top + 5, 600, &cell) == 1 && cell.row == 0 && fabs(cell.y - top) < 0.01, "the pinned header is at %g", cell.y);
+    EXPECT(mdcore_table_cell_at(ctx, 60, top + head.height + 5, &cell) && cell.row > 8, "the row below the header is %ld", cell.row);
+
+    long header = (long)[source rangeOfString:@"Alpha"].location;
+    EXPECT(mdcore_caret_set(ctx, head.x + 20, top + head.height / 2), "no caret in the pinned header");
+    long caret = mdcore_caret_offset(ctx);
+    EXPECT(caret >= header && caret <= header + 5, "the caret of a click on the pinned header is at %ld", caret);
+
+    long from, to;
+    double low = top + 5 * head.height;
+    mdcore_mouse(ctx, head.x + 20, low, 0);
+    mdcore_caret_set(ctx, head.x + 20, low);
+    mdcore_mouse(ctx, head.x + 20, top + 5, 1);
+    EXPECT(mdcore_selection_range(ctx, &from, &to) && from > header + 20, "a drag up to the pinned header goes to %ld", from);
+    mdcore_destroy(ctx);
+}
+
 static void test_selected_front_rows(void) {
     void *ctx = paper_renderer("---\none: 1\ntwo: 2\nthree: 3\n---\n\nText.\n", 12);
     lay_out(ctx, 0, 0);
@@ -540,6 +576,7 @@ int main(int argc, char **argv) {
         test_caret_leaves_empty_html();
         test_find_rects();
         test_edges_of_the_document();
+        test_pointer_on_a_pinned_header();
         test_selected_front_rows();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);

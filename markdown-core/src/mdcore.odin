@@ -221,6 +221,7 @@ Ctx :: struct {
 	// The strip at the top of the view that the host covers (a toolbar):
 	// the reader sees the page from the scroll position plus this.
 	top_inset:       f64,
+	header_press:    bool,
 	// The place of the reader: the first line that their view shows. A
 	// new layout puts it at the height it had, so the scroll position of
 	// the host shows the same text. The host says its scroll position
@@ -2870,7 +2871,7 @@ mdcore_caret_set :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	// The caret then stays, and so does the selection at it: the click
 	// (`mdcore_mouse`) put the selection at the text of the point.
 	stop: Stop
-	at, upstream, placed := layout.caret_hit(&ctx.page, f32(x), y)
+	at, upstream, placed := layout.caret_hit(&ctx.page, f32(x), shown_page_y(ctx, y))
 	if placed {
 		stop, placed = stop_at(ctx, at)
 	}
@@ -4377,7 +4378,7 @@ draw :: proc(handle: rawptr, scroll_y, anchor_y: f64, with_window: bool) {
 			page_frame(ctx, scroll_y, anchor_y)
 		}
 		renderer.sync_atlases(&ctx.gpu, &ctx.cache)
-		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx), fold_frame(ctx))
+		frame = renderer.frame_begin(&ctx.gpu, view_top_px(ctx), fold_frame(ctx), header_frame(ctx))
 	}
 	// The frame can wait for the display. Other calls go on meanwhile, but
 	// no other frame: the draw lock is held to its end.
@@ -4888,7 +4889,7 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	if !ctx.layout_valid {
 		return false
 	}
-	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), shown_page_y(ctx, y)) or_return
 	// A host that asks only if an image is there.
 	if out == nil {
 		return true
@@ -5436,7 +5437,7 @@ mdcore_pointer_shape :: proc "c" (handle: rawptr, x, y: f64, note: ^c.long, edge
 		return ctx.plain_valid && f32(x) >= source.text_left(&ctx.plain) ? .Text : .Default
 	}
 	if ctx.layout_valid {
-		y := fold_page_y(ctx, y)
+		y := shown_page_y(ctx, y)
 		// Before the text and the links of the cells: the edge is the
 		// few points beside the line between two columns.
 		if found, on_edge := layout.table_edge_at(&ctx.page, f32(x), y); on_edge {
@@ -5492,7 +5493,7 @@ mdcore_link_at :: proc "c" (handle: rawptr, x, y: f64, length: ^c.long) -> [^]u8
 	if !ctx.layout_valid {
 		return nil
 	}
-	link, on_link := layout.link_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	link, on_link := layout.link_at(&ctx.page, f32(x), shown_page_y(ctx, y))
 	if !on_link {
 		return nil
 	}
@@ -5856,7 +5857,7 @@ mdcore_table_edge_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Ed
 	if !ctx.layout_valid {
 		return false
 	}
-	edge, on_edge := layout.table_edge_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	edge, on_edge := layout.table_edge_at(&ctx.page, f32(x), shown_page_y(ctx, y))
 	if on_edge && out != nil {
 		out^ = host_table_edge(edge)
 	}
@@ -5914,6 +5915,7 @@ Host_Table_Cell :: struct {
 	// In points of the page.
 	x, width, y, height:                              f64,
 	frame_x, frame_y, frame_width, frame_height: f64,
+	header: f64,
 }
 
 // The cell of a table of the layout as the host has it. The caller holds
@@ -5932,6 +5934,7 @@ host_table_cell :: proc(cell: layout.Table_Cell) -> (out: Host_Table_Cell) {
 		frame_y = cell.frame_y,
 		frame_width = f64(cell.frame_width),
 		frame_height = f64(cell.frame_height),
+		header = f64(cell.header),
 	}
 	// With no row (`mdcore_table_cell_near`), only the edits of the
 	// column, which are the same in each row.
@@ -5956,7 +5959,7 @@ mdcore_table_cell_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Table_Ce
 	if !ctx.layout_valid {
 		return false
 	}
-	cell := layout.table_cell_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
+	cell := layout.table_cell_at(&ctx.page, f32(x), shown_page_y(ctx, y)) or_return
 	out^ = host_table_cell(cell)
 	return true
 }
@@ -5974,9 +5977,16 @@ mdcore_table_cell_near :: proc "c" (handle: rawptr, x, y, row_band: f64, out: ^H
 	if !ctx.layout_valid {
 		return -1
 	}
-	cell, found := layout.table_cell_at(&ctx.page, f32(x), fold_page_y(ctx, y), f32(row_band))
+	cell, found := layout.table_cell_at(&ctx.page, f32(x), shown_page_y(ctx, y), f32(row_band))
 	if !found {
 		return 0
+	}
+	if pin, pinned := header_pinned(ctx, view_y(ctx)); pinned && cell.row >= 0 {
+		if cell.row == 0 {
+			cell.y += pin.y - pin.top
+		} else if over := pin.y + f64(pin.height) - cell.y; over > 0 && over < f64(cell.height) {
+			cell.y, cell.height = cell.y + over, cell.height - f32(over)
+		}
 	}
 	out^ = host_table_cell(cell)
 	return 1
@@ -6068,7 +6078,7 @@ mdcore_fold_toggle :: proc "c" (handle: rawptr, x, y: f64, slide: bool) -> bool 
 	if !ctx.layout_valid {
 		return false
 	}
-	title, on_title := layout.fold_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	title, on_title := layout.fold_at(&ctx.page, f32(x), shown_page_y(ctx, y))
 	if !on_title {
 		return false
 	}
@@ -6146,7 +6156,7 @@ mdcore_fold_at :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 	if !ctx.layout_valid {
 		return false
 	}
-	_, on_title := layout.fold_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	_, on_title := layout.fold_at(&ctx.page, f32(x), shown_page_y(ctx, y))
 	return on_title
 }
 
@@ -6252,6 +6262,69 @@ fold_hidden :: proc(ctx: ^Ctx) -> (top, cut, hidden: f64, ok: bool) {
 	return top, bottom - hidden, hidden, true
 }
 
+@(private)
+header_pinned :: proc(ctx: ^Ctx, y: f64) -> (pin: layout.Pinned_Header, ok: bool) {
+	if ctx.plain_on || !ctx.layout_valid {
+		return
+	}
+	pin = layout.table_pinned(&ctx.page, y) or_return
+	_, cut, _, slides := fold_hidden(ctx)
+	return pin, !slides || pin.y + f64(pin.height) <= cut
+}
+
+@(private)
+header_frame :: proc(ctx: ^Ctx) -> Maybe(renderer.Header) {
+	pin, pinned := header_pinned(ctx, ctx.scroll + ctx.top_inset)
+	if !pinned {
+		return nil
+	}
+	scale := f64(ctx.scale)
+	view := math.floor(ctx.scroll * scale)
+	top := math.round(pin.top * scale)
+	height := math.round((pin.top + f64(pin.height)) * scale) - top
+	y := math.round(ctx.top_inset * scale)
+	if pin.y < ctx.scroll + ctx.top_inset {
+		y = min(y, math.round((pin.y + f64(pin.height)) * scale) - view - height)
+	}
+	return renderer.Header{y = f32(y), height = f32(height), shift = f32(top - y - view)}
+}
+
+@(private)
+header_page_y :: proc(ctx: ^Ctx, y: f64) -> (page_y: f64, on_header: bool) {
+	pin, pinned := header_pinned(ctx, view_y(ctx))
+	if !pinned || y < pin.y || y >= pin.y + f64(pin.height) {
+		return y, false
+	}
+	return pin.top + y - pin.y, true
+}
+
+@(private)
+shown_page_y :: proc(ctx: ^Ctx, y: f64) -> f64 {
+	if at, on_header := header_page_y(ctx, y); on_header {
+		return at
+	}
+	return fold_page_y(ctx, y)
+}
+
+@(export)
+mdcore_shown_y :: proc "c" (handle: rawptr, y: f64) -> f64 {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	return shown_page_y(ctx, y)
+}
+
+@(export)
+mdcore_header_over :: proc "c" (handle: rawptr, y: f64) -> f64 {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	pin, pinned := header_pinned(ctx, y)
+	return pinned && y >= pin.top + f64(pin.height) ? f64(pin.height) : 0
+}
+
 // The height of the body that slides, 0 with no slide.
 @(private)
 fold_body_height :: proc(ctx: ^Ctx) -> f64 {
@@ -6272,8 +6345,8 @@ fold_shown :: proc(ctx: ^Ctx, y, height: f64) -> (shown: f64, visible: bool) {
 	return y - hidden, y >= cut + hidden
 }
 
-// The height of the page that the frames show at a height of it: the
-// one that a pointer is over, while a slide moves what is below its cut.
+// The height of the page that the frames show at a height of it, while a
+// slide moves what is below its cut. For a pointer, `shown_page_y`.
 @(private)
 fold_page_y :: proc(ctx: ^Ctx, y: f64) -> f64 {
 	_, cut, hidden, slides := fold_hidden(ctx)
@@ -6415,7 +6488,7 @@ mdcore_note_at :: proc "c" (handle: rawptr, x, y: f64, number: ^c.long, definiti
 	if !ctx.layout_valid {
 		return false
 	}
-	found, is_definition := layout.note_at(&ctx.page, f32(x), fold_page_y(ctx, y)) or_return
+	found, is_definition := layout.note_at(&ctx.page, f32(x), shown_page_y(ctx, y)) or_return
 	number^, definition^ = c.long(found), is_definition
 	return true
 }
@@ -6767,6 +6840,12 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		plain_mouse(ctx, x, y, int(phase))
 		return
 	}
+	at_y, on_header := header_page_y(ctx, y)
+	if phase != 1 {
+		ctx.header_press = on_header
+	} else if !ctx.header_press {
+		at_y = y
+	}
 	if phase != 1 {
 		ctx.front_press = nil
 		had_rows := ctx.front_rows != {}
@@ -6794,14 +6873,14 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 			ctx.press = nil
 			// As a caret finds it: the empty line of a code block is that
 			// line, not the nearest text (`layout.hit_test`).
-			if at, _, found := layout.caret_hit(&ctx.page, f32(x), y); found {
+			if at, _, found := layout.caret_hit(&ctx.page, f32(x), at_y); found {
 				ctx.press = Press{at, -1}
 			}
 		}
 		if phase >= 2 {
 			at, found := press_address(ctx)
 			if !found {
-				at, _, found = layout.caret_hit(&ctx.page, f32(x), y)
+				at, _, found = layout.caret_hit(&ctx.page, f32(x), at_y)
 			}
 			if found {
 				if first, last, selected := select_unit_at(ctx, at, phase == 3); selected {
@@ -6823,7 +6902,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		// A drag after a double or a triple click: whole words or lines
 		// from the first one to the one at the pointer. Nothing to do
 		// while the pointer is at the same place (the timer of a drag).
-		at, _, hit := layout.caret_hit(&ctx.page, f32(x), y)
+		at, _, hit := layout.caret_hit(&ctx.page, f32(x), at_y)
 		if !hit || at == unit.last {
 			return
 		}
@@ -6848,7 +6927,7 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		// moves: the next key goes on from there. Its place is the one
 		// that a click at the point gives. Not at a place where the
 		// source has no room for text; the caret then stays.
-		pos, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
+		pos, upstream, hit := layout.caret_hit(&ctx.page, f32(x), at_y)
 		if !hit {
 			return
 		}
@@ -6863,12 +6942,12 @@ mdcore_mouse :: proc "c" (handle: rawptr, x, y: f64, phase: c.int) {
 		}
 		return
 	}
-	pos, ok := layout.hit_test(&ctx.page, f32(x), y)
+	pos, ok := layout.hit_test(&ctx.page, f32(x), at_y)
 	if phase == 0 && ctx.caret >= 0 {
 		// In Edit Mode the start of a drag is where a click puts the
 		// caret, also in a cell of a table with no text, which has no
 		// line for `hit_test`.
-		pos, _, ok = layout.caret_hit(&ctx.page, f32(x), y)
+		pos, _, ok = layout.caret_hit(&ctx.page, f32(x), at_y)
 	}
 	if !ok {
 		return
@@ -6948,6 +7027,7 @@ mdcore_select_word :: proc "c" (handle: rawptr, x, y: f64) -> bool {
 		// Selected rows of the panel that have the place stay.
 		return true
 	}
+	y := shown_page_y(ctx, y)
 	at, upstream, hit := layout.caret_hit(&ctx.page, f32(x), y)
 	if hit {
 		// A selection that has the place stays.
@@ -7287,7 +7367,7 @@ mdcore_figure_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Figure) -> c
 	if !ctx.layout_valid {
 		return -1
 	}
-	block, on := layout.figure_at(&ctx.page, f32(x), fold_page_y(ctx, y))
+	block, on := layout.figure_at(&ctx.page, f32(x), shown_page_y(ctx, y))
 	return on && host_figure(ctx, block, false, out) ? 1 : 0
 }
 

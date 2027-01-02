@@ -6,7 +6,7 @@ Item {
     required property var page
     property point pointer
     readonly property bool shows: page.table.id !== undefined
-    readonly property var none: ({ x: 0, y: 0, width: 0, height: 0, row: -1, column: -1, columnX: 0, columnWidth: 0, rowY: 0, rowHeight: 0 })
+    readonly property var none: ({ x: 0, y: 0, width: 0, height: 0, row: -1, column: -1, columnX: 0, columnWidth: 0, rowY: 0, rowHeight: 0, header: 0 })
     readonly property var table: shows ? page.table : none
     readonly property rect frame: Qt.rect(table.x, table.y - page.contentY, table.width, table.height)
     readonly property int gap: 8
@@ -54,7 +54,8 @@ Item {
         objectName: "tablePill"
         color: theme.background
         x: Math.round(Math.max(0, Math.min(tools.frame.right, tools.width - tools.gap) - width))
-        y: Math.round(Math.max(tools.frame.y - tools.gap - height, tools.gap))
+        readonly property real above: tools.frame.y - tools.gap - height
+        y: Math.round(above >= tools.gap ? above : Math.max(tools.frame.y, 0) + tools.table.header + tools.gap)
         visible: tools.shows && y + height + tools.gap <= tools.frame.bottom && y + height <= tools.height
 
         CopyButton {

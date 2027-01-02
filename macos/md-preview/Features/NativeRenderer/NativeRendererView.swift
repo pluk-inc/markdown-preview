@@ -387,15 +387,17 @@ final class NativeRendererView: NSView {
 
     private var scrollLimits: ClosedRange<Double> { topScrollY...clamped(.greatestFiniteMagnitude) }
 
-    private func scrollByKey(_ distance: CGFloat) {
+    private func scrollByKey(up: Bool, _ step: @autoclosure () -> CGFloat) {
         let limits = scrollLimits
-        let limit = distance < 0 ? limits.lowerBound : limits.upperBound
+        let limit = up ? limits.lowerBound : limits.upperBound
         guard let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat, abs(limit - scrollY) > 1 else {
+            let distance = up ? -step() : step()
             let turnsBack = scrollAnimation.map { $0.motion.isHeld && ($0.motion.end - scrollY) * distance < 0 } ?? false
             return animateScroll(toY: (turnsBack ? scrollY : scrollTarget) + distance)
         }
         heldScrollKey = event.keyCode
         guard scrollAnimation?.motion.end != limit else { return }
+        let distance = up ? -step() : step()
         let interval = max(NSEvent.keyRepeatInterval, 1.0 / 120)
         startScrollAnimation {
             KeyScrollMotion(from: $0, holding: distance, every: interval, within: limits, velocity: $1, at: $2)
@@ -923,7 +925,7 @@ final class NativeRendererView: NSView {
         // (`keepCaretInView`), or the first key moves the page. Not at
         // the top of the document, where the page cannot move up.
         let shown = visiblePageRange
-        let top = shown.lowerBound + (scrollY > topScrollY ? Self.caretRoom : 0)
+        let top = shown.lowerBound + (scrollY > topScrollY ? mdcore_header_over(ctx, shown.lowerBound) + Self.caretRoom : 0)
         let bottom = max(top, shown.upperBound - Self.caretRoom)
         guard mdcore_caret_set_in(ctx, top, bottom) else { return }
         caretWasSet()
@@ -1660,8 +1662,9 @@ final class NativeRendererView: NSView {
         // A scroll that runs would take the place out of the view.
         endScrollAnimation()
         let shown = visiblePageRange
-        if top < shown.lowerBound || top + min(height, shown.upperBound - shown.lowerBound) > shown.upperBound {
-            scroll(toY: top - topInset - room)
+        let header = mdcore_header_over(ctx, top)
+        if top < shown.lowerBound + header || top + min(height, shown.upperBound - shown.lowerBound - header) > shown.upperBound {
+            scroll(toY: top - topInset - max(room, header))
         }
     }
 
@@ -2912,7 +2915,7 @@ final class NativeRendererView: NSView {
         endScrollAnimation()
         // The page can have another height with that part laid out.
         updatePageArea()
-        scroll(toY: target - topInset - Self.headingRoom)
+        scroll(toY: target - topInset - mdcore_header_over(ctx, target) - Self.headingRoom)
         setNeedsDraw()
     }
 
@@ -3035,7 +3038,7 @@ final class NativeRendererView: NSView {
         if !reference { noteReturns[number] = scrollY }
         // The page can have another height with that part laid out.
         updatePageArea()
-        scroll(toY: target - topInset - Self.noteRoom)
+        scroll(toY: target - topInset - mdcore_header_over(ctx, target) - Self.noteRoom)
         setNeedsDraw()
         return target
     }
@@ -3278,10 +3281,15 @@ final class NativeRendererView: NSView {
     // before `keyDown` gets them. Each goes from the place that a scroll
     // in progress goes to, so fast key presses add up.
 
-    override func scrollLineUp(_ sender: Any?) { scrollByKey(-48) }
-    override func scrollLineDown(_ sender: Any?) { scrollByKey(48) }
-    override func scrollPageUp(_ sender: Any?) { scrollByKey(-(visibleHeight - 60)) }
-    override func scrollPageDown(_ sender: Any?) { scrollByKey(visibleHeight - 60) }
+    override func scrollLineUp(_ sender: Any?) { scrollByKey(up: true, 48) }
+    override func scrollLineDown(_ sender: Any?) { scrollByKey(up: false, 48) }
+    override func scrollPageUp(_ sender: Any?) {
+        scrollByKey(up: true, visibleHeight - 60 - mdcore_header_over(ctx, scrollTarget + topInset))
+    }
+    override func scrollPageDown(_ sender: Any?) {
+        let step = visibleHeight - 60
+        scrollByKey(up: false, step - mdcore_header_over(ctx, scrollTarget + topInset + step))
+    }
     override func scrollToBeginningOfDocument(_ sender: Any?) {
         animateScroll(toY: topScrollY, toFixedPlace: true)
     }
@@ -5736,9 +5744,10 @@ extension NativeRendererView: NSTextInputClient {
         // Not against a scroll that a key started.
         endScrollAnimation()
         let room = Self.caretRoom
+        let above = mdcore_header_over(ctx, y) + room
         let top = visiblePageRange.lowerBound, bottom = visiblePageRange.upperBound
-        if y - room < top {
-            scroll(toY: y - room - scrollView.contentInsets.top)
+        if y - above < top {
+            scroll(toY: y - above - scrollView.contentInsets.top)
         } else if y + height + room > bottom {
             scroll(toY: y + height + room - scrollView.contentView.bounds.height)
         }
