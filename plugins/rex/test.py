@@ -157,6 +157,15 @@ class Page:
                     return row, column
         raise AssertionError("no footnote")
 
+    def click_until(self, done):
+        for row in range(2, 8):
+            for column in range(2, 32):
+                self.type(f"\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m".encode())
+                self.rest()
+                if done():
+                    return
+        raise AssertionError("no click did it")
+
     def status(self, pattern):
         self.until(lambda seen: re.search(pattern, seen), pattern)
         for text in re.findall(rb"\x1b\]52;c;([^\x1b]+)\x1b", self.seen):
@@ -356,6 +365,18 @@ def main():
         page.status(rb" folds\.md\x1b[^H]*H[1-9][0-9]*%")
         page.type(b"\x7f")
         page.status(rb"\x1b[^H]*H0%")
+
+        tasks = "".join(f"- [ ] task {n}\n" for n in range(12))
+        rex.show(write(folder, "tasks.md", tasks))
+        page.status(rb" tasks\.md\x1b")
+        def checked():
+            text = open(os.path.join(folder, "tasks.md")).read()
+            assert text.replace("[x]", "[ ]") == tasks, text
+            return [n for n, line in enumerate(text.splitlines()) if "[x]" in line]
+        page.click_until(lambda: len(checked()) == 1)
+        first = checked()
+        page.click_until(lambda: checked() not in ([], first))
+        assert first[0] <= 3 and first[0] < checked()[-1] <= first[0] + 2, (first, checked())
 
         long = write(folder, "long.md", "a paragraph of a large file \n\n".replace(" ", " word " * 20) * 2000 + "the end\n")
         rex.show(long)

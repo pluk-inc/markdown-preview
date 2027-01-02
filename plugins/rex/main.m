@@ -74,12 +74,23 @@ static size_t part_of(NSData *text, size_t size) {
     return length;
 }
 
+static size_t turned;
+static long alike;
+
+static bool only_turned(NSData *data) {
+    const char *was = source.bytes, *now = data.bytes;
+    return turned > 0 && data.length == source.length && memcmp(was, now, turned) == 0 && memcmp(was + turned + 1, now + turned + 1, data.length - turned - 1) == 0;
+}
+
 static bool load_text(bool keep) {
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) return false;
     bool all = !partial(), stays = keep && (all || part > LARGE) && data.length > LARGE;
+    bool same = keep && only_turned(data);
+    turned = 0;
     source = data;
     text++;
+    if (!same) alike = text;
     if (stays) {
         part = all ? data.length : part_of(data, part);
         return true;
@@ -99,12 +110,13 @@ static void show_message(const char *message) {
 static void adopt(Layout made) {
     void *old = shown.core;
     long from, to;
+    bool same = made.text == text && shown.text >= alike;
     if (old != made.core) {
         dragging = false;
-        if (folds_moved && made.text == shown.text && take_folds(old, made.core)) settle_again(&made);
-        if (made.text == shown.text && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
+        if (folds_moved && same && take_folds(old, made.core)) settle_again(&made);
+        if (same && mdcore_selection_range(old, &from, &to) && from != to) mdcore_select_range(made.core, from, to, false);
     }
-    for (long i = 0; i < shown.wide_count && old != made.core && made.text == shown.text; i++) {
+    for (long i = 0; i < shown.wide_count && old != made.core && same; i++) {
         mdcore_scrolling_code was = shown.wide[i].place;
         for (long j = 0; j < made.wide_count && was.scroll_x != 0; j++) {
             if (made.wide[j].place.id != was.id) continue;
@@ -393,6 +405,27 @@ static void follow_note(long number, bool back) {
     glide(place);
 }
 
+static bool same_version(struct timespec latest) {
+    return latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec;
+}
+
+static void turn_task(long line) {
+    size_t place;
+    char mark[3];
+    struct stat info;
+    int file = open(path.fileSystemRepresentation, O_RDWR | O_CLOEXEC);
+    bool same = file >= 0 && shown.text == text && fstat(file, &info) == 0 && same_version(info.st_mtimespec) && task_at_line(source, line, &place)
+        && pread(file, mark, 3, (off_t)place) == 3 && memcmp(mark, (const char *)source.bytes + place, 3) == 0;
+    bool written = same && pwrite(file, mark[1] == ' ' ? "x" : " ", 1, (off_t)place + 1) == 1;
+    if (file >= 0) close(file);
+    if (written) {
+        turned = place + 1;
+        atomic_store(&touched, true);
+    }
+    else if (file >= 0 && !same) say(@"The file changed. Click again.", @"");
+    else say(@"Cannot write ", path.lastPathComponent);
+}
+
 static void go_to(NSString *fragment) {
     sought = fragment;
     sought_at = -1;
@@ -461,8 +494,10 @@ static void look_surely(void) {
 
 static double touched_x, touched_y, pointer_y;
 
+static bool on_control(void) { return pressed.kind == HIT_COPY || pressed.kind == HIT_TASK; }
+
 static void touch_text(int phase) {
-    if (pressed.kind == HIT_COPY) return;
+    if (on_control()) return;
     double x = mouse_x, y = mouse_y + at;
     touched_x = mouse_x;
     touched_y = mouse_y + at;
@@ -521,6 +556,8 @@ static void release(void) {
     if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
+    } else if (pressed.kind == HIT_TASK) {
+        if (same_hit(pressed, below) && near_press()) turn_task(pressed.block);
     } else if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
     } else if (same_hit(pressed, below) && near_press()) {
@@ -562,7 +599,7 @@ static void mouse(int button, int column, int row, bool down) {
 }
 
 static double edge_step(void) {
-    if (!dragging || pressed.kind == HIT_COPY || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
+    if (!dragging || on_control() || clicks != 1 || !mdcore_has_selection(shown.core)) return 0;
     double step = mouse_y < view.cell_h ? -view.cell_h / 2.0 : mouse_y >= view.height - view.cell_h ? view.cell_h / 2.0 : 0;
     return clamp_scroll(at + step) - at;
 }
@@ -571,7 +608,7 @@ static void follow_file(void) {
     if (!atomic_exchange(&touched, false)) return;
     watch();
     struct timespec latest = changed_at();
-    if (latest.tv_sec == 0 || (latest.tv_sec == version.tv_sec && latest.tv_nsec == version.tv_nsec)) return;
+    if (latest.tv_sec == 0 || same_version(latest)) return;
     stop_painter();
     if (!load_text(true)) return;
     version = latest;

@@ -631,6 +631,21 @@ static bool inside(double x, double y, double left, double top, double width, do
     return x >= left && x <= left + width && y >= top && y <= top + height;
 }
 
+static const double ROOM = 4;
+
+bool task_at_line(NSData *source, long line, size_t *place) {
+    const char *at = source.bytes, *end = at + source.length;
+    for (; line > 1 && at < end; at++) {
+        if (*at == '\n' || (*at == '\r' && (at + 1 == end || at[1] != '\n'))) line--;
+    }
+    for (; at + 2 < end && *at != '\n' && *at != '\r'; at++) {
+        if (at[0] != '[' || at[2] != ']' || (at[1] != ' ' && at[1] != 'x' && at[1] != 'X')) continue;
+        *place = (size_t)(at - (const char *)source.bytes);
+        return true;
+    }
+    return false;
+}
+
 Hit hit_at(const Layout *page, int width, double x, double y) {
     page_point(page, width, &x, &y);
     long number, length;
@@ -639,6 +654,11 @@ Hit hit_at(const Layout *page, int width, double x, double y) {
         const char *text = definition ? NULL : mdcore_note_text(page->core, number, &length);
         NSString *words = text ? [[NSString alloc] initWithBytes:text length:(NSUInteger)length encoding:NSUTF8StringEncoding] : nil;
         return (Hit){definition ? HIT_NOTE_TEXT : HIT_NOTE, words, number};
+    }
+    mdcore_task tasks[8];
+    long count = MIN(8, mdcore_tasks(page->core, y - ROOM, y + ROOM, tasks, 8));
+    for (long i = 0; i < count; i++) {
+        if (inside(x, y, tasks[i].x - ROOM, tasks[i].y - ROOM, tasks[i].size + 2 * ROOM, tasks[i].size + 2 * ROOM)) return (Hit){HIT_TASK, nil, tasks[i].line};
     }
     if (!load_links(page, y)) return (Hit){HIT_NONE, nil, 0};
     y -= links_top;
