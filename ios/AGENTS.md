@@ -212,10 +212,35 @@ data, needs an entry, or the upload is refused.
 - A symbol image draws as a filled square in a PDF context, so the check boxes
   go in as bitmaps.
 
+## Quick Look
+
+`quick-look` is an extension that draws the preview of the system (Files, and the
+screen that AirDrop opens) with the same `PageView`, read only.
+
+- AirDrop always opens that preview first, also when the app is the default for
+  Markdown files, and an app cannot change this.
+- The code uses only a protocol of QuickLook, so the linker drops the framework and
+  the extension crashes before its first line. `-needed_framework` keeps it.
+- iOS ends the extension at 100 MB (iPhone 14 Pro, iOS 27). A short document takes 31 MB
+  with a peak of 49, each MB of text about 10 more, and one paragraph of 280 KB is too
+  much by itself. So a file over 2 MB, or with more than 100 KB and no blank line, is
+  refused, and the system shows its own screen with the button that opens the app. The
+  worst files below the limits had a peak of 75 MB. Measure it again after a change of
+  the memory of the core.
+- iOS gives the extension no network (`deny network-outbound`), so a web picture has only
+  its box. The simulator does not have this rule and loads it.
+- The system gives no way to open a web link from here (`extensionContext.open` answers
+  false), so only links inside the document work.
+- The system places the view between its bars, so the page has the system's background:
+  the dark gray of the app showed as a band against black.
+- After an install, close the preview and the Files app: a Files that was open before
+  does not use the new extension.
+
 ## Translations
 
 - The texts are in `App/Localizable.xcstrings`, and the names of the document
   types in `App/InfoPlist.xcstrings`, for the languages of the Mac app. A text
   that the Mac has too has the same translation, but not the text styles: the
   Mac's "Heading" is the word for "Title" in French and Chinese. Add each new
-  text in every language. `CoreWords` gives the core its own words.
+  text in every language. `CoreWords` gives the core its own words. The extension has the
+  same file through the membership of the `App` folder in the project.

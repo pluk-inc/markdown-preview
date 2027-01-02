@@ -74,6 +74,7 @@ final class PageView: UIScrollView {
 
     private(set) var isEditing = false
     var isLocked = false
+    var pageColor: UIColor?
     var findsWordStart = false
 
     init() {
@@ -421,7 +422,7 @@ final class PageView: UIScrollView {
             styleIsStale = false
             let style = PageStyle(traits: traitCollection)
             style.apply(to: core)
-            backgroundColor = style.pageColor
+            backgroundColor = pageColor ?? style.pageColor
         }
         if previous == nil { contentOffset.y = -top }
         placeCanvas()

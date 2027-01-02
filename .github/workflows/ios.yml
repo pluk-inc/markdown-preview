@@ -82,7 +82,7 @@ jobs:
           path: |
             ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.a
             ${{ env.DERIVED_DATA }}/Build/Intermediates.noindex/**/libmdcore.stamp
-          key: ios-core-${{ steps.tools.outputs.key }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
+          key: ios-core-2-${{ steps.tools.outputs.key }}-${{ hashFiles('markdown-core/build.sh', 'markdown-core/src/**', 'markdown-core/pkg/**', 'markdown-core/extensions/**', 'markdown-core/include/**') }}
 
       - name: Mark the fetched core as newer than the checkout
         if: steps.core.outputs.cache-hit == 'true'
