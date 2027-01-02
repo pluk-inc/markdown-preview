@@ -117,6 +117,7 @@ void wait_painter(void) { dispatch_sync(painter, ^{}); }
 void stop_painter(void) {
     last_wanted = -1;
     forget_wide();
+    forget_movies();
     wait_painter();
     for (NSArray<NSNumber *> *item in take(done, NSUIntegerMax)) {
         forget_shared(image_id(item[0].longValue, age));
@@ -176,6 +177,7 @@ void frame(long scroll, NSString *name) {
     delete_strips(far, age, @"d=I");
     [sent removeIndexes:far];
     draw_wide(scroll);
+    draw_movies(scroll);
     draw_marks(scroll);
     draw_finds(scroll);
     draw_button(scroll);

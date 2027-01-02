@@ -11,6 +11,8 @@ static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
     CGImageSourceRef file;
     NSSize size;
     double duration;
+    long plays;
+    NSMutableArray<NSNumber *> *ends;
     long wide;
     NSData *data;
     NSString *copy;
@@ -90,6 +92,29 @@ static void set_style(void *core, Look look) {
 
 NSColor *system_color(mdcore_color c) { return [NSColor colorWithSRGBRed:c.r / 255.0 green:c.g / 255.0 blue:c.b / 255.0 alpha:1]; }
 
+static void find_times(PagePicture *picture) {
+    size_t count = CGImageSourceGetCount(picture->file);
+    if (count < 2) return;
+    NSArray<NSArray *> *kinds = @[
+        @[(id)kCGImagePropertyGIFDictionary, (id)kCGImagePropertyGIFUnclampedDelayTime, (id)kCGImagePropertyGIFLoopCount],
+        @[(id)kCGImagePropertyPNGDictionary, (id)kCGImagePropertyAPNGUnclampedDelayTime, (id)kCGImagePropertyAPNGLoopCount],
+        @[(id)kCGImagePropertyWebPDictionary, (id)kCGImagePropertyWebPUnclampedDelayTime, (id)kCGImagePropertyWebPLoopCount]];
+    NSDictionary *all = CFBridgingRelease(CGImageSourceCopyProperties(picture->file, NULL));
+    for (NSArray *kind in kinds) {
+        NSDictionary *facts = all[kind[0]];
+        if (!facts) continue;
+        picture->plays = MAX(0, [facts[kind[2]] longValue]);
+        picture->ends = [NSMutableArray array];
+        for (size_t i = 0; i < count; i++) {
+            NSDictionary *frame = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(picture->file, i, NULL));
+            double delay = [frame[kind[0]][kind[1]] doubleValue];
+            picture->duration += delay < 0.011 ? 0.1 : delay;
+            [picture->ends addObject:@(picture->duration)];
+        }
+        return;
+    }
+}
+
 static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
     PagePicture *picture = [PagePicture new];
     picture->data = data;
@@ -99,6 +124,7 @@ static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
         if (!picture->svg) return nil;
         bool repeats;
         mdcore_svg_info(picture->svg, &picture->size.width, &picture->size.height, &picture->duration, &repeats);
+        picture->plays = repeats ? 0 : 1;
         return picture;
     }
     picture->file = data ? CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL) : CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
@@ -108,6 +134,7 @@ static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
     bool turned = [facts[(id)kCGImagePropertyOrientation] intValue] >= 5;
     picture->size = turned ? NSMakeSize(h, w) : NSMakeSize(w, h);
     picture->wide = (long)picture->size.width;
+    find_times(picture);
     return w > 0 && h > 0 ? picture : nil;
 }
 
@@ -280,6 +307,8 @@ static void list_wide(Layout *page) {
     free(found);
 }
 
+static void forget_pages(void);
+
 static bool settle(Layout *page, bool (^stale)(void)) {
     for (int pass = 0; pass < 20 && !mdcore_paper_lay_out(page->core); pass++) {
         if (stale && stale()) return false;
@@ -293,6 +322,7 @@ static bool settle(Layout *page, bool (^stale)(void)) {
         give_sizes(page->core, wanted);
     }
     page->pages = mdcore_paper_pages(page->core);
+    forget_pages();
     double top = 0, height = 0;
     if (page->pages > 0) mdcore_paper_page(page->core, page->pages - 1, &top, &height);
     page->px = (long)ceil((top + height + 2 * top_margin(page->look)) * page->look.scale);
@@ -317,28 +347,41 @@ bool give_arrived(Layout *page, NSArray<NSString *> *addresses) {
     return settle(page, nil);
 }
 
+static size_t frame_at(PagePicture *picture, double time) {
+    size_t frame = 0;
+    while (frame + 1 < picture->ends.count && time >= picture->ends[frame].doubleValue) frame++;
+    return frame;
+}
+
+static CGImageRef image_at(PagePicture *picture, double time, long width, long height) CF_RETURNS_RETAINED {
+    @synchronized(picture) {
+        CGImageRef made = NULL;
+        if (picture->svg) {
+            CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)width, (size_t)height, 8, 0, srgb(),
+                                                    kCGImageAlphaPremultipliedFirst | (uint32_t)kCGBitmapByteOrder32Little);
+            if (cg && mdcore_svg_draw(picture->svg, time, width, height, CGBitmapContextGetData(cg), (long)CGBitmapContextGetBytesPerRow(cg))) {
+                made = CGBitmapContextCreateImage(cg);
+            }
+            CGContextRelease(cg);
+        } else {
+            made = CGImageSourceCreateThumbnailAtIndex(picture->file, frame_at(picture, time), (__bridge CFDictionaryRef)@{
+                (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+                (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+                (id)kCGImageSourceShouldCacheImmediately: @YES,
+                (id)kCGImageSourceThumbnailMaxPixelSize: @(MAX(width, height)),
+            });
+        }
+        return made;
+    }
+}
+
 static NSImage *fitted(PagePicture *picture, NSString *address, NSRect rect, double scale) {
     long width = lround(rect.size.width * scale), height = lround(rect.size.height * scale);
     if (width < 1 || height < 1 || width * height > 64 << 20) return nil;
     NSString *key = [NSString stringWithFormat:@"%ld %ld %@", width, height, address];
     NSImage *found = [drawn objectForKey:key];
     if (found) return found;
-    CGImageRef made = NULL;
-    if (picture->svg) {
-        CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)width, (size_t)height, 8, 0, srgb(),
-                                                kCGImageAlphaPremultipliedFirst | (uint32_t)kCGBitmapByteOrder32Little);
-        if (cg && mdcore_svg_draw(picture->svg, picture->duration, width, height, CGBitmapContextGetData(cg), (long)CGBitmapContextGetBytesPerRow(cg))) {
-            made = CGBitmapContextCreateImage(cg);
-        }
-        CGContextRelease(cg);
-    } else {
-        made = CGImageSourceCreateThumbnailAtIndex(picture->file, 0, (__bridge CFDictionaryRef)@{
-            (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
-            (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
-            (id)kCGImageSourceShouldCacheImmediately: @YES,
-            (id)kCGImageSourceThumbnailMaxPixelSize: @(MAX(width, height)),
-        });
-    }
+    CGImageRef made = image_at(picture, picture->svg ? picture->duration : 0, width, height);
     if (!made) return nil;
     found = [[NSImage alloc] initWithCGImage:made size:rect.size];
     CGImageRelease(made);
@@ -357,14 +400,73 @@ static mdcore_paper_image *list_pictures(const Layout *page, long number, long *
     return list;
 }
 
-static void draw_picture(const mdcore_paper_image *place, double scale) {
-    NSString *address = address_of(place->address, place->length);
-    PagePicture *picture = address ? picture_of(address) : nil;
+typedef struct { double top, height; } Edges;
+
+@interface Placed : NSObject {
+    @public NSString *address;
+    @public NSRect place;
+    @public double radius;
+}
+@end
+@implementation Placed
+@end
+
+static NSMutableDictionary<NSNumber *, NSArray<Placed *> *> *placed;
+static NSData *edges;
+static void *placed_core;
+
+static void forget_pages(void) {
+    @synchronized(PagePicture.class) { placed_core = NULL; }
+}
+
+static NSData *edges_of(const Layout *page) {
+    @synchronized(PagePicture.class) {
+        if (placed_core == page->core) return edges;
+        NSMutableData *all = [NSMutableData dataWithLength:(NSUInteger)page->pages * sizeof(Edges)];
+        Edges *list = all.mutableBytes;
+        for (long i = 0; i < page->pages; i++) mdcore_paper_page(page->core, i, &list[i].top, &list[i].height);
+        placed = [NSMutableDictionary dictionary];
+        placed_core = page->core;
+        return edges = all;
+    }
+}
+
+static long first_page(const Edges *list, long count, double y) {
+    long from = 0;
+    while (from < count) {
+        long middle = (from + count) / 2;
+        if (list[middle].top + list[middle].height < y) from = middle + 1;
+        else count = middle;
+    }
+    return from;
+}
+
+static NSArray<Placed *> *pictures_on(const Layout *page, long number, double top, bool ask) {
+    NSArray<Placed *> *known;
+    @synchronized(PagePicture.class) { known = placed[@(number)]; }
+    if (known || !ask) return known;
+    long count;
+    mdcore_paper_image *list = list_pictures(page, number, &count);
+    NSMutableArray<Placed *> *all = [NSMutableArray array];
+    for (long i = 0; i < count; i++) {
+        Placed *each = [Placed new];
+        each->address = address_of(list[i].address, list[i].length);
+        each->place = NSMakeRect(list[i].x, top + list[i].y, list[i].w, list[i].h);
+        each->radius = list[i].radius;
+        if (each->address) [all addObject:each];
+    }
+    free(list);
+    @synchronized(PagePicture.class) { if (placed_core == page->core) placed[@(number)] = all; }
+    return all;
+}
+
+static void draw_picture(Placed *placed, double scale) {
+    PagePicture *picture = picture_of(placed->address);
     if (!picture) return;
-    NSRect rect = NSMakeRect(place->x, place->y, place->w, place->h);
+    NSRect rect = placed->place;
     [NSGraphicsContext saveGraphicsState];
-    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:place->radius yRadius:place->radius] addClip];
-    [fitted(picture, address, rect, scale) drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
+    [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:placed->radius yRadius:placed->radius] addClip];
+    [fitted(picture, placed->address, rect, scale) drawInRect:rect fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
                                              fraction:1 respectFlipped:YES hints:nil];
     [NSGraphicsContext restoreGraphicsState];
 }
@@ -385,21 +487,17 @@ static void draw_task(mdcore_task task, Look look) {
     [check stroke];
 }
 
-static void draw_range(const Layout *page, CGContextRef cg, double from, double to) {
-    for (long number = 0; number < page->pages; number++) {
-        double top, height;
-        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < from) continue;
-        if (top > to) break;
+static void draw_range(const Layout *page, CGContextRef cg, double from, double to, bool pictures) {
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    for (long number = first_page(list, page->pages, from); number < page->pages && list[number].top <= to; number++) {
         CGContextSaveGState(cg);
-        CGContextTranslateCTM(cg, 0, top);
+        CGContextTranslateCTM(cg, 0, list[number].top);
         mdcore_paper_draw(page->core, number, cg);
-        long count;
-        mdcore_paper_image *list = list_pictures(page, number, &count);
-        for (long i = 0; i < count; i++) {
-            if (top + list[i].y <= to && top + list[i].y + list[i].h >= from) draw_picture(&list[i], page->look.scale);
-        }
-        free(list);
         CGContextRestoreGState(cg);
+        for (Placed *each in pictures_on(page, number, list[number].top, true)) {
+            if (pictures && NSMinY(each->place) <= to && NSMaxY(each->place) >= from) draw_picture(each, page->look.scale);
+        }
     }
     mdcore_task tasks[256];
     long boxes = MIN(256, mdcore_tasks(page->core, from, to, tasks, 256));
@@ -414,23 +512,18 @@ void page_point(const Layout *page, int width, double *x, double *y) {
 }
 
 NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wanted) {
-    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSet];
+    NSMutableOrderedSet<NSString *> *near = [NSMutableOrderedSet orderedSet];
     double x = 0;
     page_point(page, 0, &x, &y);
-    for (long number = 0; number < page->pages; number++) {
-        double top, height;
-        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < y - 2 * SLICE) continue;
-        if (top > y + 2 * SLICE) break;
-        long count;
-        mdcore_paper_image *list = list_pictures(page, number, &count);
-        for (long i = 0; i < count; i++) {
-            NSString *address = address_of(list[i].address, list[i].length);
-            bool large = list[i].w >= 100 && list[i].h >= 100;
-            if (address && (large || [address isEqual:wanted]) && picture_of(address)) [all addObject:address];
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    for (long number = first_page(list, page->pages, y - 2 * SLICE); number < page->pages && list[number].top <= y + 2 * SLICE; number++) {
+        for (Placed *each in pictures_on(page, number, list[number].top, true)) {
+            bool large = each->place.size.width >= 100 && each->place.size.height >= 100;
+            if ((large || [each->address isEqual:wanted]) && picture_of(each->address)) [near addObject:each->address];
         }
-        free(list);
     }
-    return all.array;
+    return near.array;
 }
 
 static NSString *preview_folder;
@@ -546,14 +639,76 @@ static void draw_pixels(const Layout *page, void *pixels, int width, int height,
 
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {
     double from = y / page->look.scale - top_margin(page->look), to = from + height / page->look.scale;
-    draw_pixels(page, pixels, width, height, -left_edge(page, width), from, ^(CGContextRef cg) { draw_range(page, cg, from, to); });
+    draw_pixels(page, pixels, width, height, -left_edge(page, width), from, ^(CGContextRef cg) { draw_range(page, cg, from, to, true); });
+}
+
+static bool in_wide(const Layout *page, double y) {
+    for (long i = 0; i < page->wide_count; i++) {
+        double top = page->wide[i].place.y;
+        if (y >= top && y <= top + page->wide[i].place.height) return true;
+    }
+    return false;
+}
+
+NSArray<Moving *> *moving_between(const Layout *page, double top, double bottom, double *known_top, double *known_bottom) {
+    NSMutableArray<Moving *> *moving = [NSMutableArray array];
+    NSData *all = edges_of(page);
+    const Edges *list = all.bytes;
+    double from = *known_top, to = *known_bottom, scale = page->look.scale;
+    for (long number = first_page(list, page->pages, from); number < page->pages && list[number].top <= to; number++) {
+        double end = list[number].top + list[number].height;
+        NSArray<Placed *> *placed = pictures_on(page, number, list[number].top, list[number].top <= bottom && end >= top);
+        if (!placed && end < top) *known_top = end;
+        if (!placed && end >= top) { *known_bottom = list[number].top; break; }
+        for (Placed *each in placed) {
+            PagePicture *picture = picture_of(each->address);
+            NSRect place = each->place;
+            if (!picture || picture->duration <= 0 || NSMinY(place) > to || NSMaxY(place) < from || in_wide(page, place.origin.y)) continue;
+            if (place.size.width * scale * place.size.height * scale > 16 << 20) continue;
+            Moving *made = [Moving new];
+            made->address = each->address;
+            made->place = place;
+            made->radius = each->radius;
+            made->duration = picture->duration;
+            made->plays = picture->plays;
+            made->picture = picture;
+            [moving addObject:made];
+        }
+    }
+    return moving;
+}
+
+unsigned long long moment_of(const Moving *moving, double time) {
+    PagePicture *picture = moving->picture;
+    @synchronized(picture) { return picture->svg ? mdcore_svg_state(picture->svg, time) : frame_at(picture, time); }
+}
+
+void draw_ground(const Layout *page, void *pixels, int width, int height, NSRect place) {
+    draw_pixels(page, pixels, width, height, place.origin.x, place.origin.y, ^(CGContextRef cg) {
+        draw_range(page, cg, place.origin.y, NSMaxY(place), false);
+    });
+}
+
+bool draw_moment(const Moving *moving, double time, double scale, void *pixels, int width, int height) {
+    CGImageRef image = image_at(moving->picture, time, width, height);
+    if (!image) return false;
+    CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
+                                            kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
+    CGPathRef edge = CGPathCreateWithRoundedRect(CGRectMake(0, 0, width, height), fmin(moving->radius * scale, width / 2.0), fmin(moving->radius * scale, height / 2.0), NULL);
+    CGContextAddPath(cg, edge);
+    CGContextClip(cg);
+    CGContextDrawImage(cg, CGRectMake(0, 0, width, height), image);
+    CGPathRelease(edge);
+    CGContextRelease(cg);
+    CGImageRelease(image);
+    return true;
 }
 
 void draw_match(const Layout *page, void *pixels, int width, int height, double x, double y, double room) {
     double scale = page->look.scale;
     bool dark = page->look.theme.dark;
     draw_pixels(page, pixels, width, height, x - room, y - room, ^(CGContextRef cg) {
-        draw_range(page, cg, y - room, y - room + height / scale);
+        draw_range(page, cg, y - room, y - room + height / scale, true);
         CGContextSetBlendMode(cg, dark ? kCGBlendModeScreen : kCGBlendModeMultiply);
         if (dark) CGContextSetRGBFillColor(cg, 0.55, 0.34, 0, 1);
         else CGContextSetRGBFillColor(cg, 1, 0.75, 0.1, 1);

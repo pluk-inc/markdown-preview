@@ -250,6 +250,11 @@ def main():
         page.type(b"\x1b")
         page.status(rb" find\.md\x1b")
 
+        write(folder, "moving.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="32" height="32" fill="#f00">'
+              '<animate attributeName="x" values="0;32" keyTimes="0;1" calcMode="linear" dur="1s" repeatCount="indefinite"/></rect></svg>')
+        rex.show(write(folder, "moving.md", "![](moving.svg)\n"))
+        page.until(lambda seen: len(set(re.findall(rb"a=p,[^;]*z=0,i=(42\d{8}),", seen))) >= 3, "the moving picture")
+
         cells = "|" + "".join(f" [a cell {n}](https://example.com/{n}) |" for n in range(40)) + "\n"
         rex.show(write(folder, "wide.md", cells + "|" + "---|" * 40 + "\n" + cells + "\n```\n" + words + "\n```\n"))
         page.status(rb" wide\.md\x1b")
