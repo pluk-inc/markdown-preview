@@ -78,7 +78,14 @@ class Page:
         assert self.seen[:17] == b"\x01" + token, "the header has another token"
         self.seen = self.seen[17:]
         self.until(lambda seen: b"\x1b[c" in seen, "the question for the colors")
-        self.type(b"\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62c")
+        self.answer_colors(b"\xff")
+
+    def answer_colors(self, level):
+        self.color = level * 4
+        name = level.hex().encode() * 2
+        name = b"rgb:" + b"/".join([name] * 3)
+        self.type(b"\x1b]11;" + name[:9])
+        self.type(name[9:] + b"\x1b\\" + b"".join(b"\x1b]4;%d;rgb:0000/0000/ffff\x07" % entry for entry in range(1, 7)) + b"\x1b[?62c")
 
     def until(self, done, what):
         end = time.monotonic() + LIMIT
@@ -101,7 +108,7 @@ class Page:
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
                 assert size == width * height * 4, "the picture has another size"
-                assert 0 < pixels[3] < 255 if image == 16 else pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
+                assert 0 < pixels[3] < 255 if image == 16 else pixels[:3] == self.color[:3], "the picture is not a page"
             os.close(memory)
             self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
             return self.take_pictures(b"")
@@ -160,6 +167,12 @@ def main():
         page.type(b"G")
         page.status(rb" full\.md\x1b[^H]*H100%")
         page.type(b"\x1b[<64;5;5M" * 40)
+        page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]%")
+        page.type(b"\x1b[?997;1n")
+        page.until(lambda seen: b"\x1b[c" in seen, "the question for the new colors")
+        page.seen = b""
+        page.answer_colors(b"\x20")
+        page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=1280,", seen), "a page with the new colors")
         page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]%")
         page.frame(2, struct.pack(">4I", 60, 20, 16, 32))
         page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=960,", seen), "pictures for the new width")

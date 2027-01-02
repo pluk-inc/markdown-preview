@@ -7,6 +7,7 @@ static const NSUInteger LONGEST_COPY = 4 << 20;
 static mdcore_rect *marks;
 static long marks_count = -1, marks_shown;
 static int layer_width;
+static mdcore_color layer_color;
 
 void forget_marks(void) { marks_count = -1; }
 
@@ -21,10 +22,12 @@ static void find_marks(void) {
 }
 
 static void send_layer(void) {
-    if (layer_width == view.width) return;
-    const mdcore_color color = {0x2f, 0x8c, 0xff, 0x59};
+    mdcore_color color = accent(shown.look);
+    color.a = 0x59;
+    if (layer_width == view.width && memcmp(&color, &layer_color, sizeof color) == 0) return;
     if (!share_image(LAYER, view.width, TALL, ^(void *pixels) { memset_pattern4(pixels, &color, (size_t)view.width * TALL * 4); })) return;
     layer_width = view.width;
+    layer_color = color;
     send_image(LAYER, view.width, TALL);
 }
 

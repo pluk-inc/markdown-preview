@@ -2,7 +2,8 @@
 #include "mdcore.h"
 
 typedef struct { double r, g, b; } Rgb;
-typedef struct { Rgb color; bool dark; double zoom, scale; } Look;
+typedef struct { Rgb color, text, palette[7]; unsigned entries; bool dark; } Theme;
+typedef struct { Theme theme; double zoom, scale; } Look;
 typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
 typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct {
@@ -27,7 +28,9 @@ ssize_t read_input(void *bytes, size_t room);
 bool write_all(int fd, const void *bytes, size_t length);
 void emit(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 size_t flush_out(void);
-void start_screen(Look *look);
+void start_screen(Theme *theme);
+void settle_theme(Theme *theme);
+bool take_answer(const char *sequence, Theme *theme);
 void stop_screen(void);
 bool measure(View *view);
 bool mouse_in_pixels(void);
@@ -37,6 +40,7 @@ double top_margin(Look look);
 double left_edge(const Layout *page, int width);
 void page_point(const Layout *page, int width, double *x, double *y);
 bool same_look(Look a, Look b);
+mdcore_color accent(Look look);
 bool lay_out_page(Layout *page, bool (^stale)(void));
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y);
 void use_folder(NSString *folder);

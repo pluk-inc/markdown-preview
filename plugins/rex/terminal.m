@@ -132,17 +132,62 @@ static void on_signal(int number) {
     wake_up();
 }
 
+static Theme asked;
+
+static void ask_theme(void) {
+    asked = (Theme){.color = {0.12, 0.12, 0.12}, .text = {-1, 0, 0}};
+    emit(@"\x1b]10;?\x1b\\\x1b]11;?\x1b\\");
+    for (int i = 1; i < 7; i++) emit(@"\x1b]4;%d;?\x1b\\", i);
+    emit(@"\x1b[c");
+    flush_out();
+}
+
+void settle_theme(Theme *theme) {
+    theme->dark = 0.2126 * theme->color.r + 0.7152 * theme->color.g + 0.0722 * theme->color.b < 0.5;
+    if (theme->text.r < 0) theme->text = theme->dark ? (Rgb){0.9, 0.9, 0.9} : (Rgb){0.12, 0.12, 0.12};
+}
+
+static void take_color(const char *sequence) {
+    unsigned number, r, g, b;
+    bool entry = sscanf(sequence, "\x1b]4;%u;rgb:%4x/%4x/%4x", &number, &r, &g, &b) == 4;
+    if (!entry && sscanf(sequence, "\x1b]%u;rgb:%4x/%4x/%4x", &number, &r, &g, &b) != 4) return;
+    Rgb color = {r / 65535.0, g / 65535.0, b / 65535.0};
+    if (entry && number >= 1 && number <= 6) {
+        asked.palette[number] = color;
+        asked.entries |= 1u << number;
+    } else if (!entry && number == 10) asked.text = color;
+    else if (!entry && number == 11) asked.color = color;
+}
+
+bool take_answer(const char *sequence, Theme *theme) {
+    unsigned mode, value;
+    char last = 0;
+    if (sequence[1] == ']') {
+        take_color(sequence);
+    } else if (strncmp(sequence, "\x1b[?997;", 7) == 0) {
+        ask_theme();
+    } else if (sscanf(sequence, "\x1b[?%u;%u$%c", &mode, &value, &last) == 3 && last == 'y') {
+        pixels = mode == 1016 && (value == 1 || value == 2);
+        if (pixels) emit(@"\x1b[?1016h");
+    } else if (strncmp(sequence, "\x1b[?", 3) == 0 && sequence[strspn(sequence + 3, "0123456789;") + 3] == 'c') {
+        settle_theme(&asked);
+        *theme = asked;
+        return true;
+    }
+    return false;
+}
+
 void stop_screen(void) {
     if (!started) return;
     started = false;
     if (block && stopping) { stop_painter(); return; }
     drop_strips();
-    emit(@"\x1b]22;\x1b\\\x1b[?1016l\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l");
+    emit(@"\x1b]22;\x1b\\\x1b[?2031l\x1b[?1016l\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l");
     flush_out();
     if (!block) tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_mode);
 }
 
-void start_screen(Look *look) {
+void start_screen(Theme *theme) {
     if (!block) {
         tcgetattr(STDIN_FILENO, &saved_mode);
         struct termios mode = saved_mode;
@@ -155,9 +200,9 @@ void start_screen(Look *look) {
     atexit(stop_screen);
     struct sigaction action = {.sa_handler = on_signal};
     for (int i = 0; i < 4; i++) sigaction((int[]){SIGWINCH, SIGTERM, SIGHUP, SIGINT}[i], &action, NULL);
-    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b]11;?\x1b\\\x1b[?1016$p\x1b[c");
-    flush_out();
-    char reply[512] = {0};
+    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b[?2031h\x1b[?1016$p");
+    ask_theme();
+    char reply[1024] = {0};
     size_t used = 0;
     for (double limit = now_ms() + 500; now_ms() < limit && used < sizeof reply - 1;) {
         if (poll(&(struct pollfd){in_fd, POLLIN, 0}, 1, 50) <= 0) continue;
@@ -167,13 +212,9 @@ void start_screen(Look *look) {
         char *last = strrchr(reply, '\x1b');
         if (last && strncmp(last, "\x1b[?", 3) == 0 && reply[used - 1] == 'c') break;
     }
-    pixels = strstr(reply, "1016;1$y") || strstr(reply, "1016;2$y");
-    if (pixels) emit(@"\x1b[?1016h");
-    unsigned r, g, b;
-    char *color = strstr(reply, "rgb:");
-    look->color = color && sscanf(color, "rgb:%4x/%4x/%4x", &r, &g, &b) == 3
-        ? (Rgb){r / 65535.0, g / 65535.0, b / 65535.0} : (Rgb){0.12, 0.12, 0.12};
-    look->dark = 0.2126 * look->color.r + 0.7152 * look->color.g + 0.0722 * look->color.b < 0.5;
+    for (char *c = reply; (c = strchr(c, '\x1b')); c++) take_answer(c, theme);
+    settle_theme(&asked);
+    *theme = asked;
 }
 
 bool measure(View *view) {

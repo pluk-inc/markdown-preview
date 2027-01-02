@@ -38,16 +38,21 @@ static CGColorSpaceRef srgb(void) { return NSColorSpace.sRGBColorSpace.CGColorSp
 
 static mdcore_color hex(int v) { return (mdcore_color){(v >> 16) & 255, (v >> 8) & 255, v & 255, 255}; }
 
-static mdcore_color mix(Look look, double amount) {
-    double to = look.dark ? 1 : 0, part[3] = {look.color.r, look.color.g, look.color.b};
-    uint8_t c[3];
-    for (int i = 0; i < 3; i++) c[i] = (uint8_t)lround((part[i] + (to - part[i]) * amount) * 255);
-    return (mdcore_color){c[0], c[1], c[2], 255};
+static uint8_t part(double from, double to, double amount) { return (uint8_t)lround((from + (to - from) * amount) * 255); }
+
+static mdcore_color blend(Rgb from, Rgb to, double amount) {
+    return (mdcore_color){part(from.r, to.r, amount), part(from.g, to.g, amount), part(from.b, to.b, amount), 255};
 }
+
+static mdcore_color mix(Look look, double amount) { return blend(look.theme.color, look.theme.text, amount); }
+static mdcore_color entry(Look look, int number) { return blend(look.theme.palette[number], look.theme.palette[number], 0); }
+static bool themed(Look look) { return look.theme.entries == 0x7e; }
+
+mdcore_color accent(Look look) { return themed(look) ? entry(look, 4) : hex(look.theme.dark ? 0x419cff : 0x0068da); }
 
 static void set_style(void *core, Look look) {
     double size = 15 * look.zoom;
-    bool dark = look.dark;
+    bool dark = look.theme.dark;
     static const int code[13][2] = {
         {0x9b2393, 0xfc5fa3}, {0xc41a16, 0xfc6a5d}, {0x5d6c79, 0x6c7986}, {0x4a5560, 0x92a1b1},
         {0x1c00cf, 0xd0bf69}, {0x3900a0, 0xd0a8ff}, {0x6c36a9, 0xa167e6}, {0x0b4f79, 0x5dd8ff},
@@ -61,18 +66,22 @@ static void set_style(void *core, Look look) {
         .heading_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
         .code_font = (__bridge const void *)[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular],
         .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .dark = dark,
-        .text = mix(look, 0.88), .secondary = mix(look, 0.55), .link = hex(dark ? 0x419cff : 0x0068da),
+        .text = mix(look, 1), .secondary = mix(look, 0.62), .link = accent(look),
         .code_background = mix(look, 0.06), .code_border = mix(look, 0.12), .code_block = mix(look, 0.045),
         .rule = mix(look, 0.14), .quote_bar = mix(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),
     };
+    static const int code_entry[13] = {5, 2, 0, 0, 3, 6, 5, 4, 4, 6, 3, 3, 4}, alert_entry[7] = {4, 2, 5, 3, 1, 6, 3};
     for (int i = 0; i < 13; i++) s.code[i] = hex(code[i][dark]);
+    for (int i = 0; i < 7 && dark; i++) s.alert[i] = hex(dark_alert[i]);
+    if (dark) s.highlight = (mdcore_color){0xff, 0xd8, 0x4d, 77};
+    s.critical = s.code[1];
+    if (themed(look)) {
+        for (int i = 0; i < 13; i++) s.code[i] = code_entry[i] ? entry(look, code_entry[i]) : mix(look, 0.5);
+        for (int i = 0; i < 7; i++) s.alert[i] = entry(look, alert_entry[i]);
+        s.critical = entry(look, 1);
+    }
     s.chart[0] = s.link;
     for (int i = 0; i < 7; i++) s.chart[i + 1] = s.code[chart[i]];
-    s.critical = s.code[1];
-    if (dark) {
-        for (int i = 0; i < 7; i++) s.alert[i] = hex(dark_alert[i]);
-        s.highlight = (mdcore_color){0xff, 0xd8, 0x4d, 77};
-    }
     mdcore_set_style(core, &s);
 }
 
@@ -250,7 +259,7 @@ double column_width(Look look, int width) {
 double top_margin(Look look) { return MARGIN * look.zoom; }
 
 bool same_look(Look a, Look b) {
-    return a.color.r == b.color.r && a.color.g == b.color.g && a.color.b == b.color.b && a.zoom == b.zoom && a.scale == b.scale;
+    return memcmp(&a.theme, &b.theme, offsetof(Theme, entries)) == 0 && a.theme.entries == b.theme.entries && a.zoom == b.zoom && a.scale == b.scale;
 }
 
 static bool settle(Layout *page, bool (^stale)(void)) {
@@ -333,7 +342,7 @@ static void draw_picture(const mdcore_paper_image *place, double scale) {
 static void draw_task(mdcore_task task, Look look) {
     NSRect box = NSInsetRect(NSMakeRect(task.x, task.y, task.size, task.size), 1, 1);
     NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3 yRadius:3];
-    mdcore_color c = task.checked ? hex(0x0a84ff) : mix(look, 0.35);
+    mdcore_color c = task.checked ? accent(look) : mix(look, 0.35);
     [[NSColor colorWithSRGBRed:c.r / 255.0 green:c.g / 255.0 blue:c.b / 255.0 alpha:1] set];
     if (!task.checked) { [shape stroke]; return; }
     [shape fill];
@@ -421,7 +430,7 @@ void draw_strip(const Layout *page, void *pixels, int width, int height, long y)
     double left = left_edge(page, width), from = y / look.scale - top_margin(look);
     CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
-    CGContextSetRGBFillColor(cg, look.color.r, look.color.g, look.color.b, 1);
+    CGContextSetRGBFillColor(cg, look.theme.color.r, look.theme.color.g, look.theme.color.b, 1);
     CGContextFillRect(cg, CGRectMake(0, 0, width, height));
     CGContextTranslateCTM(cg, 0, height);
     CGContextScaleCTM(cg, look.scale, -look.scale);

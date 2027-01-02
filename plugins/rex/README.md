@@ -56,8 +56,10 @@ program.
   it was read from a recording of 1.1.0-preview.5 (API revision 77), so an
   update of Rex can break the plugin.
 - `page.m`: a page is laid out as paper (`mdcore_create(NULL)`, `mdcore_paper_*`).
-  Its colors are copies of the app's (`NativeRendererStyle.swift`,
-  `MarkdownHTML+Highlight.swift`), mixed with the background of the terminal.
+  Its colors are those of the terminal: text, background, and the entries 1 to
+  6 of the palette for links, code, and alerts. They follow a change of the
+  theme (mode 2031). A terminal that does not give all six gets the colors of
+  the app (copies of `MarkdownHTML+Highlight.swift`).
 - The places of the links come from the paper drawing: `mdcore_link_at` is
   wrong in a wide table that paper makes smaller.
 - `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
