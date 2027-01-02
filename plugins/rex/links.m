@@ -1,5 +1,6 @@
 #import "page.h"
 #include <spawn.h>
+#include <sys/wait.h>
 
 extern char **environ;
 
@@ -69,14 +70,28 @@ LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString
     return there && !directory && [types containsObject:(*file).pathExtension.lowercaseString] ? LINK_FILE : LINK_NONE;
 }
 
-bool open_web(NSString *address) {
-    const char *programs = getenv("REX_BIN_DIR");
-    if (programs && getenv("REX_BLOCK")) {
-        NSString *rex = [@(programs) stringByAppendingPathComponent:@"rex"];
-        const char *words[] = {"rex", "open", address.UTF8String, NULL};
-        pid_t pid;
-        return posix_spawn(&pid, rex.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0;
+static void run_rex(const char *verb, const char *second, const char *third, void (^done)(bool succeeded)) {
+    const char *folder = getenv("REX_BIN_DIR"), *server = getenv("MARKDOWN_REX_SERVER");
+    NSString *program = folder ? [@(folder) stringByAppendingPathComponent:@"rex"] : server ? @(server) : nil;
+    const char *words[] = {"rex", verb, second, third, NULL};
+    pid_t pid = 0;
+    bool started = program && posix_spawn(&pid, program.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        int status;
+        done(started && waitpid(pid, &status, 0) == pid && status == 0);
+    });
+}
+
+void close_block(void) {
+    const char *block = getenv("REX_BLOCK");
+    if (block) run_rex("block", "close", block, ^(bool closed) {});
+}
+
+void open_web(NSString *address, void (^done)(bool opened)) {
+    if (getenv("REX_BLOCK")) {
+        run_rex("open", address.UTF8String, NULL, done);
+        return;
     }
     NSURL *url = [NSURL URLWithString:address];
-    return url && [NSWorkspace.sharedWorkspace openURL:url];
+    done(url && [NSWorkspace.sharedWorkspace openURL:url]);
 }

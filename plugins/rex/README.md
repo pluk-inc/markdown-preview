@@ -40,7 +40,7 @@ Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
 `g` and `G` go to the start and the end; `+`, `-`, and `0` set the text size;
 Backspace goes
 back after a link; `y` copies the selection again and Escape ends it; `q`
-quits in a terminal.
+closes the pane, or quits in a terminal.
 
 `/` or Control-F looks for a text while you write it; Return and the arrows go
 to the next match and the one before, and Escape ends it.

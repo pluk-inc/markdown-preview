@@ -94,7 +94,7 @@ long clamp_scroll(double value);
 
 bool place_named(void *core, NSString *fragment, double *y);
 LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString **fragment);
-bool open_web(NSString *address);
+void open_web(NSString *address, void (^done)(bool opened));
 
 @interface Moving : NSObject {
     @public NSString *address;
@@ -171,4 +171,5 @@ NSString *figure_file(const Layout *page, long block);
 bool open_preview(NSArray<NSString *> *files, NSUInteger first);
 int run_preview(int count, char **words);
 
+void close_block(void);
 int run_plugin(void);

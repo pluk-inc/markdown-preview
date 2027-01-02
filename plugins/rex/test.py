@@ -30,13 +30,22 @@ class Rex:
         plugin_in, self.to_plugin = os.pipe()
         self.from_plugin, plugin_out = os.pipe()
         self.opened = os.path.join(folder, "opened")
-        os.chmod(write(folder, "rex", f'#!/bin/sh\necho "$REX_BLOCK $*" >> {self.opened}\n'), 0o755)
+        os.chmod(write(folder, "rex", f'#!/bin/sh\ncase "$*" in *refused*) exit 1; esac\necho "$REX_BLOCK $*" >> {self.opened}\n'), 0o755)
         environment = dict(os.environ, REX_PLUGIN_PIPES=f"{plugin_in},{plugin_out}", REX_BIN_DIR=folder)
         self.process = subprocess.Popen([PROGRAM, "--rex-plugin"], env=environment, pass_fds=(plugin_in, plugin_out))
         os.close(plugin_in)
         os.close(plugin_out)
         self.lines = b""
         self.last = 0
+
+    def started(self, words):
+        end = time.monotonic() + LIMIT
+        while not os.path.exists(self.opened) or not os.path.getsize(self.opened):
+            assert time.monotonic() < end, f"the block did not run rex {words}"
+            time.sleep(0.02)
+        with open(self.opened) as file:
+            assert file.read() == f"{BLOCK} {words}\n"
+        os.remove(self.opened)
 
     def send(self, **message):
         os.write(self.to_plugin, json.dumps(message).encode() + b"\n")
@@ -301,6 +310,7 @@ def main():
         write(folder, "large.md", "a paragraph\n\n" * 90000 + part)
         for target, answer in (("large.md#a-part-here", rb" large\.md\x1b[^H]*H99%"),
                                ("https://example.com/a?b=c", rb"Opened https://example\.com/a\?b=c"),
+                               ("https://refused.example", rb"Cannot open https://refused\.example"),
                                ("file:///etc/hosts", rb"Cannot open file:///etc/hosts"),
                                ("missing.md", rb"Cannot open missing\.md"),
                                ("#nowhere", rb"No such place: #nowhere"),
@@ -336,12 +346,9 @@ def main():
         page.status(rb"No such place: #nowhere")
         page.type(b"\x7f")
         page.status(rb" lost\.md\x1b")
-        end = time.monotonic() + LIMIT
-        while not os.path.exists(rex.opened) or not os.path.getsize(rex.opened):
-            assert time.monotonic() < end, "no program opened the web link"
-            time.sleep(0.02)
-        with open(rex.opened) as file:
-            assert file.read() == f"{BLOCK} open https://example.com/a?b=c\n"
+        rex.started("open https://example.com/a?b=c")
+        page.type(b"q")
+        rex.started("block close " + BLOCK)
 
         rex.show(write(folder, "text.md", words + "\n"))
         page.status(rb" text\.md\x1b")
