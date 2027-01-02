@@ -2797,3 +2797,6 @@ not rewrite the history.
 - **2027-01-02** — A held scroll key moves the page at one speed, and a new key
   press goes on from the speed of the scroll (`KeyScrollMotion`,
   `guide/render-loop.md`). Before, each repeat started a new ease out.
+- **2027-01-02** — A picture whose shorter side is less than 64 points is not
+  rounded, so icons and badges keep their own shape (#899,
+  `guide/images-html.md`).

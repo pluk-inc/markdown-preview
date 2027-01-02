@@ -298,28 +298,43 @@ test_the_mark_of_an_item_stays_at_its_text :: proc(t: ^testing.T) {
 	testing.expect(t, abs(part.tasks[0].y - part.boxes[1].top - task_top - down) < 0.5)
 }
 
-// A picture that is smaller than its round corners keeps its pixels:
-// the corners are a half circle at most.
 @(test)
-test_a_small_picture_has_small_corners :: proc(t: ^testing.T) {
+test_only_a_large_picture_has_round_corners :: proc(t: ^testing.T) {
 	f: Fixture
-	setup(&f, "![a](a.png)\n", 600)
+	setup(&f, "![a](a.png) ![b](b.png) ![c](c.png) ![d](d.png) ![e](e.png) <img src=\"f.png\" width=\"50%\"> ![g](g.png)\n", 600)
 	defer teardown(&f)
-	sized(t, &f, "a.png", 4, 4)
-	all(&f.page)
-	cache: text.Glyph_Cache
-	defer text.cache_destroy(&cache)
-	text.cache_set_scale(&cache, 2)
-	rects, glyphs: [dynamic]base.Quad
-	scratch: text.Glyph_Buffer
-	defer delete(rects)
-	defer delete(glyphs)
-	defer text.glyph_buffer_destroy(&scratch)
-	display(&f.page, &cache, 0, 1e30, 0, &rects, &glyphs, &scratch)
-	testing.expect_value(t, len(f.page.shown), 1)
-	// 4 points are 8 px: a radius of 4 px, in `uv.x`.
-	testing.expect_value(t, f.page.shown[0].quad.size, [2]f32{8, 8})
-	testing.expect_value(t, f.page.shown[0].quad.uv.x, 4)
+	for c in ([][2]f64{{1, 0}, {1.5, 0}, {1, 800}, {1.5, 800}}) {
+		style := f.style
+		style.zoom, style.paper = c[0], c[1]
+		begin(&f.page, &f.doc, style, 600)
+		sized(t, &f, "a.png", 22, 22)
+		sized(t, &f, "b.png", 120, 63)
+		sized(t, &f, "c.png", 64, 64)
+		sized(t, &f, "e.png", 2000, 250)
+		sized(t, &f, "f.png", 400, 100)
+		sized(t, &f, "g.png", 100, 1000)
+		all(&f.page)
+		look := f.page.parts[0].paras[0].look
+		seen := 0
+		for span in document.block_at(&f.doc, 0).text.spans {
+			if !document.is_object(span) {
+				continue
+			}
+			seen += 1
+			_, _, _, radius, known := image_box(&f.page, look, span)
+			target, _ := document.image_target(&f.doc, span)
+			testing.expect_value(t, known, target.address != "d.png")
+			switch target.address {
+			case "a.png", "b.png":
+				testing.expect_value(t, radius, 0)
+			case "c.png", "e.png", "f.png", "g.png":
+				testing.expect_value(t, radius, IMAGE_RADIUS)
+			case "d.png":
+				testing.expect(t, radius > 0)
+			}
+		}
+		testing.expect_value(t, seen, 7)
+	}
 }
 
 // Down from a line that a picture made high goes to the next line, also

@@ -5978,3 +5978,33 @@ difference that counts.
 | Long: memory (MB) | 92.1 | 92.1 | +0.1 % |
 
 `core.py` was not run: nothing in the core changed.
+
+## Small pictures keep their own corners (2027-01-02, #1084)
+
+Each picture that shows asks for its size one more time, with no limit of the
+text width. `pictures` is the document that it can change. Two builds in turns
+on a busy computer: no difference that counts.
+
+| `pictures` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts new (ms) | 13.7 | 14.8 | +1.2 % |
+| The same in a later view of the process (ms) | 3.07 | 3.60 | +0.2 % |
+| All of the document laid out, by frames through it (CPU ms) | 32.3 | 34.6 | 0.0 % |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.140 | 0.164 | +1.8 % |
+| Scroll frame, glyphs ready: mean (CPU ms) | 0.129 | 0.143 | +2.8 % |
+| Heap with all of the document laid out (MB) | 7.87 | 7.86 | – |
+| App: launch to the committed frame (ms) | 533 | 537 | -1.0 % |
+| App: memory, 6 s after the frame (MB) | 116 | 114 | – |
+
+The rows of the core are from `core.py --base origin/main` with `--documents all
+--case open --case layout`, and the two of the scroll with `--documents pictures
+--case scroll --case end --case change --case type --case select`. The rows of
+the app are from `app.py --documents short,pictures`; with `short` it took 563
+and 560 ms to the committed frame.
+
+With all twelve documents, the layout of all of each one is between -0.7 % and
+0.0 % of the instructions. The other five cases marked two slower times with the
+same instructions (a typed character in `paragraph`, a scroll frame in `html`);
+a second run, with the last form of the change, marked none. The walk of the
+caret in `core.py` stops in `short.md` ("text typed after Up from a list mark")
+with the base too, so the cases were run by name.

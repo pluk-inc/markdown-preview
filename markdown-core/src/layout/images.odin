@@ -318,6 +318,8 @@ pictures_forget :: proc(l: ^Layout) -> bool {
 }
 
 IMAGE_RADIUS :: 8.0 // the corners of a picture, as the web renderer has them (`img`)
+IMAGE_ROUND_FROM :: 64.0
+IMAGE_NO_LIMIT :: 1e6
 // The side of the box that stands for a picture with no size yet, and
 // for one that failed, in sizes of the text around it.
 IMAGE_EMPTY :: 1.0
@@ -361,7 +363,7 @@ image_size :: proc(l: ^Layout, look: Text_Look, record: ^Picture, asked: Asked =
 	}
 	// Paper: no higher than a page, which a picture cannot go past
 	// (`paper_height`).
-	if page := paper_height(l); page > 0 && height > page {
+	if page := paper_height(l); page > 0 && height > page && look.limit < IMAGE_NO_LIMIT {
 		width *= page / height
 		height = page
 	}
@@ -562,13 +564,23 @@ image_at :: proc(l: ^Layout, x: f32, y: f64) -> (at: document.Address, left: f32
 }
 
 // The picture of an image of a line, its room, its height, the radius of
-// its corners (a small picture's are no rounder than a half circle), and
+// its corners (no rounder than a half circle), and
 // if its size is known.
 @(private)
 image_box :: proc(l: ^Layout, look: Text_Look, span: document.Span) -> (record: ^Picture, room: text.Object, high, radius: f32, known: bool) {
 	record = image_picture(l, span)
-	room, known = image_room(l, look, record, image_asked(l, span))
+	asked := image_asked(l, span)
+	room, known = image_room(l, look, record, asked)
 	high = room.ascent + room.descent
-	radius = min(look.release == .Shipped ? high : IMAGE_RADIUS, room.width / 2, high / 2)
+	side := min(room.width, high)
+	if look.release == .Shipped {
+		return record, room, high, side / 2, known
+	}
+	free := look
+	free.limit = IMAGE_NO_LIMIT
+	free_width, free_height, _ := image_size(l, free, record, asked)
+	if !known || min(free_width, free_height) >= IMAGE_ROUND_FROM * zoom_of(l) {
+		radius = min(IMAGE_RADIUS, side / 2)
+	}
 	return
 }
