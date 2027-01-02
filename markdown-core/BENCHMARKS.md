@@ -5946,3 +5946,20 @@ the source view (+36 %, front). `app.py` was not run: a view is no paper.
 no difference that counts in any of the twelve documents, each measure between
 -1.0 % and +1.1 % of the instructions. `app.py` was not run: the changes are in
 `mdcore_paper_draw` and in a new call, and a view makes neither.
+
+## Speed of a held scroll key (2027-01-02)
+
+The J key held for 2.5 s with the default repeat of macOS (83 ms) over a
+document of 800 paragraphs, Debug builds with #1083, three runs each, the base
+first. The runs of a build were within 30 points a second of each other. The speed is that of the steps that
+the render loop drew, over 25 ms, from one second after the press to the release.
+The repeats were made in the app: the system drops those sent to an app in the
+background. The test code is not in the repository.
+
+| | Base | Change |
+| --- | --- | --- |
+| Speed, 5 % to 95 % of the frames (points a second) | 410–774 | 570–581 |
+| Standard deviation of the speed | 112–115 | 3–6 |
+| Way and time to rest after the release | 62 points, 210 ms | 31–36 points, 160 ms |
+
+`core.py` was not run: nothing in the core changed.

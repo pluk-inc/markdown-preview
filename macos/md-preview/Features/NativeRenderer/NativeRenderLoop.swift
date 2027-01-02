@@ -46,7 +46,6 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     /// picture the core does not have (`mdcore_image_wanted`).
     nonisolated(unsafe) var didWantImages: (@MainActor () -> Void)?
 
-    private static let scrollAnimationDuration: CFTimeInterval = 0.2
     /// Refreshes with nothing to draw before the link stops. A stop and a
     /// start cost more than a few empty calls, and a scroll asks for frames
     /// in a row.
@@ -64,7 +63,7 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
     nonisolated(unsafe) private var wantsFrame = false
     nonisolated(unsafe) private var isRunning = false
     nonisolated(unsafe) private var idleTicks = 0
-    nonisolated(unsafe) private var animation: (scroll: Int, from: Double, to: Double, start: CFTimeInterval, toFixedPlace: Bool)?
+    nonisolated(unsafe) private var animation: (scroll: Int, motion: KeyScrollMotion, toFixedPlace: Bool)?
     nonisolated(unsafe) private var scrollCount = 0
     /// The offset of the newest frame of a scroll, drawn or in progress.
     /// Nil when no frame of the scroll was started.
@@ -214,23 +213,31 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         return y
     }
 
-    /// Scrolls from one offset to another over a short time, as the
-    /// system's views do for the keyboard. Each frame of it is reported
-    /// through `didDraw`, with the number that this returns: a frame of a
-    /// scroll that another one replaced can come after it.
+    /// Scrolls over a short time, as the system's views do for the
+    /// keyboard. Each frame of it is reported through `didDraw`, with the
+    /// number that this returns: a frame of a scroll that another one
+    /// replaced can come after it.
     ///
     /// `toFixedPlace`: the scroll goes to a place of the document (its
     /// top, its end), not a distance. A part that a frame lays out on the
     /// way then leaves that place where it is (`mdcore_draw_toward`).
-    func animateScroll(from: Double, to: Double, toFixedPlace: Bool) -> Int {
+    func animateScroll(
+        from offset: Double, continuing: Bool, toFixedPlace: Bool,
+        motion: (Double, Double?, CFTimeInterval) -> KeyScrollMotion
+    ) -> (scroll: Int, motion: KeyScrollMotion) {
         lock.lock()
-        scrollCount += 1
+        let now = CACurrentMediaTime()
+        let state = animation?.motion.state(at: now)
+        let next = motion(state?.position ?? (continuing ? lastStepY : nil) ?? offset, state?.velocity, now)
+        if animation == nil {
+            scrollCount += 1
+            lastStepY = nil
+        }
         let scroll = scrollCount
-        animation = (scroll, from, to, CACurrentMediaTime(), toFixedPlace)
-        lastStepY = nil
+        animation = (scroll, next, toFixedPlace)
         lock.unlock()
         start()
-        return scroll
+        return (scroll, next)
     }
 
     /// Ends the scroll. Returns the offset of its newest frame: the page
@@ -344,16 +351,14 @@ nonisolated final class NativeRenderLoop: @unchecked Sendable {
         var target: Double?
         if let animation {
             // Without a clock there are no steps: the scroll goes to its end.
-            let progress = link == nil
-                ? 1 : min(max((CACurrentMediaTime() - animation.start) / Self.scrollAnimationDuration, 0), 1)
-            // Ease out: fast at the start, slow into the end.
-            let eased = 1 - pow(1 - progress, 3)
-            scrollY = animation.from + (animation.to - animation.from) * eased
+            let now = CACurrentMediaTime()
+            let isLast = link == nil || animation.motion.isOver(at: now)
+            scrollY = isLast ? animation.motion.end : animation.motion.state(at: now).position
             lastStepY = scrollY
-            step = ScrollStep(scroll: animation.scroll, y: scrollY, isLast: progress >= 1)
-            if animation.toFixedPlace { target = animation.to }
+            step = ScrollStep(scroll: animation.scroll, y: scrollY, isLast: isLast)
+            if animation.toFixedPlace { target = animation.motion.end }
             wantsFrame = true
-            if progress >= 1 { self.animation = nil }
+            if isLast { self.animation = nil }
         }
         // A `stop` while this waited: no frame is wanted. The drawable
         // stays with the core for the next frame.

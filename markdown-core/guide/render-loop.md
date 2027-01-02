@@ -107,6 +107,16 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
 - A keyboard scroll is animated by the render loop, one step for each
   frame, and the scroll view follows on the main thread
   (`frameDidDraw`). The scroll view is not the clock for it.
+- The motion of a keyboard scroll is `KeyScrollMotion`. A new key press goes
+  on from the speed of the scroll in progress. A key that is held down moves
+  the page at one speed (a step for each repeat interval of the system), and
+  each repeat makes that hold longer by two intervals: the page also comes to
+  rest when the key up goes to another window. Do not start a new ease out
+  for each repeat: the speed then goes up and down with the repeats
+  (`BENCHMARKS.md`, "Speed of a held scroll key"). `animateScroll` calls its
+  `motion` closure with the loop's lock held, so the closure must not call the
+  loop. Its `continuing` is for a scroll whose last frame the main thread did
+  not take yet: the next one then starts at that frame.
 - The main thread reads the page height from the core itself, after the
   queue's work. Do not send a height from the queue to the main thread: it
   can come after a newer one and make the page shorter for a moment, and
