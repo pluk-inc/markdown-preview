@@ -75,6 +75,11 @@ printf 'rex.bind("a", "b")\n%s\n' "$line" | cmp -s - "$work/home/dotfiles/init.l
 install --uninstall || fail "no uninstall"
 [ ! -e "$plugin" ] && [ -L "$config" ] && ! grep -q markdown-preview "$config" || fail "not removed"
 
+install || fail "no second install"
+printf 'require("plugins.markdown-preview").setup{\n  key = "ctrl+b>m",\n}\n' > "$config"
+if install --uninstall; then fail "an own setup is not told"; fi
+[ -x "$plugin/bin/markdown-rex" ] || fail "the program of an own setup is gone"
+
 printf 'return {}\n' > "$config"
 if install; then fail "a file that Rex refuses is kept"; fi
 [ "$(cat "$config")" = "return {}" ] || fail "the file is not as it was"

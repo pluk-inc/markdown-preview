@@ -59,18 +59,17 @@ add_line() {
 }
 
 uninstall() {
-    rm -rf "$plugin"
+    if [ -f "$config" ] && grep -vxF "$line" "$config" | grep -v '^[[:space:]]*--' | grep -q 'plugins\.markdown-preview'; then
+        fail "Nothing is removed yet. Take the part with plugins.markdown-preview out of $config, then run this again."
+    fi
     if [ -f "$config" ] && grep -qxF "$line" "$config"; then
         rest="$(mktemp)"
         grep -vxF "$line" "$config" > "$rest" || true
         cat "$rest" > "$config"
         rm -f "$rest"
     fi
-    if [ -f "$config" ] && grep -v '^[[:space:]]*--' "$config" | grep -q 'plugins\.markdown-preview'; then
-        echo "Take the line with plugins.markdown-preview out of $config too."
-    else
-        reload
-    fi
+    rm -rf "$plugin"
+    reload
     echo "Markdown Preview for Rex is removed."
 }
 
