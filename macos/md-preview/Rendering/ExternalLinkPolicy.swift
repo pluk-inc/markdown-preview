@@ -6,6 +6,26 @@ nonisolated enum ExternalLinkPolicy {
     static let defaultsKey = "MarkdownPreview.approvedLinkSchemes"
     static let generationKey = defaultsKey + ".generation"
 
+    static func isFileHandlerApproved(
+        bundleIdentifier: String,
+        fileExtension: String,
+        defaults: UserDefaults?
+    ) -> Bool {
+        guard !bundleIdentifier.isEmpty, !fileExtension.isEmpty else { return false }
+        let key = approvalKey(for: "file.\(bundleIdentifier).\(fileExtension)", defaults: defaults)
+        return defaults?.bool(forKey: key) ?? false
+    }
+
+    static func rememberFileHandler(
+        bundleIdentifier: String,
+        fileExtension: String,
+        defaults: UserDefaults?
+    ) {
+        guard !bundleIdentifier.isEmpty, !fileExtension.isEmpty else { return }
+        let key = approvalKey(for: "file.\(bundleIdentifier).\(fileExtension)", defaults: defaults)
+        defaults?.set(true, forKey: key)
+    }
+
     enum Decision: Equatable { case blocked, open, confirm }
 
     static func isExternal(_ url: URL) -> Bool {

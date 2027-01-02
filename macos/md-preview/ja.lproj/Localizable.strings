@@ -365,6 +365,8 @@
 "Allow" = "許可";
 "Always Allow" = "常に許可";
 "Allow all %@: links in documents and Quick Look." = "書類と Quick Look 内のすべての %@: リンクを常に許可します。";
+"Allow %@ to open “%@”?" = "%@ が「%@」を開くことを許可しますか？";
+"Allow %@ to open all .%@ files." = "%@ がすべての .%@ ファイルを開くことを許可します。";
 
 /* App language */
 "Language" = "言語";

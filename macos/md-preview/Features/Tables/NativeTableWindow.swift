@@ -84,7 +84,7 @@ final class NativeTableWindow: NSObject, NSWindowDelegate, NSMenuItemValidation 
         switch MarkdownLinkTarget.resolve(href: href, assetBase: assetBase) {
         case .external(let address): ExternalLinkOpener.open(address, window: tableWindow)
         case .markdownFile(let file): open(file)
-        case .file(let file): NSWorkspace.shared.open(file)
+        case .file(let file): ExternalLinkOpener.openLocalFile(file, window: tableWindow)
         case .fragment(let fragment):
             guard let document, var place = URLComponents(url: document, resolvingAgainstBaseURL: false) else { return }
             place.fragment = fragment

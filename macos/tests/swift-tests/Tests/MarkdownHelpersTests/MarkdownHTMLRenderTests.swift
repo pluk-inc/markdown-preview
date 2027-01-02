@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import MarkdownHelpers
 
@@ -1020,5 +1021,67 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertEqual(withoutColumn.components(separatedBy: "\n").count, 3)
         XCTAssertTrue(withoutColumn.contains("| Name"))
         XCTAssertTrue(withoutColumn.contains("| One"))
+    }
+
+    @MainActor
+    func testSanitizerPreservesLocalFileAnchorsWhileBlockingOtherFileAttributes() async throws {
+        let html = MarkdownHTML.render(
+            markdown: """
+            <a id="local" href="file:///Users/me/notes.md">Local</a>
+            <a id="localhost" href="file://localhost/Users/me/notes.md">Localhost</a>
+            <a id="remote" href="file://evil.example/notes.md">Remote</a>
+            <img id="img" src="file:///etc/passwd" alt="Img">
+            <svg><a id="svglink" href="file:///Users/me/notes.md">SVG</a></svg>
+            """,
+            vendorLoading: .lazy
+        ).html
+
+        let webView = WKWebView(frame: .zero)
+        let loader = SanitizerTestNavigationDelegate()
+        webView.navigationDelegate = loader
+        try await loader.load(html: html, in: webView)
+
+        let raw = try await webView.evaluateJavaScript("""
+        (() => ({
+            local: document.getElementById('local')?.getAttribute('href'),
+            localhost: document.getElementById('localhost')?.getAttribute('href'),
+            remote: document.getElementById('remote')?.getAttribute('href'),
+            img: document.getElementById('img')?.getAttribute('src'),
+            svglink: document.getElementById('svglink')?.getAttribute('href')
+        }))()
+        """)
+        let result = try XCTUnwrap(raw as? [String: Any])
+        XCTAssertEqual(result["local"] as? String, "file:///Users/me/notes.md")
+        XCTAssertEqual(result["localhost"] as? String, "file://localhost/Users/me/notes.md")
+        XCTAssertTrue(result["remote"] is NSNull || result["remote"] == nil)
+        XCTAssertTrue(result["img"] is NSNull || result["img"] == nil)
+        XCTAssertTrue(result["svglink"] is NSNull || result["svglink"] == nil)
+    }
+}
+
+@MainActor
+private final class SanitizerTestNavigationDelegate: NSObject, WKNavigationDelegate {
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    func load(html: String, in webView: WKWebView) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            webView.loadHTMLString(html, baseURL: nil)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        continuation?.resume()
+        continuation = nil
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
     }
 }

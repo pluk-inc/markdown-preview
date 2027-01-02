@@ -426,6 +426,8 @@
 "Allow" = "Autoriser";
 "Always Allow" = "Toujours autoriser";
 "Allow all %@: links in documents and Quick Look." = "Autoriser tous les liens %@: dans les documents et Coup d’œil.";
+"Allow %@ to open “%@”?" = "Autoriser %@ à ouvrir « %@ » ?";
+"Allow %@ to open all .%@ files." = "Autoriser %@ à ouvrir tous les fichiers .%@.";
 
 /* App language */
 "Language" = "Langue";

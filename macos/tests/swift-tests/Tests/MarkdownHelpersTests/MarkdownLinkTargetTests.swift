@@ -85,4 +85,93 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertTrue(MarkdownLinkTarget.isTopFragment(""))
         XCTAssertFalse(MarkdownLinkTarget.isTopFragment("intro"))
     }
+
+    func testLocalFileURLsResolveNonExecutableMarkdownAndSourceFiles() {
+        let mdWithLine = target("file:///Users/reader/Notes/guide.md#L10-L20", folder: nil)
+        guard case .markdownFile(let mdFile)? = mdWithLine else {
+            return XCTFail("\(String(describing: mdWithLine))")
+        }
+        XCTAssertEqual(mdFile.path, "/Users/reader/Notes/guide.md")
+        XCTAssertEqual(mdFile.fragment, "L10-L20")
+
+        XCTAssertEqual(
+            target("file://localhost/Users/reader/Notes/guide.md", folder: nil),
+            .markdownFile(URL(fileURLWithPath: "/Users/reader/Notes/guide.md"))
+        )
+        XCTAssertEqual(
+            target("FILE:///Users/reader/My%20Notes/%E8%AF%B4%E6%98%8E.md", folder: nil),
+            .markdownFile(URL(fileURLWithPath: "/Users/reader/My Notes/说明.md"))
+        )
+        XCTAssertEqual(
+            target("file:///Users/reader/Project/App.swift#L10-L20", folder: nil),
+            .file(URL(fileURLWithPath: "/Users/reader/Project/App.swift"))
+        )
+        XCTAssertEqual(
+            target("file:///Users/reader/Project/script.py", folder: nil),
+            .file(URL(fileURLWithPath: "/Users/reader/Project/script.py"))
+        )
+        XCTAssertEqual(
+            target("file:///Users/reader/Project/spec.pdf", folder: nil),
+            .file(URL(fileURLWithPath: "/Users/reader/Project/spec.pdf"))
+        )
+    }
+
+    func testRemoteAndMalformedFileURLsAreBlocked() {
+        XCTAssertNil(target("file://evil.example/share/notes.md"))
+        XCTAssertNil(target("file://127.0.0.1/Users/reader/notes.md"))
+        XCTAssertNil(target("file:///"))
+        XCTAssertNil(target("file:///../"))
+        XCTAssertNil(target("file:/Users/reader/notes.md"))
+    }
+
+    func testApplicationBundlesAreBlockedForFileAndRelativeLinks() {
+        for href in [
+            "file:///Applications/Calculator.app",
+            "file:///Applications/Calculator.app/",
+            "file:///Applications/Calculator.APP",
+            "Apps/Tool.app",
+        ] {
+            XCTAssertNil(target(href), "Expected \(href) to be blocked")
+        }
+    }
+
+    func testDiskApplicationsAndAliasesAreBlockedWhileSourceAndMarkdownOpen() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MarkdownLinkTargetTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let sourceFile = root.appendingPathComponent("App.swift")
+        try "let x = 1\n".write(to: sourceFile, atomically: true, encoding: .utf8)
+        XCTAssertEqual(target(sourceFile.absoluteString), .file(sourceFile.standardizedFileURL))
+
+        let markdownFile = root.appendingPathComponent("notes.md")
+        try "# Notes\n".write(to: markdownFile, atomically: true, encoding: .utf8)
+        XCTAssertEqual(target(markdownFile.absoluteString), .markdownFile(markdownFile.standardizedFileURL))
+
+        let fakeApp = root.appendingPathComponent("Fake.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: fakeApp, withIntermediateDirectories: true)
+        XCTAssertNil(target(fakeApp.absoluteString))
+
+        let symlinkToApp = root.appendingPathComponent("innocent.md")
+        try FileManager.default.createSymbolicLink(at: symlinkToApp, withDestinationURL: fakeApp)
+        XCTAssertNil(target(symlinkToApp.absoluteString))
+
+        let symlinkToMarkdown = root.appendingPathComponent("linked.md")
+        try FileManager.default.createSymbolicLink(at: symlinkToMarkdown, withDestinationURL: markdownFile)
+        XCTAssertEqual(target(symlinkToMarkdown.absoluteString), .markdownFile(symlinkToMarkdown.standardizedFileURL))
+
+        let plainFolder = root.appendingPathComponent("docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: plainFolder, withIntermediateDirectories: true)
+        XCTAssertEqual(target(plainFolder.absoluteString), .file(plainFolder.standardizedFileURL))
+
+        let aliasFile = root.appendingPathComponent("alias.txt")
+        let bookmark = try sourceFile.bookmarkData(
+            options: .suitableForBookmarkFile,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+        try URL.writeBookmarkData(bookmark, to: aliasFile)
+        XCTAssertNil(target(aliasFile.absoluteString))
+    }
 }

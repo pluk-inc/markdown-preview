@@ -1302,7 +1302,6 @@ final class ContentViewController: NSViewController {
         // No menu for an address that a click does not open, as the web
         // page has none for it (`MarkdownWebView.showLinkContextMenu`).
         if case .external(let address) = target,
-           !["https", "http", "mailto", "file"].contains(address.scheme?.lowercased() ?? ""),
            !ExternalLinkPolicy.isExternal(address) { return nil }
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, _ object: Any) {
@@ -1319,7 +1318,10 @@ final class ContentViewController: NSViewController {
             add("Open Link in New Tab", #selector(openNativeMenuLinkInNewTab(_:)), file)
             add("Open Link in New Window", #selector(openNativeMenuLinkInNewWindow(_:)), file)
             copied = file.absoluteString
-        case .file(let file): copied = file.absoluteString
+        case .file(let file):
+            let source = MarkdownLinkTarget.url(forHref: href, assetBase: exportSource?.assetBaseURL)
+            copied = source.map { MarkdownLinkTarget.reattachingFragment(of: $0, to: file) }?.absoluteString
+                ?? file.absoluteString
         case .external(let address): copied = address.absoluteString
         case .fragment(let fragment): copied = "#" + fragment
         }
@@ -1391,7 +1393,7 @@ final class ContentViewController: NSViewController {
         case .fragment(let fragment): scrollNativePage(toFragment: fragment)
         case .markdownFile(let file):
             if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
-        case .file(let file): NSWorkspace.shared.open(file)
+        case .file(let file): ExternalLinkOpener.openLocalFile(file, window: view.window)
         case .external(let address): ExternalLinkOpener.open(address, window: view.window)
         case nil: break
         }
