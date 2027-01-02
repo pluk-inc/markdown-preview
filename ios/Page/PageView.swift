@@ -20,7 +20,7 @@ final class PageView: UIScrollView {
 
     private struct Geometry: Equatable {
         var size: CGSize
-        var insets: UIEdgeInsets
+        var left, right: CGFloat
         var scale: CGFloat
     }
 
@@ -30,6 +30,7 @@ final class PageView: UIScrollView {
     private static let headingReach: CGFloat = 40
 
     private var geometry: Geometry?
+    private var barInsets = UIEdgeInsets.zero
     private(set) var hasDocument = false
     private var frameOffset: CGFloat?
     private var styleIsStale = true
@@ -367,10 +368,12 @@ final class PageView: UIScrollView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard hasDocument, !isInBackground, window != nil, bounds.width > 0, bounds.height > 0 else { return }
-        let next = Geometry(size: bounds.size, insets: safeAreaInsets, scale: traitCollection.displayScale)
-        if next != geometry || styleIsStale {
+        let insets = safeAreaInsets
+        let next = Geometry(size: bounds.size, left: insets.left, right: insets.right, scale: traitCollection.displayScale)
+        if styleIsStale || next != geometry {
             relayout(next)
         } else {
+            if insets != barInsets { barsDidChange() }
             placeCanvas()
             mdcore_note_scroll(core, contentOffset.y)
             if frameOffset != contentOffset.y { requestFrame() }
@@ -396,9 +399,20 @@ final class PageView: UIScrollView {
         loop.requestFrame(at: contentOffset.y)
     }
 
+    private func barsDidChange() {
+        let isScrolling = isTracking || isDecelerating || isScrollAnimating
+        let wasAtTop = contentOffset.y <= offsetRange.lowerBound
+        setBarInsets(top: contentInset.top + safeAreaInsets.top - barInsets.top)
+        barInsets = safeAreaInsets
+        let y = wasAtTop ? offsetRange.lowerBound : clamped(contentOffset.y)
+        if !isScrolling, contentOffset.y != y { contentOffset.y = y }
+    }
+
     private func relayout(_ next: Geometry) {
-        let previous = geometry
+        let previous = geometry, top = safeAreaInsets.top
+        let previousTop = previous == nil ? top : barInsets.top
         geometry = next
+        barInsets = safeAreaInsets
         if styleIsStale || previous?.size != next.size {
             (finder.activeFindSession as? PageFindSession)?.match = nil
         }
@@ -408,13 +422,14 @@ final class PageView: UIScrollView {
             style.apply(to: core)
             backgroundColor = style.pageColor
         }
-        if previous == nil { contentOffset.y = -next.insets.top }
+        if previous == nil { contentOffset.y = -top }
         placeCanvas()
         let offset = contentOffset.y
         mdcore_note_scroll(core, offset)
-        let moved = offset - (next.insets.top - (previous ?? next).insets.top)
+        let moved = offset - (top - previousTop)
         let y = loop.drawWithTransaction {
-            mdcore_set_top_inset(core, next.insets.top)
+            mdcore_set_top_inset(core, previousTop)
+            mdcore_set_top_inset(core, top)
             mdcore_note_scroll(core, moved)
             mdcore_resize(core, canvas.bounds.width, canvas.bounds.height, next.scale)
             updatePageArea()
@@ -442,14 +457,17 @@ final class PageView: UIScrollView {
                               width: bounds.width - insets.left - insets.right, height: bounds.height)
     }
 
+    private func setBarInsets(top: CGFloat) {
+        let insets = UIEdgeInsets(top: top, left: 0, bottom: bottomInset, right: 0)
+        guard contentInset != insets else { return }
+        contentInset = insets
+        verticalScrollIndicatorInsets.bottom = bottomInset - safeAreaInsets.bottom
+    }
+
     private func updatePageArea() {
         var top = 0.0, height = 0.0
         layoutRevision = mdcore_page_area(core, &top, &height)
-        let insets = UIEdgeInsets(top: safeAreaInsets.top - top, left: 0, bottom: bottomInset, right: 0)
-        if contentInset != insets {
-            contentInset = insets
-            verticalScrollIndicatorInsets.bottom = bottomInset - safeAreaInsets.bottom
-        }
+        setBarInsets(top: safeAreaInsets.top - top)
         let size = CGSize(width: 0, height: top + height)
         if contentSize != size { contentSize = size }
         updateControls()
