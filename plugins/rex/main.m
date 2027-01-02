@@ -203,6 +203,8 @@ static void show_find(bool found, double top) {
     if (y < target + 2 * view.cell_h || y > target + view.height - 4 * view.cell_h) target = clamp_scroll(y - view.height / 3.0);
 }
 
+static double outline_from;
+
 static NSData *stops(void) {
     long count = mdcore_heading_tops(shown.core, NULL, 0);
     NSMutableData *tops = [NSMutableData dataWithLength:(NSUInteger)(count + 2) * sizeof(double)];
@@ -213,6 +215,15 @@ static NSData *stops(void) {
     return tops;
 }
 
+static double shift(double place, NSData *was, NSData *now, bool stretched) {
+    const double *old = was.bytes, *new = now.bytes, middle = place + view.height / 2.0;
+    NSUInteger last = was.length / sizeof(double) - 1, i = 0;
+    if (place <= 0 || was.length != now.length) return 0;
+    while (i + 1 < last && old[i + 1] <= middle) i++;
+    double room = stretched ? old[i + 1] - old[i] : 0;
+    return new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
+}
+
 static void keep_place(void (^change)(void)) {
     NSData *was = stops();
     Look old_look = shown.look;
@@ -220,21 +231,16 @@ static void keep_place(void (^change)(void)) {
     long old_text = shown.text;
     change();
     if (shown.text != old_text) [returns removeAllObjects];
-    double match, middle = at + view.height / 2.0, moved = 0;
+    double match;
     bool came = find_again(at, &match);
     if (!same_layout(&shown)) {
         folds_moved = true;
         settle_again(&shown);
     }
     NSData *now = stops();
-    const double *old = was.bytes, *new = now.bytes;
-    NSUInteger last = was.length / sizeof(double) - 1, i = 0;
-    if (at > 0 && was.length == now.length) {
-        while (i + 1 < last && old[i + 1] <= middle) i++;
-        bool stretched = old_column != shown.column || !same_look(old_look, shown.look);
-        double room = stretched ? old[i + 1] - old[i] : 0;
-        moved = new[i] - old[i] + (room > 0 ? (middle - old[i]) * ((new[i + 1] - new[i]) / room - 1) : 0);
-    }
+    bool stretched = old_column != shown.column || !same_look(old_look, shown.look);
+    double moved = shift(at, was, now, stretched);
+    outline_from += shift(outline_from, was, now, stretched);
     at = clamp_scroll(at + moved);
     target = clamp_scroll(target + moved);
     show_find(came, match);
@@ -337,6 +343,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     pressed_at = 0;
     end_selection();
     close_find();
+    close_outline();
     stop_painter();
     use_folder(path.stringByDeletingLastPathComponent);
     watch();
@@ -449,6 +456,52 @@ static void go_to(NSString *fragment) {
     dirty = true;
 }
 
+static void end_outline(void) {
+    if (!outline_open()) return;
+    close_outline();
+    look_again = dirty = true;
+}
+
+static void show_heading(long step) {
+    long count = outline_count(), heading = outline_move(step);
+    NSMutableData *tops = [NSMutableData dataWithLength:(NSUInteger)count * sizeof(double)];
+    if (mdcore_heading_tops(shown.core, tops.mutableBytes, count) > heading) glide(scroll_to(((double *)tops.mutableBytes)[heading]));
+}
+
+static void choose_heading(long heading) {
+    double y;
+    Spot from = spot_at(outline_from);
+    bool there = mdcore_heading_top(shown.core, heading, &y);
+    end_outline();
+    if (follow_folds()) there = mdcore_heading_top(shown.core, heading, &y);
+    if (!there) return;
+    double place = scroll_to(y);
+    [history addObject:@[path, @(place_of(from))]];
+    glide(place);
+}
+
+static bool outline_keys(const char *keys, size_t sequence, size_t *used) {
+    static const struct { const char *keys; long step; } moves[] = {
+        {"\x1b[A", -1}, {"\x1b[B", 1}, {"k", -1}, {"j", 1}, {"\x1b[5~", -10}, {"\x1b[6~", 10},
+        {"\x1b[H", LONG_MIN / 2}, {"g", LONG_MIN / 2}, {"\x1b[F", LONG_MAX / 2}, {"G", LONG_MAX / 2}};
+    if (!outline_open()) {
+        if (*keys != 'o' || find_open()) return false;
+        outline_from = at;
+        if (!open_outline((at + 1) / shown.look.scale - top_margin(shown.look) + 12)) say(outline_count() > 0 ? @"The pane is too small for the outline" : @"No headings in this file", @"");
+        *used = 1;
+        look_again = true;
+        return true;
+    }
+    if (*keys == 'q' || *keys == 3) return false;
+    *used = sequence ? sequence + 1 : 1;
+    for (size_t i = 0; i < sizeof moves / sizeof *moves; i++) {
+        if (strncmp(keys, moves[i].keys, strlen(moves[i].keys)) == 0) show_heading(moves[i].step);
+    }
+    if (*keys == '\r') choose_heading(outline_move(0));
+    if (*keys == 'o') end_outline();
+    return true;
+}
+
 static void go_back(void) {
     NSArray *last = history.lastObject;
     if (!last) return;
@@ -477,8 +530,10 @@ static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && a.block == b.blo
 
 static void look_below(void) {
     look_again = false;
-    bool inside = mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
-    Hit hit = {HIT_NONE, nil, 0};
+    long row;
+    bool listed = over_outline(mouse_x, mouse_y, &row);
+    bool inside = !listed && mouse_x >= 0 && mouse_y < view.height && (!dragging || pressed.kind == HIT_COPY);
+    Hit hit = {listed && row >= 0 ? HIT_HEADING : HIT_NONE, nil, listed ? row : 0};
     if (inside) prepare_wide(mouse_x, mouse_y + at, lround(at));
     int looked = look_at_button(inside, mouse_x, mouse_y + at, at);
     if (looked > 0) dirty = true;
@@ -501,7 +556,7 @@ static void look_surely(void) {
 
 static double touched_x, touched_y, pointer_y;
 
-static bool on_control(void) { return pressed.kind == HIT_COPY || pressed.kind == HIT_TASK; }
+static bool on_control(void) { return pressed.kind == HIT_COPY || pressed.kind == HIT_TASK || pressed.kind == HIT_HEADING; }
 
 static void touch_text(int phase) {
     if (on_control()) return;
@@ -528,6 +583,9 @@ static void press(void) {
     look_surely();
     forget_place();
     pressed = below;
+    long row;
+    if (over_outline(mouse_x, mouse_y, &row)) pressed.kind = HIT_HEADING;
+    else end_outline();
     dragging = true;
     touch_text(0);
     if (clicks > 1) touch_text(clicks);
@@ -561,7 +619,9 @@ static void release(void) {
     if (mouse_x != touched_x || mouse_y != pointer_y || scrolled) touch_text(1);
     dragging = false;
     look_surely();
-    if (pressed.kind == HIT_COPY) {
+    if (pressed.kind == HIT_HEADING) {
+        if (same_hit(pressed, below)) choose_heading(pressed.block);
+    } else if (pressed.kind == HIT_COPY) {
         NSString *answer = same_hit(pressed, below) ? copy_code() : nil;
         if (answer) say(answer, @"");
     } else if (pressed.kind == HIT_TASK) {
@@ -592,6 +652,12 @@ static void mouse(int button, int column, int row, bool down) {
     mouse_y = mouse_in_pixels() ? row : (row - 0.5) * view.cell_h;
     static bool sideways;
     static double wheeled;
+    long heading;
+    if (button >= 64 && button <= 67 && over_outline(mouse_x, mouse_y, &heading)) {
+        if (button < 66) outline_scroll(button == 64 ? -1 : 1);
+        look_again = dirty = true;
+        return;
+    }
     if (button >= 64 && button <= 67) {
         if (sideways != (button > 65) && now_ms() - wheeled < 150) return;
         if (button > 65 && !move_sideways(mouse_x, mouse_y + at, button == 66 ? -view.cell_w : view.cell_w)) return;
@@ -666,7 +732,10 @@ static size_t whole_length(const char *text, size_t length) {
 }
 
 static void escape(void) {
-    if (find_open()) close_find();
+    if (outline_open()) {
+        end_outline();
+        target = clamp_scroll(outline_from);
+    } else if (find_open()) close_find();
     else end_selection();
     dirty = true;
 }
@@ -724,7 +793,7 @@ static bool take_keys(void) {
         note = nil;
         forget_place();
         dirty = true;
-        if (find_keys(c, sequence, &used)) {
+        if (outline_keys(c, sequence, &used) || find_keys(c, sequence, &used)) {
             c += used;
             continue;
         }
@@ -783,6 +852,7 @@ static void run(void) {
                 forget_layer();
                 forget_button();
                 if (!measure(&view)) return;
+                forget_outline();
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
                 take_place();

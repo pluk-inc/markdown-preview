@@ -66,6 +66,10 @@ A drag selects text, a double click a word, and a triple click a paragraph.
 The text goes to the clipboard of the computer that shows the pane when the
 button goes up (`OSC 52`), as the app copies it in Read mode.
 
+`o` shows the headings of the file. The arrow keys go through them and the page
+follows, `Return` or a click stays at a heading, and `Escape` goes back to the
+place before.
+
 A click on the title of an alert that folds opens or closes it. A click on the
 number of a footnote goes to its text, a click on the number there goes back,
 and the pointer over the number shows the text in the last line.
@@ -107,6 +111,8 @@ program.
 - `find.m`: the core finds the matches and gives their places
   (`mdcore_find_rects`). They are marked as the selection is, and the match that
   the reader is at is a small picture of its own, with its mark below the text.
+- `outline.m`: the list of headings is one picture over the page, drawn again when
+  another heading is selected.
 - `select.m`: the selection is a transparent image over the page, so a drag
   draws no strip again.
 - Rex misses a few frames when it shows a strip for the first time. So strips

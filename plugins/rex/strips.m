@@ -181,6 +181,7 @@ void frame(long scroll, NSString *name) {
     draw_marks(scroll);
     draw_finds(scroll);
     draw_button(scroll);
+    draw_outline();
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
     NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);
