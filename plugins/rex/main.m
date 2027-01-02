@@ -28,12 +28,14 @@ static bool folds_moved;
 static NSMutableDictionary<NSNumber *, NSValue *> *returns;
 static bool dragging, look_again;
 static NSString *sought;
-static double sought_at = -1, note_ends;
+static double sought_at = -1, sought_px, note_ends;
 static NSMutableArray<NSArray *> *history;
 static bool tried;
 
 static bool large(void) { return source.length > LARGE; }
 static bool partial(void) { return part < source.length; }
+static double clamp_zoom(double zoom) { return fmax(0.5, fmin(3, zoom)); }
+
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
@@ -252,7 +254,7 @@ static bool find_place(double *place) {
         if (follow_folds()) place_named(shown.core, sought, &y);
         *place = scroll_to(y);
     }
-    else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_at);
+    else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_px > 0 && !partial() ? sought_at * shown.px / sought_px : sought_at);
     else return false;
     return true;
 }
@@ -266,13 +268,14 @@ static void miss(NSString *fragment) {
 static void forget_place(void) {
     sought = nil;
     sought_at = -1;
+    sought_px = 0;
 }
 
 static void take_place(void) {
     if (!sought && sought_at < 0) return;
     if (find_place(&target)) at = target;
     else if (!working()) miss(sought);
-    if (!working()) forget_place();
+    if (!working() && !downloading()) forget_place();
 }
 
 static void change_page(void (^change)(void)) {
@@ -305,7 +308,10 @@ static void take_layouts(void) {
 
 static void take_pictures(void) {
     NSArray<NSString *> *addresses = take_arrived(large() ? INFINITY : 150);
-    if (addresses.count == 0) return;
+    if (addresses.count == 0) {
+        if (!working() && !downloading()) forget_place();
+        return;
+    }
     if (working()) [late addObjectsFromArray:addresses];
     change_page(^{ give_arrived(&shown, addresses); });
 }
@@ -324,6 +330,7 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     if (state && *state) [path writeToFile:@(state) atomically:YES encoding:NSUTF8StringEncoding error:nil];
     sought = fragment.length > 0 ? fragment : nil;
     sought_at = place;
+    sought_px = 0;
     if (below.kind) emit(@"\x1b]22;\x1b\\");
     below = (Hit){HIT_NONE, nil, 0};
     look_again = true;
@@ -519,6 +526,7 @@ static void press(void) {
     pressed_y = mouse_y;
     tell_sides();
     look_surely();
+    forget_place();
     pressed = below;
     dragging = true;
     touch_text(0);
@@ -736,13 +744,32 @@ static bool take_keys(void) {
             if (*c == 0x7f) go_back();
             if (*c == 'y' || *c == 'c') copy_text();
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
-            if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }
+            if (zoom > 0) { look.zoom = clamp_zoom(zoom); resized = 1; }
             used = 1;
         }
         target = clamp_scroll(target);
         c += used;
     }
     return true;
+}
+
+static NSString *place_file(void) {
+    const char *state = getenv("MARKDOWN_REX_STATE");
+    return state && *state ? [@(state) stringByAppendingString:@".place"] : nil;
+}
+
+static void save_place(void) {
+    bool waits = !sought && sought_at >= 0;
+    NSArray *place = @[path, @(waits ? sought_at : at), @(waits ? sought_px : partial() ? 0 : shown.px), @(look.zoom)];
+    if (place_file()) [place writeToURL:[NSURL fileURLWithPath:place_file()] error:nil];
+}
+
+static void find_saved_place(void) {
+    NSArray *place = place_file() ? [NSArray arrayWithContentsOfURL:[NSURL fileURLWithPath:place_file()] error:nil] : nil;
+    if (place.count != 4 || ![place[0] isEqual:path]) return;
+    sought_at = [place[1] doubleValue];
+    sought_px = [place[2] doubleValue];
+    look.zoom = clamp_zoom([place[3] doubleValue]);
 }
 
 static void run(void) {
@@ -758,6 +785,7 @@ static void run(void) {
                 if (!measure(&view)) return;
                 emit(@"\x1b[2J");
                 keep_place(^{ lay_out(); });
+                take_place();
                 dirty = true;
             }
             follow_file();
@@ -854,7 +882,7 @@ static void bench(FILE *report) {
 static bool write_png(NSString *file, int width, int height, long y) {
     view.width = width;
     lay_out_all();
-    for (double limit = now_ms() + 20000; downloading() && now_ms() < limit;) usleep(20000);
+    for (double limit = now_ms() + 20000; downloading() && now_ms() < limit; usleep(20000)) give_arrived(&shown, take_arrived(20));
     give_arrived(&shown, take_arrived(0));
     height = (int)MAX(1, MIN(height, shown.px - y));
     NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height
@@ -894,7 +922,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(argv[i], "--width") && more) width = MAX(64, atoi(argv[++i]));
             else if (!strcmp(argv[i], "--height") && more) height = atoi(argv[++i]);
             else if (!strcmp(argv[i], "--y") && more) y = atol(argv[++i]);
-            else if (!strcmp(argv[i], "--zoom") && more) look.zoom = fmax(0.5, fmin(3, atof(argv[++i])));
+            else if (!strcmp(argv[i], "--zoom") && more) look.zoom = clamp_zoom(atof(argv[++i]));
             else if (!strcmp(argv[i], "--scale") && more) look.scale = fmax(1, fmin(4, atof(argv[++i])));
             else if (!strcmp(argv[i], "--dark")) look.theme.color = (Rgb){0.12, 0.12, 0.12};
             else path = [[NSURL fileURLWithFileSystemRepresentation:argv[i] isDirectory:NO relativeToURL:nil] path];
@@ -925,7 +953,9 @@ int main(int argc, char **argv) {
             lay_out_all();
             if (file) { bench(file); fclose(file); }
         } else {
+            find_saved_place();
             run();
+            save_place();
         }
         stop_screen();
     }

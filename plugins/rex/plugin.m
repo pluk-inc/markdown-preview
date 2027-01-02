@@ -154,6 +154,7 @@ static bool handle(NSDictionary *message) {
         end_page(block, true);
         [blocks removeObjectForKey:block];
         [NSFileManager.defaultManager removeItemAtPath:saved_path(block) error:nil];
+        [NSFileManager.defaultManager removeItemAtPath:[saved_path(block) stringByAppendingString:@".place"] error:nil];
         reply(message, @{});
     } else {
         reply(message, @{});

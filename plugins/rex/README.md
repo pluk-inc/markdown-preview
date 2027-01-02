@@ -29,6 +29,9 @@ Open a file in a pane, with its absolute path:
 rex block new sh.pluk.markdown.page '{"path":"/path/to/README.md"}'
 ```
 
+After a restart of Rex the pane shows the same file at the same place, with the
+same text size.
+
 The same program shows a file in a terminal that has the Kitty graphics
 protocol and reports its size in pixels: `markdown-rex README.md`. Only Rex
 was tried.
@@ -126,7 +129,6 @@ tests the protocol, a scroll, a new size, and a change of the file.
 - A table in a quote, a list, or an alert, or with a picture in it, is still made
   smaller to fit, and a selection in such a table can be at another place.
 - Selected rows of front matter show no highlight and are not copied.
-- The place on the page after a restart of Rex.
 - Quick Look opens on the computer that Rex runs on, not on a remote one that
   shows the pane.
 - Remote hosts were not tried (the pictures use shared memory).
