@@ -1,5 +1,6 @@
 #import "page.h"
 #include <spawn.h>
+#include <sys/wait.h>
 
 extern char **environ;
 
@@ -69,26 +70,34 @@ LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString
     return there && !directory && [types containsObject:(*file).pathExtension.lowercaseString] ? LINK_FILE : LINK_NONE;
 }
 
-static NSString *rex_program(void) {
+static pid_t run_rex(const char *verb, const char *second, const char *third) {
     const char *folder = getenv("REX_BIN_DIR"), *server = getenv("MARKDOWN_REX_SERVER");
-    if (!getenv("REX_BLOCK")) return nil;
-    return folder ? [@(folder) stringByAppendingPathComponent:@"rex"] : server ? @(server) : nil;
-}
-
-static bool run(NSString *program, const char *verb, const char *second, const char *third) {
+    NSString *program = folder ? [@(folder) stringByAppendingPathComponent:@"rex"] : server ? @(server) : nil;
     const char *words[] = {"rex", verb, second, third, NULL};
     pid_t pid;
-    return posix_spawn(&pid, program.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0;
+    return program && posix_spawn(&pid, program.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0 ? pid : 0;
+}
+
+static bool succeeded(pid_t pid) {
+    int status = 0;
+    pid_t ended = 0;
+    for (int i = 0; i < 200 && (ended = waitpid(pid, &status, WNOHANG)) == 0; i++) usleep(10000);
+    return ended == 0 || (ended == pid && status == 0);
 }
 
 void close_block(void) {
-    NSString *rex = rex_program();
-    if (rex) run(rex, "block", "close", getenv("REX_BLOCK"));
+    const char *block = getenv("REX_BLOCK");
+    if (block) run_rex("block", "close", block);
 }
 
 bool open_web(NSString *address) {
-    NSString *rex = rex_program();
-    if (rex) return run(rex, "open", address.UTF8String, NULL);
-    NSURL *url = [NSURL URLWithString:address];
-    return url && [NSWorkspace.sharedWorkspace openURL:url];
+    if (!getenv("REX_BLOCK")) {
+        NSURL *url = [NSURL URLWithString:address];
+        return url && [NSWorkspace.sharedWorkspace openURL:url];
+    }
+    void (*before)(int) = signal(SIGCHLD, SIG_DFL);
+    pid_t pid = run_rex("open", address.UTF8String, NULL);
+    bool opened = pid && succeeded(pid);
+    signal(SIGCHLD, before);
+    return opened;
 }
