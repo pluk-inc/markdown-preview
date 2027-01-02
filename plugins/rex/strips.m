@@ -29,11 +29,16 @@ long clamp_scroll(double value) { return (long)lround(fmax(0, fmin((double)MAX(0
 
 static int height_of(long strip) { return (int)MIN((long)STRIP, shown.px - strip * STRIP); }
 static uint32_t image_id(long strip, uint32_t of_age) { return ((of_age % 200 + 1) << 24) + (uint32_t)strip + 1; }
-static void memory_name(char name[32], uint32_t image) { snprintf(name, 32, "/mdrex-%d-%x", getpid(), image); }
+static unsigned versions[64];
+
+static void memory_name(char name[32], uint32_t image) {
+    snprintf(name, 32, "/mdrex-%d-%x-%u", getpid(), image, image < 64 ? versions[image] % 8 : 0);
+}
 
 bool share_image(uint32_t image, int width, int height, void (^draw)(void *pixels)) {
     size_t size = (size_t)width * (size_t)height * 4;
     char name[32];
+    if (image < 64) versions[image]++;
     memory_name(name, image);
     shm_unlink(name);
     int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
@@ -52,6 +57,13 @@ void send_image(uint32_t image, int width, int height) {
     NSString *encoded = [[NSData dataWithBytes:name length:strlen(name)] base64EncodedStringWithOptions:0];
     emit(@"\x1b_Ga=t,q=2,f=32,t=s,s=%d,v=%d,S=%zu,i=%u;%@\x1b\\", width, height, (size_t)width * (size_t)height * 4, image, encoded);
 }
+
+void place_image(uint32_t image, long placement, int z, long x, long y, long width, long height) {
+    emit(@"\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=0,y=0,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
+         z, image, placement, width, height, x % view.cell_w, y % view.cell_h);
+}
+
+void remove_image(uint32_t image) { emit(@"\x1b_Ga=d,d=i,q=2,i=%u\x1b\\", image); }
 
 static bool draw_to_memory(long strip) {
     int height = height_of(strip);
@@ -152,6 +164,7 @@ void frame(long scroll, NSString *name) {
     delete_strips(far, age, @"d=I");
     [sent removeIndexes:far];
     draw_marks(scroll);
+    draw_button(scroll);
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
     NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);

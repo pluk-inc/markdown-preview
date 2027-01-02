@@ -47,7 +47,7 @@ static mdcore_color blend(Rgb from, Rgb to, double amount) {
     return (mdcore_color){part(from.r, to.r, amount), part(from.g, to.g, amount), part(from.b, to.b, amount), 255};
 }
 
-static mdcore_color mix(Look look, double amount) { return blend(look.theme.color, look.theme.text, amount); }
+mdcore_color shade(Look look, double amount) { return blend(look.theme.color, look.theme.text, amount); }
 static mdcore_color entry(Look look, int number) { return blend(look.theme.palette[number], look.theme.palette[number], 0); }
 static bool themed(Look look) { return look.theme.entries == 0x7e; }
 
@@ -69,9 +69,9 @@ static void set_style(void *core, Look look) {
         .heading_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
         .code_font = (__bridge const void *)[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular],
         .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .dark = dark,
-        .text = mix(look, 1), .secondary = mix(look, 0.62), .link = accent(look),
-        .code_background = mix(look, 0.06), .code_border = mix(look, 0.12), .code_block = mix(look, 0.045),
-        .rule = mix(look, 0.14), .quote_bar = mix(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),
+        .text = shade(look, 1), .secondary = shade(look, 0.62), .link = accent(look),
+        .code_background = shade(look, 0.06), .code_border = shade(look, 0.12), .code_block = shade(look, 0.045),
+        .rule = shade(look, 0.14), .quote_bar = shade(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),
     };
     static const int code_entry[13] = {5, 2, 0, 0, 3, 6, 5, 4, 4, 6, 3, 3, 4}, alert_entry[7] = {4, 2, 5, 3, 1, 6, 3};
     for (int i = 0; i < 13; i++) s.code[i] = hex(code[i][dark]);
@@ -79,7 +79,7 @@ static void set_style(void *core, Look look) {
     if (dark) s.highlight = (mdcore_color){0xff, 0xd8, 0x4d, 77};
     s.critical = s.code[1];
     if (themed(look)) {
-        for (int i = 0; i < 13; i++) s.code[i] = code_entry[i] ? entry(look, code_entry[i]) : mix(look, 0.5);
+        for (int i = 0; i < 13; i++) s.code[i] = code_entry[i] ? entry(look, code_entry[i]) : shade(look, 0.5);
         for (int i = 0; i < 7; i++) s.alert[i] = entry(look, alert_entry[i]);
         s.critical = entry(look, 1);
     }
@@ -87,6 +87,8 @@ static void set_style(void *core, Look look) {
     for (int i = 0; i < 7; i++) s.chart[i + 1] = s.code[chart[i]];
     mdcore_set_style(core, &s);
 }
+
+NSColor *system_color(mdcore_color c) { return [NSColor colorWithSRGBRed:c.r / 255.0 green:c.g / 255.0 blue:c.b / 255.0 alpha:1]; }
 
 static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
     PagePicture *picture = [PagePicture new];
@@ -357,8 +359,8 @@ static void draw_picture(const mdcore_paper_image *place, double scale) {
 static void draw_task(mdcore_task task, Look look) {
     NSRect box = NSInsetRect(NSMakeRect(task.x, task.y, task.size, task.size), 1, 1);
     NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:box xRadius:3 yRadius:3];
-    mdcore_color c = task.checked ? accent(look) : mix(look, 0.35);
-    [[NSColor colorWithSRGBRed:c.r / 255.0 green:c.g / 255.0 blue:c.b / 255.0 alpha:1] set];
+    mdcore_color c = task.checked ? accent(look) : shade(look, 0.35);
+    [system_color(c) set];
     if (!task.checked) { [shape stroke]; return; }
     [shape fill];
     NSBezierPath *check = [NSBezierPath bezierPath];
@@ -477,17 +479,17 @@ static bool inside(double x, double y, double left, double top, double width, do
 
 Hit hit_at(const Layout *page, int width, double x, double y) {
     page_point(page, width, &x, &y);
-    if (x < 0 || x > page->column || !load_links(page, y)) return (Hit){HIT_NONE, nil};
+    if (x < 0 || x > page->column || !load_links(page, y)) return (Hit){HIT_NONE, nil, 0};
     y -= links_top;
     for (long i = 0; i < links_count; i++) {
-        if (inside(x, y, links[i].x, links[i].y, links[i].w, links[i].h)) return (Hit){HIT_LINK, address_of(links[i].target, links[i].length)};
+        if (inside(x, y, links[i].x, links[i].y, links[i].w, links[i].h)) return (Hit){HIT_LINK, address_of(links[i].target, links[i].length), 0};
     }
     for (long i = 0; i < images_count; i++) {
         if (!inside(x, y, images[i].x, images[i].y, images[i].w, images[i].h)) continue;
         NSString *address = address_of(images[i].address, images[i].length);
-        if (address && picture_of(address)) return (Hit){HIT_PICTURE, address};
+        if (address && picture_of(address)) return (Hit){HIT_PICTURE, address, 0};
     }
-    return (Hit){HIT_NONE, nil};
+    return (Hit){HIT_NONE, nil, 0};
 }
 
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {

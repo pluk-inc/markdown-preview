@@ -108,7 +108,8 @@ class Page:
             _posixshmem.shm_unlink(name)
             with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
                 assert size == width * height * 4, "the picture has another size"
-                assert 0 < pixels[3] < 255 if image == 16 else pixels[:3] == self.color[:3], "the picture is not a page"
+                assert image != 16 or pixels[3] > 0, "the selection does not show"
+                assert pixels[3] < 255 if image < 64 else pixels[:3] == self.color[:3], "the picture is not a page"
             os.close(memory)
             self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
             return self.take_pictures(b"")
@@ -194,6 +195,24 @@ def main():
         page.status(rb" picture\.md\x1b")
         page.type(b"\x1b[<35;30;3M")
         page.status(rb"\x1b\]22;pointer.* red\.svg\x1b")
+
+        rex.show(write(folder, "code.md", "```sh\nbrew install x\necho two\n```\n"))
+        page.status(rb" code\.md\x1b")
+        page.type(b"\x1b[<35;30;3M")
+        page.until(lambda seen: re.search(rb"a=p,[^;]*i=17,", seen), "the copy button")
+        row, column = (int(n) for n in re.findall(rb"\x1b\[(\d+);(\d+)H\x1b_Ga=p,[^;]*i=17,", page.seen)[-1])
+        for select in (b"", b"\x1b[<0;8;3M\x1b[<32;14;3M\x1b[<0;14;3m"):
+            if select:
+                page.type(select)
+                page.status(rb"i=16,p=1,.* Copied\x1b")
+                page.type(b"\x1b[<35;30;3M")
+                page.status(rb" code\.md\x1b")
+            page.copied = None
+            page.click(column + 1, row)
+            page.status(rb" Copied\x1b")
+            assert page.copied == "brew install x\necho two", repr(page.copied)
+        page.type(b"\x1b[<35;30;18M")
+        page.status(rb"a=d,d=i,q=2,i=17\x1b")
 
         part = "# A part, here\n\n" + "a paragraph\n\n" * 100
         write(folder, "other.mkdn", "a paragraph\n\n" * 100 + part)
