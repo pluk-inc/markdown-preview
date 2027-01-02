@@ -42,7 +42,7 @@ false; then correct or delete it.
 - Load the `pull-requests` skill before creating a branch or a PR.
 - Never publish a release without a request for the release itself: a request
   for a release PR is not one. `macos/scripts/release.sh` publishes, and so
-  does a pushed tag `v*` or `linux-v*`.
+  does a pushed tag `v*` or `linux-v*`, or `rex-release.yml` with `publish`.
 - Never change signing, entitlements, or secrets without asking, and never put
   a real token in a tracked file (`macos/AGENTS.md`, "Signing & secrets").
 - The GitHub repository is `pluk-inc/markdown-preview`. An older remote can

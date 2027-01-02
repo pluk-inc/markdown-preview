@@ -15,12 +15,12 @@ fail() {
 
 pack() {
     rm -rf "$work/pack"
-    mkdir -p "$work/pack/markdown-rex-v9.9.9-macos/bin"
-    printf '#!/bin/sh\necho %s\n' "$1" > "$work/pack/markdown-rex-v9.9.9-macos/bin/markdown-rex"
-    chmod +x "$work/pack/markdown-rex-v9.9.9-macos/bin/markdown-rex"
-    cp "$here/init.lua" "$work/pack/markdown-rex-v9.9.9-macos/"
-    tar -czf "$work/markdown-rex-v9.9.9-macos.tar.gz" -C "$work/pack" markdown-rex-v9.9.9-macos
-    (cd "$work" && shasum -a 256 markdown-rex-v9.9.9-macos.tar.gz > SHA256SUMS)
+    mkdir -p "$work/pack/markdown-rex-9.9.9-macos/bin"
+    printf '#!/bin/sh\necho %s\n' "$1" > "$work/pack/markdown-rex-9.9.9-macos/bin/markdown-rex"
+    chmod +x "$work/pack/markdown-rex-9.9.9-macos/bin/markdown-rex"
+    cp "$here/init.lua" "$work/pack/markdown-rex-9.9.9-macos/"
+    tar -czf "$work/markdown-rex-9.9.9-macos.tar.gz" -C "$work/pack" markdown-rex-9.9.9-macos
+    (cd "$work" && shasum -a 256 markdown-rex-9.9.9-macos.tar.gz > SHA256SUMS)
 }
 
 install() {
@@ -37,7 +37,7 @@ for word; do
     last="$word"
 done
 case "$last" in
-    *api.github.com*) printf '{"url":"https://host/v9.9.9/Markdown-Preview.dmg"},{"url":"https://host/v9.9.9/markdown-rex-v9.9.9-macos.tar.gz"}' ;;
+    *api.github.com*) printf '{"url":"https://host/download/v9.9.9/Markdown-Preview.dmg"},{"url":"https://host/download/rex-v9.9.9/markdown-rex-9.9.9-macos.tar.gz"},{"url":"https://host/download/rex-v9.9.8/markdown-rex-9.9.8-macos.tar.gz"}' ;;
     *) cp "$FILES/${last##*/}" "$out" ;;
 esac
 STUB

@@ -38,8 +38,8 @@ jobs:
         env:
           MDCORE_OPTIMIZATION: none
         run: |
-          plugins/rex/package.sh v0.0.0 /tmp/plugin
-          tar -xzf /tmp/plugin/markdown-rex-v0.0.0-macos.tar.gz -C /tmp --strip-components 1
+          plugins/rex/package.sh /tmp/plugin
+          tar -xzf /tmp/plugin/markdown-rex-*-macos.tar.gz -C /tmp --strip-components 1
 
       - name: Test the Lua file
         run: |

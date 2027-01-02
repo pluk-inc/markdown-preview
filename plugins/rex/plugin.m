@@ -135,7 +135,7 @@ static bool handle(NSDictionary *message) {
         endpoint = message[@"data_endpoint"];
         state = message[@"state_dir"];
         if (state) [NSFileManager.defaultManager createDirectoryAtPath:state withIntermediateDirectories:YES attributes:nil error:nil];
-        send_message(@{@"type": @"welcome", @"api_revision": message[@"api_revision"], @"version": @"0.1.0", @"creators": @[creator()]});
+        send_message(@{@"type": @"welcome", @"api_revision": message[@"api_revision"], @"version": VERSION, @"creators": @[creator()]});
     } else if ([type isEqual:@"shutdown"]) {
         for (NSString *each in blocks.allKeys) end_page(each, true);
         send_message(@{@"type": @"bye", @"reason": @"shutdown"});

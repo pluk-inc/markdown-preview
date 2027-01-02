@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-api="https://api.github.com/repos/pluk-inc/markdown-preview/releases/latest"
+api="https://api.github.com/repos/pluk-inc/markdown-preview/releases?per_page=100"
 config="${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}"
 plugins="$(dirname "$config")/plugins"
 plugin="$plugins/markdown-preview"
@@ -76,8 +76,8 @@ uninstall() {
 install_plugin() {
     [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 ] || fail "The plugin needs macOS 15 or later."
     list="$(curl -fsSL "$api")" || fail "GitHub did not answer. Try again in a few minutes."
-    url="$(printf '%s' "$list" | grep -o 'https://[^"]*/markdown-rex-[^"]*-macos\.tar\.gz' | head -n 1)" || true
-    [ -n "$url" ] || fail "The newest release of Markdown Preview does not have the plugin yet."
+    url="$(printf '%s' "$list" | grep -o 'https://[^"]*/download/rex-v[^"]*/markdown-rex-[^"]*-macos\.tar\.gz' | head -n 1)" || true
+    [ -n "$url" ] || fail "There is no release of the plugin yet."
 
     mkdir -p "$plugins"
     work="$(mktemp -d "$plugins/.markdown-preview.XXXXXX")"

@@ -17,8 +17,7 @@ curl -fL https://markdownpreview.app/rex.sh | sh
 This downloads the plugin into `~/.config/rex/plugins/markdown-preview`, adds one
 line to `~/.config/rex/init.lua`, and loads it. Your `init.lua` as it was stays
 beside it, in `init.lua.before-markdown-preview`. If Rex cannot check your
-`init.lua`, the script does not change it and prints the line for you to add. The plugin comes with each
-release of Markdown Preview after 0.0.81.
+`init.lua`, the script does not change it and prints the line for you to add.
 
 - **Update:** run the same command again.
 - **Remove:** put `-s -- --uninstall` after `sh`. If you gave `setup` your own
@@ -28,12 +27,12 @@ release of Markdown Preview after 0.0.81.
 <summary>Install it by hand</summary>
 
 1. Download `markdown-rex-…-macos.tar.gz` from the
-   [latest release](https://github.com/pluk-inc/markdown-preview/releases/latest)
+   newest [release of the plugin](https://github.com/pluk-inc/markdown-preview/releases?q=Rex&expanded=true)
    and unpack it, with the version you downloaded in the name:
 
    ```sh
    mkdir -p ~/.config/rex/plugins/markdown-preview
-   tar -xzf ~/Downloads/markdown-rex-v0.0.82-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
+   tar -xzf ~/Downloads/markdown-rex-0.1.0-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
    ```
 
 2. Add this line to `~/.config/rex/init.lua`:

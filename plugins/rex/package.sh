@@ -1,14 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-tag="${1:?usage: package.sh TAG OUTPUT_DIRECTORY}"
-out="${2:?usage: package.sh TAG OUTPUT_DIRECTORY}"
+out="${1:?usage: package.sh OUTPUT_DIRECTORY}"
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-name="markdown-rex-$tag-macos"
+"$here/release-info" "$work/info"
+name="markdown-rex-$(cat "$work/info/version")-macos"
 folder="$work/$name"
 
 ARCHS="arm64 x86_64" "$here/build.sh" "$work/build"
