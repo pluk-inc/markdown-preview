@@ -125,6 +125,7 @@
 				Features/NativeRenderer/NativeImageAnimator.swift,
 				Features/NativeRenderer/NativeImagePopover.swift,
 				Features/NativeRenderer/NativeImageStore.swift,
+				Features/NativeRenderer/KeyScrollMotion.swift,
 				Features/NativeRenderer/NativeRenderLoop.swift,
 				Features/NativeRenderer/NativeRendererAppParts.swift,
 				Features/NativeRenderer/NativeRendererStyle.swift,

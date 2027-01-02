@@ -5946,3 +5946,35 @@ the source view (+36 %, front). `app.py` was not run: a view is no paper.
 no difference that counts in any of the twelve documents, each measure between
 -1.0 % and +1.1 % of the instructions. `app.py` was not run: the changes are in
 `mdcore_paper_draw` and in a new call, and a view makes neither.
+
+## Speed of a held scroll key (2027-01-02, #1085)
+
+The down key held for 2.5 s with the default repeat of macOS (83 ms) over a
+document of 800 paragraphs, Release builds in turns, two runs each. The speed is
+that of the steps that the render loop drew, over 25 ms, from one second after
+the press to the release. The updates are the changes of the window on the
+built-in 120 Hz display, in a capture at 120 samples a second
+(ScreenCaptureKit). The repeats were made in the app: the system drops those
+sent to an app in the background. The test code is not in the repository.
+
+| | Base | Change |
+| --- | --- | --- |
+| Speed, 5 % to 95 % of the frames (points a second) | 396–756 | 574–577 |
+| Standard deviation of the speed | 114 | 1–2 |
+| Way and time to rest after the release | 76 points, 243 ms | 50 points, 192 ms |
+| Updates of the window a second | 111, 107 | 111, 110 |
+| Gaps of one refresh (8.3 ms) | 223 of 223, 206 of 214 | 224 of 224, 220 of 222 |
+
+`app.py <base.app> <change.app>`, ten launches each, on a busy computer: no
+difference that counts.
+
+| | Base | Change | Difference |
+| --- | --- | --- | --- |
+| Short: launch to the first frame, drawn (ms) | 671 | 647 | -3.6 % |
+| Short: instructions (millions) | 3084 | 3074 | -0.3 % |
+| Short: memory (MB) | 73.0 | 72.8 | -0.2 % |
+| Long: launch to the first frame, drawn (ms) | 570 | 560 | -1.7 % |
+| Long: instructions (millions) | 3476 | 3473 | -0.1 % |
+| Long: memory (MB) | 92.1 | 92.1 | +0.1 % |
+
+`core.py` was not run: nothing in the core changed.
