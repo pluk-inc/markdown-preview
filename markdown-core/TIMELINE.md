@@ -2783,3 +2783,6 @@ not rewrite the history.
   above it (`layout.space_above`), so it is nearer to the text that it heads.
   A heading in a list item keeps the spacing of the list.
   Xcode's Markdown editor has the same rule.
+- **2027-01-01** — Paper can keep wide tables and code at their size, for a host
+  that shows it on a screen (`mdcore_style.paper_scrolls`,
+  `mdcore_paper_draw_wide`): the block of the Rex terminal moves them sideways.

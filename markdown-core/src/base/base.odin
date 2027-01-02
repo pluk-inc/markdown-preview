@@ -156,6 +156,7 @@ Style :: struct {
 	page_top:        f64,
 	title_font:      Font,
 	medium_font:     Font,
+	paper_scrolls:   bool,
 }
 
 // Sizes that follow the body size, as in the app's reader style sheet.

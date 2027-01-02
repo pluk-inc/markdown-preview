@@ -57,6 +57,17 @@ clip_to_page :: proc(cg: Paper, height: f32) {
 	CG.ContextClip(cg)
 }
 
+@(private)
+clip_to_sides :: proc(cg: Paper, x0, x1: f32) {
+	CG.ContextBeginPath(cg)
+	CG.ContextMoveToPoint(cg, f64(x0), -1e6)
+	CG.ContextAddLineToPoint(cg, f64(x1), -1e6)
+	CG.ContextAddLineToPoint(cg, f64(x1), 1e6)
+	CG.ContextAddLineToPoint(cg, f64(x0), 1e6)
+	CG.ContextClosePath(cg)
+	CG.ContextClip(cg)
+}
+
 // A rectangle with its round corners, as a path of the context.
 @(private)
 rounded_rect :: proc(cg: Paper, x, y, w, h, radius: f64, corners: bit_set[layout.Corner;u8]) {

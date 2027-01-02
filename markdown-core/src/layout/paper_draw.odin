@@ -65,6 +65,7 @@ Paper_Text :: struct {
 	// As `Paper_Glyph.scale`, from the start of the line on its
 	// baseline.
 	scale:    f32,
+	sides:    [2]f32,
 }
 
 // The drawing of a figure: its markup (SVG) in the rectangle. Memory of
@@ -207,52 +208,91 @@ paper_page_ops :: proc(l: ^Layout, top, bottom: f64, out: ^[dynamic]Paper_Op) {
 		paper_card(l, card, zoom, out)
 	}
 	for s in shown {
-		p, slot := s.part, s.slot
-		part := &l.parts[p]
-		box := part.boxes[slot]
-		// From the top of the page of paper.
-		dy := f32(part.top - top)
-		from, to := f32(top - part.top), f32(bottom - part.top)
-		block := &l.doc.parts[p].blocks[slot]
-		number := l.doc.starts[p] + slot
-		done := block.done
-		for d in part.decor[box.decor_first:box.decor_end] {
-			// A record that only its edge puts on the page (a box that
-			// starts at the cut) is of the next page.
-			if d.kind != .Mark && !overlaps(d.y, d.h, from, to) {
-				continue
-			}
-			color := d.soft_done && done ? done_color(l) : d.color
-			switch d.kind {
-			case .Card:
-			case .Picture:
-				// A figure shows as the reader sees it with no zoom:
-				// paper has no zoom and no move.
-				if record := l.pictures == nil ? nil : picture_numbered(l.pictures, d.picture); record != nil && record.svg != "" {
-					append(out, Paper_Figure{record.svg, d.x, d.y + dy, d.w, d.h})
-				}
-			case .Mark:
-				y := mark_baseline(l, p, box, d) - d.to_baseline
-				if overlaps(y, d.h, from, to) {
-					// The drawer makes a radius of half the side a circle.
-					append(out, Paper_Fill{x = d.x, y = y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
-				}
-			case .Grid:
-				// With a radius, the frame of the table: a line of one
-				// point.
-				append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, ring = d.radius > 0 ? box_scale(box) : 0, color = color})
-			case .Bar:
-				// Square at each end that goes on: with no round corner,
-				// no radius at all.
-				append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.corners == {} ? 0 : d.radius, corners = d.corners, color = color})
-			case .Icon:
-				append(out, Paper_Shape{d.x, d.y + dy, d.w, alert_icon(l, d.icon), true, color, false})
-			case .Fill:
-				paper_edged(d, color, dy, zoom, out)
-			}
-		}
-		paper_lines(l, p, box, block, number, done, dy, from, to, out)
+		paper_box(l, s.part, s.slot, top, bottom, out)
 	}
+}
+
+@(private = "file")
+paper_box :: proc(l: ^Layout, p, slot: int, top, bottom: f64, out: ^[dynamic]Paper_Op) {
+	zoom := zoom_of(l)
+	part := &l.parts[p]
+	box := part.boxes[slot]
+	// From the top of the page of paper.
+	dy := f32(part.top - top)
+	from, to := f32(top - part.top), f32(bottom - part.top)
+	block := &l.doc.parts[p].blocks[slot]
+	number := l.doc.starts[p] + slot
+	done := block.done
+	for d in part.decor[box.decor_first:box.decor_end] {
+		// A record that only its edge puts on the page (a box that
+		// starts at the cut) is of the next page.
+		if d.kind != .Mark && !overlaps(d.y, d.h, from, to) {
+			continue
+		}
+		color := d.soft_done && done ? done_color(l) : d.color
+		switch d.kind {
+		case .Card:
+		case .Picture:
+			// A figure shows as the reader sees it with no zoom:
+			// paper has no zoom and no move.
+			if record := l.pictures == nil ? nil : picture_numbered(l.pictures, d.picture); record != nil && record.svg != "" {
+				append(out, Paper_Figure{record.svg, d.x, d.y + dy, d.w, d.h})
+			}
+		case .Mark:
+			y := mark_baseline(l, p, box, d) - d.to_baseline
+			if overlaps(y, d.h, from, to) {
+				// The drawer makes a radius of half the side a circle.
+				append(out, Paper_Fill{x = d.x, y = y + dy, w = d.w, h = d.h, radius = d.radius, color = color})
+			}
+		case .Grid:
+			// With a radius, the frame of the table: a line of one
+			// point.
+			append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.radius, ring = d.radius > 0 ? box_scale(box) : 0, color = color})
+		case .Bar:
+			// Square at each end that goes on: with no round corner,
+			// no radius at all.
+			append(out, Paper_Fill{x = d.x, y = d.y + dy, w = d.w, h = d.h, radius = d.corners == {} ? 0 : d.radius, corners = d.corners, color = color})
+		case .Icon:
+			append(out, Paper_Shape{d.x, d.y + dy, d.w, alert_icon(l, d.icon), true, color, false})
+		case .Fill:
+			paper_edged(d, color, dy, zoom, out)
+		}
+	}
+	sides: [2]f32
+	if x0, x1, clipped := code_clip(l, part, slot, 1); clipped {
+		sides = {x0, x1}
+	}
+	paper_lines(l, p, box, block, number, done, dy, from, to, sides, out)
+}
+
+paper_wide_ops :: proc(l: ^Layout, key: Code_Key, top, bottom: f32, out: ^[dynamic]Paper_Op) -> (left: f32, ok: bool) {
+	formula_runs_drop(&l.formulas.paper)
+	slot := block_slot(l, key) or_return
+	part := &l.parts[key.part]
+	box := part.boxes[slot]
+	block := &l.doc.parts[key.part].blocks[slot]
+	left = -box.code_x
+	#partial switch block.kind {
+	case .Table:
+		frame := table_frame_of(part, box, block) or_return
+		from := part.top + f64(frame[FRAME_AROUND].y)
+		keep_also(l, from + f64(top), from + f64(bottom))
+		paper_box(l, key.part, slot, from + f64(top), from + f64(bottom), out)
+	case .Code:
+		if box.widest <= 0 {
+			return
+		}
+		card := code_card(part, box) or_return
+		from := part.top + f64(card.y)
+		keep_also(l, from + f64(top), from + f64(bottom))
+		first, last := max(top, 0), min(bottom, card.h)
+		append(out, Paper_Fill{x = card.x + left, y = first - top, w = card.w + code_most_x(l, box, card.w), h = last - first, color = card.color})
+		paper_lines(l, key.part, box, block, l.doc.starts[key.part] + slot, block.done, -card.y - top, card.y + top, card.y + bottom, {}, out, alone = true)
+		left += card.x
+	case:
+		return
+	}
+	return left, true
 }
 
 // A fill (`edged_quads`): with an edge, the line out of the box first
@@ -304,7 +344,7 @@ paper_card :: proc(l: ^Layout, d: Decor, zoom: f32, out: ^[dynamic]Paper_Op) {
 // The text of a box: each line with the colors of its pieces, the
 // pictures and formulas in it, and the rectangles of its links.
 @(private = "file")
-paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number: int, done: bool, dy, from, to: f32, out: ^[dynamic]Paper_Op) {
+paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number: int, done: bool, dy, from, to: f32, sides: [2]f32, out: ^[dynamic]Paper_Op, alone := false) {
 	part := &l.parts[p]
 	code_runs: []extension.Run
 	if block.kind == .Code && !done && !is_message(part, box) {
@@ -316,6 +356,9 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 		// text of this page in a PDF. A cut goes through a line only in
 		// a row whose cells' lines overlap all down it (`paper_pages`).
 		if !on_page(part.lines[i].top, from, to) {
+			continue
+		}
+		if alone && part.paras[part.lines[i].para].src == nil {
 			continue
 		}
 		line := shaped_line(l, p, i)^
@@ -400,7 +443,7 @@ paper_lines :: proc(l: ^Layout, p: int, box: Box, block: ^document.Block, number
 				}
 			}
 		}
-		out[text_step] = Paper_Text{line = line.line, x = line.x, baseline = baseline + dy, pieces = pieces[:]}
+		out[text_step] = Paper_Text{line = line.line, x = line.x, baseline = baseline + dy, pieces = pieces[:], sides = para.src == &block.text ? sides : {}}
 	}
 }
 

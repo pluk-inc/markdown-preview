@@ -4092,6 +4092,21 @@ mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr)
 	}
 }
 
+@(export)
+mdcore_paper_draw_wide :: proc "c" (handle: rawptr, id: c.long, top, bottom: f64, cg_context: rawptr) -> bool {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	if !ctx.layout_valid || !ctx.page.style.paper_scrolls || cg_context == nil || bottom <= top {
+		return false
+	}
+	ops := make([dynamic]layout.Paper_Op, context.temp_allocator)
+	left := layout.paper_wide_ops(&ctx.page, code_key(id), f32(top), f32(bottom), &ops) or_return
+	renderer.paper_draw(ops[:], cg_context, f32(bottom - top), left)
+	return true
+}
+
 // A picture of a page of paper for the host (`mdcore_paper_image`).
 Host_Paper_Image :: struct {
 	address:          [^]u8,
@@ -5734,6 +5749,7 @@ Host_Scrolling_Code :: struct {
 	x, y, width, height: f64,
 	id:                  c.long,
 	scroll_x, most_x:    f64,
+	table:               bool,
 }
 
 // See the header.
@@ -5752,7 +5768,7 @@ mdcore_scrolling_codes :: proc "c" (handle: rawptr, top, bottom: f64, out: [^]Ho
 	shown := 0
 	for b in blocks[:min(count, len(blocks))] {
 		if y, visible := fold_shown(ctx, b.top, f64(b.height)); visible && y < bottom {
-			out[shown] = {f64(b.left), y, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x)}
+			out[shown] = {f64(b.left), y, f64(b.width), f64(b.height), code_id(b.key), f64(b.x), f64(b.most_x), b.table}
 			shown += 1
 		}
 	}

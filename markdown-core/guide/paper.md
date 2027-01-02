@@ -32,6 +32,16 @@ steps is the stack that starts with `feature/native-print-surface`.
   Read mode and paper differ for alerts: a closed alert on paper would
   hide its text with no way to open it (the maintainer can still
   decide that paper keeps the reader's folds).
+- A host that shows paper on a screen, with no surface of the core (the pane
+  of a terminal: `plugins/rex`), sets `Style.paper_scrolls` (2027-01-01):
+  a table of the page itself and the lines of code keep their size and go
+  sideways, as in a view, with the same calls (`mdcore_scrolling_codes`,
+  `mdcore_code_scroll_to`). Each place that fits what is wide into the
+  page asks `fits_paper`, not `on_paper`. A page shows such a block where
+  it moved, and code only in its card (`Paper_Text.sides`).
+  `mdcore_paper_draw_wide` draws one block alone, whole and not moved, so
+  the host can keep it as a picture and move the picture. Print and export
+  do not set it.
 - A table on paper gets column widths of its own (`paper_table`,
   2026-12-17), as the web path's `ExportTableLayout`: a column gets at
   least the width of its widest word, so no word breaks, and the rest

@@ -172,6 +172,12 @@ typedef struct {
     // of headings.
     const void *title_font;
     const void *medium_font;
+    // Paper that a host shows on a screen, with no surface of the core (a
+    // pane of a terminal): a table that is wider than the text and a long
+    // line of code keep their size and go sideways, as in a view
+    // (mdcore_scrolling_codes, mdcore_code_scroll_to,
+    // mdcore_paper_draw_wide). The rest stays as on paper.
+    bool paper_scrolls;
 } mdcore_style;
 
 #ifdef __linux__
@@ -767,6 +773,18 @@ bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
 // no check boxes of tasks (mdcore_tasks with the range of the page).
 void mdcore_paper_draw(void *ctx, long page, void *context);
 
+// Paper with mdcore_style.paper_scrolls: draws one block of
+// mdcore_scrolling_codes alone, as wide as it is and as if it never moved,
+// from `top` to `bottom` below its top: for a host that keeps it as a
+// picture, and shows another part of the picture when the reader moves it.
+// x is from the left of the block when it is not moved, as
+// mdcore_scrolling_codes has its `x` (a table: the left of the view; code: the
+// left of its card), y from `top`. Code has the color
+// of its card behind it, with no edge and no round corners. A line is drawn
+// only when it starts in the range, so a host gives some room above. False
+// for no such block.
+bool mdcore_paper_draw_wide(void *ctx, long id, double top, double bottom, void *context);
+
 // A picture of an image on a page of paper: its address (as
 // mdcore_image_wanted gives it, valid until the next call that changes
 // the document or the layout), and its rectangle with round corners, in
@@ -1357,6 +1375,7 @@ typedef struct {
     double x, y, width, height;
     long id;
     double scroll_x, most_x;
+    bool table; // a table, not code
 } mdcore_scrolling_code;
 long mdcore_scrolling_codes(void *ctx, double top, double bottom, mdcore_scrolling_code *out, long capacity);
 // Moves a code block, or a table that is wider than the text, sideways:

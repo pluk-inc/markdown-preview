@@ -35,6 +35,12 @@ static void memory_name(char name[32], uint32_t image) {
     snprintf(name, 32, "/mdrex-%d-%x-%u", getpid(), image, image < 64 ? versions[image] % 8 : 0);
 }
 
+void forget_shared(uint32_t image) {
+    char name[32];
+    memory_name(name, image);
+    shm_unlink(name);
+}
+
 bool share_image(uint32_t image, int width, int height, void (^draw)(void *pixels)) {
     size_t size = (size_t)width * (size_t)height * 4;
     char name[32];
@@ -58,10 +64,16 @@ void send_image(uint32_t image, int width, int height) {
     emit(@"\x1b_Ga=t,q=2,f=32,t=s,s=%d,v=%d,S=%zu,i=%u;%@\x1b\\", width, height, (size_t)width * (size_t)height * 4, image, encoded);
 }
 
-void place_image(uint32_t image, long placement, int z, long x, long y, long width, long height) {
-    emit(@"\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=0,y=0,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
-         z, image, placement, width, height, x % view.cell_w, y % view.cell_h);
+void place_part(uint32_t image, long placement, int z, long x, long y, long width, long height, long from_x, long from_y) {
+    emit(@"\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=%ld,y=%ld,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
+         z, image, placement, from_x, from_y, width, height, x % view.cell_w, y % view.cell_h);
 }
+
+void place_image(uint32_t image, long placement, int z, long x, long y, long width, long height) {
+    place_part(image, placement, z, x, y, width, height, 0, 0);
+}
+
+void free_image(uint32_t image) { emit(@"\x1b_Ga=d,d=I,q=2,i=%u\x1b\\", image); }
 
 void remove_image(uint32_t image) { emit(@"\x1b_Ga=d,d=i,q=2,i=%u\x1b\\", image); }
 
@@ -102,11 +114,10 @@ void wait_painter(void) { dispatch_sync(painter, ^{}); }
 
 void stop_painter(void) {
     last_wanted = -1;
+    forget_wide();
     wait_painter();
     for (NSArray<NSNumber *> *item in take(done, NSUIntegerMax)) {
-        char name[32];
-        memory_name(name, image_id(item[0].longValue, age));
-        shm_unlink(name);
+        forget_shared(image_id(item[0].longValue, age));
     }
     [queued removeAllIndexes];
 }
@@ -151,8 +162,7 @@ void frame(long scroll, NSString *name) {
         long y = strip * STRIP - scroll, top = MAX(0, y), crop = MAX(0, -y);
         long height = MIN(height_of(strip) - crop, view.height - top);
         if (height <= 0) continue;
-        emit(@"\x1b[%ld;1H\x1b_Ga=p,q=2,C=1,z=-1,i=%u,p=1,x=0,y=%ld,w=%d,h=%ld,Y=%ld\x1b\\",
-             top / view.cell_h + 1, image_id(strip, age), crop, view.width, height, top % view.cell_h);
+        place_part(image_id(strip, age), 1, -1, 0, top, view.width, height, 0, crop);
         [now addIndex:(NSUInteger)strip];
     }
     [placed removeIndexes:now];
@@ -163,6 +173,7 @@ void frame(long scroll, NSString *name) {
     }];
     delete_strips(far, age, @"d=I");
     [sent removeIndexes:far];
+    draw_wide(scroll);
     draw_marks(scroll);
     draw_button(scroll);
     long end = MAX(0, shown.px - view.height);

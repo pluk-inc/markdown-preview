@@ -143,11 +143,11 @@ table_room :: proc(l: ^Layout, b: ^document.Block) -> f32 {
 // would take the bars and the mark with it, and show over its card.
 // Not a table with a picture: a picture is as wide as its cell, and has
 // no width that its column must have, so such a table is as wide as its
-// room, also with widths of the reader. Not on paper, which cannot
-// scroll.
+// room, also with widths of the reader. Not on paper that cannot
+// scroll (`fits_paper`).
 @(private)
 table_scrolls :: proc(l: ^Layout, b: ^document.Block) -> bool {
-	if on_paper(l) {
+	if fits_paper(l) {
 		return false
 	}
 	left, right := nest_x(l, b)
@@ -214,7 +214,7 @@ table_scroller :: proc(l: ^Layout, p, slot: int) -> (found: Code_Block, ok: bool
 		top = l.parts[p].top + f64(around.y),
 		width = l.width,
 		height = around.h + TABLE_SCROLLER_ROOM,
-		view = {x = l.parts[p].boxes[slot].code_x},
+		view = {x = l.parts[p].boxes[slot].code_x, table = true},
 		most_x = most,
 	}, true
 }

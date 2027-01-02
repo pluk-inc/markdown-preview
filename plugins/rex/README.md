@@ -42,6 +42,9 @@ quits in a terminal.
 A click on a picture with no link opens it in Quick Look; the arrows go to the
 other pictures near it.
 
+A table that is wider than the page and a long line of code go sideways with a
+sideways scroll over them, as in the app.
+
 A button at the top right of a code block copies its code while the pointer is
 on the block.
 
@@ -66,11 +69,13 @@ program.
   6 of the palette for links, code, and alerts. They follow a change of the
   theme (mode 2031). A terminal that does not give all six gets the colors of
   the app (copies of `MarkdownHTML+Highlight.swift`).
-- The places of the links come from the paper drawing: `mdcore_link_at` is
-  wrong in a wide table that paper makes smaller.
 - `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
   Each strip goes to the terminal one time, as a Kitty image in shared
   memory; a scroll only moves the strips.
+- `sideways.m`: a wide table or code block that the reader moves gets pictures of
+  its own, at its full width, over the strips (`mdcore_style.paper_scrolls`,
+  `mdcore_paper_draw_wide`). A move shows another part of them and draws
+  nothing. The core hears of the move when it ends, for links and the selection.
 - `preview.m`: a click on a picture starts the program again with `--preview`,
   which shows the system's Quick Look panel and ends with it. Pictures of the
   web go to a temporary file for it.
@@ -94,8 +99,9 @@ tests the protocol, a scroll, a new size, and a change of the file.
 ## What does not work yet
 
 - Find.
-- A selection in a wide table that paper makes smaller can be at another place,
-  and selected rows of front matter show no highlight and are not copied.
+- A table in a quote, a list, or an alert, or with a picture in it, is still made
+  smaller to fit, and a selection in such a table can be at another place.
+- Selected rows of front matter show no highlight and are not copied.
 - The place on the page after a restart of Rex.
 - Quick Look opens on the computer that Rex runs on, not on a remote one that
   shows the pane.
