@@ -2,23 +2,43 @@ import AppKit
 
 @MainActor
 enum ExternalLinkOpener {
-    static func openLocalFile(_ file: URL) {
+    static func openLocalFile(_ file: URL, window: NSWindow?) {
         let workspace = NSWorkspace.shared
         guard let application = workspace.urlForApplication(toOpen: file) else {
-            if FileManager.default.fileExists(atPath: file.path) {
-                workspace.activateFileViewerSelecting([file])
-            }
+            presentNoApplicationAlert(for: file.path, window: window)
             return
         }
         let bundleID = Bundle(url: application)?.bundleIdentifier
         let appName = application.deletingPathExtension().lastPathComponent
         if ExternalLinkPolicy.isExecutionHandler(bundleIdentifier: bundleID, appName: appName) {
-            if FileManager.default.fileExists(atPath: file.path) {
-                workspace.activateFileViewerSelecting([file])
+            guard window?.attachedSheet == nil else { return }
+            let alert = NSAlert()
+            let displayName = FileManager.default.displayName(atPath: application.path)
+            alert.messageText = String(format: NSLocalizedString("Allow this document to open “%@”?", comment: "External link"), displayName)
+            alert.informativeText = file.path
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "External link"))
+            alert.addButton(withTitle: NSLocalizedString("Allow", comment: "External link"))
+            alert.buttons[0].keyEquivalent = "\r"
+            alert.buttons[1].keyEquivalent = ""
+            let finish: (NSApplication.ModalResponse) -> Void = { response in
+                guard response == .alertSecondButtonReturn else { return }
+                workspace.open(file)
             }
+            if let window { alert.beginSheetModal(for: window, completionHandler: finish) }
+            else { finish(alert.runModal()) }
             return
         }
         workspace.open(file)
+    }
+
+    private static func presentNoApplicationAlert(for destination: String, window: NSWindow?) {
+        guard window?.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("No application can open this link", comment: "External link")
+        alert.informativeText = destination
+        alert.addButton(withTitle: NSLocalizedString("OK", comment: "External link"))
+        if let window { alert.beginSheetModal(for: window) }
+        else { alert.runModal() }
     }
 
     /// Called only for an explicit link activation or the Open Link menu action.
@@ -31,15 +51,11 @@ enum ExternalLinkOpener {
             return
         }
         guard window?.attachedSheet == nil else { return }
-        let alert = NSAlert()
         guard let application = NSWorkspace.shared.urlForApplication(toOpen: url) else {
-            alert.messageText = NSLocalizedString("No application can open this link", comment: "External link")
-            alert.informativeText = url.absoluteString
-            alert.addButton(withTitle: NSLocalizedString("OK", comment: "External link"))
-            if let window { alert.beginSheetModal(for: window) }
-            else { alert.runModal() }
+            presentNoApplicationAlert(for: url.absoluteString, window: window)
             return
         }
+        let alert = NSAlert()
         let appName = FileManager.default.displayName(atPath: application.path)
         alert.messageText = String(format: NSLocalizedString("Allow this document to open “%@”?", comment: "External link"), appName)
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "External link"))

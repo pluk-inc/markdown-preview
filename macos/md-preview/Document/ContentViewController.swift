@@ -1390,7 +1390,7 @@ final class ContentViewController: NSViewController {
         case .fragment(let fragment): scrollNativePage(toFragment: fragment)
         case .markdownFile(let file):
             if inNewTab { localMarkdownLinkOpenedInNewTab?(file) } else { localMarkdownLinkActivated?(file) }
-        case .file(let file): ExternalLinkOpener.openLocalFile(file)
+        case .file(let file): ExternalLinkOpener.openLocalFile(file, window: view.window)
         case .external(let address): ExternalLinkOpener.open(address, window: view.window)
         case nil: break
         }
