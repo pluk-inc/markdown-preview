@@ -6008,3 +6008,30 @@ same instructions (a typed character in `paragraph`, a scroll frame in `html`);
 a second run, with the last form of the change, marked none. The walk of the
 caret in `core.py` stops in `short.md` ("text typed after Up from a list mark")
 with the base too, so the cases were run by name.
+
+## The header of a table at the top of the view (2027-01-02, #901)
+
+The display list has the header row of a table that goes past the top of the
+view, and the frame draws it in one more band. `table` (192 KB, one table) is
+the document that it can change. Two builds in turns on a busy computer, so
+read the instructions.
+
+| `table` | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Scroll frame, new glyphs: mean (CPU ms) | 0.118 ±145 % | 0.351 ±45 % | +5.6 % |
+| Scroll frame, glyphs ready: mean (CPU ms) | 0.171 ±112 % | 0.279 ±61 % | +4.7 % |
+| To the end: layout and first frame there (ms) | 8.63 | 9.15 | +2.6 % |
+| A typed character in the middle of the text, the view at the end (CPU ms) | 2.10 | 2.21 | +1.9 % |
+| A typed character at a caret that a click put in the view (CPU ms) | 0.901 | 0.862 | +9.9 % |
+| A typed character with the matches of Find on the page (CPU ms) | 2.30 | 2.26 | +2.2 % |
+| All of the document laid out, by frames through it (CPU ms) | 112 | 84.2 | +3.6 % |
+| App: launch to the committed frame (ms) | 663 | 709 | -0.1 % |
+| App: memory, 6 s after the frame (MB) | 72.6 | 72.6 | – |
+
+The 9.9 % are about 0.6 million instructions for a key: the header row is
+shaped again for each display list when it is far above the view
+(`header_trim`). In the other eleven documents no number of the page counts as
+different. The cases were run by name, as the walk of the caret stops in
+`short.md` with the base too. One of the 44 launches of this build had no
+signpost of its frame in 30 s; 20 more launches with the same document all had
+one.

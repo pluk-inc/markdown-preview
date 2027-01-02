@@ -133,14 +133,14 @@ final class TableHandles {
         if cell?.id != pill?.cell.id { pillControl.resetCopy() }
         pill = nil
         guard let cell, let host, host.canExpandTables else { return pillControl.isHidden = true }
-        pillControl.place(on: table, visible: host.tableControlsArea)
+        pillControl.place(on: table, header: cell.header, visible: host.tableControlsArea)
         if !pillControl.isHidden { pill = (cell, table) }
     }
 
     /// The page scrolled under the controls. The ones on the edges go,
     /// and come back with the next look at the pointer. The pill goes
-    /// with its table (a conversion, no call of the core), and stays at
-    /// the top of the view on a table that goes past it: the look at the
+    /// with its table (a conversion, no call of the core), and stays below
+    /// the pinned header on a table that goes past the top: the look at the
     /// pointer can be late while a frame has the core, and the pill would
     /// go and come back during a scroll.
     func scrolled() {
@@ -451,14 +451,15 @@ private final class PillControl: TableControl {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Puts the pill above a table (`table`, in the view above), or at
-    /// the top of `visible` for a table that goes past it. It shows only
+    /// Puts the pill above a table (`table`, in the view above), or below
+    /// its header where `visible` has no room above it. It shows only
     /// in `visible`, and only while all of it is above the bottom of the
     /// table.
-    func place(on table: NSRect, visible: NSRect) {
+    func place(on table: NSRect, header: CGFloat, visible: NSRect) {
         let gap = Self.gap
         let right = min(table.maxX, visible.maxX - gap)
-        let top = max(table.minY - gap - frame.height, visible.minY + gap)
+        let above = table.minY - gap - frame.height
+        let top = above >= visible.minY + gap ? above : max(table.minY, visible.minY) + header + gap
         // The pill of a narrow table at the left edge of the view goes
         // past the right edge of the table, not out of the view.
         let left = max(right - frame.width, visible.minX)

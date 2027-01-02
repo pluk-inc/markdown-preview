@@ -59,6 +59,33 @@ These came from the maintainer. Do not undo one without asking.
   Without the header row, the next row is the header. The caret of a
   cell with no text is in that cell (`empty_cell_caret`); before, it
   went to the top of the table.
+- **The header of a table stays at the top of the view** (2027-01-02, #901,
+  `layout.table_pinned`, `renderer.Header`), in Read mode, Edit Mode, Quick
+  Look, and the table window. It is a thing of the frame, not of the
+  layout: a frame draws the page in bands, and the band of the header
+  shows the header row from its place in the page. So what is on the
+  header (the selection, Find, a sideways scroll) is right with no other
+  code, and a scroll step makes no new display list. For that, the
+  display list has the header row of each table that reaches into the
+  view (`box_spans`), and `header_trim` gives its shaped text back: kept,
+  the range of lines with shaped text goes over all rows.
+  - The rows go behind the header and do not show above it. With a tab
+    bar there are some points between the bar and the page, and cut rows
+    showed there.
+  - There are 8 points between the toolbar and the header (the
+    maintainer: it touched the toolbar). They are of the band
+    (`TABLE_PINNED_ROOM`), so they show what is above the header in the
+    page: the color of a note for a table in one.
+  - The last row takes the header up with it. A table with no row, and a
+    header higher than `TABLE_PINNED_MOST` of the view (with no keyboard,
+    `mdcore_set_bottom_inset`), pins nothing.
+  - A pointer on the pinned header is on the header row
+    (`shown_page_y`). A drag that started in the rows goes on to the rows
+    behind the header: it would jump to the top of the table
+    (`header_press`).
+  - The caret has its place in the page: typing in the pinned header
+    scrolls to the real one. A host that scrolls to a place adds the
+    header to the room above it (`mdcore_header_over`).
 - **The widths of columns that the reader sets are of the view**
   (2026-12-10, `layout/table_columns.odin`). A drag of the right edge
   of a column, in each row of the table (first only in the header; the

@@ -14,6 +14,10 @@ Slide :: struct {
 	fade_top, alpha: f32,
 }
 
+Header :: struct {
+	y, height, shift: f32,
+}
+
 // Quads on the GPU. Each new list gets a new buffer, so a frame that the
 // GPU still draws keeps the buffer it was given.
 @(private)
@@ -138,6 +142,7 @@ Frame :: struct {
 	using state: Renderer,
 	scroll_px:   f32,
 	slide:       Maybe(Slide),
+	header:      Maybe(Header),
 }
 
 @(private)
@@ -147,11 +152,11 @@ release_objects :: proc(r: ^Renderer) {
 	}
 }
 
-frame_begin :: proc(r: ^Renderer, scroll_px: f32, slide: Maybe(Slide) = nil) -> Frame {
+frame_begin :: proc(r: ^Renderer, scroll_px: f32, slide: Maybe(Slide) = nil, header: Maybe(Header) = nil) -> Frame {
 	for object in objects(r) {
 		object_retain(object)
 	}
-	frame := Frame{state = r^, scroll_px = scroll_px, slide = slide}
+	frame := Frame{state = r^, scroll_px = scroll_px, slide = slide, header = header}
 	frame.textures, frame.draws = nil, nil
 	if len(r.draws) > 0 {
 		frame.draws = make([dynamic]Picture_Draw, 0, len(r.draws))
@@ -178,7 +183,7 @@ frame_release :: proc(f: ^Frame) {
 // The bands of a frame, from the top of the view: with a slide (`Slide`)
 // the page down to the part that fades, that part down to the cut, and
 // from the cut on what is `shift` below it. With no slide, all of the
-// view is the last.
+// view is the last. A pinned header (`Header`) takes its place out of them.
 @(private)
 Band :: struct {
 	y, end:        int,
@@ -186,9 +191,20 @@ Band :: struct {
 }
 
 @(private)
-frame_bands :: proc(f: ^Frame, height: int) -> [3]Band {
+frame_bands :: proc(f: ^Frame, height: int) -> (bands: [7]Band) {
 	slide := f.slide.? or_else Slide{}
 	cut := min(int(max(slide.cut, 0)), height)
 	top := min(int(max(slide.fade_top, 0)), cut)
-	return {{0, top, f.scroll_px, 1}, {top, cut, f.scroll_px, slide.alpha}, {cut, height, f.scroll_px + slide.shift, 1}}
+	parts := [3]Band{{0, top, f.scroll_px, 1}, {top, cut, f.scroll_px, slide.alpha}, {cut, height, f.scroll_px + slide.shift, 1}}
+	header := f.header.? or_else Header{}
+	from := clamp(int(header.y), 0, height)
+	to := clamp(int(header.y + header.height), from, height)
+	behind := min(from, int(header.y + header.shift))
+	for part, i in parts {
+		above, below := part, part
+		above.end, below.y = min(part.end, behind), max(part.y, to)
+		bands[2 * i], bands[2 * i + 1] = above, below
+	}
+	bands[6] = {from, to, f.scroll_px + header.shift, 1}
+	return
 }

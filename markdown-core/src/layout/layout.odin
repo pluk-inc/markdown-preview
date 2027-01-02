@@ -438,6 +438,7 @@ Layout :: struct {
 	// The height of the view, in points: a figure is no higher than a
 	// part of it (`figure_most`). 0 for no view.
 	view_height:    f32,
+	view_covered:   f32,
 	// The words of the messages of figures that failed, the owner's
 	// (`figure_message`). Nil: the English ones.
 	words:          ^extension.Messages,

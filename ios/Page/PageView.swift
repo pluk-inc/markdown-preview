@@ -224,7 +224,7 @@ final class PageView: UIScrollView {
         var top = 0.0
         guard place(&top) else { return false }
         updatePageArea()
-        let y = clamped(top - safeAreaInsets.top - Self.headingRoom)
+        let y = clamped(top - safeAreaInsets.top - mdcore_header_over(core, top) - Self.headingRoom)
         guard abs(y - contentOffset.y) > 0.5 else {
             setContentOffset(CGPoint(x: 0, y: y), animated: false)
             return true
@@ -281,7 +281,8 @@ final class PageView: UIScrollView {
     }
 
     func placeCaretInView() {
-        mdcore_caret_set_in(core, shownText.lowerBound, shownText.upperBound)
+        let top = shownText.lowerBound
+        mdcore_caret_set_in(core, top + mdcore_header_over(core, top), shownText.upperBound)
     }
 
     func endEditing() {
@@ -331,8 +332,9 @@ final class PageView: UIScrollView {
             return
         }
         let shown = shownRange
+        let header = mdcore_header_over(core, y)
         var target = contentOffset.y
-        if y < shown.lowerBound { target -= shown.lowerBound - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
+        if y - header < shown.lowerBound { target -= min(shown.lowerBound + header - y, shown.upperBound - y - height) } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }
@@ -343,16 +345,18 @@ final class PageView: UIScrollView {
     }
 
     private func shows(top: CGFloat, height: CGFloat) -> Bool {
-        top >= shownRange.lowerBound && top + height <= shownRange.upperBound
+        top - mdcore_header_over(core, top) >= shownRange.lowerBound && top + height <= shownRange.upperBound
     }
 
     func reveal(top: CGFloat, height: CGFloat) {
         jump = nil
         guard !shows(top: top, height: height) else { return }
         let room = bounds.height - safeAreaInsets.top - bottomInset
-        let above = max(0, min(room / 3, room - height - Self.caretRoom))
+        let above = max(mdcore_header_over(core, top), min(room / 3, room - height - Self.caretRoom))
         setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
+
+    private var coreBottomInset: CGFloat = 0
 
     private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight, panelHeight > 0 ? panelHeight + safeAreaInsets.bottom : 0) }
 
@@ -467,6 +471,11 @@ final class PageView: UIScrollView {
     }
 
     private func updatePageArea() {
+        if coreBottomInset != bottomInset {
+            coreBottomInset = bottomInset
+            mdcore_set_bottom_inset(core, bottomInset)
+            requestFrame()
+        }
         var top = 0.0, height = 0.0
         layoutRevision = mdcore_page_area(core, &top, &height)
         pageTop = top

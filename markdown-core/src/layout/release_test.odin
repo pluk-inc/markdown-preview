@@ -98,6 +98,10 @@ test_the_items_of_release_notes_are_side_by_side :: proc(t: ^testing.T) {
 	testing.expect_value(t, part.boxes[2].top, part.boxes[1].bottom)
 	box := part.boxes[GRID]
 	testing.expect_value(t, box.across, 2)
+	grid := &f.page.parts[0]
+	for span in box_spans(grid, box, grid.rows[box.row_first].top + 1, box.bottom).decor {
+		testing.expect(t, span.first <= span.end && !span.pinned, "a grid has the spans of a table header")
+	}
 	testing.expect_value(t, box.row_end - box.row_first, 2)
 	a, _ := block_frame(&f.page, GRID, 0)
 	b, _ := block_frame(&f.page, GRID, 1)

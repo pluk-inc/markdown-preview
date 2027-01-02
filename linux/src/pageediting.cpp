@@ -85,7 +85,7 @@ void MarkdownPage::placeCaret(bool now) {
     m_caretWaits = m_fitted.scale == 0 || !m_hasDocument;
     if (m_caretWaits || !m_editing)
         return;
-    const qreal top = m_y + (m_y > m_top ? caretRoom : 0);
+    const qreal top = m_y + (m_y > m_top ? mdcore_header_over(core(), m_y) + caretRoom : 0);
     const auto place = [&] { return mdcore_caret_set_in(core(), top, std::max(top, m_y + height() - caretRoom)); };
     m_caretWaits = !place() && !(now && mdcore_block_lay_out(core(), 0) && place());
     if (!m_caretWaits)
@@ -95,7 +95,7 @@ void MarkdownPage::placeCaret(bool now) {
 void MarkdownPage::takeCaret(const QPointF &at, bool extend) {
     long from = -1, to = -1;
     const long caret = mdcore_caret_offset(core());
-    const long there = extend && caret >= 0 ? mdcore_source_at(core(), at.x(), at.y(), nullptr) : -1;
+    const long there = extend && caret >= 0 ? mdcore_source_at(core(), at.x(), mdcore_shown_y(core(), at.y()), nullptr) : -1;
     if (there >= 0 && mdcore_selection_range(core(), &from, &to))
         mdcore_select_range(core(), caret == from ? to : from, there, false);
     else
@@ -133,8 +133,9 @@ void MarkdownPage::caretMoved() {
     updateArea();
     double x = 0, y = 0, high = 0;
     if (mdcore_caret_rect(core(), &x, &y, &high)) {
-        if (y - caretRoom < m_y)
-            jumpTo(y - caretRoom);
+        const double above = mdcore_header_over(core(), y) + caretRoom;
+        if (y - above < m_y)
+            jumpTo(y - above);
         else if (y + high + caretRoom > m_y + height())
             jumpTo(y + high + caretRoom - height());
     }

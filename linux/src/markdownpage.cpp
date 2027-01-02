@@ -611,7 +611,13 @@ qreal MarkdownPage::lineHeight() const { return std::round(bodySize * m_zoom * t
 
 void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
-void MarkdownPage::scrollPages(qreal pages) { jumpTo(m_y + pages * std::max(height() - pageOverlap, lineStep)); }
+void MarkdownPage::scrollPages(qreal pages) {
+    if (!core())
+        return;
+    const qreal step = height() - pageOverlap;
+    const qreal header = mdcore_header_over(core(), pages < 0 ? m_y : m_y + pages * step);
+    jumpTo(m_y + pages * std::max(step - header, lineStep));
+}
 
 void MarkdownPage::scrollToTop() { glideTo(m_top); }
 
@@ -750,7 +756,7 @@ void MarkdownPage::mouseReleaseEvent(QMouseEvent *event) {
     if (mdcore_note_at(core(), at.x(), at.y(), &note, &definition)) {
         if (mdcore_note_top(core(), note, definition ? 1 : 0, &y)) {
             updateArea();
-            glideTo(y - noteRoom);
+            glideTo(y - mdcore_header_over(core(), y) - noteRoom);
         }
     } else if (!m_link.isEmpty()) {
         followLink(m_link, event->modifiers() & Qt::ControlModifier);
@@ -881,7 +887,7 @@ void MarkdownPage::updateHeading() {
 
 void MarkdownPage::jumpToPlace(qreal y) {
     updateArea();
-    jumpTo(y - headingRoom);
+    jumpTo(y - mdcore_header_over(core(), y) - headingRoom);
     ask();
 }
 
@@ -943,8 +949,9 @@ void MarkdownPage::updateFind() {
 void MarkdownPage::reveal(qreal top, qreal height) {
     updateArea();
     const qreal view = m_top + m_pageHeight - lowest();
-    if (top < m_y + findRoom || top + height > m_y + view - findRoom)
-        jumpTo(top - view / 3);
+    const qreal header = mdcore_header_over(core(), top);
+    if (top < m_y + findRoom + header || top + height > m_y + view - findRoom)
+        jumpTo(top - std::max(view / 3, header + findRoom));
 }
 
 QStringList MarkdownPage::headingSlugs(const QStringList &titles) {

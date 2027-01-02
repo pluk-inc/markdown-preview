@@ -254,14 +254,14 @@ display_part :: proc(
 			// up through the space above it (`push_containers`), into the
 			// view.
 			for span in spans.decor {
-				for d in part.decor[span[0]:span[1]] {
+				for d in part.decor[span.first:span.end] {
 					if d.kind == .Card && d.y < to {
 						append_card(l, rects, d, scale, zoom, part.top, origin_y)
 					}
 				}
 			}
 			for span in spans.decor {
-				for d in part.decor[span[0]:span[1]] {
+				for d in part.decor[span.first:span.end] {
 					if d.kind == .Bar && d.y < to {
 						append(rects, bar_quad(d, scale, part.top, origin_y))
 					}
@@ -297,14 +297,14 @@ display_part :: proc(
 		if block.quote_depth > 0 {
 			out := edge_out(scale, zoom)
 			for span in spans.decor {
-				for d in part.decor[span[0]:span[1]] {
+				for d in part.decor[span.first:span.end] {
 					if d.kind == .Card && d.y + d.h + out >= from && d.y - out <= to {
 						append_card(l, rects, d, scale, zoom, part.top, origin_y)
 					}
 				}
 			}
 		}
-		for span in spans.decor do for d in part.decor[span[0]:span[1]] {
+		for span in spans.decor do for d in part.decor[span.first:span.end] {
 			if d.kind == .Card {
 				continue
 			}
@@ -314,7 +314,7 @@ display_part :: proc(
 			// frame (`zoom_show`): the frame, the record after it, is in
 			// the view or not.
 			c := d.kind == .Picture ? part.decor[box.decor_first + 1] : d
-			if c.y + c.h + out < from || c.y - out > to {
+			if !span.pinned && (c.y + c.h + out < from || c.y - out > to) {
 				continue
 			}
 			color := d.soft_done && done ? done_color(l) : d.color
@@ -356,10 +356,14 @@ display_part :: proc(
 		// The text of a code block shows only in its card; the number of
 		// a list item beside it is no text of the block, and stays.
 		clip_x0, clip_x1, clipped := code_clip(l, part, first + i, scale)
-		for span in spans.lines do for i in span[0] ..< span[1] {
+		live := [2]int{part.live_first, part.live_end}
+		for span in spans.lines do for i in span.first ..< span.end {
+			defer if span.pinned && i == span.end - 1 {
+				header_trim(l, part, span, live)
+			}
 			line := part.lines[i]
 			para := &part.paras[line.para]
-			if line.top + line.height < from || line.top > to {
+			if !span.pinned && (line.top + line.height < from || line.top > to) {
 				continue
 			}
 			// A line of a table that scrolls sideways (or of a code block)

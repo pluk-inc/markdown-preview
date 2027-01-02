@@ -2442,7 +2442,7 @@ November 3, 2026
         QTest::mouseMove(window, scene(table.left() + 20, 8));
         QTest::mouseMove(window, scene(table.left() + 24, 10));
         QTRY_VERIFY(!page->table().isEmpty());
-        QVERIFY(!pill->isVisible() || pill->y() == 8);
+        QVERIFY(!pill->isVisible() || pill->y() == std::round(number("header")) + 8);
         page->reload("Text\n");
         QVERIFY(page->table().isEmpty());
 
@@ -3136,6 +3136,8 @@ November 3, 2026
         QVERIFY(app.window && app.page);
         auto &tabs = app.tabs;
         auto *window = app.window;
+        for (const auto key : {Qt::Key_PageDown, Qt::Key_PageUp, Qt::Key_Space})
+            QTest::keyClick(window, key);
         const auto both = Qt::ControlModifier | Qt::ShiftModifier;
         const auto part = [&](const QString &name) { return item(window->contentItem(), name); };
         const auto read = [&](const QString &name) { QFile file(dir.filePath(name)); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("?"); };

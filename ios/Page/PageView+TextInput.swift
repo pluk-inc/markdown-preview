@@ -321,7 +321,7 @@ extension PageView: UITextInput {
 
     func closestPosition(to point: CGPoint) -> UITextPosition? {
         var isUpstream = false
-        let offset = mdcore_source_at(core, point.x - pageX, point.y, &isUpstream)
+        let offset = mdcore_source_at(core, point.x - pageX, mdcore_shown_y(core, point.y), &isUpstream)
         return offset >= 0 ? SourcePosition(offset, isUpstream: isUpstream) : nil
     }
 

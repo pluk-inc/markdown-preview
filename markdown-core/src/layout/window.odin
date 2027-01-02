@@ -60,6 +60,16 @@ shaped_line :: proc(l: ^Layout, part_index, index: int) -> ^Line {
 }
 
 @(private)
+header_trim :: proc(l: ^Layout, part: ^Part, header: Span, live: [2]int) {
+	if header.first >= live[0] && header.end <= live[1] {
+		return
+	}
+	if first, end := trim(l, part, header.first, header.end); first == end {
+		part.live_first, part.live_end = live[0], live[1]
+	}
+}
+
+@(private)
 note_live :: proc(part: ^Part, first, end: int) {
 	if part.live_first == part.live_end {
 		part.live_first, part.live_end = first, end

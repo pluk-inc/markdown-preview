@@ -2800,3 +2800,6 @@ not rewrite the history.
 - **2027-01-02** — A picture whose shorter side is less than 64 points is not
   rounded, so icons and badges keep their own shape (#899,
   `guide/images-html.md`).
+- **2027-01-02** — The header of a table stays at the top of the view while its
+  rows scroll (#901, `guide/tables.md`): one more band of the frame, with no
+  change of the layout.

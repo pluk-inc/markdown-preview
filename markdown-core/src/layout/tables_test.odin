@@ -1764,23 +1764,66 @@ test_the_records_of_a_table_in_a_view_are_in_its_spans :: proc(t: ^testing.T) {
 					from := box.top - 20 + (height + 40) * f32(i) / 60
 					to := from + 37 * f32(i % 7 + 1)
 					s := box_spans(part, box, from, to)
-					in_span :: proc(spans: [2][2]int, at: int) -> bool {
-						return (at >= spans[0][0] && at < spans[0][1]) || (at >= spans[1][0] && at < spans[1][1])
+					in_span :: proc(spans: []Span, at: int) -> bool {
+						count := 0
+						for span in spans {
+							count += int(at >= span.first && at < span.end)
+						}
+						return count == 1
 					}
+					testing.expect(t, in_span(s.lines[:], int(part.rows[box.row_first].line)), "the header of a table in the view is not in a span")
 					for line, at in part.lines[box.line_first:box.line_end] {
 						if line.top + line.height >= from && line.top <= to {
-							testing.expect(t, in_span(s.lines, box.line_first + at), "a line in the view is not in a span")
+							testing.expect(t, in_span(s.lines[:], box.line_first + at), "a line in the view is not in a span")
 						}
 					}
 					for d, at in part.decor[box.decor_first:box.decor_end] {
 						if d.y + d.h >= from && d.y <= to {
-							testing.expect(t, in_span(s.decor, box.decor_first + at), "a record in the view is not in a span")
+							testing.expect(t, in_span(s.decor[:], box.decor_first + at), "a record in the view is not in a span")
 						}
 					}
 				}
 			}
 		}
 	}
+}
+
+@(test)
+test_the_header_of_a_table_that_goes_past_the_top_of_the_view_is_pinned :: proc(t: ^testing.T) {
+	source := strings.concatenate({"Before\n\n| A | B |\n|---|---|\n| a | b |\n| c | d |\n| e | f |\n\nAfter\n\n| Only | header |\n|---|---|\n"})
+	defer delete(source)
+	f: Fixture
+	setup(&f, source, 900)
+	defer teardown(&f)
+	f.page.view_height = 600
+	all_of(&f.page)
+	part := &f.page.parts[0]
+	box := part.boxes[1]
+	head := part.top + f64(part.rows[box.row_first].top) - TABLE_PINNED_ROOM
+	height := f64(part.rows[box.row_first + 1].top) + part.top - head
+	bottom := part.top + f64(frame_bottom(part.decor[:], box))
+
+	_, pinned := table_pinned(&f.page, head - 1)
+	testing.expect(t, !pinned, "a header below the top of the view is pinned")
+	_, pinned = table_pinned(&f.page, head)
+	testing.expect(t, !pinned, "a header at the top of the view is pinned")
+	pin: Pinned_Header
+	pin, pinned = table_pinned(&f.page, head + 5)
+	testing.expect(t, pinned && pin.top == head && pin.y == head + 5 && f64(pin.height) == height, "a header above the view is not pinned at its top")
+	pin, pinned = table_pinned(&f.page, bottom - height / 2)
+	testing.expect(t, pinned && abs(pin.y + height - bottom) < 0.01, "the end of a table does not take its header with it")
+	_, pinned = table_pinned(&f.page, bottom + 1)
+	testing.expect(t, !pinned, "a header is pinned below its table")
+	f.page.view_height = f32(height)
+	_, pinned = table_pinned(&f.page, head + 5)
+	testing.expect(t, !pinned, "a header takes most of the view")
+	f.page.view_height, f.page.view_covered = 600, 600 - f32(height)
+	_, pinned = table_pinned(&f.page, head + 5)
+	testing.expect(t, !pinned, "a header takes most of the view above a keyboard")
+	f.page.view_covered = 0
+	alone := part.boxes[3]
+	_, pinned = table_pinned(&f.page, part.top + f64(alone.top + alone.bottom) / 2)
+	testing.expect(t, !pinned, "a table with no rows pins its header")
 }
 
 // A click in a table finds the nearest line of the cell that the point
