@@ -189,6 +189,12 @@ def main():
         page.status(rb" copy\.md\x1b[^H]*H0%")
 
         words = "word " * 120
+        write(folder, "red.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"><rect width="900" height="300" fill="red"/></svg>')
+        rex.show(write(folder, "picture.md", "![red](red.svg)\n"))
+        page.status(rb" picture\.md\x1b")
+        page.type(b"\x1b[<35;30;3M")
+        page.status(rb"\x1b\]22;pointer.* red\.svg\x1b")
+
         part = "# A part, here\n\n" + "a paragraph\n\n" * 100
         write(folder, "other.mkdn", "a paragraph\n\n" * 100 + part)
         write(folder, "large.md", "a paragraph\n\n" * 90000 + part)

@@ -1,5 +1,6 @@
 #import "page.h"
 #import <ImageIO/ImageIO.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static const double SLICE = 4000, COLUMN = 820, MARGIN = 24;
 static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
@@ -11,6 +12,8 @@ static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
     NSSize size;
     double duration;
     long wide;
+    NSData *data;
+    NSString *copy;
 }
 @end
 
@@ -87,6 +90,7 @@ static void set_style(void *core, Look look) {
 
 static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
     PagePicture *picture = [PagePicture new];
+    picture->data = data;
     if (vector) {
         if (!data) data = [NSData dataWithContentsOfURL:url];
         picture->svg = data.length > 0 ? mdcore_svg_open(data.bytes, (long)data.length) : NULL;
@@ -327,8 +331,19 @@ static NSImage *fitted(PagePicture *picture, NSString *address, NSRect rect, dou
     return found;
 }
 
+static NSString *address_of(const char *bytes, long length) {
+    return [[NSString alloc] initWithBytes:bytes length:(NSUInteger)length encoding:NSUTF8StringEncoding];
+}
+
+static mdcore_paper_image *list_pictures(const Layout *page, long number, long *count) {
+    *count = mdcore_paper_images(page->core, number, NULL, 0);
+    mdcore_paper_image *list = calloc((size_t)MAX(1, *count), sizeof *list);
+    *count = MIN(*count, mdcore_paper_images(page->core, number, list, *count));
+    return list;
+}
+
 static void draw_picture(const mdcore_paper_image *place, double scale) {
-    NSString *address = [[NSString alloc] initWithBytes:place->address length:(NSUInteger)place->length encoding:NSUTF8StringEncoding];
+    NSString *address = address_of(place->address, place->length);
     PagePicture *picture = address ? picture_of(address) : nil;
     if (!picture) return;
     NSRect rect = NSMakeRect(place->x, place->y, place->w, place->h);
@@ -363,15 +378,12 @@ static void draw_range(const Layout *page, CGContextRef cg, double from, double 
         CGContextSaveGState(cg);
         CGContextTranslateCTM(cg, 0, top);
         mdcore_paper_draw(page->core, number, cg);
-        long count = mdcore_paper_images(page->core, number, NULL, 0);
-        if (count > 0) {
-            mdcore_paper_image *list = calloc((size_t)count, sizeof *list);
-            count = MIN(count, mdcore_paper_images(page->core, number, list, count));
-            for (long i = 0; i < count; i++) {
-                if (top + list[i].y <= to && top + list[i].y + list[i].h >= from) draw_picture(&list[i], page->look.scale);
-            }
-            free(list);
+        long count;
+        mdcore_paper_image *list = list_pictures(page, number, &count);
+        for (long i = 0; i < count; i++) {
+            if (top + list[i].y <= to && top + list[i].y + list[i].h >= from) draw_picture(&list[i], page->look.scale);
         }
+        free(list);
         CGContextRestoreGState(cg);
     }
     mdcore_task tasks[256];
@@ -386,9 +398,52 @@ void page_point(const Layout *page, int width, double *x, double *y) {
     *y = *y / page->look.scale - top_margin(page->look);
 }
 
+NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wanted) {
+    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSet];
+    double x = 0;
+    page_point(page, 0, &x, &y);
+    for (long number = 0; number < page->pages; number++) {
+        double top, height;
+        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < y - 2 * SLICE) continue;
+        if (top > y + 2 * SLICE) break;
+        long count;
+        mdcore_paper_image *list = list_pictures(page, number, &count);
+        for (long i = 0; i < count; i++) {
+            NSString *address = address_of(list[i].address, list[i].length);
+            bool large = list[i].w >= 100 && list[i].h >= 100;
+            if (address && (large || [address isEqual:wanted]) && picture_of(address)) [all addObject:address];
+        }
+        free(list);
+    }
+    return all.array;
+}
+
+static NSString *web_folder;
+
+static void remove_web_folder(void) { [NSFileManager.defaultManager removeItemAtPath:web_folder error:nil]; }
+
+NSString *picture_file(NSString *address) {
+    PagePicture *picture = picture_of(address);
+    if (!picture->data) return file_of(address, folder);
+    if (picture->copy) return picture->copy;
+    if (!web_folder) {
+        web_folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"markdown-rex-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+        atexit(remove_web_folder);
+    }
+    NSString *type = picture->file ? [UTType typeWithIdentifier:(__bridge NSString *)CGImageSourceGetType(picture->file)].preferredFilenameExtension : @"svg";
+    NSString *name = [NSURL URLWithString:address].path.lastPathComponent.stringByDeletingPathExtension;
+    NSString *place = [web_folder stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    [NSFileManager.defaultManager createDirectoryAtPath:place withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil];
+    NSString *file = [place stringByAppendingPathComponent:[name.length > 1 ? name : @"picture" stringByAppendingPathExtension:type ?: @"png"]];
+    if ([picture->data writeToFile:file atomically:YES]) picture->copy = file;
+    return picture->copy;
+}
+
 static long links_page = -1, links_count;
 static double links_top, links_end;
 static mdcore_paper_link *links;
+static mdcore_paper_image *images;
+static long images_count;
 
 void forget_links(void) { links_page = -1; }
 
@@ -406,6 +461,8 @@ static bool load_links(const Layout *page, double y) {
             if (links_count <= room) break;
             room = links_count;
         }
+        free(images);
+        images = list_pictures(page, number, &images_count);
         links_page = number;
         links_top = top;
         links_end = top + height;
@@ -414,15 +471,23 @@ static bool load_links(const Layout *page, double y) {
     return false;
 }
 
-NSString *link_at(const Layout *page, int width, double x, double y) {
+static bool inside(double x, double y, double left, double top, double width, double height) {
+    return x >= left && x <= left + width && y >= top && y <= top + height;
+}
+
+Hit hit_at(const Layout *page, int width, double x, double y) {
     page_point(page, width, &x, &y);
-    if (x < 0 || x > page->column || !load_links(page, y)) return nil;
+    if (x < 0 || x > page->column || !load_links(page, y)) return (Hit){HIT_NONE, nil};
+    y -= links_top;
     for (long i = 0; i < links_count; i++) {
-        mdcore_paper_link link = links[i];
-        if (x < link.x || x > link.x + link.w || y - links_top < link.y || y - links_top > link.y + link.h) continue;
-        return [[NSString alloc] initWithBytes:link.target length:(NSUInteger)link.length encoding:NSUTF8StringEncoding];
+        if (inside(x, y, links[i].x, links[i].y, links[i].w, links[i].h)) return (Hit){HIT_LINK, address_of(links[i].target, links[i].length)};
     }
-    return nil;
+    for (long i = 0; i < images_count; i++) {
+        if (!inside(x, y, images[i].x, images[i].y, images[i].w, images[i].h)) continue;
+        NSString *address = address_of(images[i].address, images[i].length);
+        if (address && picture_of(address)) return (Hit){HIT_PICTURE, address};
+    }
+    return (Hit){HIT_NONE, nil};
 }
 
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {

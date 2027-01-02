@@ -8,4 +8,5 @@ mkdir -p "$OUT"
 rm -f "$OUT/markdown-rex"
 xcrun clang -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter -mmacosx-version-min=15.0 -I"$CORE/include" \
     "$SRC"/*.m "$OUT/libmdcore.a" -framework AppKit -framework CoreText -framework CoreGraphics \
-    -framework QuartzCore -framework Metal -framework ImageIO -o "$OUT/markdown-rex"
+    -framework QuartzCore -framework Metal -framework ImageIO -framework Quartz \
+    -framework UniformTypeIdentifiers -o "$OUT/markdown-rex"

@@ -19,7 +19,8 @@ static dispatch_queue_t worker;
 static NSMutableArray<NSValue *> *laid;
 static NSMutableArray<NSString *> *late;
 static dispatch_source_t watches[2];
-static NSString *below, *pressed, *note;
+static Hit below, pressed;
+static NSString *note;
 static double mouse_x = -1, mouse_y, pressed_x, pressed_y, pressed_at;
 static int clicks;
 static bool dragging, look_again;
@@ -33,7 +34,7 @@ static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
     NSString *name = working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
-    return [[(note ?: below ?: name) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
+    return [[(note ?: below.text ?: name) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
 }
 
 static struct timespec changed_at(void) {
@@ -233,8 +234,8 @@ static void show_file(NSString *file, NSString *fragment, double place) {
     if (state && *state) [path writeToFile:@(state) atomically:YES encoding:NSUTF8StringEncoding error:nil];
     sought = fragment.length > 0 ? fragment : nil;
     sought_at = place;
-    if (below) emit(@"\x1b]22;\x1b\\");
-    below = nil;
+    if (below.kind) emit(@"\x1b]22;\x1b\\");
+    below = (Hit){HIT_NONE, nil};
     look_again = true;
     pressed_at = 0;
     end_selection();
@@ -310,13 +311,16 @@ static void follow(NSString *link) {
     else go_to(fragment);
 }
 
+static bool same_hit(Hit a, Hit b) { return a.kind == b.kind && (a.text == b.text || [a.text isEqual:b.text]); }
+
 static void look_below(void) {
     look_again = false;
-    NSString *link = mouse_x >= 0 && mouse_y < view.height && !dragging ? link_at(&shown, view.width, mouse_x, mouse_y + at) : nil;
-    if (link == below || [link isEqual:below]) return;
-    below = link;
+    bool inside = mouse_x >= 0 && mouse_y < view.height && !dragging;
+    Hit hit = inside ? hit_at(&shown, view.width, mouse_x, mouse_y + at) : (Hit){HIT_NONE, nil};
+    if (same_hit(hit, below)) return;
+    below = hit;
     note = nil;
-    emit(@"\x1b]22;%@\x1b\\", link ? @"pointer" : @"");
+    emit(@"\x1b]22;%@\x1b\\", hit.kind ? @"pointer" : @"");
     dirty = true;
 }
 
@@ -346,6 +350,18 @@ static void press(void) {
     if (clicks > 1) touch_text(clicks);
 }
 
+static void show_picture(NSString *address) {
+    NSMutableArray<NSString *> *files = [NSMutableArray array];
+    NSUInteger first = NSNotFound;
+    for (NSString *each in pictures_near(&shown, mouse_y + at, address)) {
+        NSString *file = picture_file(each);
+        if (!file) continue;
+        if ([each isEqual:address]) first = files.count;
+        [files addObject:file];
+    }
+    if (first == NSNotFound || !open_preview(files, first)) say(@"Cannot open ", address);
+}
+
 static bool copy_text(void) {
     NSString *answer = copy_selection();
     if (answer) say(answer, @"");
@@ -359,8 +375,9 @@ static void release(void) {
     look_below();
     if (copy_text()) {
         if (clicks == 1) pressed_at = 0;
-    } else if ([pressed isEqual:below]) {
-        follow(pressed);
+    } else if (same_hit(pressed, below)) {
+        if (pressed.kind == HIT_LINK) follow(pressed.text);
+        if (pressed.kind == HIT_PICTURE) show_picture(pressed.text);
     }
 }
 
@@ -606,6 +623,7 @@ int main(int argc, char **argv) {
         for (int i = 1; i < argc; i++) {
             bool more = i + 1 < argc;
             if (!strcmp(argv[i], "--rex-plugin")) return run_plugin();
+            if (!strcmp(argv[i], "--preview") && more) return run_preview(argc - i - 1, argv + i + 1);
             if (!strcmp(argv[i], "--rex-page") && i + 7 < argc) {
                 if (!open_block(argv + i + 1)) return 1;
                 path = @(argv[i + 7]);

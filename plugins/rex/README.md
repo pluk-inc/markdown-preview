@@ -39,6 +39,9 @@ Backspace goes
 back after a link; `y` copies the selection again and Escape ends it; `q`
 quits in a terminal.
 
+A click on a picture with no link opens it in Quick Look; the arrows go to the
+other pictures near it.
+
 A drag selects text, a double click a word, and a triple click a paragraph.
 The text goes to the clipboard of the computer that shows the pane when the
 button goes up (`OSC 52`), as the app copies it in Read mode.
@@ -65,6 +68,9 @@ program.
 - `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
   Each strip goes to the terminal one time, as a Kitty image in shared
   memory; a scroll only moves the strips.
+- `preview.m`: a click on a picture starts the program again with `--preview`,
+  which shows the system's Quick Look panel and ends with it. Pictures of the
+  web go to a temporary file for it.
 - `select.m`: the selection is a transparent image over the page, so a drag
   draws no strip again.
 - Rex misses a few frames when it shows a strip for the first time. So strips
@@ -88,6 +94,8 @@ tests the protocol, a scroll, a new size, and a change of the file.
 - A selection in a wide table that paper makes smaller can be at another place,
   and selected rows of front matter show no highlight and are not copied.
 - The place on the page after a restart of Rex.
+- Quick Look opens on the computer that Rex runs on, not on a remote one that
+  shows the pane.
 - Remote hosts were not tried (the pictures use shared memory).
 - The bottom line of a code block or a diagram that ends the document is cut
   (the paper drawing of the core).

@@ -5,6 +5,8 @@ typedef struct { double r, g, b; } Rgb;
 typedef struct { Rgb color, text, palette[7]; unsigned entries; bool dark; } Theme;
 typedef struct { Theme theme; double zoom, scale; } Look;
 typedef struct { int cols, rows, cell_w, cell_h, width, height; } View;
+typedef enum { HIT_NONE, HIT_LINK, HIT_PICTURE } HitKind;
+typedef struct { HitKind kind; NSString *text; } Hit;
 typedef enum { LINK_NONE, LINK_WEB, LINK_FILE, LINK_PLACE } LinkKind;
 typedef struct {
     void *core;
@@ -50,7 +52,7 @@ void forget_links(void);
 NSString *file_of(NSString *address, NSString *folder);
 NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);
-NSString *link_at(const Layout *page, int width, double x, double y);
+Hit hit_at(const Layout *page, int width, double x, double y);
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses);
 
 extern Layout shown;
@@ -77,5 +79,10 @@ void forget_marks(void);
 void draw_marks(long scroll);
 void forget_layer(void);
 NSString *copy_selection(void);
+
+NSArray<NSString *> *pictures_near(const Layout *page, double y, NSString *wanted);
+NSString *picture_file(NSString *address);
+bool open_preview(NSArray<NSString *> *files, NSUInteger first);
+int run_preview(int count, char **words);
 
 int run_plugin(void);
