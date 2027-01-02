@@ -13,6 +13,7 @@ final class PagePictures {
     private let animator = NativeImageAnimator()
     private var store = NativeImageStore(assetBase: nil, loadsWebImages: true)
     private(set) var folder: URL?
+    var loadsWebImages = true
     private var sizes: [(address: String, size: NativeImageStore.Size?)] = []
 
     init(core: UnsafeMutableRawPointer, canMove: @escaping () -> Bool) {
@@ -29,7 +30,7 @@ final class PagePictures {
 
     func open(folder: URL?) {
         let old = store
-        store = NativeImageStore(assetBase: folder, loadsWebImages: true)
+        store = NativeImageStore(assetBase: folder, loadsWebImages: loadsWebImages)
         self.folder = folder
         sizes = []
         animator.reset(store: store)

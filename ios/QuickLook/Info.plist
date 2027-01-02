@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>QLSupportedContentTypes</key>
+			<array>
+				<string>public.markdown</string>
+				<string>net.daringfireball.markdown</string>
+				<string>net.ia.markdown</string>
+				<string>com.unknown.md</string>
+				<string>doc.md-preview.mdown</string>
+				<string>doc.md-preview.mkd</string>
+				<string>doc.md-preview.mkdn</string>
+				<string>doc.md-preview.mdwn</string>
+				<string>doc.md-preview.mdtxt</string>
+				<string>doc.md-preview.mdtext</string>
+				<string>doc.md-preview.mdx</string>
+			</array>
+			<key>QLSupportsSearchableItems</key>
+			<false/>
+		</dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.quicklook.preview</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).PreviewViewController</string>
+	</dict>
+</dict>
+</plist>

@@ -20,8 +20,8 @@ extension PageView {
             followNote(number, isDefinition: isDefinition, at: point)
         } else if let link = coreText({ mdcore_link_at(core, x, y, $0) }) {
             linkTapped?(link)
-        } else {
-            pictures.open(at: CGPoint(x: x, y: y)) { [weak self] in self?.pictureTapped?($0, $1) }
+        } else if let pictureTapped {
+            pictures.open(at: CGPoint(x: x, y: y), with: pictureTapped)
         }
     }
 
