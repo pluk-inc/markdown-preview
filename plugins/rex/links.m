@@ -69,14 +69,19 @@ LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString
     return there && !directory && [types containsObject:(*file).pathExtension.lowercaseString] ? LINK_FILE : LINK_NONE;
 }
 
+static bool run_rex(const char *verb, const char *second, const char *third) {
+    const char *folder = getenv("REX_BIN_DIR"), *server = getenv("MARKDOWN_REX_SERVER");
+    if (!getenv("REX_BLOCK") || (!folder && !server)) return false;
+    NSString *program = folder ? [@(folder) stringByAppendingPathComponent:@"rex"] : @(server);
+    const char *words[] = {"rex", verb, second, third, NULL};
+    pid_t pid;
+    return posix_spawn(&pid, program.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0;
+}
+
+void close_block(void) { run_rex("block", "close", getenv("REX_BLOCK")); }
+
 bool open_web(NSString *address) {
-    const char *programs = getenv("REX_BIN_DIR");
-    if (programs && getenv("REX_BLOCK")) {
-        NSString *rex = [@(programs) stringByAppendingPathComponent:@"rex"];
-        const char *words[] = {"rex", "open", address.UTF8String, NULL};
-        pid_t pid;
-        return posix_spawn(&pid, rex.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0;
-    }
+    if (run_rex("open", address.UTF8String, NULL)) return true;
     NSURL *url = [NSURL URLWithString:address];
     return url && [NSWorkspace.sharedWorkspace openURL:url];
 }

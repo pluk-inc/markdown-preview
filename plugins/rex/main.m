@@ -810,6 +810,7 @@ static bool take_keys(void) {
                 continue;
             }
             if (!in_block() && (*c == 'q' || *c == 3)) return false;
+            if (*c == 'q') close_block();
             if (*c == 0x7f) go_back();
             if (*c == 'y' || *c == 'c') copy_text();
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;

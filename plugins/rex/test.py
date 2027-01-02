@@ -38,6 +38,15 @@ class Rex:
         self.lines = b""
         self.last = 0
 
+    def started(self, words):
+        end = time.monotonic() + LIMIT
+        while not os.path.exists(self.opened) or not os.path.getsize(self.opened):
+            assert time.monotonic() < end, f"the block did not run rex {words}"
+            time.sleep(0.02)
+        with open(self.opened) as file:
+            assert file.read() == f"{BLOCK} {words}\n"
+        os.remove(self.opened)
+
     def send(self, **message):
         os.write(self.to_plugin, json.dumps(message).encode() + b"\n")
 
@@ -336,12 +345,9 @@ def main():
         page.status(rb"No such place: #nowhere")
         page.type(b"\x7f")
         page.status(rb" lost\.md\x1b")
-        end = time.monotonic() + LIMIT
-        while not os.path.exists(rex.opened) or not os.path.getsize(rex.opened):
-            assert time.monotonic() < end, "no program opened the web link"
-            time.sleep(0.02)
-        with open(rex.opened) as file:
-            assert file.read() == f"{BLOCK} open https://example.com/a?b=c\n"
+        rex.started("open https://example.com/a?b=c")
+        page.type(b"q")
+        rex.started("block close " + BLOCK)
 
         rex.show(write(folder, "text.md", words + "\n"))
         page.status(rb" text\.md\x1b")

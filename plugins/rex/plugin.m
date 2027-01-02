@@ -1,3 +1,4 @@
+#import <libproc.h>
 #import "page.h"
 #include <fcntl.h>
 #include <mach-o/dyld.h>
@@ -70,6 +71,8 @@ static pid_t start_page(NSDictionary *message, NSString *block, NSString *file, 
     posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
     setenv("REX_BLOCK", block.UTF8String, 1);
     setenv("MARKDOWN_REX_STATE", saved_path(block).fileSystemRepresentation ?: "", 1);
+    char server[PROC_PIDPATHINFO_MAXSIZE];
+    if (proc_pidpath(getppid(), server, sizeof server) > 0) setenv("MARKDOWN_REX_SERVER", server, 1);
     char program[PATH_MAX];
     uint32_t room = sizeof program;
     pid_t pid = -1;

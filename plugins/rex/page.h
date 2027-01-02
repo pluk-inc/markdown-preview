@@ -171,4 +171,5 @@ NSString *figure_file(const Layout *page, long block);
 bool open_preview(NSArray<NSString *> *files, NSUInteger first);
 int run_preview(int count, char **words);
 
+void close_block(void);
 int run_plugin(void);
