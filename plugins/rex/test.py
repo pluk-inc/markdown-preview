@@ -435,7 +435,7 @@ def main():
 
         vector = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><rect id="a" width="200" height="200"/></defs>%s</svg>'
         drawn = []
-        for shape in ("", '<use href="#a"/>'):
+        for shape in ('<use href="#a" fill="none"/>', '<use href="#a"/>'):
             write(folder, "vector.svg", vector % shape)
             subprocess.run([PROGRAM, "--png", picture, write(folder, "vector.md", "![](vector.svg)\n")], check=True, timeout=60)
             with open(picture, "rb") as file:

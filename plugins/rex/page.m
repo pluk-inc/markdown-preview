@@ -123,7 +123,7 @@ static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
         if (!data) data = [NSData dataWithContentsOfURL:url];
         picture->svg = data.length > 0 ? mdcore_svg_open(data.bytes, (long)data.length) : NULL;
         if (!picture->svg) {
-            picture->system = data.length > 0 ? [[NSImage alloc] initWithData:data] : nil;
+            picture->system = data.length > 0 ? [[NSImage alloc] initWithData:limit_masks(data)] : nil;
             picture->size = picture->system.size;
             return picture->size.width > 0 && picture->size.height > 0 ? picture : nil;
         }
