@@ -5,7 +5,7 @@ A plugin that shows a Markdown file in a Rex pane, drawn by
 
 ## Use it
 
-Needs Rex Server 1.1 (a preview version now). Each release of the Mac app after
+Needs only Rex Server 1.1 (a preview version now). Each release of the Mac app after
 0.0.81 has the plugin for Apple and Intel Macs, signed and notarized:
 `markdown-rex-<tag>-macos.tar.gz`. Unpack it:
 
@@ -23,11 +23,6 @@ require("markdown-preview").setup{}
 
 The command palette then has "Open Markdown File", which takes a path, also one
 from the folder of the pane. `setup{ key = "ctrl+b>m" }` puts it on a key.
-
-To build it instead, with Xcode and Odin (`brew install odin`), run
-`plugins/rex/build.sh` and give `setup` the program:
-`command = "/path/to/plugins/rex/build/markdown-rex"`, with the `lua` folder of
-`plugins/rex` in `package.path`.
 
 Or open a file in a pane from a shell, with its absolute path:
 
@@ -145,3 +140,13 @@ tests the protocol, a scroll, a new size, and a change of the file.
 - Quick Look opens on the computer that Rex runs on, not on a remote one that
   shows the pane.
 - Remote hosts were not tried (the pictures use shared memory).
+
+## Build it from source
+
+Only to change the plugin: a downloaded one needs none of this. With Xcode and
+Odin (`brew install odin`), run `plugins/rex/build.sh`. Then put the `lua` folder
+of `plugins/rex` in `package.path`, and give `setup` the program:
+
+```lua
+require("markdown-preview").setup{ command = "/path/to/plugins/rex/build/markdown-rex" }
+```
