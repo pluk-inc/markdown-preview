@@ -768,7 +768,9 @@ bool mdcore_paper_page(void *ctx, long page, double *top, double *height);
 // CoreGraphics goes up, so a host flips it (an NSView that is flipped
 // does it). Text is real text (a PDF can be searched), and the rest is
 // vector graphics but for a figure with a mask (pixels at three times
-// its size). Nothing is drawn outside the height of the page. The core
+// its size). Nothing is drawn outside the height of the page, but for the
+// edge of a box at the start of the first page and at the end of the last
+// one (one point, times the zoom). The core
 // draws no background, no pictures of images (mdcore_paper_images), and
 // no check boxes of tasks (mdcore_tasks with the range of the page).
 void mdcore_paper_draw(void *ctx, long page, void *context);
@@ -1908,6 +1910,11 @@ long mdcore_source_move(void *ctx, long offset, mdcore_move move, double *goal, 
 // nearest to it. Only what is laid out. Writes at most `capacity` and
 // returns how many there are.
 long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long capacity);
+// The box of the rows of front matter that a drag selected (x in the view, y
+// in document space), for a host with no surface, which draws it beside
+// the rectangles of the selected text (mdcore_source_rects). False when
+// no row is selected.
+bool mdcore_front_rows_rect(void *ctx, mdcore_rect *out);
 // The highlights of the matches of mdcore_find between two heights of the
 // page, or with `active` only of the match that the reader is at, one
 // rectangle for each line of a match:

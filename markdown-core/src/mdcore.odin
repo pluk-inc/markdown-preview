@@ -4088,7 +4088,8 @@ mdcore_paper_draw :: proc "c" (handle: rawptr, page: c.long, cg_context: rawptr)
 	context.temp_allocator = ctx.temp
 	hold(ctx)
 	if ops, height, ok := paper_ops(ctx, page); ok && cg_context != nil {
-		renderer.paper_draw(ops, cg_context, height)
+		last, room := int(page) == len(ctx.paper_pages) - 1, max(f32(ctx.page.style.zoom), 1)
+		renderer.paper_draw(ops, cg_context, height, above = page == 0 ? room : 0, below = last ? room : 0)
 	}
 }
 
@@ -6715,6 +6716,25 @@ mdcore_find_rects :: proc "c" (handle: rawptr, active: bool, top, bottom: f64, o
 		out[i] = {f64(q.pos.x) / PARTS, from + f64(q.pos.y) / PARTS, f64(q.size.x) / PARTS, f64(q.size.y) / PARTS}
 	}
 	return c.long(len(quads))
+}
+
+@(export)
+mdcore_front_rows_rect :: proc "c" (handle: rawptr, out: ^Host_Rect) -> bool {
+	PARTS :: 8
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	quads := make([dynamic]base.Quad, context.temp_allocator)
+	if ctx.layout_valid && !ctx.plain_on {
+		layout.panel_rows_quad(&ctx.page, ctx.front_rows[0], ctx.front_rows[1], PARTS, 0, &quads)
+	}
+	if len(quads) == 0 {
+		return false
+	}
+	q := quads[0]
+	out^ = {f64(q.pos.x) / PARTS, f64(q.pos.y) / PARTS, f64(q.size.x) / PARTS, f64(q.size.y) / PARTS}
+	return true
 }
 
 // See the header.

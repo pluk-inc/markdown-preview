@@ -134,9 +134,6 @@ tests the protocol, a scroll, a new size, and a change of the file.
 
 - A table in a quote, a list, or an alert, or with a picture in it, is still made
   smaller to fit, and a selection in such a table can be at another place.
-- Selected rows of front matter show no highlight and are not copied.
 - Quick Look opens on the computer that Rex runs on, not on a remote one that
   shows the pane.
 - Remote hosts were not tried (the pictures use shared memory).
-- The bottom line of a code block or a diagram that ends the document is cut
-  (the paper drawing of the core).

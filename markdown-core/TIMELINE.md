@@ -2791,3 +2791,6 @@ not rewrite the history.
 - **2027-01-01** — Alerts fold on paper that a host shows on a screen
   (`paper_scrolls`), and the tops of all headings open no alert
   (#1070, `guide/paper.md`).
+- **2027-01-01** — Paper draws the edge of a box that starts or ends the document
+  whole, and a host with no surface gets the place of the selected rows of
+  front matter (`mdcore_front_rows_rect`, `guide/paper.md`).

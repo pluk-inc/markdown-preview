@@ -40,7 +40,7 @@ static void *paper_renderer(const char *markdown, double body_size) {
     mdcore_style style = {
         .body_font = body, .bold_font = bold, .heading_font = bold, .code_font = mono,
         .body_size = body_size, .line_height = 1.6,
-        .text = {0, 0, 0, 255}, .secondary = {100, 100, 100, 255}, .link = {0, 0, 200, 255},
+        .text = {0, 0, 0, 255}, .secondary = {100, 100, 100, 255}, .link = {0, 0, 200, 255}, .code_border = {0, 0, 0, 255},
         .paper = PAPER_HEIGHT, .paper_scrolls = on_screen,
     };
     mdcore_set_style(ctx, &style);
@@ -476,6 +476,53 @@ static void test_find_rects(void) {
     mdcore_destroy(ctx);
 }
 
+static bool inked(const uint8_t *pixels, size_t stride, double y) {
+    const uint8_t *row = pixels + (size_t)(y * 2) * stride;
+    for (size_t i = 3; i < stride; i += 4) if (row[i] > 0) return true;
+    return false;
+}
+
+static void test_edges_of_the_document(void) {
+    void *ctx = paper_renderer("```\nfirst\n```\n\n```\nlast\n```\n", 12);
+    lay_out(ctx, 0, 0);
+    long pages = mdcore_paper_pages(ctx);
+    double top, height;
+    EXPECT(pages == 1 && mdcore_paper_page(ctx, 0, &top, &height), "%ld pages", pages);
+    size_t rows = (size_t)(height + 20) * 2, stride = (size_t)PAPER_WIDTH * 2 * 4;
+    uint8_t *pixels = calloc(rows, stride);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cg = CGBitmapContextCreate(pixels, stride / 4, rows, 8, stride, space, (uint32_t)kCGImageAlphaPremultipliedLast);
+    CGContextTranslateCTM(cg, 0, rows);
+    CGContextScaleCTM(cg, 2, -2);
+    CGContextTranslateCTM(cg, 0, 10);
+    mdcore_paper_draw(ctx, 0, cg);
+    EXPECT(inked(pixels, stride, 9.5), "the top edge of the first block is cut");
+    EXPECT(inked(pixels, stride, 10 + height), "the bottom edge of the last block is cut");
+    EXPECT(!inked(pixels, stride, 8) && !inked(pixels, stride, 12 + height), "ink far from the page");
+    CGContextRelease(cg);
+    CGColorSpaceRelease(space);
+    free(pixels);
+    mdcore_destroy(ctx);
+}
+
+static void test_selected_front_rows(void) {
+    void *ctx = paper_renderer("---\none: 1\ntwo: 2\nthree: 3\n---\n\nText.\n", 12);
+    lay_out(ctx, 0, 0);
+    mdcore_front_panel_place panel;
+    mdcore_rect rows;
+    EXPECT(mdcore_front_panel(ctx, &panel), "no panel");
+    EXPECT(!mdcore_front_rows_rect(ctx, &rows), "rows are selected with no drag");
+    mdcore_mouse(ctx, 40, panel.y + 14, 0);
+    mdcore_mouse(ctx, 40, panel.y + 14 + panel.line, 1);
+    EXPECT(mdcore_front_rows_rect(ctx, &rows), "no selected rows");
+    EXPECT(rows.y >= panel.y && rows.height > 1.5 * panel.line && rows.height < 2.5 * panel.line, "%g points from %g", rows.height, rows.y);
+    long length = 0;
+    const char *text = mdcore_selection_reader_copy(ctx, &length);
+    NSString *copy = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+    EXPECT([copy containsString:@"one: 1\ntwo: 2"] && ![copy containsString:@"three"], "copied %s", copy.UTF8String);
+    mdcore_destroy(ctx);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc < 2) {
@@ -492,6 +539,8 @@ int main(int argc, char **argv) {
         test_book_pictures();
         test_caret_leaves_empty_html();
         test_find_rects();
+        test_edges_of_the_document();
+        test_selected_front_rows();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
             return 1;

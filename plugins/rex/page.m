@@ -70,7 +70,7 @@ static void set_style(void *core, Look look) {
         .bold_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightBold],
         .heading_font = (__bridge const void *)[NSFont systemFontOfSize:size weight:NSFontWeightSemibold],
         .code_font = (__bridge const void *)[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular],
-        .body_size = size, .line_height = 1.6, .zoom = look.zoom, .paper = SLICE, .paper_scrolls = true, .dark = dark,
+        .body_size = size, .line_height = 1.6, .zoom = look.zoom, .page_padding = 40 * look.zoom, .paper = SLICE, .paper_scrolls = true, .dark = dark,
         .text = shade(look, 1), .secondary = shade(look, 0.62), .link = accent(look),
         .code_background = shade(look, 0.06), .code_border = shade(look, 0.12), .code_block = shade(look, 0.045),
         .rule = shade(look, 0.14), .quote_bar = shade(look, 0.2), .token = hex(dark ? 0x3f638b : 0xbfdcff),

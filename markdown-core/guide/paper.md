@@ -112,7 +112,9 @@ steps is the stack that starts with `feature/native-print-surface`.
   card of its own), drawn before all text; a record is drawn on a page
   only when its own rectangle is on it, or the edge of a box that starts
   at the cut, and the text of a figure under the clip, are on the page
-  above too.
+  above too. The clip of a page lets one point more (times the zoom) show at the start of
+  the first page and at the end of the last one: the outer half of the
+  edge of a box there.
 - Print of a native page (`macos/md-preview/Features/NativeRenderer/Paper`):
   a `NativePaperSession` has a context with no surface, the text of the
   page (unsaved changes too), and its own local image reads. The page

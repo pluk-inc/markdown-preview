@@ -11,10 +11,12 @@ static void find_marks(void) {
     if (marks_count >= 0) return;
     marks_count = 0;
     long from, to;
-    if (!mdcore_selection_range(shown.core, &from, &to) || from == to) return;
-    long count = mdcore_source_rects(shown.core, from, to, NULL, 0);
-    marks = reallocf(marks, (size_t)MAX(1, count) * sizeof *marks);
-    if (marks) marks_count = MIN(count, mdcore_source_rects(shown.core, from, to, marks, count));
+    bool text = mdcore_selection_range(shown.core, &from, &to) && from != to;
+    long count = text ? mdcore_source_rects(shown.core, from, to, NULL, 0) : 0;
+    marks = reallocf(marks, (size_t)(count + 1) * sizeof *marks);
+    if (!marks) return;
+    if (count > 0) marks_count = MIN(count, mdcore_source_rects(shown.core, from, to, marks, count));
+    if (mdcore_front_rows_rect(shown.core, &marks[marks_count])) marks_count++;
 }
 
 static struct { int width; mdcore_color color; long shown; } layers[LAYERS];
