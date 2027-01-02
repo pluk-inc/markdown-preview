@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+import _posixshmem
+import base64
+import json
+import mmap
+import os
+import re
+import select
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+PROGRAM = os.path.abspath(sys.argv[1])
+SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../samples")
+BLOCK = "block:test"
+LIMIT = 10
+
+
+class Rex:
+    def __init__(self, folder):
+        self.endpoint = os.path.join(folder, "s")
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(self.endpoint)
+        self.listener.listen(4)
+        self.listener.settimeout(LIMIT)
+        plugin_in, self.to_plugin = os.pipe()
+        self.from_plugin, plugin_out = os.pipe()
+        environment = dict(os.environ, REX_PLUGIN_PIPES=f"{plugin_in},{plugin_out}")
+        self.process = subprocess.Popen([PROGRAM, "--rex-plugin"], env=environment, pass_fds=(plugin_in, plugin_out))
+        os.close(plugin_in)
+        os.close(plugin_out)
+        self.lines = b""
+        self.last = 0
+
+    def send(self, **message):
+        os.write(self.to_plugin, json.dumps(message).encode() + b"\n")
+
+    def read(self):
+        while b"\n" not in self.lines:
+            ready, _, _ = select.select([self.from_plugin], [], [], LIMIT)
+            assert ready, "the plugin gave no answer"
+            part = os.read(self.from_plugin, 65536)
+            assert part, "the plugin ended"
+            self.lines += part
+        line, self.lines = self.lines.split(b"\n", 1)
+        return json.loads(line)
+
+    def ask(self, kind, **fields):
+        self.last += 1
+        self.send(type=kind, id=self.last, block_id=BLOCK, **fields)
+        answer = self.read()
+        assert answer["type"] == "reply" and answer["id"] == self.last, answer
+        return answer
+
+    def show(self, path):
+        args = {"items": [{"kind": "file", "path": path}], "index": 0}
+        assert self.ask("block.call", method="open", args=args)["result"] == {}
+
+    def open_page(self):
+        token = os.urandom(16)
+        size = {"columns": 80, "rows": 30, "cell_width": 16, "cell_height": 32}
+        text = base64.urlsafe_b64encode(token).decode().rstrip("=")
+        assert "error" not in self.ask("terminal.open", stream_id=1, token=text, size=size, env=[])
+        page, _ = self.listener.accept()
+        return Page(page, token)
+
+
+class Page:
+    def __init__(self, link, token):
+        self.link = link
+        self.seen = self.commands = b""
+        self.until(lambda seen: len(seen) >= 17, "the header")
+        assert self.seen[:17] == b"\x01" + token, "the header has another token"
+        self.seen = self.seen[17:]
+        self.until(lambda seen: b"\x1b[c" in seen, "the question for the colors")
+        self.type(b"\x1b]11;rgb:ffff/ffff/ffff\x1b\\\x1b[?62c")
+
+    def until(self, done, what):
+        end = time.monotonic() + LIMIT
+        while not done(self.seen):
+            left = end - time.monotonic()
+            assert left > 0, f"the page did not send {what}"
+            self.link.settimeout(left)
+            part = self.link.recv(65536)
+            assert part, f"the page ended before {what}"
+            self.seen += part
+            self.take_pictures(part)
+
+    def take_pictures(self, part):
+        self.commands += part
+        sent = re.compile(rb"\x1b_Ga=t,[^;]*s=(\d+),v=(\d+),S=(\d+),[^;]*;([^\x1b]*)\x1b\\")
+        for found in sent.finditer(self.commands):
+            width, height, size = (int(number) for number in found.groups()[:3])
+            name = base64.b64decode(found[4]).decode()
+            memory = _posixshmem.shm_open(name, os.O_RDONLY, 0)
+            _posixshmem.shm_unlink(name)
+            with mmap.mmap(memory, size, prot=mmap.PROT_READ) as pixels:
+                assert size == width * height * 4 and pixels[:4] == b"\xff\xff\xff\xff", "the picture is not a page"
+            os.close(memory)
+            self.commands = self.commands[found.end():] if found.end() <= len(self.commands) else b""
+            return self.take_pictures(b"")
+        self.commands = self.commands[-4096:]
+
+    def frame(self, kind, payload):
+        self.link.sendall(struct.pack(">BI", kind, len(payload)) + payload)
+
+    def type(self, keys):
+        self.frame(1, keys)
+
+    def status(self, pattern):
+        self.until(lambda seen: re.search(pattern, seen), pattern)
+        self.seen = b""
+
+
+def main():
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        rex = Rex(folder)
+        rex.send(type="hello", api_revision=77, data_endpoint=rex.endpoint, state_dir=os.path.join(folder, "state"))
+        welcome = rex.read()
+        assert welcome["type"] == "welcome" and welcome["api_revision"] == 77, welcome
+        assert welcome["creators"][0]["flavors"][0]["open"] == [{"types": ["text/markdown"]}], welcome
+
+        rex.ask("block.create", flavor="page", options={"path": os.path.join(SAMPLES, "full.md")})
+        page = rex.open_page()
+        page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=1280,", seen), "a picture as wide as the pane")
+        page.status(rb" full\.md\x1b[^H]*H0%")
+        for first, second, place in ((b"\x1b", b"[<65;5;5M", b"32"), (b"\x1b[", b"B", b"128"), (b"\x1b]11;rgb:ff", b"ff/ffff/ffff\x1b\\j", b"224")):
+            page.type(first)
+            time.sleep(0.01)
+            page.type(second)
+            page.status(rb",p=1,x=0,y=" + place + rb",w=1280")
+        page.type(b"\x1b[<65;5;5M" * 20)
+        page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]*%")
+        for _ in range(40):
+            page.type(b"\x1b[<65;5;5M" * 100)
+        page.status(rb" full\.md\x1b[^H]*H100%")
+        page.type(b"\x1b")
+        time.sleep(0.2)
+        page.type(b"g")
+        page.status(rb" full\.md\x1b[^H]*H0%")
+        page.type(b"G")
+        page.status(rb" full\.md\x1b[^H]*H100%")
+        page.type(b"\x1b[<64;5;5M" * 40)
+        page.status(rb" full\.md\x1b[^H]*H[1-9][0-9]%")
+        page.frame(2, struct.pack(">4I", 60, 20, 16, 32))
+        page.until(lambda seen: re.search(rb"\x1b_Ga=t,[^;]*t=s,s=960,", seen), "pictures for the new width")
+
+        rex.show(os.path.join(SAMPLES, "codeblocks.md"))
+        page.status(rb" codeblocks\.md\x1b[^H]*H0%")
+        assert rex.ask("block.call", method="open", args={"items": [{"kind": "directory"}]})["result"] == {"declined": True}
+
+        copy = os.path.join(folder, "copy.md")
+        with open(copy, "w") as file:
+            file.write("one line\n")
+        rex.show(copy)
+        page.status(rb" copy\.md\x1b[^H]*H100%")
+        time.sleep(0.1)
+        with open(copy, "w") as file:
+            file.write("a paragraph\n\n" * 200)
+        page.status(rb" copy\.md\x1b[^H]*H0%")
+
+        long = os.path.join(folder, "long.md")
+        with open(long, "w") as file:
+            file.write("a line of a long paragraph\n" * 60000)
+        rex.show(long)
+        page.status(rb" long\.md  loading")
+        rex.show(copy)
+        page.status(rb" copy\.md\x1b[^H]*H0%")
+        rex.show(long)
+        page.status(rb" long\.md\x1b[^H]*H0%")
+
+        rex.send(type="block.event", block_id=BLOCK, seq=7, event={"type": "session_view_changed"})
+        assert rex.read() == {"type": "ack", "block_id": BLOCK, "seq": 7}
+
+        rex.last += 1
+        rex.send(type="block.close", id=rex.last, block_id=BLOCK)
+        assert {rex.read()["type"], rex.read()["type"]} == {"data.closed", "reply"}
+        rex.send(type="shutdown")
+        assert rex.read()["type"] == "bye"
+        assert rex.process.wait(LIMIT) == 0
+
+        picture = os.path.join(folder, "page.png")
+        subprocess.run([PROGRAM, "--png", picture, os.path.join(SAMPLES, "full.md")], check=True, timeout=60)
+        with open(picture, "rb") as file:
+            assert file.read(8) == b"\x89PNG\r\n\x1a\n"
+    print("plugins/rex: ok")
+
+
+main()
