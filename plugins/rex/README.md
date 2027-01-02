@@ -16,11 +16,13 @@ curl -fL https://markdownpreview.app/rex.sh | sh
 
 This downloads the plugin into `~/.config/rex/plugins/markdown-preview`, adds one
 line to `~/.config/rex/init.lua`, and loads it. Your `init.lua` as it was stays
-beside it, in `init.lua.before-markdown-preview`. The plugin comes with each
+beside it, in `init.lua.before-markdown-preview`. If Rex cannot check your
+`init.lua`, the script does not change it and prints the line for you to add. The plugin comes with each
 release of Markdown Preview after 0.0.81.
 
 - **Update:** run the same command again.
-- **Remove:** put `-s -- --uninstall` after `sh`.
+- **Remove:** put `-s -- --uninstall` after `sh`. If you gave `setup` your own
+  options, take that part out of `init.lua` first.
 
 <details>
 <summary>Install it by hand</summary>
