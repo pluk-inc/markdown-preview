@@ -365,6 +365,8 @@
 "Allow" = "允許";
 "Always Allow" = "永遠允許";
 "Allow all %@: links in documents and Quick Look." = "允許文件和「快速查看」中的所有 %@: 連結。";
+"Allow %@ to open “%@”?" = "允許 %@ 打開「%@」嗎？";
+"Allow %@ to open all .%@ files." = "允許 %@ 打開所有 .%@ 檔案。";
 
 /* App language */
 "Language" = "語言";

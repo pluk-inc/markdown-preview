@@ -49,33 +49,47 @@ final class AppLinkTests: XCTestCase {
         XCTAssertEqual(ExternalLinkPolicy.decision(for: fresh, defaults: defaults), .open)
     }
 
-    func testExecutionHandlersAreDetected() {
-        for (bundleID, appName) in [
-            ("org.python.PythonLauncher", "Python Launcher"),
-            ("org.python.PythonLauncher.3.12", "Python Launcher"),
-            (nil as String?, "Python Launcher"),
-            ("com.apple.Terminal", "Terminal"),
-            ("com.googlecode.iterm2", "iTerm"),
-            ("com.apple.Automator", "Automator"),
-            ("com.apple.ScriptEditor2", "Script Editor"),
-            ("com.apple.JarLauncher", "Jar Launcher"),
-        ] {
-            XCTAssertTrue(
-                ExternalLinkPolicy.isExecutionHandler(bundleIdentifier: bundleID, appName: appName),
-                "Expected \(bundleID ?? appName) to be detected as an execution handler"
-            )
-        }
-        for (bundleID, appName) in [
-            ("com.microsoft.VSCode", "Visual Studio Code"),
-            ("com.apple.dt.Xcode", "Xcode"),
-            ("com.apple.TextEdit", "TextEdit"),
-            ("com.apple.Preview", "Preview"),
-            ("com.apple.finder", "Finder"),
-        ] {
-            XCTAssertFalse(
-                ExternalLinkPolicy.isExecutionHandler(bundleIdentifier: bundleID, appName: appName),
-                "Expected \(bundleID) not to be flagged as an execution handler"
-            )
-        }
+    func testFileHandlerApprovalsAreScopedPerAppAndExtensionAndClearedOnReset() throws {
+        let suite = "AppLinkFileHandlerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(
+            bundleIdentifier: "com.microsoft.VSCode",
+            fileExtension: "py",
+            defaults: defaults
+        ))
+        ExternalLinkPolicy.rememberFileHandler(
+            bundleIdentifier: "com.microsoft.VSCode",
+            fileExtension: "PY",
+            defaults: defaults
+        )
+        XCTAssertTrue(ExternalLinkPolicy.isFileHandlerApproved(
+            bundleIdentifier: "com.microsoft.vscode",
+            fileExtension: "py",
+            defaults: defaults
+        ))
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(
+            bundleIdentifier: "org.python.PythonLauncher",
+            fileExtension: "py",
+            defaults: defaults
+        ))
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(
+            bundleIdentifier: "com.microsoft.VSCode",
+            fileExtension: "sh",
+            defaults: defaults
+        ))
+
+        ExternalLinkPolicy.rememberFileHandler(bundleIdentifier: "com.microsoft.VSCode", fileExtension: "", defaults: defaults)
+        ExternalLinkPolicy.rememberFileHandler(bundleIdentifier: "", fileExtension: "py", defaults: defaults)
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(bundleIdentifier: "com.microsoft.VSCode", fileExtension: "", defaults: defaults))
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(bundleIdentifier: "", fileExtension: "py", defaults: defaults))
+
+        ExternalLinkPolicy.reset(defaults: defaults)
+        XCTAssertFalse(ExternalLinkPolicy.isFileHandlerApproved(
+            bundleIdentifier: "com.microsoft.VSCode",
+            fileExtension: "py",
+            defaults: defaults
+        ))
     }
 }

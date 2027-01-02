@@ -124,27 +124,18 @@ final class MarkdownLinkTargetTests: XCTestCase {
         XCTAssertNil(target("file:/Users/reader/notes.md"))
     }
 
-    func testExecutableExtensionsAreBlockedForFileAndRelativeLinks() {
+    func testApplicationBundlesAreBlockedForFileAndRelativeLinks() {
         for href in [
             "file:///Applications/Calculator.app",
             "file:///Applications/Calculator.app/",
             "file:///Applications/Calculator.APP",
-            "file:///Users/reader/run.command",
-            "file:///Users/reader/helper.tool",
-            "file:///Users/reader/flow.workflow",
-            "file:///Users/reader/script.scpt",
-            "file:///Users/reader/installer.pkg",
-            "file:///Users/reader/disk.dmg",
-            "file:///Users/reader/app.jar",
-            "file:///Users/reader/shortcut.webloc",
-            "../Tools/run.command",
             "Apps/Tool.app",
         ] {
             XCTAssertNil(target(href), "Expected \(href) to be blocked")
         }
     }
 
-    func testDiskExecutablesSymlinksAndAliasesAreBlockedWhileSourceAndMarkdownOpen() throws {
+    func testDiskApplicationsAndAliasesAreBlockedWhileSourceAndMarkdownOpen() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("MarkdownLinkTargetTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -156,19 +147,7 @@ final class MarkdownLinkTargetTests: XCTestCase {
 
         let markdownFile = root.appendingPathComponent("notes.md")
         try "# Notes\n".write(to: markdownFile, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: markdownFile.path)
         XCTAssertEqual(target(markdownFile.absoluteString), .markdownFile(markdownFile.standardizedFileURL))
-
-        let executablePdf = root.appendingPathComponent("spec.pdf")
-        try Data("%PDF-1.4\n".utf8).write(to: executablePdf)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executablePdf.path)
-        XCTAssertEqual(target(executablePdf.absoluteString), .file(executablePdf.standardizedFileURL))
-        XCTAssertEqual(target("spec.pdf", folder: root), .file(executablePdf.standardizedFileURL))
-
-        let executableScript = root.appendingPathComponent("run.sh")
-        try "#!/bin/sh\necho hi\n".write(to: executableScript, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executableScript.path)
-        XCTAssertNil(target(executableScript.absoluteString))
 
         let fakeApp = root.appendingPathComponent("Fake.app", isDirectory: true)
         try FileManager.default.createDirectory(at: fakeApp, withIntermediateDirectories: true)
@@ -177,10 +156,6 @@ final class MarkdownLinkTargetTests: XCTestCase {
         let symlinkToApp = root.appendingPathComponent("innocent.md")
         try FileManager.default.createSymbolicLink(at: symlinkToApp, withDestinationURL: fakeApp)
         XCTAssertNil(target(symlinkToApp.absoluteString))
-
-        let symlinkToScript = root.appendingPathComponent("readme.txt")
-        try FileManager.default.createSymbolicLink(at: symlinkToScript, withDestinationURL: executableScript)
-        XCTAssertNil(target(symlinkToScript.absoluteString))
 
         let symlinkToMarkdown = root.appendingPathComponent("linked.md")
         try FileManager.default.createSymbolicLink(at: symlinkToMarkdown, withDestinationURL: markdownFile)

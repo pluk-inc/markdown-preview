@@ -230,13 +230,17 @@ nonisolated enum MarkdownLinkTarget: Equatable {
 
     /// Where a resolved address goes. `nil` for one that does nothing: a
     /// relative file address of a document with no folder, the app's own
-    /// vendor files, remote `file://` hosts, and executable files.
+    /// vendor files, remote `file://` hosts, app bundles, and Finder aliases.
     static func resolve(_ url: URL, assetBase: URL?) -> MarkdownLinkTarget? {
         if let fragment = sameDocumentFragment(of: url, assetBase: assetBase) {
             return .fragment(fragment)
         }
-        if url.scheme?.lowercased() == "file" {
-            guard let file = localFileURL(for: url) else { return nil }
+        if url.isFileURL {
+            guard url.absoluteString.lowercased().hasPrefix("file://"),
+                  url.host.map({ $0.isEmpty || $0.caseInsensitiveCompare("localhost") == .orderedSame }) ?? true,
+                  url.path.hasPrefix("/") else { return nil }
+            let file = URL(fileURLWithPath: url.path).standardizedFileURL
+            guard file.path.count > 1 else { return nil }
             return fileTarget(for: file, source: url)
         }
         guard url.scheme == MarkdownAssetResolution.scheme else { return .external(url) }
@@ -249,78 +253,31 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return fileTarget(for: file, source: url)
     }
 
-    private static func localFileURL(for url: URL) -> URL? {
-        guard url.absoluteString.lowercased().hasPrefix("file://") else { return nil }
-        if let host = url.host, !host.isEmpty,
-           host.caseInsensitiveCompare("localhost") != .orderedSame {
-            return nil
-        }
-        guard url.path.hasPrefix("/") else { return nil }
-        let file = URL(fileURLWithPath: url.path).standardizedFileURL
-        return file.path.count > 1 ? file : nil
-    }
-
     private static func fileTarget(for file: URL, source: URL) -> MarkdownLinkTarget? {
         let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+        guard !isBlockedApplicationOrAlias(file), !isBlockedApplicationOrAlias(resolved) else { return nil }
         if isMarkdownDocument(file), isMarkdownDocument(resolved) {
             var info = stat()
             if stat(resolved.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
                 return nil
             }
-            guard !isFinderAlias(resolved) else { return nil }
-            // fileURL(for:) and localFileURL(for:) work on the path alone and drop `#section`.
+            // fileURL(for:) and URL(fileURLWithPath:) drop `#section`.
             return .markdownFile(reattachingFragment(of: source, to: file))
         }
-        guard !isBlockedExecutable(file), !isBlockedExecutable(resolved) else { return nil }
         return .file(file)
     }
 
-    private static let blockedExecutableExtensions: Set<String> = [
-        "action", "app", "appex", "applescript", "command", "dmg", "fileloc",
-        "inetloc", "jar", "jnlp", "mobileconfig", "mpkg", "pkg", "scpt",
-        "scptd", "shortcut", "terminal", "tool", "webloc", "workflow",
-    ]
-
-    private static let passiveDocumentExtensions: Set<String> = [
-        "aac", "avif", "bmp", "flac", "gif", "heic", "heif", "jpeg", "jpg",
-        "m4a", "m4v", "mov", "mp3", "mp4", "ogg", "opus", "pdf", "png", "svg",
-        "tif", "tiff", "wav", "webm", "webp",
-    ]
-
-    private static func isPassiveDocument(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        guard !ext.isEmpty else { return false }
-        if passiveDocumentExtensions.contains(ext) {
-            return true
-        }
-        if let type = UTType(filenameExtension: ext),
-           [.pdf, .image, .audiovisualContent].contains(where: type.conforms(to:)) {
-            return true
-        }
-        return false
-    }
-
-    private static func isBlockedExecutable(_ url: URL) -> Bool {
-        if blockedExecutableExtensions.contains(url.pathExtension.lowercased()) {
+    private static func isBlockedApplicationOrAlias(_ url: URL) -> Bool {
+        if url.pathExtension.lowercased() == "app" {
             return true
         }
         var info = stat()
-        guard stat(url.path, &info) == 0 else { return false }
-        if info.st_mode & S_IFMT == S_IFREG,
-           info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH) != 0,
-           !isPassiveDocument(url) {
-            return true
-        }
-        if isFinderAlias(url) {
+        guard lstat(url.path, &info) == 0 else { return false }
+        if info.st_mode & S_IFMT != S_IFLNK,
+           (try? url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true {
             return true
         }
         return (try? url.resourceValues(forKeys: [.isApplicationKey]).isApplication) == true
-    }
-
-    private static func isFinderAlias(_ url: URL) -> Bool {
-        var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return false }
-        return (try? url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true
     }
 
     /// The place that a link goes to, as text for the reader: the address

@@ -1318,7 +1318,10 @@ final class ContentViewController: NSViewController {
             add("Open Link in New Tab", #selector(openNativeMenuLinkInNewTab(_:)), file)
             add("Open Link in New Window", #selector(openNativeMenuLinkInNewWindow(_:)), file)
             copied = file.absoluteString
-        case .file(let file): copied = file.absoluteString
+        case .file(let file):
+            let source = MarkdownLinkTarget.url(forHref: href, assetBase: exportSource?.assetBaseURL)
+            copied = source.map { MarkdownLinkTarget.reattachingFragment(of: $0, to: file) }?.absoluteString
+                ?? file.absoluteString
         case .external(let address): copied = address.absoluteString
         case .fragment(let fragment): copied = "#" + fragment
         }

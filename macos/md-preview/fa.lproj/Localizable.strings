@@ -365,6 +365,8 @@
 "Allow" = "اجازه دادن";
 "Always Allow" = "همیشه اجازه داده شود";
 "Allow all %@: links in documents and Quick Look." = "اجازه دادن به همهٔ پیوندهای \U2068%@:\U2069 در اسناد و Quick Look.";
+"Allow %@ to open “%@”?" = "به \U2068%@\U2069 اجازه داده شود \U2068«%@»\U2069 را باز کند؟";
+"Allow %@ to open all .%@ files." = "به \U2068%@\U2069 اجازه داده شود همهٔ فایل‌های \U2068.%@\U2069 را باز کند.";
 
 /* App language */
 "Language" = "زبان";
