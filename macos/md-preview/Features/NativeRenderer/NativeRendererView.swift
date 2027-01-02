@@ -295,8 +295,9 @@ final class NativeRendererView: NSView {
     // MARK: Frames
 
     /// The keyboard scroll in progress: its number in the render loop and
-    /// the offset that it goes to.
-    private var scrollAnimation: (scroll: Int, target: CGFloat)?
+    /// how it moves.
+    private var scrollAnimation: (scroll: Int, motion: KeyScrollMotion)?
+    private var heldScrollKey: UInt16?
 
     /// False without a document or a size: there is nothing to draw then.
     private var hasPageToDraw: Bool { hasDocument && bounds.width > 0 && bounds.height > 0 }
@@ -369,10 +370,44 @@ final class NativeRendererView: NSView {
     /// be the top or the end when the scroll gets there.
     private func animateScroll(toY y: CGFloat, toFixedPlace: Bool = false) {
         let target = clamped(y)
-        // The new place replaces the one a scroll in progress went to.
-        endScrollAnimation()
-        guard abs(target - scrollY) > 1 else { return scroll(toY: target) }
-        scrollAnimation = (renderLoop.animateScroll(from: scrollY, to: target, toFixedPlace: toFixedPlace), target)
+        guard abs(target - scrollY) > 1 else {
+            endScrollAnimation()
+            return scroll(toY: target)
+        }
+        startScrollAnimation(toFixedPlace: toFixedPlace) { KeyScrollMotion(from: $0, to: target, velocity: $1, at: $2) }
+    }
+
+    private func startScrollAnimation(
+        toFixedPlace: Bool = false, motion: (Double, Double?, TimeInterval) -> KeyScrollMotion
+    ) {
+        scrollAnimation = renderLoop.animateScroll(
+            from: scrollY, continuing: scrollAnimation != nil, toFixedPlace: toFixedPlace, motion: motion
+        )
+    }
+
+    private var scrollLimits: ClosedRange<Double> { topScrollY...clamped(.greatestFiniteMagnitude) }
+
+    private func scrollByKey(_ distance: CGFloat) {
+        let limits = scrollLimits
+        let limit = distance < 0 ? limits.lowerBound : limits.upperBound
+        guard let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat, abs(limit - scrollY) > 1 else {
+            let turnsBack = scrollAnimation.map { $0.motion.isHeld && ($0.motion.end - scrollY) * distance < 0 } ?? false
+            return animateScroll(toY: (turnsBack ? scrollY : scrollTarget) + distance)
+        }
+        heldScrollKey = event.keyCode
+        guard scrollAnimation?.motion.end != limit else { return }
+        let interval = max(NSEvent.keyRepeatInterval, 1.0 / 120)
+        startScrollAnimation {
+            KeyScrollMotion(from: $0, holding: distance, every: interval, within: limits, velocity: $1, at: $2)
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if scrollAnimation?.motion.isHeld == true, event.keyCode == heldScrollKey {
+            let limits = scrollLimits
+            startScrollAnimation { KeyScrollMotion(from: $0, releasedAt: $1 ?? 0, within: limits, at: $2) }
+        }
+        super.keyUp(with: event)
     }
 
     private func endScrollAnimation() {
@@ -380,7 +415,7 @@ final class NativeRendererView: NSView {
         scrollAnimation = nil
         // The loop can have drawn a step that the scroll view never took.
         // The scroll view goes there: a frame at its own offset would be a
-        // step back on the screen, for each repeat of a key that scrolls.
+        // step back on the screen.
         guard let drawn = renderLoop.cancelScrollAnimation() else { return setNeedsDraw() }
         followsRenderLoop = true
         scroll(toY: drawn)
@@ -391,7 +426,7 @@ final class NativeRendererView: NSView {
     }
 
     /// The offset that the view scrolls to, when it is on its way there.
-    private var scrollTarget: CGFloat { scrollAnimation?.target ?? scrollY }
+    private var scrollTarget: CGFloat { scrollAnimation?.motion.end ?? scrollY }
 
     @objc private func userWillScroll() {
         endScrollAnimation()
@@ -3218,6 +3253,12 @@ final class NativeRendererView: NSView {
                 interpretKeyEvents([event])
                 return
             }
+        } else if event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control]) {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "j": return scrollLineDown(nil)
+            case "k": return scrollLineUp(nil)
+            default: break
+            }
         }
         switch event.keyCode {
         case Key.pageDown: scrollPageDown(nil)
@@ -3237,10 +3278,10 @@ final class NativeRendererView: NSView {
     // before `keyDown` gets them. Each goes from the place that a scroll
     // in progress goes to, so fast key presses add up.
 
-    override func scrollLineUp(_ sender: Any?) { animateScroll(toY: scrollTarget - 48) }
-    override func scrollLineDown(_ sender: Any?) { animateScroll(toY: scrollTarget + 48) }
-    override func scrollPageUp(_ sender: Any?) { animateScroll(toY: scrollTarget - (visibleHeight - 60)) }
-    override func scrollPageDown(_ sender: Any?) { animateScroll(toY: scrollTarget + (visibleHeight - 60)) }
+    override func scrollLineUp(_ sender: Any?) { scrollByKey(-48) }
+    override func scrollLineDown(_ sender: Any?) { scrollByKey(48) }
+    override func scrollPageUp(_ sender: Any?) { scrollByKey(-(visibleHeight - 60)) }
+    override func scrollPageDown(_ sender: Any?) { scrollByKey(visibleHeight - 60) }
     override func scrollToBeginningOfDocument(_ sender: Any?) {
         animateScroll(toY: topScrollY, toFixedPlace: true)
     }
