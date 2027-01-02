@@ -75,8 +75,14 @@ uninstall() {
 
 install_plugin() {
     [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 ] || fail "The plugin needs macOS 15 or later."
-    list="$(curl -fsSL "$api")" || fail "GitHub did not answer. Try again in a few minutes."
-    url="$(printf '%s' "$list" | grep -o 'https://[^"]*/download/rex-v[^"]*/markdown-rex-[^"]*-macos\.tar\.gz' | head -n 1)" || true
+    page=1
+    url=
+    while [ -z "$url" ]; do
+        list="$(curl -fsSL "$api&page=$page")" || fail "GitHub did not answer. Try again in a few minutes."
+        printf '%s' "$list" | grep -q '"url"' || break
+        url="$(printf '%s' "$list" | grep -o 'https://[^"]*/download/rex-v[^"]*/markdown-rex-[^"]*-macos\.tar\.gz' | head -n 1)" || true
+        page=$((page + 1))
+    done
     [ -n "$url" ] || fail "There is no release of the plugin yet."
 
     mkdir -p "$plugins"

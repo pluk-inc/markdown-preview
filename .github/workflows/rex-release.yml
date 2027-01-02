@@ -37,7 +37,8 @@ jobs:
         run: |
           plugins/rex/release-info /tmp/release
           version="$(cat /tmp/release/version)"
-          if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/rex-v$version" -q ".[] | select(.ref == \"refs/tags/rex-v$version\") | .ref")" ]; then
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/rex-v$version" -q '.[].ref')"
+          if grep -qxF "refs/tags/rex-v$version" <<< "$tags"; then
             echo "::error::rex-v$version is already published. Add a new version to plugins/rex/CHANGELOG.md."
             exit 1
           fi
