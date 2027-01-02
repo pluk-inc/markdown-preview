@@ -49,5 +49,8 @@ jobs:
           cp /tmp/init.lua /tmp/lua/markdown-preview/
           luajit plugins/rex/init_test.lua /tmp/lua/markdown-preview/init.lua /tmp
 
+      - name: Test the install script
+        run: plugins/rex/install_test.sh
+
       - name: Test the plugin
         run: python3 plugins/rex/test.py /tmp/bin/markdown-rex

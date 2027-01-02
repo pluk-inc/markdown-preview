@@ -10,14 +10,28 @@ colors of your terminal and follows the file when it changes.
 You need a Mac with macOS 15 or later and Rex Server 1.1, which is a preview
 version now.
 
-1. Download the plugin. It comes with each release of Markdown Preview after
-   0.0.81:
+```sh
+curl -fsSL https://markdownpreview.app/install-rex.sh | sh
+```
+
+This downloads the plugin into `~/.config/rex/plugins/markdown-preview`, adds one
+line to `~/.config/rex/init.lua`, and loads it. Your `init.lua` as it was stays
+beside it, in `init.lua.before-markdown-preview`. The plugin comes with each
+release of Markdown Preview after 0.0.81.
+
+- **Update:** run the same command again.
+- **Remove:** put `-s -- --uninstall` after `sh`.
+
+<details>
+<summary>Install it by hand</summary>
+
+1. Download `markdown-rex-…-macos.tar.gz` from the
+   [latest release](https://github.com/pluk-inc/markdown-preview/releases/latest)
+   and unpack it:
 
    ```sh
    mkdir -p ~/.config/rex/plugins/markdown-preview
-   curl -fsSL https://api.github.com/repos/pluk-inc/markdown-preview/releases/latest |
-     grep -o 'https://[^"]*/markdown-rex-[^"]*\.tar\.gz' | xargs curl -fsSL |
-     tar -xz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
+   tar -xzf ~/Downloads/markdown-rex-*-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
    ```
 
 2. Add this line to `~/.config/rex/init.lua`:
@@ -28,8 +42,7 @@ version now.
 
 3. Run `rex config reload`.
 
-To update the plugin, do step 1 again and run
-`rex api call server.plugin_restart '{"name":"markdown"}'`.
+</details>
 
 ## Open a file
 
