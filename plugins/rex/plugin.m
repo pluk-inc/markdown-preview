@@ -48,7 +48,11 @@ static NSString *saved_path(NSString *block) {
     return [state stringByAppendingPathComponent:[block componentsSeparatedByString:@":"].lastObject.lastPathComponent];
 }
 
-static pid_t start_page(NSDictionary *message, NSString *file, int *control) {
+static NSString *saved_file(NSString *block) {
+    return [NSString stringWithContentsOfFile:saved_path(block) encoding:NSUTF8StringEncoding error:nil];
+}
+
+static pid_t start_page(NSDictionary *message, NSString *block, NSString *file, int *control) {
     int link[2];
     if (pipe(link) != 0) return -1;
     NSDictionary *size = message[@"size"];
@@ -64,6 +68,8 @@ static pid_t start_page(NSDictionary *message, NSString *file, int *control) {
     posix_spawnattr_t attributes;
     posix_spawnattr_init(&attributes);
     posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
+    setenv("REX_BLOCK", block.UTF8String, 1);
+    setenv("MARKDOWN_REX_STATE", saved_path(block).fileSystemRepresentation ?: "", 1);
     char program[PATH_MAX];
     uint32_t room = sizeof program;
     pid_t pid = -1;
@@ -95,7 +101,7 @@ static void open_terminal(NSDictionary *message, NSString *block) {
     NSMutableDictionary *page = blocks[block];
     end_page(block, true);
     int control = -1;
-    pid_t pid = page ? start_page(message, page[@"path"], &control) : -1;
+    pid_t pid = page ? start_page(message, block, saved_file(block) ?: page[@"path"], &control) : -1;
     if (pid < 0) { refuse(message, @"internal", @"The page did not start."); return; }
     page[@"pid"] = @(pid);
     page[@"control"] = @(control);
@@ -140,8 +146,7 @@ static bool handle(NSDictionary *message) {
     } else if ([type isEqual:@"block.call"]) {
         open_file(message, block);
     } else if ([type isEqual:@"block.create"] || [type isEqual:@"block.restore"]) {
-        NSString *kept = [type isEqual:@"block.restore"] ? [NSString stringWithContentsOfFile:saved_path(block) encoding:NSUTF8StringEncoding error:nil] : nil;
-        NSString *file = kept ?: message[@"options"][@"path"];
+        NSString *file = message[@"options"][@"path"];
         blocks[block] = [NSMutableDictionary dictionary];
         if (file) blocks[block][@"path"] = file.stringByExpandingTildeInPath;
         reply(message, @{});

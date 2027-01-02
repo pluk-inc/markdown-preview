@@ -146,6 +146,8 @@ void frame(long scroll, NSString *name) {
     [sent removeIndexes:far];
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
+    NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);
+    if (name.length > room) name = [[name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:room - 1].location] stringByAppendingString:@"…"];
     emit(@"\x1b[%d;1H\x1b[2m\x1b[K %@\x1b[%d;%dH%@\x1b[0m\x1b[?2026l", view.rows, name, view.rows, MAX(1, view.cols - (int)right.length + 1), right);
 }
 

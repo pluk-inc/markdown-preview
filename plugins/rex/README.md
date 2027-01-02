@@ -35,7 +35,13 @@ was tried.
 
 Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
 `g` and `G` go to the start and the end; `+`, `-`, and `0` set the text size;
-`q` quits in a terminal.
+Backspace goes
+back after a link; `q` quits in a terminal.
+
+A click on a link opens a web address in the browser of the computer that
+shows the pane, another Markdown file in the same pane, and a `#part` at its
+heading. Other links only show their address: a document cannot start a
+program.
 
 ## How it works
 
@@ -47,6 +53,8 @@ Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
 - `page.m`: a page is laid out as paper (`mdcore_create(NULL)`, `mdcore_paper_*`).
   Its colors are copies of the app's (`NativeRendererStyle.swift`,
   `MarkdownHTML+Highlight.swift`), mixed with the background of the terminal.
+- The places of the links come from the paper drawing: `mdcore_link_at` is
+  wrong in a wide table that paper makes smaller.
 - `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
   Each strip goes to the terminal one time, as a Kitty image in shared
   memory; a scroll only moves the strips.
@@ -67,7 +75,7 @@ tests the protocol, a scroll, a new size, and a change of the file.
 
 ## What does not work yet
 
-- Links, text selection, copy, and Find.
+- Text selection, copy, and Find.
 - The place on the page after a restart of Rex.
 - Remote hosts were not tried (the pictures use shared memory).
 - The bottom line of a code block or a diagram that ends the document is cut

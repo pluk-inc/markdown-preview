@@ -19,13 +19,20 @@ static dispatch_queue_t worker;
 static NSMutableArray<NSValue *> *laid;
 static NSMutableArray<NSString *> *late;
 static dispatch_source_t watches[2];
+static NSString *below, *pressed, *note;
+static int mouse_x, mouse_y;
+static bool look_again;
+static NSString *sought;
+static double sought_at = -1, note_ends;
+static NSMutableArray<NSArray *> *history;
+static bool tried;
 
 static bool large(void) { return source.length > LARGE; }
 static bool working(void) { return shown.number != wanted; }
 
 static NSString *title(void) {
     NSString *name = working() ? [path.lastPathComponent stringByAppendingString:@"  loading the full file…"] : path.lastPathComponent;
-    return [[name componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
+    return [[(note ?: below ?: name) componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
 }
 
 static struct timespec changed_at(void) {
@@ -69,17 +76,18 @@ static bool load_text(bool keep) {
     return true;
 }
 
-static void show_note(const char *note) {
+static void show_message(const char *message) {
     source = [NSData data];
     text++;
     partial = false;
-    set_text(note, strlen(note));
+    set_text(message, strlen(message));
 }
 
 static void adopt(Layout made) {
     void *old = shown.core;
     shown = made;
     forget_drawn();
+    forget_links();
     if (old != made.core) dispatch_async(worker, ^{ mdcore_destroy(old); });
 }
 
@@ -139,9 +147,39 @@ static void keep_place(void (^change)(void)) {
     target = clamp_scroll(target);
 }
 
+static void say(NSString *what, NSString *about) {
+    note = [what stringByAppendingString:about];
+    note_ends = now_ms() + 3000;
+    dirty = true;
+}
+
+static bool find_place(double *place) {
+    double y;
+    if (sought && place_named(shown.core, sought, &y)) *place = clamp_scroll((y + top_margin(shown.look) - 12) * shown.look.scale);
+    else if (!sought && sought_at >= 0) *place = clamp_scroll(sought_at);
+    else return false;
+    return true;
+}
+
+static void miss(NSString *fragment) {
+    say(@"No such place: #", fragment);
+    if (tried) [history removeLastObject];
+    tried = false;
+}
+
+static void take_place(void) {
+    if (!sought && sought_at < 0) return;
+    if (find_place(&target)) at = target;
+    else if (!working()) miss(sought);
+    if (working()) return;
+    sought = nil;
+    sought_at = -1;
+}
+
 static void change_page(void (^change)(void)) {
     stop_painter();
     keep_place(change);
+    take_place();
     frame_again(lround(at), title());
     flush_out();
     dirty = true;
@@ -171,6 +209,26 @@ static void take_pictures(void) {
     change_page(^{ give_arrived(&shown, addresses); });
 }
 
+static void show_file(NSString *file, NSString *fragment, double place) {
+    const char *state = getenv("MARKDOWN_REX_STATE");
+    path = file;
+    if (state && *state) [path writeToFile:@(state) atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    sought = fragment.length > 0 ? fragment : nil;
+    sought_at = place;
+    if (below) emit(@"\x1b]22;\x1b\\");
+    below = pressed = note = nil;
+    look_again = true;
+    stop_painter();
+    use_folder(path.stringByDeletingLastPathComponent);
+    watch();
+    version = changed_at();
+    partial = false;
+    if (!load_text(false)) show_message("This file cannot be read.");
+    mdcore_forget_images(shown.core);
+    at = target = 0;
+    change_page(^{ lay_out(); });
+}
+
 static const char *last_end(const char *bytes, NSUInteger length) {
     while (length > 0 && bytes[length - 1] != 0) length--;
     return length > 0 ? bytes + length - 1 : NULL;
@@ -187,18 +245,75 @@ static bool take_orders(void) {
     if (!end) return true;
     const char *last = end;
     while (last > start && last[-1] != 0) last--;
-    path = @(last);
+    NSString *file = @(last);
     [orders replaceBytesInRange:NSMakeRange(0, (NSUInteger)(end - start) + 1) withBytes:NULL length:0];
-    stop_painter();
-    use_folder(path.stringByDeletingLastPathComponent);
-    watch();
-    version = changed_at();
-    partial = false;
-    if (!load_text(false)) show_note("This file cannot be read.");
-    mdcore_forget_images(shown.core);
-    at = target = 0;
-    change_page(^{ lay_out(); });
+    [history removeAllObjects];
+    show_file(file, nil, 0);
     return true;
+}
+
+static void go_to(NSString *fragment) {
+    sought = fragment;
+    sought_at = -1;
+    if (find_place(&target)) {
+        double near = 2.0 * view.height;
+        at = fmax(target - near, fmin(target + near, at));
+        sought = nil;
+    } else if (!working()) {
+        sought = nil;
+        miss(fragment);
+    }
+    dirty = true;
+}
+
+static void go_back(void) {
+    NSArray *last = history.lastObject;
+    if (!last) return;
+    [history removeLastObject];
+    if (![last[0] isEqual:path]) show_file(last[0], nil, [last[1] doubleValue]);
+    else {
+        sought = nil;
+        sought_at = -1;
+        at = target = clamp_scroll([last[1] doubleValue]);
+    }
+}
+
+static void follow(NSString *link) {
+    NSString *file, *fragment;
+    LinkKind kind = link_kind(link, path.stringByDeletingLastPathComponent, &file, &fragment);
+    if (kind == LINK_NONE || kind == LINK_WEB) {
+        say(kind == LINK_WEB && open_web(link) ? @"Opened " : @"Cannot open ", link);
+        return;
+    }
+    [history addObject:@[path, @(at)]];
+    tried = kind != LINK_FILE || [file isEqual:path];
+    if (!tried) show_file(file, fragment, 0);
+    else go_to(fragment);
+}
+
+static void look_below(void) {
+    look_again = false;
+    double x = (mouse_x - 0.5) * view.cell_w, y = (mouse_y - 0.5) * view.cell_h;
+    NSString *link = mouse_x > 0 && y < view.height ? link_at(&shown, view.width, x, y + at) : nil;
+    if (link == below || [link isEqual:below]) return;
+    below = link;
+    note = nil;
+    emit(@"\x1b]22;%@\x1b\\", link ? @"pointer" : @"");
+    dirty = true;
+}
+
+static void mouse(int button, int x, int y, bool down) {
+    bool moved = x != mouse_x || y != mouse_y;
+    mouse_x = x;
+    mouse_y = y;
+    if (button == 64 || button == 65) { target += button == 64 ? -view.cell_h : view.cell_h; sought = nil; sought_at = -1; return; }
+    look_again |= moved;
+    if (button == 0) look_below();
+    if (button != 0) return;
+    if (down) { pressed = below; return; }
+    NSString *link = pressed && [pressed isEqual:below] ? pressed : nil;
+    pressed = nil;
+    if (link) follow(link);
 }
 
 static void follow_file(void) {
@@ -245,11 +360,15 @@ static bool take_keys(void) {
         int button, x, y, length = 0;
         char kind;
         if (sscanf(c, "\x1b[<%d;%d;%d%c%n", &button, &x, &y, &kind, &length) == 4) {
-            if (button == 64 || button == 65) target = clamp_scroll(target + (button == 64 ? -view.cell_h : view.cell_h));
+            mouse(button, x, y, kind == 'M');
+            target = clamp_scroll(target);
             c += length;
             continue;
         }
         size_t used = 0;
+        note = sought = nil;
+        sought_at = -1;
+        dirty = true;
         for (size_t i = 0; i < sizeof moves / sizeof *moves && !used; i++) {
             if (strncmp(c, moves[i].keys, strlen(moves[i].keys)) != 0) continue;
             used = strlen(moves[i].keys);
@@ -258,6 +377,7 @@ static bool take_keys(void) {
         if (!used) {
             if (sequence) { c += sequence + 1; continue; }
             if (!in_block() && (*c == 'q' || *c == 3)) return false;
+            if (*c == 0x7f) go_back();
             double zoom = *c == '+' || *c == '=' ? look.zoom * 1.1 : *c == '-' ? look.zoom / 1.1 : *c == '0' ? 1 : 0;
             if (zoom > 0) { look.zoom = fmax(0.5, fmin(3, zoom)); resized = 1; }
             used = 1;
@@ -283,6 +403,10 @@ static void run(void) {
             follow_file();
             take_layouts();
             take_pictures();
+            if (note && now_ms() >= note_ends) {
+                note = nil;
+                dirty = true;
+            }
             bool moving = at != target;
             long left = 0;
             if ((moving || dirty) && now_ms() >= tick) {
@@ -293,13 +417,16 @@ static void run(void) {
                 frame(lround(at), title());
                 flush_out();
                 dirty = false;
+                look_again = true;
                 prepare_next(lround(at), !moving);
             } else if (!moving && !dirty) {
                 left = send_done(1);
                 flush_out();
             }
+            if (look_again && at == target) look_below();
             struct pollfd ready[3] = {{input_fd(), POLLIN, 0}, {wake[0], POLLIN, 0}, {in_block() ? STDIN_FILENO : -1, POLLIN, 0}};
             double rest = moving || dirty ? fmax(0, tick - now_ms()) : left > 0 ? 4 : downloading() ? 100 : -1;
+            if (note) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, note_ends - now_ms()) + 1);
             if (escape_ends > 0) rest = fmin(rest < 0 ? INFINITY : rest, fmax(0, escape_ends - now_ms()));
             if (resized || stopping) continue;
             if (poll(ready, 3, (int)rest) <= 0) {
@@ -400,6 +527,8 @@ int main(int argc, char **argv) {
         worker = dispatch_queue_create("layout", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
         laid = [NSMutableArray array];
         late = [NSMutableArray array];
+        history = [NSMutableArray array];
+        signal(SIGCHLD, SIG_IGN);
         start_strips();
         use_folder(path.stringByDeletingLastPathComponent);
         shown.core = mdcore_create(NULL);
@@ -407,7 +536,7 @@ int main(int argc, char **argv) {
         version = changed_at();
         if (!path || !load_text(false)) {
             if (!in_block()) return fail("usage: markdown-rex [--zoom N] [--scale N] file.md");
-            show_note(path.length ? "This file cannot be read." : "Open a Markdown file here.");
+            show_message(path.length ? "This file cannot be read." : "Open a Markdown file here.");
         }
         if (png) return write_png(png, width, height, y) ? 0 : 1;
         if (!in_block() && !open_tty()) return fail("markdown-rex: needs a terminal");

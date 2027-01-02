@@ -136,7 +136,7 @@ void stop_screen(void) {
     started = false;
     if (block && stopping) { stop_painter(); return; }
     drop_strips();
-    emit(@"\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l");
+    emit(@"\x1b]22;\x1b\\\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l");
     flush_out();
     if (!block) tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_mode);
 }
@@ -154,7 +154,7 @@ void start_screen(Look *look) {
     atexit(stop_screen);
     struct sigaction action = {.sa_handler = on_signal};
     for (int i = 0; i < 4; i++) sigaction((int[]){SIGWINCH, SIGTERM, SIGHUP, SIGINT}[i], &action, NULL);
-    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b]11;?\x1b\\\x1b[c");
+    emit(@"\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b]11;?\x1b\\\x1b[c");
     flush_out();
     char reply[512] = {0};
     size_t used = 0;
@@ -178,6 +178,7 @@ bool measure(View *view) {
     if (!block && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) != 0) return false;
     if (size.ws_col == 0 || size.ws_row < 2 || size.ws_xpixel == 0 || size.ws_ypixel == 0) return false;
     int cell = size.ws_ypixel / size.ws_row;
-    *view = (View){size.ws_col, size.ws_row, cell, size.ws_xpixel / size.ws_col * size.ws_col, cell * (size.ws_row - 1)};
+    int across = size.ws_xpixel / size.ws_col;
+    *view = (View){size.ws_col, size.ws_row, across, cell, across * size.ws_col, cell * (size.ws_row - 1)};
     return true;
 }

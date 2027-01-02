@@ -165,6 +165,12 @@ static void download(NSString *address) {
     load_next();
 }
 
+NSString *file_of(NSString *address, NSString *from) {
+    NSString *name = [address componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"?#"]].firstObject;
+    name = name.stringByRemovingPercentEncoding ?: name;
+    return (name.isAbsolutePath ? name : [from stringByAppendingPathComponent:name]).stringByStandardizingPath;
+}
+
 static PagePicture *picture_of(NSString *address) {
     @synchronized(pictures) {
         id found = pictures[address];
@@ -172,9 +178,7 @@ static PagePicture *picture_of(NSString *address) {
             if (remote(address)) {
                 download(address);
             } else if (![address containsString:@"://"]) {
-                NSString *name = [address componentsSeparatedByString:@"#"].firstObject;
-                NSString *file = name.stringByRemovingPercentEncoding ?: name;
-                if (!file.isAbsolutePath) file = [folder stringByAppendingPathComponent:file];
+                NSString *file = file_of(address, folder);
                 found = open_picture(nil, [NSURL fileURLWithPath:file], [file.pathExtension.lowercaseString isEqualToString:@"svg"]);
             }
             pictures[address] = found ?: NSNull.null;
@@ -280,6 +284,7 @@ bool lay_out_page(Layout *page, bool (^stale)(void)) {
 bool give_arrived(Layout *page, NSArray<NSString *> *addresses) {
     if (addresses.count == 0) return false;
     give_sizes(page->core, addresses);
+    forget_links();
     return settle(page, nil);
 }
 
@@ -364,9 +369,51 @@ static void draw_range(const Layout *page, CGContextRef cg, double from, double 
     for (long i = 0; i < boxes; i++) draw_task(tasks[i], page->look);
 }
 
+static double left_edge(const Layout *page, int width) { return floor((width / page->look.scale - page->column) / 2); }
+
+static long links_page = -1, links_count;
+static double links_top, links_end;
+static mdcore_paper_link *links;
+
+void forget_links(void) { links_page = -1; }
+
+static bool load_links(const Layout *page, double y) {
+    if (links_page >= 0 && y >= links_top && y <= links_end) return true;
+    links_page = -1;
+    for (long number = 0; number < page->pages; number++) {
+        double top, height;
+        if (!mdcore_paper_page(page->core, number, &top, &height) || top + height < y) continue;
+        if (top > y) return false;
+        long room = 64;
+        while (true) {
+            links = reallocf(links, (size_t)room * sizeof *links);
+            links_count = links ? mdcore_paper_links(page->core, number, links, room) : 0;
+            if (links_count <= room) break;
+            room = links_count;
+        }
+        links_page = number;
+        links_top = top;
+        links_end = top + height;
+        return true;
+    }
+    return false;
+}
+
+NSString *link_at(const Layout *page, int width, double x, double y) {
+    x = x / page->look.scale - left_edge(page, width);
+    y = y / page->look.scale - top_margin(page->look);
+    if (x < 0 || x > page->column || !load_links(page, y)) return nil;
+    for (long i = 0; i < links_count; i++) {
+        mdcore_paper_link link = links[i];
+        if (x < link.x || x > link.x + link.w || y - links_top < link.y || y - links_top > link.y + link.h) continue;
+        return [[NSString alloc] initWithBytes:link.target length:(NSUInteger)link.length encoding:NSUTF8StringEncoding];
+    }
+    return nil;
+}
+
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y) {
     Look look = page->look;
-    double left = floor((width / look.scale - page->column) / 2), from = y / look.scale - top_margin(look);
+    double left = left_edge(page, width), from = y / look.scale - top_margin(look);
     CGContextRef cg = CGBitmapContextCreate(pixels, (size_t)width, (size_t)height, 8, (size_t)width * 4, srgb(),
                                             kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGContextSetRGBFillColor(cg, look.color.r, look.color.g, look.color.b, 1);
