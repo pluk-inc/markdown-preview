@@ -44,11 +44,14 @@ add_line() {
         echo "Made $config"
         return
     fi
+    rex="$(rex_program)"
+    if [ -z "$rex" ] || ! REX_CONFIG="$config" "$rex" config check >/dev/null 2>&1; then
+        echo "$config is not changed, because Rex cannot check it now. Put this line in it: $line"
+        return
+    fi
     cp "$config" "$backup"
     printf '\n%s\n' "$line" >> "$config"
-    rex="$(rex_program)"
-    if [ -n "$rex" ] && REX_CONFIG="$backup" "$rex" config check >/dev/null 2>&1 &&
-        ! REX_CONFIG="$config" "$rex" config check >/dev/null 2>&1; then
+    if ! REX_CONFIG="$config" "$rex" config check >/dev/null 2>&1; then
         cat "$backup" > "$config"
         fail "Rex does not load $config with the new line at its end, so it is as it was. Put this line in it yourself: $line"
     fi

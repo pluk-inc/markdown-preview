@@ -79,6 +79,12 @@ printf 'return {}\n' > "$config"
 if install; then fail "a file that Rex refuses is kept"; fi
 [ "$(cat "$config")" = "return {}" ] || fail "the file is not as it was"
 
+mv "$work/bin/rex" "$work/rex"
+install || fail "no install without rex"
+[ "$(cat "$config")" = "return {}" ] || fail "a file is changed without a check"
+grep -qF "$line" "$work/out" || fail "the line is not told"
+mv "$work/rex" "$work/bin/rex"
+
 printf 'command = { "/x/markdown-rex", "--rex-plugin" }\n' > "$config"
 install || fail "no install beside an own plugin"
 [ "$(wc -l < "$config" | tr -d ' ')" = 1 ] || fail "the plugin is declared two times"
