@@ -78,26 +78,20 @@ static pid_t run_rex(const char *verb, const char *second, const char *third) {
     return program && posix_spawn(&pid, program.fileSystemRepresentation, NULL, NULL, (char **)words, environ) == 0 ? pid : 0;
 }
 
-static bool succeeded(pid_t pid) {
-    int status = 0;
-    pid_t ended = 0;
-    for (int i = 0; i < 200 && (ended = waitpid(pid, &status, WNOHANG)) == 0; i++) usleep(10000);
-    return ended == 0 || (ended == pid && status == 0);
-}
-
 void close_block(void) {
     const char *block = getenv("REX_BLOCK");
     if (block) run_rex("block", "close", block);
 }
 
-bool open_web(NSString *address) {
+void open_web(NSString *address, void (^done)(bool opened)) {
     if (!getenv("REX_BLOCK")) {
         NSURL *url = [NSURL URLWithString:address];
-        return url && [NSWorkspace.sharedWorkspace openURL:url];
+        done(url && [NSWorkspace.sharedWorkspace openURL:url]);
+        return;
     }
-    void (*before)(int) = signal(SIGCHLD, SIG_DFL);
     pid_t pid = run_rex("open", address.UTF8String, NULL);
-    bool opened = pid && succeeded(pid);
-    signal(SIGCHLD, before);
-    return opened;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        int status;
+        done(pid && waitpid(pid, &status, 0) == pid && status == 0);
+    });
 }

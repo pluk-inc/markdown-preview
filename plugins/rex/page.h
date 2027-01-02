@@ -94,7 +94,7 @@ long clamp_scroll(double value);
 
 bool place_named(void *core, NSString *fragment, double *y);
 LinkKind link_kind(NSString *target, NSString *folder, NSString **file, NSString **fragment);
-bool open_web(NSString *address);
+void open_web(NSString *address, void (^done)(bool opened));
 
 @interface Moving : NSObject {
     @public NSString *address;

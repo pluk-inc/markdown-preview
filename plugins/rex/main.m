@@ -19,6 +19,7 @@ static struct timespec version;
 static dispatch_queue_t worker;
 static NSMutableArray<NSValue *> *laid;
 static NSMutableArray<NSString *> *late;
+static NSMutableArray<NSArray *> *answers;
 static dispatch_source_t watches[2];
 static Hit below, pressed;
 static NSString *note;
@@ -516,8 +517,12 @@ static void go_back(void) {
 static void follow(NSString *link) {
     NSString *file, *fragment;
     LinkKind kind = link_kind(link, path.stringByDeletingLastPathComponent, &file, &fragment);
-    if (kind == LINK_NONE || kind == LINK_WEB) {
-        say(kind == LINK_WEB && open_web(link) ? @"Opened " : @"Cannot open ", link);
+    if (kind == LINK_NONE) {
+        say(@"Cannot open ", link);
+        return;
+    }
+    if (kind == LINK_WEB) {
+        open_web(link, ^(bool opened) { post(answers, @[opened ? @"Opened " : @"Cannot open ", link]); });
         return;
     }
     [history addObject:@[path, @(at)]];
@@ -862,6 +867,7 @@ static void run(void) {
             follow_file();
             take_layouts();
             take_pictures();
+            for (NSArray *answer in take(answers, NSUIntegerMax)) say(answer[0], answer[1]);
             if (note && now_ms() >= note_ends) {
                 note = nil;
                 dirty = true;
@@ -1005,7 +1011,7 @@ int main(int argc, char **argv) {
         late = [NSMutableArray array];
         history = [NSMutableArray array];
         returns = [NSMutableDictionary dictionary];
-        signal(SIGCHLD, SIG_IGN);
+        answers = [NSMutableArray array];
         start_strips();
         use_folder(path.stringByDeletingLastPathComponent);
         shown.core = mdcore_create(NULL);
