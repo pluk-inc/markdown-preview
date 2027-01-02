@@ -101,10 +101,10 @@ program.
 - Rex misses a few frames when it shows a strip for the first time. So strips
   are sent ahead while the page rests, each with one hidden pixel on the
   screen.
-- A file over 1 MB shows its first 256 KB, and the rest when a second thread
-  has laid it out: 16 to 23 seconds for 50 MB, because paper lays out all of
-  the document. A core call that draws only a range of the page would end
-  that.
+- A file over 256 KB shows its first 64 KB at once. A second thread lays out the
+  rest in parts, each eight times as long as the one before, so the page grows
+  while the reader goes down. All of 50 MB takes 16 to 23 seconds, because paper
+  lays out all of the document. `G` and Find go on to the end as the parts come.
 - SVG files are drawn by the core (`mdcore_svg_*`): the system took gigabytes
   of memory for the logo of this repository.
 

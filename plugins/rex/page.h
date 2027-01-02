@@ -16,6 +16,7 @@ typedef struct {
     Look look;
     double column, ms;
     long pages, px, text, number;
+    size_t shows;
 } Layout;
 
 double now_ms(void);
@@ -130,7 +131,7 @@ bool find_erase(bool everything);
 bool find_type(NSString *words);
 bool find_step(bool backwards, double *top);
 bool find_now(double scroll, double *top);
-void find_again(double scroll);
+bool find_again(double scroll, double *top);
 void draw_finds(long scroll);
 void forget_finds(void);
 

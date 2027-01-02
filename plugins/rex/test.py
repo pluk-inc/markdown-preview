@@ -321,13 +321,27 @@ def main():
         page.status(rb"i=16,p=1,.* Copied")
         assert page.copied == "word", page.copied
 
-        long = write(folder, "long.md", "a line of a long paragraph\n" * 60000)
+        long = write(folder, "long.md", "a paragraph of a large file \n\n".replace(" ", " word " * 20) * 2000 + "the end\n")
         rex.show(long)
         page.status(rb" long\.md  loading")
         rex.show(copy)
         page.status(rb" copy\.md\x1b[^H]*H0%")
         rex.show(long)
         page.status(rb" long\.md\x1b[^H]*H0%")
+        rex.show(copy)
+        page.status(rb" copy\.md\x1b[^H]*H0%")
+        rex.show(long)
+        page.status(rb" long\.md  loading")
+        page.type(b"/the end")
+        page.status(rb"Find: the end.*   1 of 1[^H]*H100%")
+        page.type(b"\x1b")
+        page.status(rb" long\.md\x1b")
+        rex.show(copy)
+        page.status(rb" copy\.md\x1b[^H]*H0%")
+        rex.show(long)
+        page.status(rb" long\.md  loading")
+        page.type(b"G")
+        page.status(rb" long\.md\x1b[^H]*H100%")
 
         rex.send(type="block.event", block_id=BLOCK, seq=7, event={"type": "session_view_changed"})
         assert rex.read() == {"type": "ack", "block_id": BLOCK, "seq": 7}

@@ -43,12 +43,12 @@ bool find_now(double scroll, double *top) {
     return look_for(words, false, top);
 }
 
-void find_again(double scroll) {
-    double none;
-    if (!open_now || words.length == 0) return;
-    if (searched != shown.core) find_now(scroll, &none);
+bool find_again(double scroll, double *top) {
+    if (!open_now || words.length == 0) return false;
+    bool missing = total == 0, came = searched != shown.core && find_now(scroll, top) && missing;
     mdcore_find_count(shown.core, &number, &total);
     forget_finds();
+    return came;
 }
 
 bool find_step(bool backwards, double *top) { return words.length > 0 && look_for(words, backwards, top); }
