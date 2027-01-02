@@ -34,10 +34,23 @@ jobs:
       - name: Install Odin
         run: macos/ci_scripts/ci_post_clone.sh
 
-      - name: Build the plugin
+      - name: Make the package
         env:
           MDCORE_OPTIMIZATION: none
-        run: plugins/rex/build.sh
+        run: |
+          plugins/rex/package.sh v0.0.0 /tmp/plugin
+          tar -xzf /tmp/plugin/markdown-rex-v0.0.0-macos.tar.gz -C /tmp --strip-components 1
+
+      - name: Test the Lua file
+        run: |
+          brew install luajit
+          luajit plugins/rex/init_test.lua /tmp/init.lua /tmp
+          mkdir -p /tmp/lua/markdown-preview
+          cp /tmp/init.lua /tmp/lua/markdown-preview/
+          luajit plugins/rex/init_test.lua /tmp/lua/markdown-preview/init.lua /tmp
+
+      - name: Test the install script
+        run: plugins/rex/install_test.sh
 
       - name: Test the plugin
-        run: python3 plugins/rex/test.py plugins/rex/build/markdown-rex
+        run: python3 plugins/rex/test.py /tmp/bin/markdown-rex

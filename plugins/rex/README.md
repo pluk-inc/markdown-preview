@@ -1,141 +1,115 @@
-# Markdown block for Rex
+# Markdown Preview for Rex
 
-A plugin that shows a Markdown file in a Rex pane, drawn by
-`markdown-core` with no web view. macOS only.
+A [Rex](https://www.superlogical.com/rex) plugin that shows a Markdown file in a
+pane, as the [Markdown Preview](https://github.com/pluk-inc/markdown-preview) app draws it: tables, code with
+colors, math, Mermaid diagrams, alerts, footnotes, and pictures. It takes the
+colors of your terminal and follows the file when it changes.
 
-## Use it
+## Install
 
-Needs Rex Server 1.1 (a preview version now), Xcode, and Odin
-(`brew install odin`).
+You need a Mac with macOS 15 or later and Rex Server 1.1, which is a preview
+version now.
 
 ```sh
-plugins/rex/build.sh
+curl -fL https://markdownpreview.app/rex.sh | sh
 ```
 
-Add the plugin to `~/.config/rex/init.lua`, then run `rex config reload`:
+This downloads the plugin into `~/.config/rex/plugins/markdown-preview`, adds one
+line to `~/.config/rex/init.lua`, and loads it. Your `init.lua` as it was stays
+beside it, in `init.lua.before-markdown-preview`. If Rex cannot check your
+`init.lua`, the script does not change it and prints the line for you to add. The plugin comes with each
+release of Markdown Preview after 0.0.81.
 
-```lua
-if rex.plugin then
-  rex.plugin{
-    name = "markdown",
-    command = { "/path/to/plugins/rex/build/markdown-rex", "--rex-plugin" },
-  }
-end
-```
+- **Update:** run the same command again.
+- **Remove:** put `-s -- --uninstall` after `sh`. If you gave `setup` your own
+  options, take that part out of `init.lua` first.
 
-Open a file in a pane, with its absolute path:
+<details>
+<summary>Install it by hand</summary>
+
+1. Download `markdown-rex-…-macos.tar.gz` from the
+   [latest release](https://github.com/pluk-inc/markdown-preview/releases/latest)
+   and unpack it, with the version you downloaded in the name:
+
+   ```sh
+   mkdir -p ~/.config/rex/plugins/markdown-preview
+   tar -xzf ~/Downloads/markdown-rex-v0.0.82-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
+   ```
+
+2. Add this line to `~/.config/rex/init.lua`:
+
+   ```lua
+   require("plugins.markdown-preview").setup{}
+   ```
+
+3. Run `rex config reload`.
+
+</details>
+
+## Open a file
+
+Choose **Open Markdown File** in the command palette and write a path. In a
+terminal pane the path can start at the folder of that pane; elsewhere, write the
+full path or start it with `~/`.
+
+From a shell, with a full path:
 
 ```sh
 rex block new sh.pluk.markdown.page '{"path":"/path/to/README.md"}'
 ```
 
-After a restart of Rex the pane shows the same file at the same place, with the
-same text size.
+After a restart of Rex, the pane shows the same file at the same place.
 
-The same program shows a file in a terminal that has the Kitty graphics
-protocol and reports its size in pixels: `markdown-rex README.md`. Only Rex
-was tried.
+## Keys
 
-Keys: `j`, `k`, and the arrows scroll; Space and `b` go a page down and up;
-`g` and `G` go to the start and the end; `+`, `-`, and `0` set the text size;
-Backspace goes
-back after a link; `y` copies the selection again and Escape ends it; `q`
-closes the pane, or quits in a terminal.
+| Key | What it does |
+| --- | --- |
+| `j` `k`, arrows | Scroll |
+| Space, `b` | One page down, one page up |
+| `g`, `G` | Start, end |
+| `o` | Outline: the arrows move, Return stays there, Escape goes back |
+| `/`, Control-F | Find: Return goes to the next match, Escape ends it |
+| `+`, `-`, `0` | Text size |
+| `y` | Copy the selection again |
+| Backspace | Back, after a link |
+| `q` | Close the pane |
 
-`/` or Control-F looks for a text while you write it; Return and the arrows go
-to the next match and the one before, and Escape ends it.
+## With the pointer
 
-A click on a picture with no link opens it in Quick Look; the arrows go to the
-other pictures near it.
+- **Text:** a drag selects it, and the text is copied when you release the button.
+- **Diagram or picture:** a click opens it large in Quick Look. A picture that is
+  a link opens the link.
+- **Link:** a web address opens in your browser, and another Markdown file in the
+  same pane. A document cannot start a program.
+- **Code block:** the button at its top right copies the code.
+- **Wide table or code:** scroll sideways over it.
+- **Alert that folds, footnote number:** a click opens it or goes there.
+- **Task box:** a click **changes your file**. It writes only the one character
+  between the brackets.
 
-Animated GIF, PNG, WebP, and SVG pictures play, at up to 30 pictures a second.
-They stop two minutes after the last key or pointer move in the pane, and do
-not play with Reduce Motion.
+## Configure
 
-A click on a diagram, or on the button that it shows under the pointer, opens it
-in Quick Look too, where it can be made larger and moved. It is a PDF, so it
-stays sharp.
+All settings are optional.
 
-A table that is wider than the page and a long line of code go sideways with a
-sideways scroll over them, as in the app.
-
-A button at the top right of a code block copies its code while the pointer is
-on the block.
-
-A drag selects text, a double click a word, and a triple click a paragraph.
-The text goes to the clipboard of the computer that shows the pane when the
-button goes up (`OSC 52`), as the app copies it in Read mode.
-
-`o` shows the headings of the file. The arrow keys go through them and the page
-follows, `Return` or a click stays at a heading, and `Escape` goes back to the
-place before.
-
-A click on the title of an alert that folds opens or closes it. A click on the
-number of a footnote goes to its text, a click on the number there goes back,
-and the pointer over the number shows the text in the last line.
-
-A click on the box of a task checks or opens it in the file, as in Read mode of
-the Mac app. It writes only the one character between the brackets, and nothing
-when the file changed since the page read it.
-
-A click on a link opens a web address in the browser of the computer that
-shows the pane, another Markdown file in the same pane, and a `#part` at its
-heading. Other links only show their address: a document cannot start a
-program.
-
-## How it works
-
-- `plugin.m`: `--rex-plugin` speaks Rex's block protocol on the two pipes of
-  `REX_PLUGIN_PIPES`, one JSON object on each line, and starts one
-  `--rex-page` process for each block. Rex does not document the protocol:
-  it was read from a recording of 1.1.0-preview.5 (API revision 77), so an
-  update of Rex can break the plugin.
-- `page.m`: a page is laid out as paper (`mdcore_create(NULL)`, `mdcore_paper_*`).
-  Its colors are those of the terminal: text, background, and the entries 1 to
-  6 of the palette for links, code, and alerts. They follow a change of the
-  theme (mode 2031). A terminal that does not give all six gets the colors of
-  the app (copies of `MarkdownHTML+Highlight.swift`).
-- `strips.m`: the page is drawn in strips of 512 pixels on a second thread.
-  Each strip goes to the terminal one time, as a Kitty image in shared
-  memory; a scroll only moves the strips.
-- `sideways.m`: a wide table or code block that the reader moves gets pictures of
-  its own, at its full width, over the strips (`mdcore_style.paper_scrolls`,
-  `mdcore_paper_draw_wide`). A move shows another part of them and draws
-  nothing. The core hears of the move when it ends, for links and the selection.
-- `moving.m`: each picture of an animation is an image of its own over the strip.
-  The one before stays below it for one step more, because Rex can miss a frame
-  when it shows an image for the first time.
-- `preview.m`: a click on a picture or a diagram starts the program again with `--preview`,
-  which shows the system's Quick Look panel and ends with it. Pictures of the
-  web go to a temporary file for it.
-- `find.m`: the core finds the matches and gives their places
-  (`mdcore_find_rects`). They are marked as the selection is, and the match that
-  the reader is at is a small picture of its own, with its mark below the text.
-- `outline.m`: the list of headings is one picture over the page, drawn again when
-  another heading is selected.
-- `select.m`: the selection is a transparent image over the page, so a drag
-  draws no strip again.
-- Rex misses a few frames when it shows a strip for the first time. So strips
-  are sent ahead while the page rests, each with one hidden pixel on the
-  screen.
-- A file over 256 KB shows its first 64 KB at once. A second thread lays out the
-  rest in parts, each eight times as long as the one before, so the page grows
-  while the reader goes down. All of 50 MB takes 16 to 23 seconds, because paper
-  lays out all of the document. `G` and Find go on to the end as the parts come.
-- SVG files are drawn by the core (`mdcore_svg_*`): the system took gigabytes
-  of memory for the logo of this repository.
-  The files that the core refuses (`use`, a style sheet, some animations) are drawn
-  by the system, without their animation, as in the Mac app.
-
-`--png FILE` draws to a picture, and `--bench FILE` writes the times of a
-scroll of 600 frames. `python3 plugins/rex/test.py
-plugins/rex/build/markdown-rex` plays the part of Rex and
-tests the protocol, a scroll, a new size, and a change of the file.
+```lua
+require("plugins.markdown-preview").setup{
+  key     = "ctrl+b>m",              -- a key for Open Markdown File; none without it
+  command = "/path/to/markdown-rex", -- another build of the program
+}
+```
 
 ## What does not work yet
 
-- A table in a quote, a list, or an alert, or with a picture in it, is still made
-  smaller to fit, and a selection in such a table can be at another place.
-- Quick Look opens on the computer that Rex runs on, not on a remote one that
-  shows the pane.
-- Remote hosts were not tried (the pictures use shared memory).
+- Blocks are new in Rex, so an update of Rex can break the plugin.
+- Hosts other than your own Mac were not tried. Quick Look opens on the computer
+  that Rex runs on.
+- A table in a quote, a list, or an alert is made smaller to fit.
+- Some animated SVG files do not move.
+- All of a very large file takes time: 16 to 23 seconds for 50 MB. Its first page
+  shows at once.
+
+## Build it from source
+
+Only to change the plugin. With Xcode and Odin (`brew install odin`), run
+`plugins/rex/build.sh`, and give the program to `setup` as `command`. How it
+works is in [`AGENTS.md`](https://github.com/pluk-inc/markdown-preview/blob/main/plugins/rex/AGENTS.md).
