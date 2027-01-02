@@ -249,8 +249,6 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return fileTarget(for: file, source: url)
     }
 
-    /// Maps a local `file:///` or `file://localhost/` URL to its standardized
-    /// filesystem path. Rejects remote hosts and bare root paths.
     private static func localFileURL(for url: URL) -> URL? {
         guard url.absoluteString.lowercased().hasPrefix("file://") else { return nil }
         if let host = url.host, !host.isEmpty,
@@ -262,9 +260,6 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return file.path.count > 1 ? file : nil
     }
 
-    /// Classifies a local file link after following symlinks. Markdown files
-    /// open inside the app so a stray `+x` bit stays harmless; all other files
-    /// go to the system and must pass the executable check.
     private static func fileTarget(for file: URL, source: URL) -> MarkdownLinkTarget? {
         let resolved = file.resolvingSymlinksInPath().standardizedFileURL
         if isMarkdownDocument(file), isMarkdownDocument(resolved) {
@@ -286,16 +281,34 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         "scptd", "shortcut", "terminal", "tool", "webloc", "workflow",
     ]
 
-    /// Refuses files that LaunchServices or the shell would execute or
-    /// redirect instead of opening as a document (known executable extensions,
-    /// regular files with any `+x` bit, Finder aliases, and app bundles).
+    private static let passiveDocumentExtensions: Set<String> = [
+        "aac", "avif", "bmp", "flac", "gif", "heic", "heif", "jpeg", "jpg",
+        "m4a", "m4v", "mov", "mp3", "mp4", "ogg", "opus", "pdf", "png", "svg",
+        "tif", "tiff", "wav", "webm", "webp",
+    ]
+
+    private static func isPassiveDocument(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty else { return false }
+        if passiveDocumentExtensions.contains(ext) {
+            return true
+        }
+        if let type = UTType(filenameExtension: ext),
+           [.pdf, .image, .audiovisualContent].contains(where: type.conforms(to:)) {
+            return true
+        }
+        return false
+    }
+
     private static func isBlockedExecutable(_ url: URL) -> Bool {
         if blockedExecutableExtensions.contains(url.pathExtension.lowercased()) {
             return true
         }
         var info = stat()
         guard stat(url.path, &info) == 0 else { return false }
-        if info.st_mode & S_IFMT == S_IFREG, info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH) != 0 {
+        if info.st_mode & S_IFMT == S_IFREG,
+           info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH) != 0,
+           !isPassiveDocument(url) {
             return true
         }
         if isFinderAlias(url) {
@@ -304,9 +317,6 @@ nonisolated enum MarkdownLinkTarget: Equatable {
         return (try? url.resourceValues(forKeys: [.isApplicationKey]).isApplication) == true
     }
 
-    /// True for Finder aliases, which appear as regular files to `stat` and
-    /// bypass `resolvingSymlinksInPath()` yet still launch their target when
-    /// opened via LaunchServices.
     private static func isFinderAlias(_ url: URL) -> Bool {
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return false }

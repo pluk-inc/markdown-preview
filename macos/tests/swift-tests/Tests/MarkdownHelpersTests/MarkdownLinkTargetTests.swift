@@ -159,6 +159,12 @@ final class MarkdownLinkTargetTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: markdownFile.path)
         XCTAssertEqual(target(markdownFile.absoluteString), .markdownFile(markdownFile.standardizedFileURL))
 
+        let executablePdf = root.appendingPathComponent("spec.pdf")
+        try Data("%PDF-1.4\n".utf8).write(to: executablePdf)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executablePdf.path)
+        XCTAssertEqual(target(executablePdf.absoluteString), .file(executablePdf.standardizedFileURL))
+        XCTAssertEqual(target("spec.pdf", folder: root), .file(executablePdf.standardizedFileURL))
+
         let executableScript = root.appendingPathComponent("run.sh")
         try "#!/bin/sh\necho hi\n".write(to: executableScript, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executableScript.path)

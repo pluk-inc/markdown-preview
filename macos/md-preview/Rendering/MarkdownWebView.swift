@@ -1759,10 +1759,15 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
         guard let resolved = MarkdownLinkTarget.resolve(source, assetBase: currentAssetBase) else { return }
         let copied: String
         switch resolved {
-        case .markdownFile(let file), .file(let file):
+        case .markdownFile(let file):
             copied = file.absoluteString
+        case .file(let file):
+            copied = MarkdownLinkTarget.reattachingFragment(of: source, to: file).absoluteString
         case .fragment(let fragment):
-            copied = "#" + fragment
+            let encoded = URLComponents(url: source, resolvingAgainstBaseURL: true)?.percentEncodedFragment
+                ?? fragment.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed)
+                ?? fragment
+            copied = "#" + encoded
         case .external(let address):
             guard ExternalLinkPolicy.isExternal(address) else { return }
             copied = address.absoluteString
