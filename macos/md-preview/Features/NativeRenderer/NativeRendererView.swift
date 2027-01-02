@@ -3284,11 +3284,11 @@ final class NativeRendererView: NSView {
     override func scrollLineUp(_ sender: Any?) { scrollByKey(up: true, 48) }
     override func scrollLineDown(_ sender: Any?) { scrollByKey(up: false, 48) }
     override func scrollPageUp(_ sender: Any?) {
-        scrollByKey(up: true, visibleHeight - 60 - mdcore_header_over(ctx, scrollTarget + topInset))
+        scrollByKey(up: true, max(visibleHeight - 60 - mdcore_header_over(ctx, scrollTarget + topInset), 48))
     }
     override func scrollPageDown(_ sender: Any?) {
         let step = visibleHeight - 60
-        scrollByKey(up: false, step - mdcore_header_over(ctx, scrollTarget + topInset + step))
+        scrollByKey(up: false, max(step - mdcore_header_over(ctx, scrollTarget + topInset + step), 48))
     }
     override func scrollToBeginningOfDocument(_ sender: Any?) {
         animateScroll(toY: topScrollY, toFixedPlace: true)

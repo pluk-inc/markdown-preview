@@ -1192,7 +1192,8 @@ lines_near :: proc(part: ^Part, box: Box, y: f32) -> (first, end: int) {
 // as high as the rows, and the mark of a list item), and the ones of the
 // rows that reach into the range. Also the header row above the range, for
 // a pinned header: its spans are `pinned`, and show at no height of the
-// range. All of its records for a box with no rows.
+// range. All of its records for a box with no rows. A grid of release notes
+// (`Box.across`) has rows and no header.
 @(private)
 Box_Spans :: struct {
 	decor: [4]Span,
@@ -1219,7 +1220,7 @@ box_spans :: proc(part: ^Part, box: Box, from, to: f32) -> (s: Box_Spans) {
 		first -= 1
 	}
 	end := row_edge(part.rows, part.decor, box, row_at(part.rows, box, to) + 1)
-	if head.top < from {
+	if head.top < from && box.across == 0 {
 		first = max(first, int(box.row_first) + 1)
 		s.decor[0] = {box.decor_first, box.decor_first + FRAME_AROUND, true}
 		s.decor[2] = {int(head.decor), int(below.decor), true}
@@ -1239,6 +1240,7 @@ TABLE_PINNED_MOST :: 0.4
 TABLE_PINNED_ROOM :: 8
 
 Pinned_Header :: struct {
+	key:    Code_Key,
 	top, y: f64,
 	height: f32,
 }
@@ -1259,6 +1261,7 @@ table_pinned :: proc(l: ^Layout, y: f64) -> (pin: Pinned_Header, ok: bool) {
 	}
 	part := &l.parts[p]
 	box := part.boxes[slot]
+	pin.key = {p, l.doc.parts[p].blocks[slot].source}
 	pin.height = pinned_height(l, part, box)
 	if pin.height == 0 {
 		return

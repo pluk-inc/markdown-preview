@@ -4843,8 +4843,13 @@ mdcore_image_shown :: proc "c" (handle: rawptr, address: [^]u8, length: c.long, 
 	// as the quads and as a frame has it.
 	top := view_top_px(ctx)
 	bottom := top + ctx.height * ctx.scale
+	header, pinned := header_frame(ctx).?
+	header_top := top + header.y + header.shift
 	for shown in ctx.page.shown {
-		if shown.id != record.id || shown.quad.pos.y >= bottom || shown.quad.pos.y + shown.quad.size.y <= top {
+		from, to := shown.quad.pos.y, shown.quad.pos.y + shown.quad.size.y
+		in_view := from < bottom && to > top
+		in_header := pinned && from < header_top + header.height && to > header_top
+		if shown.id != record.id || !(in_view || in_header) {
 			continue
 		}
 		// With more than one place in the view: the pixels of the
@@ -4889,7 +4894,11 @@ mdcore_image_at :: proc "c" (handle: rawptr, x, y: f64, out: ^Host_Image) -> boo
 	if !ctx.layout_valid {
 		return false
 	}
-	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), shown_page_y(ctx, y)) or_return
+	page_y, on_header := header_page_y(ctx, y)
+	at, left, top, width, height := layout.image_at(&ctx.page, f32(x), on_header ? page_y : fold_page_y(ctx, y)) or_return
+	if on_header {
+		top += y - page_y
+	}
 	// A host that asks only if an image is there.
 	if out == nil {
 		return true
@@ -5981,7 +5990,7 @@ mdcore_table_cell_near :: proc "c" (handle: rawptr, x, y, row_band: f64, out: ^H
 	if !found {
 		return 0
 	}
-	if pin, pinned := header_pinned(ctx, view_y(ctx)); pinned && cell.row >= 0 {
+	if pin, pinned := header_pinned(ctx, view_y(ctx)); pinned && cell.key == pin.key && cell.row >= 0 {
 		if cell.row == 0 {
 			cell.y += pin.y - pin.top
 		} else if over := pin.y + f64(pin.height) - cell.y; over > 0 && over < f64(cell.height) {

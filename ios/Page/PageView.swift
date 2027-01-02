@@ -333,7 +333,7 @@ final class PageView: UIScrollView {
         let shown = shownRange
         let header = mdcore_header_over(core, y)
         var target = contentOffset.y
-        if y - header < shown.lowerBound { target -= shown.lowerBound + header - y } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
+        if y - header < shown.lowerBound { target -= min(shown.lowerBound + header - y, shown.upperBound - y - height) } else if y + height > shown.upperBound { target += y + height - shown.upperBound }
         target = clamped(target)
         if abs(target - contentOffset.y) > 0.5 { contentOffset.y = target }
     }

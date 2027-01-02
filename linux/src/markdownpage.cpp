@@ -612,6 +612,8 @@ qreal MarkdownPage::lineHeight() const { return std::round(bodySize * m_zoom * t
 void MarkdownPage::scrollLines(qreal lines) { jumpTo(m_y + lines * lineStep); }
 
 void MarkdownPage::scrollPages(qreal pages) {
+    if (!core())
+        return;
     const qreal step = height() - pageOverlap;
     const qreal header = mdcore_header_over(core(), pages < 0 ? m_y : m_y + pages * step);
     jumpTo(m_y + pages * std::max(step - header, lineStep));
@@ -947,8 +949,9 @@ void MarkdownPage::updateFind() {
 void MarkdownPage::reveal(qreal top, qreal height) {
     updateArea();
     const qreal view = m_top + m_pageHeight - lowest();
-    if (top < m_y + findRoom + mdcore_header_over(core(), top) || top + height > m_y + view - findRoom)
-        jumpTo(top - view / 3);
+    const qreal header = mdcore_header_over(core(), top);
+    if (top < m_y + findRoom + header || top + height > m_y + view - findRoom)
+        jumpTo(top - std::max(view / 3, header + findRoom));
 }
 
 QStringList MarkdownPage::headingSlugs(const QStringList &titles) {

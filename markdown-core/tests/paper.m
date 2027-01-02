@@ -536,8 +536,39 @@ static void test_pointer_on_a_pinned_header(void) {
     double low = top + 5 * head.height;
     mdcore_mouse(ctx, head.x + 20, low, 0);
     mdcore_caret_set(ctx, head.x + 20, low);
+    caret = mdcore_caret_offset(ctx);
     mdcore_mouse(ctx, head.x + 20, top + 5, 1);
-    EXPECT(mdcore_selection_range(ctx, &from, &to) && from > header + 20, "a drag up to the pinned header goes to %ld", from);
+    EXPECT(mdcore_selection_range(ctx, &from, &to) && from > header + 20 && from < caret && to == caret, "a drag from %ld up to the pinned header selects %ld to %ld", caret, from, to);
+    mdcore_destroy(ctx);
+}
+
+static void test_picture_in_a_pinned_header(void) {
+    if (!MTLCreateSystemDefaultDevice()) return;
+    __attribute__((objc_precise_lifetime)) CAMetalLayer *layer = [CAMetalLayer layer];
+    NSMutableString *source = [NSMutableString stringWithString:@"Before\n\n| ![](x.png) | Beta |\n|---|---|\n"];
+    for (int row = 1; row <= 40; row++) [source appendFormat:@"| a%d | b%d |\n", row, row];
+    void *ctx = mdcore_create((__bridge void *)layer);
+    mdcore_set_markdown(ctx, source.UTF8String, (long)source.length);
+    mdcore_resize(ctx, 600, 400, 1);
+    mdcore_image_size size = {.address = "x.png", .length = 5, .width = 20, .height = 20, .pixels_wide = 20};
+    mdcore_set_image_sizes(ctx, &size, 1);
+    @autoreleasepool { mdcore_draw(ctx, 0); }
+    mdcore_table_cell head;
+    double y = 0;
+    while (y < 400 && !mdcore_table_cell_at(ctx, 60, y, &head)) y += 4;
+    double x = head.x;
+    mdcore_image image;
+    while (x < 600 && !mdcore_image_at(ctx, x, head.y + head.height / 2, &image)) x += 2;
+    EXPECT(y < 400 && x < 600, "no picture in the header");
+    double in_head = image.y - head.y, scroll = head.y + 10 * head.height;
+    long w, h;
+    @autoreleasepool { mdcore_draw(ctx, scroll); }
+    mdcore_note_scroll(ctx, scroll);
+    EXPECT(mdcore_image_shown(ctx, "x.png", 5, &w, &h), "the picture of a pinned header does not show");
+    EXPECT(mdcore_image_at(ctx, x, scroll + 8 + head.height / 2, &image) && fabs(image.y - scroll - 8 - in_head) < 1, "the picture of a pinned header is at %g", image.y - scroll);
+    double past = head.frame_y + head.frame_height + 20;
+    @autoreleasepool { mdcore_draw(ctx, past); }
+    EXPECT(!mdcore_image_shown(ctx, "x.png", 5, &w, &h), "the picture shows past the end of its table");
     mdcore_destroy(ctx);
 }
 
@@ -577,6 +608,7 @@ int main(int argc, char **argv) {
         test_find_rects();
         test_edges_of_the_document();
         test_pointer_on_a_pinned_header();
+        test_picture_in_a_pinned_header();
         test_selected_front_rows();
         if (failures > 0) {
             fprintf(stderr, "%d paper tests failed\n", failures);
