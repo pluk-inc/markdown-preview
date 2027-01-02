@@ -154,6 +154,14 @@ INFO="$(mktemp -d)"
 NOTES="$(cat "$INFO/notes.md")"
 TITLE="$(cat "$INFO/title")"
 
+# ── Rex plugin ─────────────────────────────────────────────────────────────
+if ! $SKIP_GH; then
+    echo "▸ Rex plugin"
+    PLUGIN="$(mktemp -d)"
+    CODESIGN_IDENTITY="Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)" NOTARY_PROFILE=md-preview-notary \
+        "$PROJECT_ROOT/../plugins/rex/package.sh" "v$VERSION" "$PLUGIN"
+fi
+
 # ── amore release ──────────────────────────────────────────────────────────
 echo "▸ amore release"
 if ! command -v jq >/dev/null; then
@@ -198,14 +206,14 @@ PRERELEASE_FLAG=""
 
 if gh release view "$TAG" >/dev/null 2>&1; then
     echo "  ⚠ GitHub release $TAG exists — uploading DMG as new asset"
-    gh release upload "$TAG" "$DMG_PATH" --clobber
+    gh release upload "$TAG" "$DMG_PATH" "$PLUGIN"/* --clobber
 else
     echo "▸ Creating GitHub release $TAG"
     gh release create "$TAG" \
         --title "$TITLE" \
         --notes "$NOTES" \
         $PRERELEASE_FLAG \
-        "$DMG_PATH"
+        "$DMG_PATH" "$PLUGIN"/*
 fi
 
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"

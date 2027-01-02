@@ -5,25 +5,31 @@ A plugin that shows a Markdown file in a Rex pane, drawn by
 
 ## Use it
 
-Needs Rex Server 1.1 (a preview version now), Xcode, and Odin
-(`brew install odin`).
+Needs Rex Server 1.1 (a preview version now). Each release of the Mac app after
+0.0.81 has the plugin for Apple and Intel Macs, signed and notarized:
+`markdown-rex-<tag>-macos.tar.gz`. Unpack it:
 
 ```sh
-plugins/rex/build.sh
+mkdir -p ~/.config/rex/plugins/markdown-preview
+tar -xzf markdown-rex-*-macos.tar.gz -C ~/.config/rex/plugins/markdown-preview --strip-components 1
 ```
 
-Add the plugin to `~/.config/rex/init.lua`, then run `rex config reload`:
+Add it to `~/.config/rex/init.lua`, then run `rex config reload`:
 
 ```lua
-if rex.plugin then
-  rex.plugin{
-    name = "markdown",
-    command = { "/path/to/plugins/rex/build/markdown-rex", "--rex-plugin" },
-  }
-end
+package.path = os.getenv("HOME") .. "/.config/rex/plugins/markdown-preview/lua/?/init.lua;" .. package.path
+require("markdown-preview").setup{}
 ```
 
-Open a file in a pane, with its absolute path:
+The command palette then has "Open Markdown File", which takes a path, also one
+from the folder of the pane. `setup{ key = "ctrl+b>m" }` puts it on a key.
+
+To build it instead, with Xcode and Odin (`brew install odin`), run
+`plugins/rex/build.sh` and give `setup` the program:
+`command = "/path/to/plugins/rex/build/markdown-rex"`, with the `lua` folder of
+`plugins/rex` in `package.path`.
+
+Or open a file in a pane from a shell, with its absolute path:
 
 ```sh
 rex block new sh.pluk.markdown.page '{"path":"/path/to/README.md"}'

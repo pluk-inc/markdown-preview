@@ -34,10 +34,12 @@ jobs:
       - name: Install Odin
         run: macos/ci_scripts/ci_post_clone.sh
 
-      - name: Build the plugin
+      - name: Make the package
         env:
           MDCORE_OPTIMIZATION: none
-        run: plugins/rex/build.sh
+        run: |
+          plugins/rex/package.sh v0.0.0 /tmp/plugin
+          tar -xzf /tmp/plugin/markdown-rex-v0.0.0-macos.tar.gz -C /tmp --strip-components 1
 
       - name: Test the plugin
-        run: python3 plugins/rex/test.py plugins/rex/build/markdown-rex
+        run: python3 plugins/rex/test.py /tmp/bin/markdown-rex

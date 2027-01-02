@@ -147,6 +147,51 @@ jobs:
           mark="$(uuidgen)"
           { echo "text<<$mark"; cat /tmp/release/notes.md; echo "$mark"; } >> "$GITHUB_OUTPUT"
 
+      - name: Build, sign, and notarize the Rex plugin
+        if: github.event_name == 'push' || inputs.draft
+        env:
+          ASC_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+          ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          DEV_ID_CERT_P12: ${{ secrets.DEV_ID_CERT_P12 }}
+          DEV_ID_CERT_PASSWORD: ${{ secrets.DEV_ID_CERT_PASSWORD }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          umask 077
+          work="$(mktemp -d)"
+          keychain="$work/plugin.keychain-db"
+          password="$(uuidgen)"
+          before="$(security list-keychains -d user | tr -d '"')"
+          trap 'security list-keychains -d user -s $before; security delete-keychain "$keychain" || true; rm -rf "$work"' EXIT
+          printf '%s' "$DEV_ID_CERT_P12" | base64 -D > "$work/certificate.p12"
+          printf '%s' "$ASC_API_KEY" | base64 -D > "$work/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -t 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$work/certificate.p12" -k "$keychain" -f pkcs12 -P "$DEV_ID_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $before
+          NOTARY_KEY="$work/notary.p8" plugins/rex/package.sh "$TAG" /tmp/plugin
+
+      - name: Check the Rex plugin in the package
+        if: github.event_name == 'push' || inputs.draft
+        run: |
+          cd /tmp/plugin
+          shasum -a 256 -c SHA256SUMS
+          mkdir /tmp/plugin-check
+          tar -xzf markdown-rex-*.tar.gz -C /tmp/plugin-check --strip-components 1
+          program=/tmp/plugin-check/bin/markdown-rex
+          codesign -dv "$program" 2>&1 | grep -x 'TeamIdentifier=5P3TSMNV42'
+          codesign --verify --strict --check-notarization -R=notarized --verbose=2 "$program"
+          python3 "$GITHUB_WORKSPACE/plugins/rex/test.py" "$program"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' || inputs.draft
+        with:
+          name: rex-plugin
+          path: /tmp/plugin/*
+          if-no-files-found: error
+
       - name: Build, sign, notarize, and send the app to Amore
         if: github.event_name == 'push' || inputs.draft
         id: amore
@@ -220,6 +265,11 @@ jobs:
           name: dmg
           path: /tmp/dmg
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: rex-plugin
+          path: /tmp/plugin
+
       - name: Make the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -227,10 +277,10 @@ jobs:
         run: |
           macos/scripts/release-info "$GITHUB_REF_NAME" /tmp/release
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" /tmp/dmg/Markdown-Preview.dmg --clobber
+            gh release upload "$GITHUB_REF_NAME" /tmp/dmg/Markdown-Preview.dmg /tmp/plugin/* --clobber
             gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$PRERELEASE"
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease="$PRERELEASE" \
             --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md \
-            /tmp/dmg/Markdown-Preview.dmg
+            /tmp/dmg/Markdown-Preview.dmg /tmp/plugin/*
