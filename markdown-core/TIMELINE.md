@@ -2794,3 +2794,6 @@ not rewrite the history.
 - **2027-01-01** — Paper draws the edge of a box that starts or ends the document
   whole, and a host with no surface gets the place of the selected rows of
   front matter (`mdcore_front_rows_rect`, `guide/paper.md`).
+- **2027-01-02** — A picture whose shorter side is less than 64 points is not
+  rounded, so icons and badges keep their own shape (#899,
+  `guide/images-html.md`).

@@ -64,6 +64,11 @@ These came from the maintainer. Do not undo one without asking.
   shows. In Read mode a double click opens the picture in the system's
   preview panel, and the pointer over a picture is the arrow (the
   maintainer asked for the two).
+- **A small picture keeps its own corners** (2027-01-02, #899). A
+  picture whose shorter side shows at less than 64 points, before the
+  zoom, is not rounded: 8 points made an icon of 22 points almost a
+  circle. The maintainer chose this over a setting. The web renderer
+  still rounds each picture.
 
 ## Local image changes
 
