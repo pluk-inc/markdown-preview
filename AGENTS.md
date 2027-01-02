@@ -13,7 +13,7 @@ Markdown files, and an iOS app at its start. Read the guide of the part before y
   version"), run `linux/bin/mac [file or folder]`.
 - `server/`: the Workers of the share links and of the update feed.
 - `plugins/rex/`, a Markdown block for the Rex terminal:
-  `plugins/rex/README.md`.
+  `plugins/rex/AGENTS.md`.
 
 ## Keep this guide small
 

@@ -14,8 +14,7 @@ folder="$work/$name"
 ARCHS="arm64 x86_64" "$here/build.sh" "$work/build"
 mkdir -p "$folder/bin"
 cp "$work/build/markdown-rex" "$folder/bin/"
-cp -R "$here/lua" "$folder/"
-cp "$here/../../LICENSE" "$here/README.md" "$folder/"
+cp "$here/init.lua" "$here/README.md" "$here/../../LICENSE" "$folder/"
 
 program="$folder/bin/markdown-rex"
 lipo "$program" -verify_arch arm64

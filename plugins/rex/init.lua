@@ -1,7 +1,7 @@
 local M = {}
 
 local source = debug.getinfo(1, "S").source:gsub("^@", "")
-local root = source:match("^(.*)/lua/[^/]+/init%.lua$")
+local root = source:match("^(.*)/lua/[^/]+/init%.lua$") or source:match("^(.*)/init%.lua$")
 
 local function full(path)
   if path:match("^[/~]") then return path end
