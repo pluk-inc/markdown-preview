@@ -16,6 +16,10 @@ final class PreviewViewController: UIViewController, QLPreviewingController {
         pageView.pictures.loadsWebImages = false
         pageView.pageColor = .systemBackground
         pageView.linkTapped = { [weak self] in self?.follow($0) }
+        pageView.noteTapped = { [weak self] text, rect in
+            guard let self else { return }
+            present(NotePopover(text, on: pageView, at: rect), animated: true)
+        }
     }
 
     func preparePreviewOfFile(at url: URL) async throws {
@@ -38,14 +42,16 @@ final class PreviewViewController: UIViewController, QLPreviewingController {
 
     nonisolated private static func hasLongBlock(_ data: Data) -> Bool {
         data.withUnsafeBytes { bytes in
-            var start = 0, lineIsBlank = true
+            var start = 0, lineIsBlank = true, previous: UInt8 = 0
             for (index, byte) in bytes.enumerated() {
-                if byte == UInt8(ascii: "\n") {
+                switch byte {
+                case UInt8(ascii: "\n") where previous == UInt8(ascii: "\r"), UInt8(ascii: " "), UInt8(ascii: "\t"): break
+                case UInt8(ascii: "\n"), UInt8(ascii: "\r"):
                     if lineIsBlank { start = index + 1 }
                     lineIsBlank = true
-                } else if byte != UInt8(ascii: "\r"), byte != UInt8(ascii: " "), byte != UInt8(ascii: "\t") {
-                    lineIsBlank = false
+                default: lineIsBlank = false
                 }
+                previous = byte
                 if index - start >= mostBlockBytes { return true }
             }
             return false

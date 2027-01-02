@@ -227,8 +227,9 @@ screen that AirDrop opens) with the same `PageView`, read only.
   refused, and the system shows its own screen with the button that opens the app. The
   worst files below the limits had a peak of 75 MB. Measure it again after a change of
   the memory of the core.
-- iOS gives the extension no network (`deny network-outbound`), so a web picture has only
-  its box. The simulator does not have this rule and loads it.
+- iOS gives the extension no network (`deny network-outbound`), so the preview does
+  not ask for web pictures and shows only their box. The simulator gives it network: test
+  such a thing on a device.
 - The system gives no way to open a web link from here (`extensionContext.open` answers
   false), so only links inside the document work.
 - The system places the view between its bars, so the page has the system's background:

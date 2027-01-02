@@ -432,13 +432,7 @@ final class DocumentViewController: UIDocumentViewController {
     }
 
     private func showNote(_ text: String, at rect: CGRect) {
-        let controller = UIHostingController(rootView: NoteView(text: text))
-        controller.sizingOptions = .preferredContentSize
-        controller.modalPresentationStyle = .popover
-        controller.popoverPresentationController?.sourceView = pageView
-        controller.popoverPresentationController?.sourceRect = rect
-        controller.popoverPresentationController?.delegate = self
-        present(controller, animated: true)
+        present(NotePopover(text, on: pageView, at: rect), animated: true)
     }
 
     private func showFormatPanel(from button: UIView) {
