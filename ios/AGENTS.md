@@ -160,6 +160,10 @@ data, needs an entry, or the upload is refused.
 - The page of the core can start above or below 0 (`mdcore_page_area`), so
   `PageView` sets `contentInset` itself: the safe area less the top of the
   page. The automatic adjustment of UIKit is off for that reason.
+- On an iPhone Duo the system slides the top bar away in step with the scroll, so the
+  safe area changes with each step. Such a change must not move the page or lay it out
+  (`barsDidChange`): the system counts the move as more scroll, and the bar snaps and
+  flickers in place of following the finger.
 - There is no display link: a scroll view scrolls one time for each refresh,
   and each step asks for a frame. `RenderLoop` draws the newest one on its
   queue. A frame for a new size or style is drawn on the main thread with its
