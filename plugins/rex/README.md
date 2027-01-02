@@ -77,7 +77,8 @@ After a restart of Rex, the pane shows the same file at the same place.
 ## With the pointer
 
 - **Text:** a drag selects it, and the text is copied when you release the button.
-- **Diagram or picture:** a click opens it large in Quick Look.
+- **Diagram or picture:** a click opens it large in Quick Look. A picture that is
+  a link opens the link.
 - **Link:** a web address opens in your browser, and another Markdown file in the
   same pane. A document cannot start a program.
 - **Code block:** the button at its top right copies the code.
