@@ -3218,6 +3218,12 @@ final class NativeRendererView: NSView {
                 interpretKeyEvents([event])
                 return
             }
+        } else if event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control]) {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "j": return scrollLineDown(nil)
+            case "k": return scrollLineUp(nil)
+            default: break
+            }
         }
         switch event.keyCode {
         case Key.pageDown: scrollPageDown(nil)
