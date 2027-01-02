@@ -1907,6 +1907,12 @@ long mdcore_source_move(void *ctx, long offset, mdcore_move move, double *goal, 
 // nearest to it. Only what is laid out. Writes at most `capacity` and
 // returns how many there are.
 long mdcore_source_rects(void *ctx, long from, long to, mdcore_rect *out, long capacity);
+// The highlights of the matches of mdcore_find between two heights of the
+// page, or with `active` only of the match that the reader is at, one
+// rectangle for each line of a match:
+// at most `capacity` into `out`; returns how many there are. For a host
+// with no surface, which marks them itself.
+long mdcore_find_rects(void *ctx, bool active, double top, double bottom, mdcore_rect *out, long capacity);
 // The offset of the source where a caret at a point goes (x in the view,
 // y in document space), in what is laid out. No caret moves. -1 for no
 // text there. `*upstream` is the side, as mdcore_select_range has it; NULL

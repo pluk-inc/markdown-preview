@@ -74,6 +74,9 @@ These came from the maintainer. Do not undo one without asking.
   followed link looks at the bytes for the name (0.6 ms for 1 MB), and only
   when it can be there parses all of the source (7 ms for 1 MB). Opening,
   scrolling, and typing do nothing for it.
+- A host with no surface (the pane of a terminal: `plugins/rex`) marks the
+  matches itself, at the places of `mdcore_find_rects` (2027-01-01), and says
+  with `mdcore_note_scroll` where the view is before a search.
 - **Find** (2026-11-29, `document/find.odin`, `layout.find_quads`,
   `mdcore_find`). The search is in the text that the page shows (the
   text of each block and of each cell of a table), not in the source: a

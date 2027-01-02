@@ -178,8 +178,9 @@ range_rects :: proc(l: ^Layout, block, cell, from, to: int, out: ^[dynamic]Page_
 		}
 		start, stop := selected_part(para, b, block, line, at, until) or_continue
 		shaped := shaped_line(l, p, i)
-		x1 := text.line_x_for_index(shaped.line, start - para.base)
-		x2 := text.line_x_for_index(shaped.line, stop - para.base)
+		fit := line_scale(part, box, i)
+		x1 := text.line_x_for_index(shaped.line, start - para.base) * fit
+		x2 := text.line_x_for_index(shaped.line, stop - para.base) * fit
 		if x2 < x1 {
 			x1, x2 = x2, x1
 		}

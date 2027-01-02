@@ -65,8 +65,10 @@ void send_image(uint32_t image, int width, int height) {
 }
 
 void place_part(uint32_t image, long placement, int z, long x, long y, long width, long height, long from_x, long from_y) {
-    emit(@"\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=%ld,y=%ld,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
+    char text[256];
+    int length = snprintf(text, sizeof text, "\x1b[%ld;%ldH\x1b_Ga=p,q=2,C=1,z=%d,i=%u,p=%ld,x=%ld,y=%ld,w=%ld,h=%ld,X=%ld,Y=%ld\x1b\\", y / view.cell_h + 1, x / view.cell_w + 1,
          z, image, placement, from_x, from_y, width, height, x % view.cell_w, y % view.cell_h);
+    emit_bytes(text, length);
 }
 
 void place_image(uint32_t image, long placement, int z, long x, long y, long width, long height) {
@@ -175,12 +177,13 @@ void frame(long scroll, NSString *name) {
     [sent removeIndexes:far];
     draw_wide(scroll);
     draw_marks(scroll);
+    draw_finds(scroll);
     draw_button(scroll);
     long end = MAX(0, shown.px - view.height);
     NSString *right = [NSString stringWithFormat:in_block() ? @"%ld%% " : @"%ld%%  q quit ", end > 0 ? scroll * 100 / end : 100];
     NSUInteger room = (NSUInteger)MAX(1, view.cols - (int)right.length - 3);
     if (name.length > room) name = [[name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:room - 1].location] stringByAppendingString:@"…"];
-    emit(@"\x1b[%d;1H\x1b[2m\x1b[K %@\x1b[%d;%dH%@\x1b[0m\x1b[?2026l", view.rows, name, view.rows, MAX(1, view.cols - (int)right.length + 1), right);
+    emit(@"\x1b[%d;1H\x1b[K%@ %@\x1b[2m\x1b[%d;%dH%@\x1b[0m\x1b[?2026l", view.rows, find_open() ? @"" : @"\x1b[2m", name, view.rows, MAX(1, view.cols - (int)right.length + 1), right);
 }
 
 void frame_again(long scroll, NSString *name) {

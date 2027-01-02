@@ -31,6 +31,7 @@ bool in_block(void);
 int input_fd(void);
 ssize_t read_input(void *bytes, size_t room);
 bool write_all(int fd, const void *bytes, size_t length);
+void emit_bytes(const char *bytes, int length);
 void emit(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 extern NSString *const COPIED;
 NSString *copy_bytes(const char *text, long length);
@@ -52,6 +53,7 @@ mdcore_color shade(Look look, double amount);
 NSColor *system_color(mdcore_color color);
 bool lay_out_page(Layout *page, bool (^stale)(void));
 void draw_strip(const Layout *page, void *pixels, int width, int height, long y);
+void draw_match(const Layout *page, void *pixels, int width, int height, double x, double y, double room);
 void draw_wide_part(const Layout *page, long id, void *pixels, int width, int height, double x, double y);
 void use_folder(NSString *folder);
 void forget_files(void);
@@ -94,6 +96,22 @@ void tell_sides(void);
 void draw_wide(long scroll);
 void prepare_wide(double x, double y, long scroll);
 void forget_wide(void);
+void take_sides(void);
+
+enum { IMAGE_MARKS = 16, IMAGE_FINDS, IMAGE_ACTIVE, IMAGE_BUTTON = IMAGE_ACTIVE + 8 };
+void draw_boxes(uint32_t image, mdcore_color color, const mdcore_rect *boxes, long count, long scroll);
+
+bool find_open(void);
+void open_find(void);
+void close_find(void);
+NSString *find_title(NSUInteger room);
+bool find_erase(bool everything);
+bool find_type(NSString *words);
+bool find_step(bool backwards, double *top);
+bool find_now(double scroll, double *top);
+void find_again(double scroll);
+void draw_finds(long scroll);
+void forget_finds(void);
 
 void forget_marks(void);
 void draw_marks(long scroll);

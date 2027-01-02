@@ -271,6 +271,11 @@ table_first_line :: proc(rows: []Row, box: Box) -> int {
 	return box.row_end > box.row_first ? int(rows[box.row_first].line) : box.line_end
 }
 
+@(private)
+line_scale :: proc(part: ^Part, box: Box, line: int) -> f32 {
+	return box.scale > 0 && line >= table_first_line(part.rows[:], box) ? box.scale : 1
+}
+
 // A row of a table that is laid out (`place_table`): its top, from the
 // top of its part, and its first record and first line (each row but the
 // last ends with its rule, a line of the grid as wide as the frame). The

@@ -5898,3 +5898,23 @@ With `--documents all` and the same two cases, on a busy computer, no difference
 that counts in any of the twelve documents: the layout of all of each one is
 between -0.4 % and +0.4 % of the instructions. `app.py` was not run, because no
 host of the app sets `paper_scrolls`.
+
+## The places of Find matches for a host that draws them (2027-01-01, #1067)
+
+`core.py --base feature/rex-expand-diagram --documents short --case open --case layout`,
+four runs of each build: no difference that counts. The instructions tell it,
+because the computer was busy. Each line of a selection asks if its table is
+made smaller (`line_scale`), which a layout never does.
+
+| Short document | Base | Change | Instructions |
+| --- | --- | --- | --- |
+| Layout of the first view and its frame, fonts new (ms) | 8.99 | 9.19 | 0.0 % |
+| The same in a later view of the process (ms) | 2.12 | 2.18 | 0.0 % |
+| All of the document laid out, by frames through it (CPU ms) | 10.7 | 10.8 | +0.1 % |
+| Heap with all of the document laid out (MB) | 6.87 | 6.86 | – |
+
+With `--documents all --base feature/rex-sideways-scroll`, on a busy computer, no
+difference that counts in any of the twelve documents: the layout of all of each
+one is between -0.7 % and +0.6 % of the instructions. `app.py` was not run: a
+view has no table that is made smaller, and a frame with no selection does not
+ask for the scale.

@@ -110,13 +110,18 @@ bool write_all(int fd, const void *bytes, size_t length) {
     return true;
 }
 
+void emit_bytes(const char *bytes, int length) {
+    if (!out) out = [NSMutableData data];
+    [out appendBytes:bytes length:(NSUInteger)length];
+}
+
 void emit(NSString *format, ...) {
     va_list list;
     va_start(list, format);
     NSString *text = [[NSString alloc] initWithFormat:format arguments:list];
     va_end(list);
-    if (!out) out = [NSMutableData data];
-    [out appendData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+    const char *bytes = text.UTF8String;
+    emit_bytes(bytes, (int)strlen(bytes));
 }
 
 size_t flush_out(void) {

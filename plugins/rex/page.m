@@ -549,6 +549,21 @@ void draw_strip(const Layout *page, void *pixels, int width, int height, long y)
     draw_pixels(page, pixels, width, height, -left_edge(page, width), from, ^(CGContextRef cg) { draw_range(page, cg, from, to); });
 }
 
+void draw_match(const Layout *page, void *pixels, int width, int height, double x, double y, double room) {
+    double scale = page->look.scale;
+    bool dark = page->look.theme.dark;
+    draw_pixels(page, pixels, width, height, x - room, y - room, ^(CGContextRef cg) {
+        draw_range(page, cg, y - room, y - room + height / scale);
+        CGContextSetBlendMode(cg, dark ? kCGBlendModeScreen : kCGBlendModeMultiply);
+        if (dark) CGContextSetRGBFillColor(cg, 0.55, 0.34, 0, 1);
+        else CGContextSetRGBFillColor(cg, 1, 0.75, 0.1, 1);
+        CGPathRef mark = CGPathCreateWithRoundedRect(CGRectMake(x - room / 2, y, width / scale - room, height / scale - 2 * room), 3, 3, NULL);
+        CGContextAddPath(cg, mark);
+        CGContextFillPath(cg);
+        CGPathRelease(mark);
+    });
+}
+
 void draw_wide_part(const Layout *page, long id, void *pixels, int width, int height, double x, double y) {
     double room = 80 * page->look.zoom;
     draw_pixels(page, pixels, width, height, x, room, ^(CGContextRef cg) {

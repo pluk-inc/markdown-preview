@@ -378,9 +378,10 @@ hit_test :: proc(l: ^Layout, x: f32, y: f64) -> (pos: document.Address, ok: bool
 		return
 	}
 	line := shaped_line(l, best.part, best.line)
-	para := &l.parts[best.part].paras[line.para]
+	part := &l.parts[best.part]
+	para := &part.paras[line.para]
 	b := &l.doc.parts[best.part].blocks[best.slot]
-	return {block = l.doc.starts[best.part] + best.slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, x - line.x)}, true
+	return {block = l.doc.starts[best.part] + best.slot, cell = document.cell_of(b, para.src), byte = para.base + text.line_index_for_x(line.line, (x - line.x) / line_scale(part, part.boxes[best.slot], best.line))}, true
 }
 
 // The part of a line that is in the selection, as byte offsets in the
@@ -451,8 +452,9 @@ selection_quads :: proc(l: ^Layout, s: document.Selection, y0, y1: f64, scale: f
 				start, end := selected_part(para, b, block, line, from, to) or_continue
 				line = shaped_line(l, p, i)^
 				text.line_x_ranges(line.line, start - para.base, end - para.base, &ranges)
+				fit := line_scale(part, box, i)
 				for r in ranges {
-					append(out, rect_quad(line.x + r[0], line.top, max(r[1] - r[0], 2), line.height, l.style.selection, 0, scale, part.top, origin_y))
+					append(out, rect_quad(line.x + r[0] * fit, line.top, max((r[1] - r[0]) * fit, 2), line.height, l.style.selection, 0, scale, part.top, origin_y))
 				}
 			}
 		}
@@ -647,7 +649,8 @@ find_quads :: proc(l: ^Layout, matches: []document.Match, active: int, y0, y1: f
 					}
 					x1, x2 := text.line_x_span(shaped.line, start - para.base, end - para.base)
 					color := from + k == active ? l.style.find_active : l.style.find
-					append(out, rect_quad(shaped.x + x1, shaped.top, max(x2 - x1, 2), shaped.height, color, FIND_RADIUS, scale, part.top, origin_y))
+					fit := line_scale(part, box, i)
+					append(out, rect_quad(shaped.x + x1 * fit, shaped.top, max((x2 - x1) * fit, 2), shaped.height, color, FIND_RADIUS, scale, part.top, origin_y))
 				}
 			}
 		}
@@ -938,7 +941,7 @@ caret_spot :: proc(l: ^Layout, at: document.Address, upstream: bool) -> (x, top,
 		bar_top, bar_height = caret_bar(l, b, top, height)
 		return line.x, top, height, bar_top, bar_height, p, true
 	}
-	x = line.x + text.line_x_for_index(line.line, min(at.byte, end) - para.base)
+	x = line.x + text.line_x_for_index(line.line, min(at.byte, end) - para.base) * line_scale(part, box, found)
 	// On the line that the text of this line stands on, which a larger
 	// font in it (a fallback font) can move.
 	baseline := line_baseline(line.top, height, line.line.ascent, line.line.descent)
