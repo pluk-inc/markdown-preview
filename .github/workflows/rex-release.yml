@@ -1,0 +1,129 @@
+name: Rex plugin release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Also make the tag and the GitHub release
+        type: boolean
+        default: false
+
+concurrency:
+  group: rex-release
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: rex version
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the version, and check that it is not published
+        id: info
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          plugins/rex/release-info /tmp/release
+          version="$(cat /tmp/release/version)"
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/rex-v$version" -q '.[].ref')"
+          if grep -qxF "refs/tags/rex-v$version" <<< "$tags"; then
+            echo "::error::rex-v$version is already published. Add a new version to plugins/rex/CHANGELOG.md."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: rex build and sign
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: blacksmith-6vcpu-macos-27
+    environment: macos-release
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Odin
+        run: macos/ci_scripts/ci_post_clone.sh
+
+      - name: Build, sign, and notarize the plugin
+        env:
+          ASC_API_ISSUER: ${{ secrets.ASC_API_ISSUER }}
+          ASC_API_KEY: ${{ secrets.ASC_API_KEY }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          CODESIGN_IDENTITY: "Developer ID Application: Mohamed Fauzaan (5P3TSMNV42)"
+          DEV_ID_CERT_P12: ${{ secrets.DEV_ID_CERT_P12 }}
+          DEV_ID_CERT_PASSWORD: ${{ secrets.DEV_ID_CERT_PASSWORD }}
+        run: |
+          umask 077
+          work="$(mktemp -d)"
+          keychain="$work/plugin.keychain-db"
+          password="$(uuidgen)"
+          before="$(security list-keychains -d user | tr -d '"')"
+          trap 'security list-keychains -d user -s $before; security delete-keychain "$keychain" || true; rm -rf "$work"' EXIT
+          printf '%s' "$DEV_ID_CERT_P12" | base64 -D > "$work/certificate.p12"
+          printf '%s' "$ASC_API_KEY" | base64 -D > "$work/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -t 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$work/certificate.p12" -k "$keychain" -f pkcs12 -P "$DEV_ID_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $before
+          NOTARY_KEY="$work/notary.p8" plugins/rex/package.sh /tmp/plugin
+
+      - name: Check the plugin in the package
+        run: |
+          cd /tmp/plugin
+          shasum -a 256 -c SHA256SUMS
+          mkdir /tmp/plugin-check
+          tar -xzf markdown-rex-*.tar.gz -C /tmp/plugin-check --strip-components 1
+          program=/tmp/plugin-check/bin/markdown-rex
+          codesign -dv "$program" 2>&1 | grep -x 'TeamIdentifier=5P3TSMNV42'
+          codesign --verify --strict --check-notarization -R=notarized --verbose=2 "$program"
+          python3 "$GITHUB_WORKSPACE/plugins/rex/test.py" "$program"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rex-plugin
+          path: /tmp/plugin/*
+          if-no-files-found: error
+
+  release:
+    name: rex github release
+    if: inputs.publish
+    needs: [check, build]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: rex-plugin
+          path: /tmp/plugin
+
+      - name: Make the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: rex-v${{ needs.check.outputs.version }}
+        run: |
+          plugins/rex/release-info /tmp/release
+          gh release create "$TAG" --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "$(cat /tmp/release/title)" --notes-file /tmp/release/notes.md /tmp/plugin/*

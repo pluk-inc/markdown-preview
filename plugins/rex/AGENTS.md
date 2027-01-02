@@ -56,10 +56,25 @@ killed plugin as a crash. The plugin is in English only.
 scroll of 600 frames. `python3 plugins/rex/test.py
 plugins/rex/build/markdown-rex` plays the part of Rex and
 tests the protocol, a scroll, a new size, and a change of the file.
-- `package.sh` makes the download that goes out with each release of the Mac
-  app. The community installer `rexpkg` reads only the latest release, so each
-  one must have it. `init.lua` works at the top of the plugin's folder, where a
-  reader unpacks it, and in `lua/markdown-preview/`, where `rexpkg` puts it.
+- `init.lua` works at the top of the plugin's folder, where the install puts it, and
+  in `lua/markdown-preview/`, where the community installer `rexpkg` puts it.
 - `install.sh` is served at `markdownpreview.app/rex.sh`, a redirect to
-  the file on `main`, so a change is live with the merge. It searches the latest
-  release for the end of the name of the package.
+  the file on `main`, so a change is live with the merge. It takes the newest
+  release with a tag `rex-v…`.
+
+## Release
+
+The plugin has its own releases, apart from the Mac app (the maintainer's
+decision). The version is the first heading of `CHANGELOG.md`; the program and the
+package take it from there.
+
+1. Merge a new heading in `CHANGELOG.md`.
+2. `gh workflow run rex-release.yml` builds, signs, notarizes, and tests the
+   package and publishes nothing. With `-f publish=true` it also makes the tag
+   `rex-vX.Y.Z` and the GitHub release. Both wait for the approval of the
+   maintainer in the environment `macos-release`, which holds the keys and opens
+   only for `main` and for tags `v*`. So the workflow makes the tag, and a
+   pushed `rex-v…` starts nothing.
+
+The release is never the latest one: the download of the Mac app is at
+`releases/latest`. `rexpkg` reads only that one, so it cannot install the plugin.

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+
+out="${1:?usage: release-info OUTPUT_DIRECTORY}"
+changelog="$(dirname "$0")/CHANGELOG.md"
+heading="$(grep -m 1 '^## ' "$changelog")"
+pattern='^## \[([0-9]+\.[0-9]+\.[0-9]+)\] – [0-9]{4}-[0-9]{2}-[0-9]{2} – (.+)$'
+[[ "$heading" =~ $pattern ]] || { echo "the first heading of $changelog is not \"## [X.Y.Z] – YYYY-MM-DD – Title\"" >&2; exit 1; }
+mkdir -p "$out"
+echo "${BASH_REMATCH[1]}" > "$out/version"
+echo "Rex plugin ${BASH_REMATCH[1]} – ${BASH_REMATCH[2]}" > "$out/title"
+{
+    awk '/^## /{n++; next} n==1' "$changelog" | sed '/./,$!d'
+    printf '\n### Install\n\n```sh\ncurl -fL https://markdownpreview.app/rex.sh | sh\n```\n\nFor macOS 15 or later and Rex Server 1.1, which is a preview version now.\n'
+} > "$out/notes.md"

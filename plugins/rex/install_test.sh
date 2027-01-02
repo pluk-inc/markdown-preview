@@ -15,12 +15,12 @@ fail() {
 
 pack() {
     rm -rf "$work/pack"
-    mkdir -p "$work/pack/markdown-rex-v9.9.9-macos/bin"
-    printf '#!/bin/sh\necho %s\n' "$1" > "$work/pack/markdown-rex-v9.9.9-macos/bin/markdown-rex"
-    chmod +x "$work/pack/markdown-rex-v9.9.9-macos/bin/markdown-rex"
-    cp "$here/init.lua" "$work/pack/markdown-rex-v9.9.9-macos/"
-    tar -czf "$work/markdown-rex-v9.9.9-macos.tar.gz" -C "$work/pack" markdown-rex-v9.9.9-macos
-    (cd "$work" && shasum -a 256 markdown-rex-v9.9.9-macos.tar.gz > SHA256SUMS)
+    mkdir -p "$work/pack/markdown-rex-9.9.9-macos/bin"
+    printf '#!/bin/sh\necho %s\n' "$1" > "$work/pack/markdown-rex-9.9.9-macos/bin/markdown-rex"
+    chmod +x "$work/pack/markdown-rex-9.9.9-macos/bin/markdown-rex"
+    cp "$here/init.lua" "$work/pack/markdown-rex-9.9.9-macos/"
+    tar -czf "$work/markdown-rex-9.9.9-macos.tar.gz" -C "$work/pack" markdown-rex-9.9.9-macos
+    (cd "$work" && shasum -a 256 markdown-rex-9.9.9-macos.tar.gz > SHA256SUMS)
 }
 
 install() {
@@ -37,7 +37,9 @@ for word; do
     last="$word"
 done
 case "$last" in
-    *api.github.com*) printf '{"url":"https://host/v9.9.9/Markdown-Preview.dmg"},{"url":"https://host/v9.9.9/markdown-rex-v9.9.9-macos.tar.gz"}' ;;
+    *api.github.com*"&page=1") printf '{"url":"https://host/download/v9.9.9/Markdown-Preview.dmg"}' ;;
+    *api.github.com*"&page=2") [ -e "$FILES/none" ] || printf '{"url":"https://host/download/rex-v9.9.9/markdown-rex-9.9.9-macos.tar.gz"},{"url":"https://host/download/rex-v9.9.8/markdown-rex-9.9.8-macos.tar.gz"}' ;;
+    *api.github.com*) echo '[]' ;;
     *) cp "$FILES/${last##*/}" "$out" ;;
 esac
 STUB
@@ -47,6 +49,11 @@ echo "$*" >> "$FILES/rex.log"
 [ "$1 $2" != "config check" ] || ! grep -q '^return' "$REX_CONFIG" || [ "$(tail -n 1 "$REX_CONFIG")" = "return {}" ]
 STUB
 chmod +x "$work/bin/curl" "$work/bin/rex"
+
+touch "$work/none"
+if install; then fail "an install without a release"; fi
+grep -q "There is no release" "$work/out" || fail "no word of the missing release"
+rm "$work/none"
 
 pack one
 install || fail "no install: $(cat "$work/out")"
