@@ -56,21 +56,38 @@ final class KeyScrollMotionTests: XCTestCase {
         for step in [48.0, -48] {
             let motion = hold(step, from: 0, velocity: step / 0.09, at: 0, until: step)
             XCTAssertEqual(motion.end, step)
-            XCTAssertFalse(motion.isHeld)
+            XCTAssertTrue(motion.isHeld)
             XCTAssertEqual(motion.state(at: 0).velocity, step / 0.09, accuracy: 0.001)
         }
     }
 
     func testReleaseSlowsDownFromTheSpeedOfTheHold() {
-        let motion = KeyScrollMotion(from: 10, releasedAt: -533, at: 0)
+        let motion = KeyScrollMotion(from: 10, releasedAt: -533, within: -1000...1000, at: 0)
         XCTAssertFalse(motion.isHeld)
         XCTAssertEqual(motion.state(at: 0).velocity, -533)
         XCTAssertEqual(motion.state(at: 0.15).position, 10 - 533 * 0.05, accuracy: 0.001)
     }
 
+    func testReleaseNearTheLimitStopsAtTheLimit() {
+        let motion = KeyScrollMotion(from: 10, releasedAt: -533, within: 0...1000, at: 0)
+        XCTAssertEqual(motion.end, 0)
+        XCTAssertFalse(motion.isHeld)
+    }
+
+    func testReleaseOnTheWayToTheLimitStopsBeforeIt() {
+        let held = hold(740, from: 0, velocity: 740 / 0.09, at: 0, until: 1480)
+        let state = held.state(at: 0.01)
+        let released = KeyScrollMotion(from: state.position, releasedAt: state.velocity, within: 0...1480, at: 0.01)
+        XCTAssertEqual(held.end, 1480)
+        XCTAssertLessThan(released.end, 700)
+    }
+
     private func hold(
         _ step: Double, from: Double, velocity: Double?, at time: TimeInterval, until limit: Double? = nil
     ) -> KeyScrollMotion {
-        KeyScrollMotion(from: from, holding: step, every: 0.09, until: limit ?? step * 1000, velocity: velocity, at: time)
+        let limit = limit ?? step * 1000
+        return KeyScrollMotion(
+            from: from, holding: step, every: 0.09, within: min(limit, 0)...max(limit, 0), velocity: velocity, at: time
+        )
     }
 }

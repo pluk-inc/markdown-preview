@@ -7,6 +7,7 @@ nonisolated struct KeyScrollMotion: Sendable {
     private static let shortestHold: TimeInterval = 0.1
 
     let end: Double
+    private(set) var isHeld = false
     private let from: Double
     private let start: TimeInterval
     private let velocity: Double
@@ -15,8 +16,6 @@ nonisolated struct KeyScrollMotion: Sendable {
     private let settleFrom: Double
     private let settleVelocity: Double
     private let settle: TimeInterval
-
-    var isHeld: Bool { holdDuration > 0 }
 
     init(from: Double, to end: Double, velocity: Double?, at time: TimeInterval) {
         let fastest = 3 * (end - from) / Self.pressDuration
@@ -33,7 +32,7 @@ nonisolated struct KeyScrollMotion: Sendable {
     }
 
     init(
-        from: Double, holding step: Double, every interval: TimeInterval, until limit: Double,
+        from: Double, holding step: Double, every interval: TimeInterval, within limits: ClosedRange<Double>,
         velocity: Double?, at time: TimeInterval
     ) {
         let speed = step / interval
@@ -42,12 +41,20 @@ nonisolated struct KeyScrollMotion: Sendable {
             from: from, speed: speed, for: max(interval * 2, Self.shortestHold),
             velocity: velocity * speed > 0 ? velocity : 0, at: time
         )
-        let passesLimit = step < 0 ? held.end < limit : held.end > limit
-        self = passesLimit ? Self(from: from, to: limit, velocity: velocity, at: time) : held
+        self = held.kept(within: limits, from: from, velocity: velocity, at: time)
+        isHeld = true
     }
 
-    init(from: Double, releasedAt velocity: Double, at time: TimeInterval) {
-        self.init(from: from, speed: velocity, for: 0, velocity: velocity, at: time)
+    init(from: Double, releasedAt velocity: Double, within limits: ClosedRange<Double>, at time: TimeInterval) {
+        self = Self(from: from, speed: velocity, for: 0, velocity: velocity, at: time)
+            .kept(within: limits, from: from, velocity: velocity, at: time)
+    }
+
+    private func kept(
+        within limits: ClosedRange<Double>, from: Double, velocity: Double, at time: TimeInterval
+    ) -> Self {
+        guard !limits.contains(end) else { return self }
+        return Self(from: from, to: min(max(end, limits.lowerBound), limits.upperBound), velocity: velocity, at: time)
     }
 
     private init(from: Double, speed: Double, for duration: TimeInterval, velocity: Double, at time: TimeInterval) {

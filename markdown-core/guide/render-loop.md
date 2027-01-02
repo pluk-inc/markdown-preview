@@ -111,7 +111,9 @@ A part of `markdown-core/AGENTS.md`; read that file first. This one has frames, 
   on from the speed of the scroll in progress. A key that is held down moves
   the page at one speed (a step for each repeat interval of the system), and
   each repeat makes that hold longer by two intervals: the page also comes to
-  rest when the key up goes to another window. Do not start a new ease out
+  rest when the key up goes to another window. The end of a hold is an
+  estimate ahead of the page, so a press that turns back starts from the page
+  and not from that end. Do not start a new ease out
   for each repeat: the speed then goes up and down with the repeats
   (`BENCHMARKS.md`, "Speed of a held scroll key"). `animateScroll` calls its
   `motion` closure with the loop's lock held, so the closure must not call the

@@ -297,6 +297,7 @@ final class NativeRendererView: NSView {
     /// The keyboard scroll in progress: its number in the render loop and
     /// how it moves.
     private var scrollAnimation: (scroll: Int, motion: KeyScrollMotion)?
+    private var heldScrollKey: UInt16?
 
     /// False without a document or a size: there is nothing to draw then.
     private var hasPageToDraw: Bool { hasDocument && bounds.width > 0 && bounds.height > 0 }
@@ -384,21 +385,27 @@ final class NativeRendererView: NSView {
         )
     }
 
+    private var scrollLimits: ClosedRange<Double> { topScrollY...clamped(.greatestFiniteMagnitude) }
+
     private func scrollByKey(_ distance: CGFloat) {
-        let limit = distance < 0 ? topScrollY : clamped(.greatestFiniteMagnitude)
+        let limits = scrollLimits
+        let limit = distance < 0 ? limits.lowerBound : limits.upperBound
         guard let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat, abs(limit - scrollY) > 1 else {
-            return animateScroll(toY: scrollTarget + distance)
+            let turnsBack = scrollAnimation.map { $0.motion.isHeld && ($0.motion.end - scrollY) * distance < 0 } ?? false
+            return animateScroll(toY: (turnsBack ? scrollY : scrollTarget) + distance)
         }
+        heldScrollKey = event.keyCode
         guard scrollAnimation?.motion.end != limit else { return }
         let interval = max(NSEvent.keyRepeatInterval, 1.0 / 120)
         startScrollAnimation {
-            KeyScrollMotion(from: $0, holding: distance, every: interval, until: limit, velocity: $1, at: $2)
+            KeyScrollMotion(from: $0, holding: distance, every: interval, within: limits, velocity: $1, at: $2)
         }
     }
 
     override func keyUp(with event: NSEvent) {
-        if scrollAnimation?.motion.isHeld == true {
-            startScrollAnimation { KeyScrollMotion(from: $0, releasedAt: $1 ?? 0, at: $2) }
+        if scrollAnimation?.motion.isHeld == true, event.keyCode == heldScrollKey {
+            let limits = scrollLimits
+            startScrollAnimation { KeyScrollMotion(from: $0, releasedAt: $1 ?? 0, within: limits, at: $2) }
         }
         super.keyUp(with: event)
     }
