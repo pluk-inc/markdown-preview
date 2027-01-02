@@ -5362,6 +5362,15 @@ mdcore_forget_images :: proc "c" (handle: rawptr) {
 	}
 }
 
+@(export)
+mdcore_set_bottom_inset :: proc "c" (handle: rawptr, inset: f64) {
+	context = base.core_context()
+	ctx := cast(^Ctx)handle
+	context.temp_allocator = ctx.temp
+	hold(ctx)
+	ctx.page.view_covered = f32(inset)
+}
+
 // See the header.
 @(export)
 mdcore_set_top_inset :: proc "c" (handle: rawptr, inset: f64) {

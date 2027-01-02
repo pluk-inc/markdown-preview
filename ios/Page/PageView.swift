@@ -355,6 +355,8 @@ final class PageView: UIScrollView {
         setContentOffset(CGPoint(x: 0, y: clamped(top - safeAreaInsets.top - above)), animated: false)
     }
 
+    private var coreBottomInset: CGFloat = 0
+
     private var bottomInset: CGFloat { max(safeAreaInsets.bottom, keyboardHeight, panelHeight > 0 ? panelHeight + safeAreaInsets.bottom : 0) }
 
     @objc private func keyboardWillChange(_ notification: Notification) {
@@ -468,6 +470,11 @@ final class PageView: UIScrollView {
     }
 
     private func updatePageArea() {
+        if coreBottomInset != bottomInset {
+            coreBottomInset = bottomInset
+            mdcore_set_bottom_inset(core, bottomInset)
+            requestFrame()
+        }
         var top = 0.0, height = 0.0
         layoutRevision = mdcore_page_area(core, &top, &height)
         pageTop = top

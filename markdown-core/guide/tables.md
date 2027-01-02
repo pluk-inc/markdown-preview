@@ -77,7 +77,8 @@ These came from the maintainer. Do not undo one without asking.
     (`TABLE_PINNED_ROOM`), so they show what is above the header in the
     page: the color of a note for a table in one.
   - The last row takes the header up with it. A table with no row, and a
-    header higher than `TABLE_PINNED_MOST` of the view, pins nothing.
+    header higher than `TABLE_PINNED_MOST` of the view (with no keyboard,
+    `mdcore_set_bottom_inset`), pins nothing.
   - A pointer on the pinned header is on the header row
     (`shown_page_y`). A drag that started in the rows goes on to the rows
     behind the header: it would jump to the top of the table

@@ -1251,6 +1251,10 @@ void mdcore_forget_images(void *ctx);
 // toolbar that the page scrolls under). The first line that shows is the
 // one below it. 0 when nothing covers the view.
 void mdcore_set_top_inset(void *ctx, double inset);
+// The height of the strip at the bottom of the view that the host covers (a
+// keyboard). Only the limit of a pinned table header uses it: a header that
+// is high for the rest of the view is not pinned. 0 when nothing covers it.
+void mdcore_set_bottom_inset(void *ctx, double inset);
 
 // A table whose header is above the first line that shows has its header
 // at the top of the view, over its rows (a frame draws it there, and no

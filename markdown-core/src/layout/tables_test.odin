@@ -1817,7 +1817,10 @@ test_the_header_of_a_table_that_goes_past_the_top_of_the_view_is_pinned :: proc(
 	f.page.view_height = f32(height)
 	_, pinned = table_pinned(&f.page, head + 5)
 	testing.expect(t, !pinned, "a header takes most of the view")
-	f.page.view_height = 600
+	f.page.view_height, f.page.view_covered = 600, 600 - f32(height)
+	_, pinned = table_pinned(&f.page, head + 5)
+	testing.expect(t, !pinned, "a header takes most of the view above a keyboard")
+	f.page.view_covered = 0
 	alone := part.boxes[3]
 	_, pinned = table_pinned(&f.page, part.top + f64(alone.top + alone.bottom) / 2)
 	testing.expect(t, !pinned, "a table with no rows pins its header")

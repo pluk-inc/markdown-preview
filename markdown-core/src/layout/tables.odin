@@ -1251,7 +1251,7 @@ pinned_height :: proc(l: ^Layout, part: ^Part, box: Box) -> f32 {
 		return 0
 	}
 	height := part.rows[box.row_first + 1].top - part.rows[box.row_first].top + TABLE_PINNED_ROOM
-	return height <= l.view_height * TABLE_PINNED_MOST ? height : 0
+	return height <= (l.view_height - l.view_covered) * TABLE_PINNED_MOST ? height : 0
 }
 
 table_pinned :: proc(l: ^Layout, y: f64) -> (pin: Pinned_Header, ok: bool) {
