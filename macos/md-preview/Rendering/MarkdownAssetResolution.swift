@@ -229,11 +229,15 @@ nonisolated enum MarkdownLinkTarget: Equatable {
     }
 
     /// Where a resolved address goes. `nil` for one that does nothing: a
-    /// file address of a document with no folder, and the app's own
-    /// vendor files, which are no files of the reader.
+    /// relative file address of a document with no folder, the app's own
+    /// vendor files, remote `file://` hosts, and executable files.
     static func resolve(_ url: URL, assetBase: URL?) -> MarkdownLinkTarget? {
         if let fragment = sameDocumentFragment(of: url, assetBase: assetBase) {
             return .fragment(fragment)
+        }
+        if url.scheme?.lowercased() == "file" {
+            guard let file = localFileURL(for: url) else { return nil }
+            return fileTarget(for: file, source: url)
         }
         guard url.scheme == MarkdownAssetResolution.scheme else { return .external(url) }
         guard assetBase != nil,
@@ -242,8 +246,71 @@ nonisolated enum MarkdownLinkTarget: Equatable {
               // clicks on authored vendor links stay inert.
               !url.path.hasPrefix(vendorPathPrefix),
               let file = MarkdownAssetResolution.fileURL(for: url) else { return nil }
-        // fileURL(for:) works on the path alone and drops `#section`.
-        return isMarkdownDocument(file) ? .markdownFile(reattachingFragment(of: url, to: file)) : .file(file)
+        return fileTarget(for: file, source: url)
+    }
+
+    /// Maps a local `file:///` or `file://localhost/` URL to its standardized
+    /// filesystem path. Rejects remote hosts and bare root paths.
+    private static func localFileURL(for url: URL) -> URL? {
+        guard url.absoluteString.lowercased().hasPrefix("file://") else { return nil }
+        if let host = url.host, !host.isEmpty,
+           host.caseInsensitiveCompare("localhost") != .orderedSame {
+            return nil
+        }
+        guard url.path.hasPrefix("/") else { return nil }
+        let file = URL(fileURLWithPath: url.path).standardizedFileURL
+        return file.path.count > 1 ? file : nil
+    }
+
+    /// Classifies a local file link after following symlinks. Markdown files
+    /// open inside the app so a stray `+x` bit stays harmless; all other files
+    /// go to the system and must pass the executable check.
+    private static func fileTarget(for file: URL, source: URL) -> MarkdownLinkTarget? {
+        let resolved = file.resolvingSymlinksInPath().standardizedFileURL
+        if isMarkdownDocument(file), isMarkdownDocument(resolved) {
+            var info = stat()
+            if stat(resolved.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR {
+                return nil
+            }
+            guard !isFinderAlias(resolved) else { return nil }
+            // fileURL(for:) and localFileURL(for:) work on the path alone and drop `#section`.
+            return .markdownFile(reattachingFragment(of: source, to: file))
+        }
+        guard !isBlockedExecutable(file), !isBlockedExecutable(resolved) else { return nil }
+        return .file(file)
+    }
+
+    private static let blockedExecutableExtensions: Set<String> = [
+        "action", "app", "appex", "applescript", "command", "dmg", "fileloc",
+        "inetloc", "jar", "jnlp", "mobileconfig", "mpkg", "pkg", "scpt",
+        "scptd", "shortcut", "terminal", "tool", "webloc", "workflow",
+    ]
+
+    /// Refuses files that LaunchServices or the shell would execute or
+    /// redirect instead of opening as a document (known executable extensions,
+    /// regular files with any `+x` bit, Finder aliases, and app bundles).
+    private static func isBlockedExecutable(_ url: URL) -> Bool {
+        if blockedExecutableExtensions.contains(url.pathExtension.lowercased()) {
+            return true
+        }
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return false }
+        if info.st_mode & S_IFMT == S_IFREG, info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH) != 0 {
+            return true
+        }
+        if isFinderAlias(url) {
+            return true
+        }
+        return (try? url.resourceValues(forKeys: [.isApplicationKey]).isApplication) == true
+    }
+
+    /// True for Finder aliases, which appear as regular files to `stat` and
+    /// bypass `resolvingSymlinksInPath()` yet still launch their target when
+    /// opened via LaunchServices.
+    private static func isFinderAlias(_ url: URL) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK else { return false }
+        return (try? url.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true
     }
 
     /// The place that a link goes to, as text for the reader: the address

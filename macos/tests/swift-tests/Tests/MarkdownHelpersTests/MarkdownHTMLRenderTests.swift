@@ -1021,4 +1021,15 @@ final class MarkdownHTMLRenderTests: XCTestCase {
         XCTAssertTrue(withoutColumn.contains("| Name"))
         XCTAssertTrue(withoutColumn.contains("| One"))
     }
+
+    func testSanitizerPreservesLocalFileAnchorsWhileBlockingOtherFileAttributes() {
+        let rendered = MarkdownHTML.render(
+            markdown: "[Notes](file:///Users/me/notes.md)\n\n![Img](file:///etc/passwd)",
+            vendorLoading: .lazy
+        )
+
+        XCTAssertTrue(rendered.articleHTML.contains(#"href="file:///Users/me/notes.md""#))
+        XCTAssertTrue(rendered.html.contains(#"const localFileLink = /^file:\/\/(?:localhost)?\//i;"#))
+        XCTAssertTrue(rendered.html.contains("node.nodeName === 'A' && data.attrName === 'href'"))
+    }
 }

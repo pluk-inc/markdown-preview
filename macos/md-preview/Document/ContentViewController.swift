@@ -1302,7 +1302,6 @@ final class ContentViewController: NSViewController {
         // No menu for an address that a click does not open, as the web
         // page has none for it (`MarkdownWebView.showLinkContextMenu`).
         if case .external(let address) = target,
-           !["https", "http", "mailto", "file"].contains(address.scheme?.lowercased() ?? ""),
            !ExternalLinkPolicy.isExternal(address) { return nil }
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, _ object: Any) {

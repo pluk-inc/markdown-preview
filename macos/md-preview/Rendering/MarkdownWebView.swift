@@ -1756,32 +1756,32 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     }
 
     private func showLinkContextMenu(_ source: URL) {
-        let target: URL
-        if source.scheme == MarkdownAssetScheme.scheme {
-            guard currentAssetBase != nil,
-                  !source.path.hasPrefix(MarkdownAssetScheme.vendorPathPrefix),
-                  let file = MarkdownAssetResolution.fileURL(for: source) else { return }
-            target = MarkdownLinkTarget.reattachingFragment(of: source, to: file)
-        } else {
-            guard ["https", "http", "mailto", "file"].contains(source.scheme?.lowercased() ?? "")
-                || ExternalLinkPolicy.isExternal(source) else { return }
-            target = source
+        guard let resolved = MarkdownLinkTarget.resolve(source, assetBase: currentAssetBase) else { return }
+        let copied: String
+        switch resolved {
+        case .markdownFile(let file), .file(let file):
+            copied = file.absoluteString
+        case .fragment(let fragment):
+            copied = "#" + fragment
+        case .external(let address):
+            guard ExternalLinkPolicy.isExternal(address) else { return }
+            copied = address.absoluteString
         }
         let menu = NSMenu()
-        func add(_ title: String, _ action: Selector, url: URL) {
+        func add(_ title: String, _ action: Selector, _ object: Any) {
             let item = NSMenuItem(title: NSLocalizedString(title, comment: "Link context menu"),
                                   action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = url
+            item.representedObject = object
             menu.addItem(item)
         }
-        add("Open Link", #selector(openContextLink(_:)), url: source)
+        add("Open Link", #selector(openContextLink(_:)), source)
         #if !QUICK_LOOK_EXTENSION
-        if target.isFileURL && MarkdownLinkTarget.isMarkdownDocument(target) && MarkdownLinkTarget.sameDocumentFragment(of: source, assetBase: currentAssetBase) == nil {
-            add("Open Link in New Window", #selector(openContextLinkInNewWindow(_:)), url: target)
+        if case .markdownFile(let file) = resolved {
+            add("Open Link in New Window", #selector(openContextLinkInNewWindow(_:)), file)
         }
         #endif
-        add("Copy Link", #selector(copyContextLink(_:)), url: target)
+        add("Copy Link", #selector(copyContextLink(_:)), copied)
         guard let window else { return }
         menu.popUp(positioning: nil, at: convert(window.mouseLocationOutsideOfEventStream, from: nil), in: self)
     }
@@ -1799,9 +1799,9 @@ final class MarkdownWebView: NSView, WKNavigationDelegate {
     #endif
 
     @objc private func copyContextLink(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
+        guard let value = sender.representedObject as? String else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(value, forType: .string)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
