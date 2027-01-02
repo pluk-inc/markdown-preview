@@ -432,6 +432,15 @@ def main():
         subprocess.run([PROGRAM, "--png", picture, os.path.join(SAMPLES, "full.md")], check=True, timeout=60)
         with open(picture, "rb") as file:
             assert file.read(8) == b"\x89PNG\r\n\x1a\n"
+
+        vector = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><rect id="a" width="200" height="200"/></defs>%s</svg>'
+        drawn = []
+        for shape in ('<use href="#a" fill="none"/>', '<use href="#a"/>'):
+            write(folder, "vector.svg", vector % shape)
+            subprocess.run([PROGRAM, "--png", picture, write(folder, "vector.md", "![](vector.svg)\n")], check=True, timeout=60)
+            with open(picture, "rb") as file:
+                drawn.append(file.read())
+        assert drawn[0] != drawn[1], "an SVG that the core does not draw is empty"
     print("plugins/rex: ok")
 
 

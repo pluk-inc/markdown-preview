@@ -60,6 +60,7 @@ void use_folder(NSString *folder);
 void forget_files(void);
 void forget_drawn(void);
 void forget_links(void);
+NSData *limit_masks(NSData *data);
 NSString *file_of(NSString *address, NSString *folder);
 NSArray<NSString *> *take_arrived(double patience);
 bool downloading(void);

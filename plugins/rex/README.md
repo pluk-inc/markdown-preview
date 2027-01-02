@@ -124,6 +124,8 @@ program.
   lays out all of the document. `G` and Find go on to the end as the parts come.
 - SVG files are drawn by the core (`mdcore_svg_*`): the system took gigabytes
   of memory for the logo of this repository.
+  The files that the core refuses (`use`, a style sheet, some animations) are drawn
+  by the system, without their animation, as in the Mac app.
 
 `--png FILE` draws to a picture, and `--bench FILE` writes the times of a
 scroll of 600 frames. `python3 plugins/rex/test.py
