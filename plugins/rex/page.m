@@ -8,6 +8,7 @@ static const NSUInteger KEPT = 128 << 20, LONGEST = 32 << 20;
 @interface PagePicture : NSObject {
   @public
     void *svg;
+    NSImage *system;
     CGImageSourceRef file;
     NSSize size;
     double duration;
@@ -121,7 +122,11 @@ static PagePicture *open_picture(NSData *data, NSURL *url, bool vector) {
     if (vector) {
         if (!data) data = [NSData dataWithContentsOfURL:url];
         picture->svg = data.length > 0 ? mdcore_svg_open(data.bytes, (long)data.length) : NULL;
-        if (!picture->svg) return nil;
+        if (!picture->svg) {
+            picture->system = data.length > 0 ? [[NSImage alloc] initWithData:data] : nil;
+            picture->size = picture->system.size;
+            return picture->size.width > 0 && picture->size.height > 0 ? picture : nil;
+        }
         bool repeats;
         mdcore_svg_info(picture->svg, &picture->size.width, &picture->size.height, &picture->duration, &repeats);
         picture->plays = repeats ? 0 : 1;
@@ -381,10 +386,16 @@ static size_t frame_at(PagePicture *picture, double time) {
 static CGImageRef image_at(PagePicture *picture, double time, long width, long height) CF_RETURNS_RETAINED {
     @synchronized(picture) {
         CGImageRef made = NULL;
-        if (picture->svg) {
+        if (picture->svg || picture->system) {
             CGContextRef cg = CGBitmapContextCreate(NULL, (size_t)width, (size_t)height, 8, 0, srgb(),
                                                     kCGImageAlphaPremultipliedFirst | (uint32_t)kCGBitmapByteOrder32Little);
-            if (cg && mdcore_svg_draw(picture->svg, time, width, height, CGBitmapContextGetData(cg), (long)CGBitmapContextGetBytesPerRow(cg))) {
+            if (cg && picture->system) {
+                NSGraphicsContext *before = NSGraphicsContext.currentContext;
+                NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:cg flipped:NO];
+                [picture->system drawInRect:NSMakeRect(0, 0, width, height)];
+                NSGraphicsContext.currentContext = before;
+                made = CGBitmapContextCreateImage(cg);
+            } else if (cg && mdcore_svg_draw(picture->svg, time, width, height, CGBitmapContextGetData(cg), (long)CGBitmapContextGetBytesPerRow(cg))) {
                 made = CGBitmapContextCreateImage(cg);
             }
             CGContextRelease(cg);
