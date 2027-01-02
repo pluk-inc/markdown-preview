@@ -5964,8 +5964,15 @@ on a busy computer: no difference that counts.
 | App: launch to the committed frame (ms) | 533 | 537 | -1.0 % |
 | App: memory, 6 s after the frame (MB) | 116 | 114 | – |
 
-`core.py --documents all --case open --case layout`: the layout of all of each
-of the twelve documents is between -0.7 % and 0.0 % of the instructions. The
-app with `short`: 563 and 560 ms to the committed frame. The walk of the caret
-in `core.py` stops in `short.md` ("text typed after Up from a list mark") with
-the base too, so the cases were run by name.
+The rows of the core are from `core.py --base origin/main` with `--documents all
+--case open --case layout`, and the two of the scroll with `--documents pictures
+--case scroll --case end --case change --case type --case select`. The rows of
+the app are from `app.py --documents short,pictures`; with `short` it took 563
+and 560 ms to the committed frame.
+
+With all twelve documents, the layout of all of each one is between -0.7 % and
+0.0 % of the instructions. The other five cases marked two slower times with the
+same instructions (a typed character in `paragraph`, a scroll frame in `html`);
+a second run, with the last form of the change, marked none. The walk of the
+caret in `core.py` stops in `short.md` ("text typed after Up from a list mark")
+with the base too, so the cases were run by name.

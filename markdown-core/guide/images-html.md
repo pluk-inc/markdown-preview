@@ -69,7 +69,7 @@ These came from the maintainer. Do not undo one without asking.
   points made an icon of 22 points almost a circle. The size is the one
   that the picture or its tag asks for, before the zoom and the width of
   the text, so a zoom or a narrow window does not change the corners. A
-  width in percent is always rounded. The maintainer chose this over a setting. The web renderer
+  width in percent counts as a large one. The maintainer chose this over a setting. The web renderer
   still rounds each picture.
 
 ## Local image changes
